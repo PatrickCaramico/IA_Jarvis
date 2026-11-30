@@ -2,7 +2,8 @@
 
 O schema da skill (JSON Schema) é o mesmo para todos; aqui só muda o embrulho:
 - Gemini (google-genai): types.Tool(function_declarations=[FunctionDeclaration(...)]);
-- OpenAI e Groq (API no formato da OpenAI): [{"type": "function", "function": {...}}].
+- OpenAI e Groq (API no formato da OpenAI): [{"type": "function", "function": {...}}];
+- Anthropic (V9.5.10): [{"name": ..., "description": ..., "input_schema": {...}}].
 """
 from __future__ import annotations
 
@@ -27,6 +28,12 @@ def _schema(sk: Skill) -> dict:
 def to_openai(skills: list[Skill]) -> list[dict]:
     return [{"type": "function", "function": {"name": s.name, "description": s.description,
                                               "parameters": _schema(s)}} for s in skills]
+
+
+def to_anthropic(skills: list[Skill]) -> list[dict]:
+    """V9.5.10: Claude (Messages API) recebe o mesmo JSON Schema em "input_schema". Antes não havia este
+    adaptador e, com o Claude escolhido, as Skills nunca chegavam à IA."""
+    return [{"name": s.name, "description": s.description, "input_schema": _schema(s)} for s in skills]
 
 
 _GEMINI_TYPES = {"string": "STRING", "integer": "INTEGER", "number": "NUMBER", "boolean": "BOOLEAN",
