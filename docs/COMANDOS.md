@@ -649,6 +649,12 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 |---|---|
 | "Manda isso pro celular" / "me manda no celular" / "joga isso no meu celular" / "envia essa resposta pro celular" | Manda a última resposta do JARVIS (a de antes deste pedido) como notificação no celular pareado: sem markdown, até ~1500 caracteres, com o link no fim se a resposta abriu um, e o título "Sobre: <o que o senhor pediu>". Resposta mais velha que 2 horas ou nenhuma: "Ainda não tenho uma resposta recente para enviar, senhor." Sem celular pareado: avisa para parear em Configurações. Pedido feito pelo próprio celular: "O senhor já está com a resposta no celular." Não vale com a central bloqueada. "Manda mensagem pro João" continua no WhatsApp. Skill `manda_pro_celular` (`skills/manda_celular.py`). |
 
+**Intenção vira oferta (V9.6.1)**
+
+| Diga | O que acontece |
+|---|---|
+| "Preciso ligar pro dentista essa semana" / "tenho que pagar a conta de luz amanhã" / "não posso esquecer de comprar o presente até sexta" | "Quer que eu crie um lembrete para quinta às 09:00, senhor?" Só cria depois do "sim". Prazos: hoje (daqui a 2 h; "hoje à noite" às 19 h), amanhã e dias da semana às 9 h, "essa semana" na quinta (ou no dia seguinte, se já passou de quarta), "semana que vem" na segunda, "até sexta" um dia antes. No máximo uma oferta a cada 30 minutos; fora disso a frase segue para a conversa normal. Só com verbo de tarefa (ligar, pagar, marcar, comprar…): "preciso ir…" e desabafos não viram oferta. Skill `intencao_oferta` (`skills/intencao.py`). |
+
 **Auto-análise (V9.2)**
 
 | Diga | O que acontece |
@@ -733,7 +739,8 @@ Para a varredura completa (temporários, lixeira, inicialização), continue usa
 |---|---|
 | "Quanto tempo eu fiquei no Chrome hoje?" / "quanto tempo passei no Discord ontem?" / "… essa semana?" | O tempo com o programa em primeiro plano. Só conta o NOME do programa (nunca o título da janela) e para de contar depois de 5 min sem mexer no teclado e no mouse. |
 | "Meu tempo de tela hoje" / "quais programas eu mais usei essa semana?" | O total e os programas mais usados, com cartão. |
-| "Resumo da semana" / "como foi minha semana?" | Tarefas feitas, dias com a meta de água, ofensiva, XP ganho e os programas mais usados nos últimos 7 dias. |
+| "Resumo da semana" / "como foi minha semana?" | Tarefas feitas, dias com a meta de água, ofensiva, XP ganho e os programas mais usados nos últimos 7 dias. V9.6.1: também as ideias anotadas e, se os gastos da semana passaram 30% da média das 4 semanas anteriores, um aviso dos gastos. Fala em até 3 frases. |
+| Sozinho, sexta a partir das 17 h (V9.6.1) | A retrospectiva da semana chega uma vez por semana: na tela, no celular e em voz (fora do modo silencioso e do horário de silêncio). |
 | "Para de medir meu tempo de tela" / "volta a medir meu tempo de tela" | Liga e desliga a medição (60 dias ficam guardados em `data/tempo_de_tela.json`). |
 
 **Ler o texto da tela, offline (V9.0, só no Windows)**
