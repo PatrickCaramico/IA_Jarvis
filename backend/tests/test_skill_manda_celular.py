@@ -130,10 +130,12 @@ def test_notify_failure_is_honest(phone, monkeypatch, caplog):
     assert any(r.exc_info for r in caplog.records)
 
 
-def test_locked_central_does_not_send(phone):
+def test_locked_central_does_not_send(phone, credentials):
+    # `credentials` finge um perfil cadastrado: sem ele (no CI) a central "travada" não restringe nada
     sent, _ = phone
     talk("oi", "Olá, senhor.")
     access.reset_for_tests(access.LOCKED)
+    assert access.is_restricted()
     result = say("manda isso pro celular")
     assert sent == [] and (result is None or "Enviado" not in result.speech)
 
