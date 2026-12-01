@@ -5,6 +5,11 @@ o atalho roda o scripts/ligar_jarvis.py com o pythonw (sem console): ele espera 
 Iniciar-JARVIS.bat no modo "site" (liga tudo em segundo plano, sem abrir aba nova). O guardião (scripts/guardiao.py)
 mantém o JARVIS no ar depois disso.
 
+V9.6: o Windows pode DESATIVAR o atalho sem apagá-lo (Gerenciador de Tarefas › Aplicativos de inicialização, ou o
+próprio Windows). Antes o JARVIS só conferia se o arquivo existia: a tela dizia "ligado" e ele não ligava mais com
+o Windows (aconteceu de 24/11 a 30/11). Agora status() traz "blocked", o aviso aparece em Configurações e na voz, e
+ligar de novo pelo JARVIS (enable) reativa a entrada. Sozinho, ele NÃO reativa: pode ter sido escolha do usuário.
+
 Liga/desliga: Configurações › Diagnóstico & Backup › Inicialização, "liga o JARVIS junto com o Windows" (skill) ou
 Instalar-JARVIS-no-Windows.bat / Remover-JARVIS-do-Windows.bat.
 """
@@ -23,6 +28,12 @@ ROOT = Path(__file__).resolve().parents[2]
 LAUNCHER = ROOT / "scripts" / "ligar_jarvis.py"
 SHORTCUT_NAME = "JARVIS.lnk"
 PS_TIMEOUT_S = 20
+# V9.6: onde o Windows guarda "habilitado/desabilitado" de cada item da pasta Inicializar. 1º byte par = habilitado
+# (02), ímpar = desabilitado (03); os 8 bytes seguintes são a data em que foi desabilitado.
+APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
+APPROVED_ON = bytes([2] + [0] * 11)
+BLOCKED_MESSAGE = ("O Windows desativou o JARVIS nos aplicativos de inicialização. Ligue de novo aqui para ele voltar "
+                   "a ligar junto com o Windows.")
 
 
 def _is_windows() -> bool:
@@ -49,11 +60,58 @@ def pythonw() -> Optional[Path]:
     return None
 
 
+def _read_approved() -> Optional[bytes]:
+    """O valor do JARVIS.lnk em StartupApproved (None = o Windows nunca mexeu nele = habilitado)."""
+    if not _is_windows():
+        return None
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, APPROVED_KEY) as key:
+            value, _ = winreg.QueryValueEx(key, SHORTCUT_NAME)
+            return bytes(value) if isinstance(value, (bytes, bytearray)) else None
+    except OSError:
+        return None
+
+
+def _write_approved(value: bytes) -> None:
+    import winreg
+
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, APPROVED_KEY) as key:
+        winreg.SetValueEx(key, SHORTCUT_NAME, 0, winreg.REG_BINARY, value)
+
+
+def blocked() -> bool:
+    """V9.6: o atalho existe, mas o Windows o desativou na inicialização?"""
+    try:
+        value = _read_approved()
+    except Exception:  # noqa: BLE001 - sem como ler: não acusa bloqueio
+        log.exception("Não consegui ler se o Windows desativou o JARVIS na inicialização")
+        return False
+    return bool(value) and value[0] % 2 == 1
+
+
 def status() -> dict:
     path = shortcut_path()
     available = _is_windows() and path is not None and pythonw() is not None
-    return {"available": available, "enabled": bool(path and path.is_file()),
-            "message": "" if available else "Ligar junto com o Windows só funciona no PC com Windows."}
+    exists = bool(path and path.is_file())
+    is_blocked = exists and available and blocked()
+    message = "" if available else "Ligar junto com o Windows só funciona no PC com Windows."
+    return {"available": available, "enabled": exists and not is_blocked, "blocked": is_blocked,
+            "message": BLOCKED_MESSAGE if is_blocked else message}
+
+
+def _unblock() -> bool:
+    """Reativa a entrada desativada pelo Windows (só quando o usuário pede para ligar)."""
+    if not blocked():
+        return True
+    try:
+        _write_approved(APPROVED_ON)
+    except OSError:
+        log.exception("Não consegui reativar o JARVIS na inicialização do Windows")
+        return False
+    log.info("JARVIS reativado nos aplicativos de inicialização do Windows.")
+    return not blocked()
 
 
 def enable() -> dict:
@@ -73,10 +131,10 @@ def enable() -> dict:
                        timeout=PS_TIMEOUT_S, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False)
     except (OSError, subprocess.SubprocessError):
         log.exception("Não consegui criar o atalho da Inicialização")
-    ok = path.is_file()
+    ok = path.is_file() and _unblock()
     if ok:
         log.info("JARVIS vai ligar junto com o Windows (%s).", path)
-    return {**status(), "ok": ok, "message": "" if ok else "Não consegui criar o atalho na Inicialização do Windows."}
+    return {**status(), "ok": ok, "message": "" if ok else "Não consegui ligar o JARVIS na Inicialização do Windows."}
 
 
 def disable() -> dict:

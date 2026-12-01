@@ -21,6 +21,11 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Abre mais leve:** o orbe já começa no modo econômico no celular, a página não puxa mais para o lado e o fundo não repinta a cada rolagem.
 - **App Android:** sem o "elástico" e sem zoom; se o desenho da tela cair, ela é recriada em vez de o app fechar. Para ter isso no celular, instale o app de novo pelo QR em Configurações.
 
+**🚀 Liga com o Windows de novo**
+- **O JARVIS percebe quando o Windows o desativa na inicialização.**
+  - Antes, se ele fosse desativado em Aplicativos de inicialização (Gerenciador de Tarefas), Configurações continuava dizendo "Sempre ligado" e ele simplesmente não ligava mais ao entrar no Windows. Foi o que aconteceu de 24/11 até hoje.
+  - Agora aparece o aviso ⚠ em Configurações › Inicialização, no Diagnóstico e na voz ("liga junto com o Windows?"). Marcar de novo (ou dizer "liga o JARVIS junto com o Windows") reativa. Sozinho ele não reativa, porque pode ter sido escolha sua.
+
 **🧠 Claude também usa as habilidades**
 - **Com o Claude escolhido como IA,** pedidos como "organiza as janelas lado a lado" agora acionam a habilidade certa. Antes só a Groq, o Gemini e a OpenAI faziam isso.
 

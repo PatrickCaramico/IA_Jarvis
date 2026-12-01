@@ -80,8 +80,15 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
         module = importlib.import_module(module_name)
         if hasattr(module, attr):
             monkeypatch.setattr(module, attr, base / filename)
-    from modules import device_access
+    from modules import autostart, device_access
 
+    # V9.6: nenhum teste lê nem grava a inicialização de verdade do Windows (registro StartupApproved)
+    monkeypatch.setattr(autostart, "_read_approved", lambda: None)
+
+    def _no_registry_write(value):
+        raise AssertionError("teste tentou gravar no registro do Windows")
+
+    monkeypatch.setattr(autostart, "_write_approved", _no_registry_write)
     device_access.reset_for_tests()  # V7.6: cache em memória dos aparelhos
     from modules import lock_key
     from skills import modo_gravar

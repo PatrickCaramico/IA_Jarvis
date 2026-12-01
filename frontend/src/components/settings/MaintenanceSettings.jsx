@@ -77,6 +77,8 @@ function StartupSettings({ api }) {
             <b>Sempre ligado.</b> Ao entrar no Windows, o JARVIS liga sozinho em segundo plano (sem janela e sem abrir
             aba). Se ele cair, o guardião liga de novo; se o guardião cair, o JARVIS liga outro.
             {auto && !auto.available && <em className="block text-cyan-200/60">Só no PC com Windows onde o JARVIS roda.</em>}
+            {/* V9.6: o Windows desativou o atalho (Gerenciador de Tarefas): antes a caixa ficava marcada mesmo assim */}
+            {auto?.blocked && <em className="block text-amber-300/90">⚠ {auto.message}</em>}
           </span>
         </label>
         <label className={`${row}${!awake || !auto?.enabled ? " opacity-50" : ""}`}>
