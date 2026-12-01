@@ -20,6 +20,10 @@ powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 5173 -ErrorActio
 echo  Parando o ouvido offline...
 powershell -NoProfile -Command "$f=Join-Path '%~dp0' 'logs\ouvido.pid'; if (Test-Path $f) { $i=Get-Content $f -ErrorAction SilentlyContinue; if ($i) { Stop-Process -Id $i -Force -ErrorAction SilentlyContinue }; Remove-Item $f -ErrorAction SilentlyContinue }"
 
+rem V9.6.1: solta a trava do Iniciar (logs\iniciar.lock). Um Iniciar interrompido no meio deixava a trava, e o
+rem proximo Iniciar manual saia sem ligar nada por ate 15 min.
+rmdir "%~dp0logs\iniciar.lock" 2>nul
+
 echo.
 echo  [OK] Servicos do JARVIS encerrados.
 echo.

@@ -211,3 +211,11 @@ def test_backend_mostra_o_aviso_do_guardiao(monkeypatch, tmp_path):
     assert always_on.report_guardian_gave_up() is True
     assert events and events[0][0] == "warning" and "parou de religar" in events[0][2]
     assert not notice.exists()  # avisa uma vez só
+
+
+def test_parar_solta_a_trava_do_iniciar():
+    # V9.6.1: um Iniciar interrompido deixava a trava; o Parar-JARVIS.bat solta, para o próximo Iniciar ligar na hora
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[2] / "Parar-JARVIS.bat").read_text(encoding="utf-8", errors="replace")
+    assert r'rmdir "%~dp0logs\iniciar.lock"' in text
