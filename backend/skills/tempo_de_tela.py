@@ -9,6 +9,10 @@ Frases:
 - "quanto tempo eu fiquei no Chrome hoje?", "quanto tempo passei no Discord ontem?", "… essa semana?"
 - "meu tempo de tela hoje", "quais programas eu mais usei essa semana?"
 - "resumo da semana", "como foi minha semana?"  -> tarefas feitas, água, ofensiva, XP e os programas mais usados
+
+V9.6.1 (retrospectiva da semana): o resumo também conta as ideias anotadas e avisa quando os gastos da semana
+passaram da média das 4 semanas anteriores; e chega sozinho na sexta à tarde (a partir das 17 h, uma vez por
+semana, pelo mesmo caminho dos avisos: tela, celular e voz fora do silêncio). A fala tem no máximo 3 frases.
 """
 from __future__ import annotations
 
@@ -315,21 +319,70 @@ def week_summary(today: Optional[date] = None) -> dict:
     except Exception:  # noqa: BLE001
         streak = 0
     apps = range_apps([(today - timedelta(days=i)).isoformat() for i in range(7)])
+    gastos = week_spending(today)
     return {"tarefas": done, "agua_dias": water_days, "ofensiva": streak, "xp": xp_week,
-            "tela_total": sum(apps.values()), "apps": top(apps, 3)}
+            "tela_total": sum(apps.values()), "apps": top(apps, 3), "ideias": week_ideas(today),
+            "gasto": gastos["gasto"], "gasto_media": gastos["media"], "gasto_alto": gastos["alto"]}
+
+
+SPENDING_ABOVE = 1.3  # V9.6.1: "acima do normal" = 30% acima da média das 4 semanas anteriores
+
+
+def week_ideas(today: Optional[date] = None) -> int:
+    """V9.6.1: ideias anotadas nos últimos 7 dias (bloco de ideias)."""
+    from modules import ideas
+
+    today = today or date.today()
+    start = datetime.combine(today - timedelta(days=6), datetime.min.time()).timestamp()
+    return sum(1 for i in ideas.list_ideas() if float(i.get("criado") or 0) >= start)
+
+
+def week_spending(today: Optional[date] = None) -> dict:
+    """V9.6.1: gastos dos últimos 7 dias e a média semanal das 4 semanas anteriores (registro de gastos por voz)."""
+    from modules import finances
+
+    today = today or date.today()
+    week_start = today - timedelta(days=6)
+    base_start = week_start - timedelta(days=28)
+    week = base = 0.0
+    for it in finances._load():
+        if it.get("kind") == "in":
+            continue
+        try:
+            d = datetime.fromisoformat(str(it.get("at"))).date()
+            amount = float(it.get("amount") or 0)
+        except (TypeError, ValueError):
+            continue
+        if week_start <= d <= today:
+            week += amount
+        elif base_start <= d < week_start:
+            base += amount
+    media = base / 4
+    return {"gasto": round(week, 2), "media": round(media, 2), "alto": media > 0 and week > media * SPENDING_ABOVE}
+
+
+def _money(v: float) -> str:
+    return f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".").replace(",00", "") + " reais"
 
 
 def week_speech(s: dict) -> str:
+    """Até 3 frases (V9.6.1): o que fez, o tempo de tela e, só se passou do normal, os gastos."""
     parts = [f"Na semana, o senhor concluiu {s['tarefas']} {'tarefa' if s['tarefas'] == 1 else 'tarefas'}",
              f"bateu a meta de água em {s['agua_dias']} de 7 dias"]
     if s["xp"]:
         parts.append(f"ganhou {s['xp']} de XP")
+    ideias = s.get("ideias") or 0
+    if ideias:
+        parts.append(f"anotou {ideias} {'ideia' if ideias == 1 else 'ideias'}")
     text = ", ".join(parts[:-1]) + " e " + parts[-1] + "."
-    if s["ofensiva"]:
-        text += f" A ofensiva está em {s['ofensiva']} {'dia' if s['ofensiva'] == 1 else 'dias'}."
     if s["tela_total"]:
         text += f" Tempo de tela: {fmt(s['tela_total'])}"
         text += f", mais no {s['apps'][0][0]}." if s["apps"] else "."
+    elif s["ofensiva"]:
+        text += f" A ofensiva está em {s['ofensiva']} {'dia' if s['ofensiva'] == 1 else 'dias'}."
+    if s.get("gasto_alto"):
+        text += (f" Atenção aos gastos: {_money(s['gasto'])} na semana, acima da média de "
+                 f"{_money(s['gasto_media'])}.")
     return text
 
 
@@ -350,8 +403,56 @@ def resumo_da_semana(ctx: SkillContext) -> SkillResult:
             {"label": "Ofensiva", "value": f"{s['ofensiva']} dias"}]
     if s["xp"] is not None:
         rows.append({"label": "XP ganho", "value": f"+{s['xp']}"})
+    if s.get("ideias"):
+        rows.append({"label": "Ideias anotadas", "value": str(s["ideias"])})
+    if s.get("gasto"):
+        rows.append({"label": "Gastos", "value": _money(s["gasto"]) + (" ⚠ acima da média" if s.get("gasto_alto") else "")})
     if s["tela_total"]:
         rows.append({"label": "Tempo de tela", "value": fmt(s["tela_total"])})
         rows += [{"label": f"  {a}", "value": fmt(sec)} for a, sec in s["apps"]]
     return SkillResult(speech=week_speech(s), cards=[{"type": "skill", "data": {"tag": "SUA SEMANA", "source": "últimos 7 dias", "rows": rows}}],
                        data=s)
+
+
+# ------------------------------------------------------------------ V9.6.1: retrospectiva sozinha na sexta à tarde
+RETRO_WEEKDAY = 4  # sexta-feira
+RETRO_HOUR = 17
+
+
+def _week_key(today: date) -> str:
+    y, w, _ = today.isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def retro_due(now: Optional[datetime] = None) -> bool:
+    """Sexta, a partir das 17 h, e ainda não mandou nesta semana."""
+    now = now or datetime.now()
+    if now.weekday() != RETRO_WEEKDAY or now.hour < RETRO_HOUR:
+        return False
+    return _load().get("retro_enviada") != _week_key(now.date())
+
+
+async def send_retro(now: Optional[datetime] = None) -> bool:
+    now = now or datetime.now()
+    if not retro_due(now):
+        return False
+    s = await asyncio.to_thread(week_summary, now.date())
+    data = _load()
+    data["retro_enviada"] = _week_key(now.date())
+    await asyncio.to_thread(safe_io.write_json, _PATH, data)  # marca antes: nunca manda duas vezes
+    from core import watchers
+
+    await watchers.deliver_alert("retrospectiva", "Sexta-feira, senhor. " + week_speech(s))
+    return True
+
+
+@service("retrospectiva_da_semana")
+async def retrospectiva_loop() -> None:
+    while True:
+        await asyncio.sleep(300)
+        try:
+            await send_retro()
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            log.exception("Retrospectiva da semana falhou")
