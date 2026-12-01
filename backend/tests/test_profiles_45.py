@@ -11,10 +11,8 @@ from modules import access, face, lock_pin, memory, prefs, profiles, tasks
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     """data/ temporário: o dono usa a raiz, as pessoas novas data/perfis/<id>."""
-    import importlib
-
     for module_name, attr, _ in profiles.PERSONAL_FILES:  # o monkeypatch devolve tudo no fim
-        module = importlib.import_module(f"modules.{module_name}")
+        module = profiles.module_of(module_name)
         if hasattr(module, attr):
             monkeypatch.setattr(module, attr, getattr(module, attr))
     monkeypatch.setattr(main.settings, "DATA_DIR", tmp_path)

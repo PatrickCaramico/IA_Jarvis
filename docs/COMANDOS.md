@@ -623,6 +623,15 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 | "Estudo" (o nome sozinho) / "executa a rotina estudo" | Refaz tudo, na ordem, com as mesmas regras de sempre. Uma ação que pede "sim" pergunta de novo. Se um passo falhar, ele diz qual. |
 | "Quais são as minhas gravações?" / ⚠️ "Apaga a rotina estudo" / "cancela a gravação" | Lista, apaga (pede "sim") ou descarta a gravação em andamento. |
 
+**Onde guardei (V9.6)**
+
+| Diga | O que acontece |
+|---|---|
+| "Guardei o passaporte na gaveta do escritório" / "deixei a chave do carro em cima da geladeira" / "coloquei os documentos na pasta azul" | Anota o objeto e o lugar: "Anotado, senhor: passaporte na gaveta do escritório." Guardar o mesmo objeto de novo troca o lugar (e diz onde estava antes); ficam os últimos 5 lugares. Cada perfil tem a sua lista (`data/objetos.json`). Skill `guardar_objeto` (`skills/onde_guardei.py`). |
+| "Onde eu guardei a chave do carro?" / "onde está o meu passaporte?" / "cadê minha chave?" | "Na gaveta do escritório, senhor. O senhor guardou lá ontem." (hoje, ontem, o dia da semana, semana passada ou o dia). Nome parecido ("chave" x "chave do carro"): pergunta se é aquele, e o "sim" responde. Sem registro: "Não tenho registro de onde o senhor guardou isso." "Onde está o vídeo/a foto/o pdf…" continua na busca de arquivos, e "onde fica…" sem "meu/minha" vai para a IA, a não ser que haja um objeto anotado com esse nome. Skill `onde_esta_objeto`. |
+| "Esquece onde está o passaporte" / "apaga o registro do passaporte" | ⚠️ Pergunta antes e só apaga depois do "sim". Skill `esquecer_objeto`. |
+| "O que eu já guardei?" / "quais objetos eu guardei?" | Fala até 5 objetos e mostra todos no cartão ONDE GUARDEI. Skill `listar_objetos`. |
+
 **Auto-análise (V9.2)**
 
 | Diga | O que acontece |
