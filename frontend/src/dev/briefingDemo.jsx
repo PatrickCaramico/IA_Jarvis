@@ -47,6 +47,13 @@ const SEGMENTS = [
     card: { kind: "news", label: "RADAR · NOTÍCIAS", title: "Novos modelos de IA", headline: "Laboratórios anunciam modelos com raciocínio mais longo", source: "g1", domain: "g1.globo.com", link: "https://g1.globo.com", published: new Date().toISOString(), footer: "Google News" } },
   { tab: "noticias", progress: "Atualizando o radar de notícias...", speech: "Em política: Congresso vota pauta econômica nesta semana. A informação é do Correio Braziliense.",
     card: { kind: "news", label: "RADAR · NOTÍCIAS", title: "Política", headline: "Congresso vota pauta econômica nesta semana", source: "Correio Braziliense", domain: "www.correiobraziliense.com.br", link: "https://www.correiobraziliense.com.br", published: new Date().toISOString(), footer: "Google News" } },
+  // V9.6.1: mais temas com várias manchetes, como no briefing real (DC, séries, time)
+  { tab: "noticias", progress: "Buscando as notícias de DC...", speech: "Em DC, as duas principais.",
+    card: { kind: "news", label: "RADAR · DC", title: "DC", footer: "Google Notícias · 2 principais",
+      items: [{ title: "James Gunn deixa presidência do DC Studios para focar na direção", source: "GZH", published: new Date(Date.now() - 3 * 3600e3).toISOString(), link: "https://gauchazh.clicrbs.com.br" }, { title: "Batgirl: JK Simmons pode retornar como Comissário Gordon", source: "Estadão", published: new Date(Date.now() - 26 * 3600e3).toISOString() }] } },
+  { tab: "noticias", progress: "Buscando as notícias de Palmeiras...", speech: "Em Palmeiras, as duas principais.",
+    card: { kind: "news", label: "RADAR · PALMEIRAS", title: "Palmeiras", footer: "Google Notícias · 2 principais",
+      items: [{ title: "Palmeiras bate Corinthians novamente e conquista o Brasileirão sub-20", source: "Palmeiras", published: new Date(Date.now() - 50 * 60e3).toISOString() }, { title: "Ao vivo: Palmeiras x Coritiba | Rodada 37 do Brasileirão", source: "ge", published: new Date(Date.now() - 5 * 3600e3).toISOString() }] } },
   { tab: "saude", progress: "Organizando prioridades...", speech: "Seus dados de saúde estão disponíveis sob demanda.",
     card: { kind: "health", label: "SAÚDE · LEITURA DE DADOS", title: "Observações disponíveis", chip: "sob demanda", text: "Por privacidade, não leio detalhes de saúde automaticamente. Peça \"meus dados de saúde\" quando quiser.", footer: "20 leituras sensíveis preservadas" } },
 ];
@@ -73,6 +80,13 @@ function Demo() {
   const [cards, setCards] = useState([]);
   const [run, setRun] = useState(0);
   const skipRef = React.useRef(null);
+
+  // V9.6.1: /briefing-demo.html?fim abre direto na tela final (resumo), sem esperar a sequência inteira
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("fim")) return;
+    const closing = "Hoje, leve um guarda-chuva e mantenha o foco no essencial.";
+    setBriefing({ phase: "done", mode: "morning", title: "BRIEFING", cards: SEGMENTS.map((s) => s.card), readiness: READINESS, closing });
+  }, []);
 
   useEffect(() => {
     if (!run) return undefined;

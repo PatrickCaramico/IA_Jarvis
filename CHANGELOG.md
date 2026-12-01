@@ -21,6 +21,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Agora só roda um Iniciar e um guardião por vez,** e o guardião religa no máximo 3 vezes em 10 minutos. Depois disso ele para e avisa na central quando o JARVIS voltar.
 - O Parar-JARVIS também solta a trava, para o próximo Iniciar ligar na hora.
 
+**📰 Tela final do briefing mais fácil de ler**
+- **Antes:** o resumo era uma grade só, e as notícias ficavam cortadas em uma linha, com um logo grande e sem hora.
+- **Agora:** "Seu dia" (clima, agenda, e-mail, tarefas) fica à esquerda e o **Radar de notícias** à direita, com as manchetes agrupadas por tema, em até 2 linhas, com a fonte, a hora ("há 2 h") e o link para a matéria. Dá para esconder um tema inteiro no ✕ ou no GERENCIAR HUD.
+
+**🗣 Siglas ditas do jeito certo**
+- Antes a voz lia "IA" como "ia" (do verbo ir). **Agora ela soletra: "I.A"**, e também PC, CPU, USB, API, TI, PIB, INSS e outras. Na tela continua aparecendo "IA". A tabela fica em `backend/modules/pronuncia.py` e é fácil de ampliar.
+
 **⏱ Quanto cada resposta demora, por etapa**
 - Cada pedido deixa uma linha no `jarvis.log` com o tempo da habilidade, da IA (primeiro trecho e completa) e da primeira fala. As médias aparecem no `/api/health`.
 
