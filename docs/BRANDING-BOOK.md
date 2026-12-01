@@ -445,6 +445,8 @@ O âmbar do foco é o mesmo Âmbar Sentinela: "olhe aqui". Cada pessoa tem as pr
 
 **V9.6 — três hábitos novos de mordomo.** "Onde guardei" (📦: lembra onde o senhor deixou as coisas e diz quando foi), "me avisa quando" (🔔: avisa uma vez quando um programa fecha, o download termina ou o processador baixa, e esquece) e "manda pro celular" (📲: a última resposta vira notificação). O tom é o de sempre: frase curta, "senhor", e nunca diz que fez o que não fez ("Não encontrei o OBS aberto, senhor.", "Ainda não tenho uma resposta recente para enviar, senhor."). Na mesma linha, quando o Windows o desativa na inicialização, ele avisa em âmbar em Configurações › Inicialização ("O Windows desativou o JARVIS…") em vez de mostrar "Sempre ligado" marcado.
 
+**V9.6.1 — antecipar sem agir sozinho.** Quando o senhor comenta uma tarefa com prazo ("preciso ligar pro dentista essa semana"), o JARVIS oferece o lembrete (💬 "Quer que eu crie um lembrete para quinta às 09:00, senhor?") e só cria depois do "sim"; no máximo uma oferta a cada meia hora, para não virar insistência. "Guarda meu trabalho" (🗂) e "volta pro projeto" seguem o mesmo tom: dizem o que guardaram e o que não deu. A retrospectiva da semana chega sozinha na sexta à tarde, em até três frases, e só fala de gastos quando passaram do normal.
+
 ### Como a Alexa: voz, pesquisa, alarmes e atualização (V5.1)
 
 **"Jarvis" com a central aberta.** Além da tela de bloqueio, a central também escuta a palavra de
