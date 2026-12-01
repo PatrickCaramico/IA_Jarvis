@@ -99,6 +99,13 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
         raise AssertionError("teste tentou gravar no registro do Windows")
 
     monkeypatch.setattr(autostart, "_write_approved", _no_registry_write)
+    # V9.6.1: a entrada reserva (HKCU\\...\\Run) fica num registro falso, em memória
+    fake_run: dict = {}
+    monkeypatch.setattr(autostart, "_read_run", lambda: fake_run.get("cmd"))
+    monkeypatch.setattr(autostart, "_write_run",
+                        lambda cmd: fake_run.pop("cmd", None) if cmd is None else fake_run.__setitem__("cmd", cmd))
+    monkeypatch.setattr(autostart, "_read_run_approved", lambda: None)
+    monkeypatch.setattr(autostart, "_write_run_approved", _no_registry_write)
     device_access.reset_for_tests()  # V7.6: cache em memória dos aparelhos
     from modules import lock_key
     from skills import modo_gravar

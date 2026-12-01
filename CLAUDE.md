@@ -54,7 +54,9 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   `scripts/socorro_subida.py` lê o motivo e resolve (biblioteca faltando: instala e religa). V9.6.1 (avalanche de
   26/11): só um Iniciar por vez (`logs\iniciar.lock`, um `mkdir` no começo do `.bat`), só um guardião
   (`logs/guardiao.lock`) e religadas contadas para todos em `logs/guardiao.religadas` (3 em 10 min; depois desiste e
-  o backend avisa ao voltar). Quem liga processo de subida respeita essas travas. Mudou o `.bat`? Mantenha CRLF (há teste) e não use `echo texto%var%> arquivo` (vira `2>`).
+  o backend avisa ao voltar). Quem liga processo de subida respeita essas travas. Além do atalho, há o gatilho reserva
+  "JARVIS (reserva)" em `HKCU\...\Run` (`ligar_jarvis.py --logon --via run`: só liga se o atalho não ligou e não
+  estiver desativado), e o `ligar_jarvis.py` anota tudo também em `%LOCALAPPDATA%\JARVIS\ligar.log`, fora do OneDrive. Mudou o `.bat`? Mantenha CRLF (há teste) e não use `echo texto%var%> arquivo` (vira `2>`).
 - `core/safe_io.py`: gravação segura; **`read_json`/`write_json`** (cache por data/tamanho, atômico, guarda cópia
   de arquivo corrompido).
 
