@@ -442,7 +442,9 @@ async def clear_lock_log() -> dict:
 # ------------------------------------------------------------------ V9.3: relatório de segurança
 _PHOTO_RE = re.compile(r"^tentativa_\d{8}_\d{6}\.jpg$")
 SNAP_COOLDOWN_S = 60
-_last_snap = 0.0
+# V9.6.1: "nunca tirou" é -inf. Com 0.0, num PC (ou CI) ligado há menos de 60 s o time.monotonic() ainda era menor que
+# o intervalo e a primeira tentativa de entrar não era registrada.
+_last_snap = float("-inf")
 
 
 def photos_on() -> bool:

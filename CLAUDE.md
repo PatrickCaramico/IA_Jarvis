@@ -13,7 +13,9 @@ cd frontend && npm test                                    # testes do frontend
 ```
 
 Os testes rodam fora do Windows (Linux) desde que as dependências de `backend/requirements.txt` estejam
-instaladas (`pycaw` é só do Windows e pode ficar de fora). O `tests/conftest.py` redireciona TODOS os arquivos
+instaladas (`pycaw` é só do Windows e pode ficar de fora). No PC do usuário, rode com o Python do ambiente do JARVIS
+(`backendenv\Scripts\python.exe -m pytest ...`): o Python do sistema não tem o `icalendar` e 4 testes da agenda
+falhavam só por isso. O `tests/conftest.py` redireciona TODOS os arquivos
 de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entra na lista `_WRITABLE` dele.
 
 ## Convenções do projeto
