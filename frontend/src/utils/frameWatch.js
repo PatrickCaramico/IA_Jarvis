@@ -9,6 +9,23 @@ export const SAMPLE_MS = 3000;
 export const RECHECK_MS = 2 * 60 * 1000;
 const KEY = "jarvis_eco";
 
+// V9.6.0: no celular o modo econômico já começa ligado. Antes o vigia esperava 4 s, media 3 s ruins duas vezes e
+// só então aliviava: nos primeiros ~10 s (justamente quando a central está montando) o orbe girava 19 peças de SVG
+// com brilho a 60 quadros/s e o celular engasgava, às vezes a ponto de a WebView do app desistir de desenhar.
+// A 10 quadros/s o giro lento do orbe é igual no olho. `?eco=0` na URL desliga (diagnóstico).
+export const PHONE_QUERY = "(pointer: coarse) and (max-width: 900px)";
+
+/** Celular (app Android ou tela de toque estreita)? */
+export function isPhoneLike(win = typeof window !== "undefined" ? window : null) {
+  if (!win) return false;
+  if (/JarvisApp\//.test(win.navigator?.userAgent || "")) return true;
+  try {
+    return Boolean(win.matchMedia?.(PHONE_QUERY).matches);
+  } catch {
+    return false;
+  }
+}
+
 /** Nova contagem de medições ruins seguidas, dado o fps medido. */
 export function nextStrikes(strikes, fps) {
   return fps < LOW_FPS ? strikes + 1 : 0;
@@ -54,6 +71,10 @@ export function startFrameWatch() {
     remembered = sessionStorage.getItem(KEY) === "1";
   } catch {
     remembered = false;
+  }
+  if (isPhoneLike(window)) {
+    document.documentElement.classList.add("is-eco"); // sem gravar: a lembrança é só de quem foi medido lento
+    return () => {};
   }
   if (remembered) {
     setEco(true);
