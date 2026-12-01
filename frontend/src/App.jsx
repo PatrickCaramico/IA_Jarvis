@@ -31,6 +31,7 @@ import { API_URL, BACKEND_ON_THIS_PC, api, clientId, getJarvisToken, hasMemoryTo
 import { enqueueHere, stopSpeech } from "./utils/speakHere.js";
 import { applyAccessibility, applyBackground, applyFanMode, applyTheme } from "./utils/theme.js";
 import { IS_DESKTOP_APP, IS_JARVIS_APP } from "./utils/device.js";
+import { canDrag } from "./utils/touchDrag.js";
 import { CLOUD_AVAILABLE, cloudRequested, isPhone, setCloudToken } from "./utils/cloudApi.js";
 import { installCloudShim } from "./utils/cloudShim.js";
 import { holoCommand, holoIntent, holoQuestion, quickQuestion, quizLetter, savedHoloIntent } from "./utils/holoIntent.js";
@@ -3696,7 +3697,8 @@ export default function App() {
           <div
             className="widget-workspace-toolbar hud-panel"
             onPointerDown={(event) => {
-              if (event.button !== 0 || event.target.closest("button") || item.maximized) return;
+              // V9.6.0: janela flutuante só anda com o mouse (no dedo o gesto é rolagem)
+              if (!canDrag(event) || event.target.closest("button") || item.maximized) return;
               const element = document.getElementById(item.id);
               const rect = element?.getBoundingClientRect();
               if (!rect) return;
@@ -3808,6 +3810,7 @@ export default function App() {
             <div
               className="absolute bottom-0 right-0 h-4 w-4 cursor-se-resize"
               onPointerDown={(event) => {
+                if (!canDrag(event)) return; // V9.6.0: redimensionar só com o mouse
                 event.stopPropagation();
                 const element = document.getElementById(item.id);
                 const rect = element?.getBoundingClientRect();

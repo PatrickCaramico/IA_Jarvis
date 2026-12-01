@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { canDrag } from "../utils/touchDrag.js";
 import WaterPanel from "./WaterPanel.jsx";
 import BriefingCard from "./BriefingCard.jsx";
 
@@ -164,7 +165,8 @@ export default function ReactiveCard({ card, api }) {
 
   // Lógica de arraste e reposicionamento livre na tela
   const handleDragStart = (e) => {
-    if (e.button !== 0 || e.target.closest("button") || e.target.closest("input") || e.target.closest("a")) return;
+    // V9.6.0: no dedo e no celular o cartão não se solta do chat (o toque era para rolar)
+    if (!canDrag(e) || e.target.closest("button") || e.target.closest("input") || e.target.closest("a")) return;
     e.preventDefault();
 
     const el = cardRef.current;

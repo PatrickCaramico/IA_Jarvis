@@ -17,6 +17,7 @@ import { OrbTelemetry, StateHint } from "./HudCenter.jsx";
 import { micCaption } from "../utils/hudCenter.js";
 import { wasStreamed } from "../utils/streamState.js";
 import { copyText } from "../utils/copyText.js";
+import { canDrag } from "../utils/touchDrag.js";
 import FanNewsWidget from "./FanNewsWidget.jsx";
 import FanScoreWidget from "./FanScoreWidget.jsx";
 import FanMatchBanner from "./FanMatchBanner.jsx";
@@ -373,7 +374,8 @@ function Panel({ id, title, tag, className = "", onMoveToSecondary, children }) 
   posRef.current = pos;
 
   const handleDragStart = (e) => {
-    if (e.button !== 0 || e.target.closest("button") || e.target.closest("input")) return;
+    // V9.6.0: no dedo e no celular o cabeçalho não solta o painel (o toque era para rolar a página)
+    if (!canDrag(e) || e.target.closest("button") || e.target.closest("input")) return;
     e.preventDefault();
 
     const panelEl = panelRef.current;
@@ -427,6 +429,7 @@ function Panel({ id, title, tag, className = "", onMoveToSecondary, children }) 
   };
 
   const handleResizeStart = (e) => {
+    if (!canDrag(e)) return; // V9.6.0: redimensionar também só com o mouse
     e.stopPropagation();
     e.preventDefault();
     const startX = e.clientX;

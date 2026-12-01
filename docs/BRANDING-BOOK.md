@@ -441,6 +441,8 @@ O âmbar do foco é o mesmo Âmbar Sentinela: "olhe aqui". Cada pessoa tem as pr
 **No código:** `mobile/android/`, `backend/routes/mobile.py`, `frontend/src/components/MobileAppQr.jsx`,
 `NewProfileScreen.jsx`, `ProfileWelcome.jsx`, `frontend/src/profiles.css` e `frontend/src/accessibility.css`.
 
+**V9.6 — celular fluido e firme.** No toque nada se solta: painéis e cartões (clima, timer) só viram janela arrastável com o mouse no PC; no celular o dedo rola a página, que só anda de cima para baixo (sem puxar para o lado, sem o "elástico" do Android e sem zoom no app). O orbe já abre no modo econômico (10 quadros/s, igual no olho) e a vinheta e o fundo fixo da planta saem da rolagem. No PC, nada muda.
+
 ### Como a Alexa: voz, pesquisa, alarmes e atualização (V5.1)
 
 **"Jarvis" com a central aberta.** Além da tela de bloqueio, a central também escuta a palavra de

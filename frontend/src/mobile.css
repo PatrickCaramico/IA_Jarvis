@@ -215,3 +215,22 @@
 
 /* V6.8: link aberto por um agente (quando o navegador bloqueia a janela nova) */
 .notice-toast.agent-link { top: 132px; text-decoration: none; cursor: pointer; border-color: #67e8f9; color: #e0fbff; pointer-events: auto; }
+
+/* ==========================================================
+   V9.6.0: celular fluido e sem "arrastar tudo"
+   - a página só rola de cima para baixo: nada de puxar a tela para o lado nem o "elástico" lateral
+     (as faixas que rolam de lado — frases DIGA, cards do briefing — continuam rolando por dentro);
+   - o fundo da planta deixa de ser "fixo" (background-attachment: fixed obrigava o celular a repintar a tela
+     inteira a cada passo da rolagem; a central já tem o mesmo fundo, então o olho não vê diferença);
+   - a vinheta da central (sombra interna de 140 px numa página de mais de 2.000 px de altura) sai no celular:
+     era a pintura mais cara da rolagem e nas bordas da tela pequena quase não aparecia;
+   - cabeçalhos dos painéis e cartões sem a "mãozinha" de arrastar (no celular eles não se soltam mais:
+     utils/touchDrag.js) e com toque de rolagem.
+   ========================================================== */
+@media (max-width: 760px) {
+  html { overflow-x: hidden; overscroll-behavior-x: none; }
+  body { overflow-x: clip; }
+  html[data-bg] body, [data-bg="blueprint"] body, [data-sky="space"] body { background-attachment: scroll; }
+  [data-bg="blueprint"] .hl-root, [data-bg="blueprint"][data-mode="fan"] .hl-root { box-shadow: none; }
+  .hl-panel-head, .rc-head { cursor: default !important; touch-action: pan-y; }
+}
