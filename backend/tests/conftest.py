@@ -64,6 +64,7 @@ _WRITABLE_SKILLS = (
     ("skills.modo_gravar", "_PATH", "gravacoes.json"),  # V9.4
     ("skills.onde_guardei", "_PATH", "objetos.json"),  # V9.6
     ("skills.me_avisa", "_PATH", "vigias.json"),  # V9.6
+    ("skills.projeto", "_PATH", "projetos.json"),  # V9.6.1
 )
 
 

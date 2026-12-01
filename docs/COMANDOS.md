@@ -649,6 +649,14 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 |---|---|
 | "Manda isso pro celular" / "me manda no celular" / "joga isso no meu celular" / "envia essa resposta pro celular" | Manda a última resposta do JARVIS (a de antes deste pedido) como notificação no celular pareado: sem markdown, até ~1500 caracteres, com o link no fim se a resposta abriu um, e o título "Sobre: <o que o senhor pediu>". Resposta mais velha que 2 horas ou nenhuma: "Ainda não tenho uma resposta recente para enviar, senhor." Sem celular pareado: avisa para parear em Configurações. Pedido feito pelo próprio celular: "O senhor já está com a resposta no celular." Não vale com a central bloqueada. "Manda mensagem pro João" continua no WhatsApp. Skill `manda_pro_celular` (`skills/manda_celular.py`). |
 
+**Guarda meu trabalho (V9.6.1)**
+
+| Diga | O que acontece |
+|---|---|
+| "Guarda meu trabalho como estudo" (ou só "guarda meu trabalho", que vira "trabalho") | Guarda um retrato do momento: as janelas e posições (como o "salva esse layout"), as abas do navegador do JARVIS (como o "salva as abas") e a música que está tocando no Spotify, com o ponto da música. Diz o que conseguiu guardar. Skill `guardar_trabalho` (`skills/projeto.py`). |
+| "Volta pro projeto estudo" / "retoma o trabalho estudo" | Remonta as janelas, reabre as abas e volta a música do mesmo ponto; o que não der, ele diz. "Volta pro trabalho" sem nome só vale se houver um trabalho chamado "trabalho". Skill `voltar_projeto`. |
+| "Quais trabalhos eu guardei?" | Lista os nomes. Skill `listar_trabalhos`. |
+
 **Intenção vira oferta (V9.6.1)**
 
 | Diga | O que acontece |
