@@ -59,6 +59,7 @@ PERSONAL_FILES: tuple[tuple[str, str, str], ...] = (
     ("shopping", "_PATH", "compras.json"),            # V6.0: lista de compras
     ("wellbeing", "_PATH", "humor.json"),             # V6.7: registro de humor
     ("agents", "_PATH", "lugares.json"),              # V6.8: lugares do agente de rotas
+    ("skills.onde_guardei", "_PATH", "objetos.json"),  # V9.6: onde cada pessoa guardou as coisas
 )
 
 _lock = threading.RLock()
@@ -87,11 +88,16 @@ def _save(data: dict[str, Any]) -> None:
     replace_file(tmp, REGISTRY_PATH)  # V8.3.2: resiste ao OneDrive
 
 
+def module_of(module_name: str):
+    """V9.6: "prefs" = modules.prefs; com ponto ("skills.onde_guardei"), o caminho completo (arquivos das Skills)."""
+    return importlib.import_module(module_name if "." in module_name else f"modules.{module_name}")
+
+
 def _point_modules_to(profile_id: str) -> None:
     base = _base(profile_id)
     for module_name, attr, filename in PERSONAL_FILES:
         try:
-            module = importlib.import_module(f"modules.{module_name}")
+            module = module_of(module_name)
         except Exception:  # noqa: BLE001 - módulo opcional (ex.: sem dependência instalada)
             continue
         if hasattr(module, attr):

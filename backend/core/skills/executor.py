@@ -155,7 +155,9 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
     ms = int((time.monotonic() - started) * 1000)
     registry.record(name, True, ms)
     if ctx.depth == 0 and result.ok and not result.pending:  # V9.4: só o que o usuário pediu (não as subchamadas)
-        notify({"kind": "skill", "name": name, "args": clean, "message": ctx.message, "origin": ctx.origin})
+        # V9.6: com a url aberta, para o "manda isso pro celular" levar o link junto
+        notify({"kind": "skill", "name": name, "args": clean, "message": ctx.message, "origin": ctx.origin,
+                "url": result.url or ""})
     log.info("skill=%s origin=%s permission=%s status=ok ms=%d", name, ctx.origin, sk.permission.value, ms)
     if result.url:
         try:

@@ -69,6 +69,14 @@ def add_conversation(user: str, assistant: str) -> None:
     memory_index.add_conversation(user, assistant)
 
 
+def last_exchange() -> Optional[dict[str, Any]]:
+    """V9.6: a última troca gravada ({"user", "assistant", "at"}) ou None. O turno só grava a troca no fim, então
+    durante um pedido isto é a resposta ANTERIOR (usado pelo "manda isso pro celular")."""
+    items = _load().get("conversation") or []
+    last = items[-1] if items else None
+    return dict(last) if isinstance(last, dict) else None
+
+
 def clear_conversation(scope: str = "today") -> int:
     """V6.5.16: apaga a conversa guardada ("today" = só a de hoje; "all" = todo o período).
     Fatos, preferências e rotina (o que o JARVIS sabe sobre você) ficam. Devolve quantas trocas saíram."""

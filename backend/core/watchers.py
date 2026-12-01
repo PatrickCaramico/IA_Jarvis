@@ -236,17 +236,25 @@ async def triggers_watcher_loop() -> None:
             )
             await _maybe_suggest_routine(p)
             for alert in alerts:
-                text = TRIGGER_LOCKED_TEXT if access.is_restricted() else alert["text"]
-                await asyncio.to_thread(event_log.add, "trigger", alert["kind"], alert["text"])
-                await runtime.manager.broadcast({"type": "alert", "text": text, "trigger": alert["kind"]})
-                runtime.notify("trigger", "Aviso do JARVIS", alert["text"])
-                if not prefs.is_silent_mode() and not triggers.is_quiet(datetime.now(triggers.SP_TZ)):
-                    runtime.track(speech.say_quietly(text))
+                await deliver_alert(alert["kind"], alert["text"])
         except asyncio.CancelledError:
             break
         except Exception as exc:  # noqa: BLE001
             log.warning("Erro em triggers_watcher_loop: %s", exc)
             await asyncio.sleep(60)
+
+
+async def deliver_alert(kind: str, text: str) -> None:
+    """Entrega um aviso: registro, tela, celular e voz (fora do modo silencioso e do horário de silêncio).
+
+    V9.6: saiu do triggers_watcher_loop para os vigias do "me avisa quando" (skills/me_avisa.py) usarem o mesmo
+    caminho. Com a central bloqueada, a tela e a voz dizem só que há um aviso (TRIGGER_LOCKED_TEXT)."""
+    shown = TRIGGER_LOCKED_TEXT if access.is_restricted() else text
+    await asyncio.to_thread(event_log.add, "trigger", kind, text)
+    await runtime.manager.broadcast({"type": "alert", "text": shown, "trigger": kind})
+    runtime.notify("trigger", "Aviso do JARVIS", text)
+    if not prefs.is_silent_mode() and not triggers.is_quiet(datetime.now(triggers.SP_TZ)):
+        runtime.track(speech.say_quietly(shown))
 
 
 async def _maybe_suggest_routine(p: dict) -> None:
