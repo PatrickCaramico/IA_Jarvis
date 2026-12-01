@@ -26,6 +26,7 @@ export const GROUPS = {
   ideias: { label: "Bloco de ideias", icon: "💡", order: 19 }, // V9.5.6
   onde_guardei: { label: "Onde guardei", icon: "📦", order: 20 }, // V9.6
   me_avisa: { label: "Me avisa quando", icon: "🔔", order: 21 }, // V9.6
+  manda_celular: { label: "Manda pro celular", icon: "📲", order: 22 }, // V9.6
   inicializacao: { label: "Inicialização", icon: "🚀", order: 70 },
   microfone: { label: "Microfone", icon: "🎙", order: 65 },
   habilidades: { label: "Central", icon: "⚡", order: 80 },

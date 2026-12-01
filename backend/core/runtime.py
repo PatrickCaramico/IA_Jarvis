@@ -221,7 +221,7 @@ def _ensure_feed() -> None:
 
 
 def notify(kind: str, title: str, body: str) -> dict:
-    """Guarda um aviso para o celular. kind: reminder | water | trigger | fan | news."""
+    """Guarda um aviso para o celular. kind: reminder | water | trigger | fan | news | handoff (V9.6)."""
     _ensure_feed()
     item = {"id": next(_notify_ids), "ts": time.time(), "kind": kind, "title": title, "body": (body or "").strip()}
     NOTIFY_FEED.append(item)
