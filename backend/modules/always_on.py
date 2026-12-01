@@ -28,6 +28,7 @@ SCRIPTS = ROOT / "scripts"
 LOGS = ROOT / "logs"
 BEAT_PATH = LOGS / "guardiao.beat"
 STARTING_FLAG = LOGS / "iniciando.flag"
+GAVE_UP_PATH = LOGS / "guardiao.desistiu"  # V9.6.1: o guardião desistiu de religar (scripts/guardiao.py)
 BEAT_STALE_S = 120          # o guardião escreve o sinal a cada 10 s
 STARTING_GRACE_S = 300      # o Iniciar-JARVIS.bat ainda está ligando/atualizando
 GUARDIAN_FIRST_CHECK_S = 180  # o Iniciar liga o guardião logo depois do backend: dá tempo antes de conferir
@@ -143,6 +144,24 @@ def ensure_guardian(now: Optional[float] = None) -> bool:
     return True
 
 
+def report_guardian_gave_up() -> bool:
+    """V9.6.1: o guardião desistiu de religar (o JARVIS caiu várias vezes seguidas) e deixou um aviso. Com o backend
+    fora do ar ele não tinha a quem avisar: o aviso vira um evento visível na central assim que o JARVIS volta."""
+    try:
+        text = GAVE_UP_PATH.read_text(encoding="utf-8").strip()
+    except OSError:
+        return False
+    from modules import event_log
+
+    log.warning("O guardião tinha desistido de religar: %s", text)
+    event_log.add("warning", "O JARVIS caiu várias vezes seguidas", text)
+    try:
+        GAVE_UP_PATH.unlink()
+    except OSError:
+        log.exception("Não consegui apagar o aviso do guardião")
+    return True
+
+
 def status() -> dict:
     data = prefs.get_all()
     return {
@@ -161,6 +180,10 @@ async def always_on_loop() -> None:
         await asyncio.to_thread(ensure_autostart)
     except Exception:  # noqa: BLE001 - não derruba o serviço; tenta de novo no próximo início
         log.exception("Sempre ligado: falha ao conferir o atalho da Inicialização")
+    try:
+        await asyncio.to_thread(report_guardian_gave_up)
+    except Exception:  # noqa: BLE001 - só um aviso; não derruba o serviço
+        log.exception("Sempre ligado: falha ao ler o aviso do guardião")
     started = time.monotonic()
     while True:
         try:

@@ -237,6 +237,31 @@ def now_playing() -> dict:
     return parse_now_playing(response.status_code, response.json() if response.status_code != 204 else None)
 
 
+def playback_snapshot() -> dict | None:
+    """V9.6.1: o que está tocando, para retomar depois ("guarda meu trabalho"): faixa, playlist/álbum e posição.
+    None quando nada está tocando."""
+    response = _request("GET", "/me/player")
+    if response.status_code == 204:
+        return None
+    data = response.json() or {}
+    item = data.get("item") or {}
+    if not data.get("is_playing") or not item.get("uri"):
+        return None
+    return {"track_uri": item["uri"], "context_uri": (data.get("context") or {}).get("uri") or "",
+            "position_ms": int(data.get("progress_ms") or 0), "title": item.get("name") or "",
+            "artist": ", ".join(a.get("name", "") for a in item.get("artists", []) if a.get("name"))}
+
+
+def resume_snapshot(snap: dict) -> None:
+    """V9.6.1: volta a tocar o que o playback_snapshot guardou, do mesmo ponto."""
+    body: dict = {"position_ms": int(snap.get("position_ms") or 0)}
+    if snap.get("context_uri"):
+        body.update(context_uri=snap["context_uri"], offset={"uri": snap["track_uri"]})
+    else:
+        body["uris"] = [snap["track_uri"]]
+    _play(body)
+
+
 def find_track(query: str) -> dict | None:
     """V8.14.1: a primeira faixa da busca (ou None)."""
     response = _request("GET", "/search", params={"q": query.strip(), "type": "track", "limit": 1})

@@ -12,6 +12,11 @@ _WRITABLE = (
     ("fan_mode", "NEWS_CACHE_FILE", "fan_news_cache.json"),
     ("lock_log", "LOG_PATH", "lock_log.json"),
     ("lock_pin", "PIN_PATH", "lock_pin.json"),
+    # V9.6.1: o rosto cadastrado de verdade também fica fora. Antes, no PC do dono (com rosto), a central ficava
+    # travada nos testes de rota (403) e eles só passavam no CI, onde não há rosto.
+    ("face", "PHOTO_PATH", "profile.jpg"),
+    ("face", "META_PATH", "profile.json"),
+    ("lock_log", "INTRUDERS_DIR", "intrusos"),
     ("water", "DATA_FILE", "water_log.json"),
     ("reminders", "_REMINDERS_PATH", "lembretes.json"),
     ("alarms", "_PATH", "alarmes.json"),
@@ -64,6 +69,7 @@ _WRITABLE_SKILLS = (
     ("skills.modo_gravar", "_PATH", "gravacoes.json"),  # V9.4
     ("skills.onde_guardei", "_PATH", "objetos.json"),  # V9.6
     ("skills.me_avisa", "_PATH", "vigias.json"),  # V9.6
+    ("skills.projeto", "_PATH", "projetos.json"),  # V9.6.1
 )
 
 

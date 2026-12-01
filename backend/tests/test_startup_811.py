@@ -110,7 +110,9 @@ def test_guardian_backs_off_and_has_a_ceiling():
         if g.should_revive(False, t, None):
             revived.append(t)
         t += guardiao.CHECK_EVERY_S
-    assert len(revived) == guardiao.MAX_PER_HOUR
+    # V9.6.1: o teto agora é 3 em 10 min (antes 4 por hora); depois disso o guardião desiste e avisa
+    assert len(revived) == min(guardiao.MAX_PER_HOUR, guardiao.MAX_IN_WINDOW)
+    assert g.gave_up and g.notice
     gaps = [b - a for a, b in zip(revived, revived[1:])]
     assert gaps == sorted(gaps) and gaps[0] >= guardiao.COOLDOWNS_S[0]
 

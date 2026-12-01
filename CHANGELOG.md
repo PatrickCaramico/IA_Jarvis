@@ -2,6 +2,28 @@
 
 Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
+## 9.6.1 — 30 de novembro de 2026
+
+**💬 Ele oferece o lembrete quando o senhor comenta uma tarefa**
+- **"Preciso ligar pro dentista essa semana"** → "Quer que eu crie um lembrete para quinta às 09:00, senhor?" Só cria depois do "sim".
+- No máximo uma oferta a cada meia hora. "Preciso ir…" e desabafos não viram oferta.
+
+**🗂 "Guarda meu trabalho" e "volta pro projeto"**
+- **"Guarda meu trabalho como estudo"** guarda as janelas e posições, as abas do navegador do JARVIS e a música do Spotify no ponto em que estava.
+- **"Volta pro projeto estudo"** devolve tudo. O que não der, ele diz.
+
+**📅 Retrospectiva da semana**
+- O "resumo da semana" também conta as ideias anotadas e avisa quando os gastos passaram do normal.
+- **Chega sozinho na sexta, a partir das 17 h,** uma vez por semana, em até três frases.
+
+**🛡️ Nunca mais a avalanche de 26/11**
+- Antes, vários guardiões ficavam vivos ao mesmo tempo e cada um religava o JARVIS por cima do outro: em 26/11 foram 116 aberturas em 50 minutos, até faltar memória e o PC reiniciar.
+- **Agora só roda um Iniciar e um guardião por vez,** e o guardião religa no máximo 3 vezes em 10 minutos. Depois disso ele para e avisa na central quando o JARVIS voltar.
+- O Parar-JARVIS também solta a trava, para o próximo Iniciar ligar na hora.
+
+**⏱ Quanto cada resposta demora, por etapa**
+- Cada pedido deixa uma linha no `jarvis.log` com o tempo da habilidade, da IA (primeiro trecho e completa) e da primeira fala. As médias aparecem no `/api/health`.
+
 ## 9.6.0 — 30 de novembro de 2026
 
 **📦 "Onde guardei?"**

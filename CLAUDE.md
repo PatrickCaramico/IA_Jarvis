@@ -13,7 +13,9 @@ cd frontend && npm test                                    # testes do frontend
 ```
 
 Os testes rodam fora do Windows (Linux) desde que as dependências de `backend/requirements.txt` estejam
-instaladas (`pycaw` é só do Windows e pode ficar de fora). O `tests/conftest.py` redireciona TODOS os arquivos
+instaladas (`pycaw` é só do Windows e pode ficar de fora). No PC do usuário, rode com o Python do ambiente do JARVIS
+(`backend\venv\Scripts\python.exe -m pytest ...`): o Python do sistema não tem o `icalendar` e 4 testes da agenda
+falhavam só por isso. O `tests/conftest.py` redireciona TODOS os arquivos
 de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entra na lista `_WRITABLE` dele.
 
 ## Convenções do projeto
@@ -49,7 +51,10 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   `/api/system/update/status`, regra em `frontend/src/utils/updateCheck.js`). O `Parar-JARVIS.bat` encerra o
   guardião primeiro. V9.5.2: o `.bat` reinstala as bibliotecas quando o `requirements.txt` muda (hash em
   `venv\.jarvis-req.sha`), o `run_server.py` grava a queda em `logs/backend-erro.log` e, sem resposta, o
-  `scripts/socorro_subida.py` lê o motivo e resolve (biblioteca faltando: instala e religa). Mudou o `.bat`? Mantenha CRLF (há teste) e não use `echo texto%var%> arquivo` (vira `2>`).
+  `scripts/socorro_subida.py` lê o motivo e resolve (biblioteca faltando: instala e religa). V9.6.1 (avalanche de
+  26/11): só um Iniciar por vez (`logs\iniciar.lock`, um `mkdir` no começo do `.bat`), só um guardião
+  (`logs/guardiao.lock`) e religadas contadas para todos em `logs/guardiao.religadas` (3 em 10 min; depois desiste e
+  o backend avisa ao voltar). Quem liga processo de subida respeita essas travas. Mudou o `.bat`? Mantenha CRLF (há teste) e não use `echo texto%var%> arquivo` (vira `2>`).
 - `core/safe_io.py`: gravação segura; **`read_json`/`write_json`** (cache por data/tamanho, atômico, guarda cópia
   de arquivo corrompido).
 

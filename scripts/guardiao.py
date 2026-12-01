@@ -11,15 +11,25 @@ V9.5.2: também religa quando o JARVIS NUNCA respondeu desde que o guardião lig
 depois de uma atualização) e o Iniciar já terminou: antes só religava quem já tinha estado no ar.
 Também deixa um "sinal de vida" (logs/guardiao.beat): com ele ativo, o ouvido offline não tenta religar junto.
 Registro em logs/guardiao.log.
+
+V9.6.1: a avalanche de 26/11/2026. Cada Iniciar-JARVIS.bat ligava um guardião e só encerrava o do logs/guardiao.pid;
+com vários Iniciar ao mesmo tempo, os guardiões antigos ficavam vivos (79 "Guardião ligado." numa hora). Cada um
+contava as suas 4 religadas por hora, e cada religada abria outro Iniciar, que derrubava o backend que o anterior
+estava subindo e ligava mais um guardião: 116 Iniciar em 50 min, até faltar memória e o PC reiniciar. Agora:
+  - só existe UM guardião (trava em logs/guardiao.lock, que o Windows solta quando o processo morre);
+  - as religadas ficam gravadas em logs/guardiao.religadas e valem para qualquer guardião (no máximo 3 em 10 min e 4
+    por hora); passou disso, o guardião desiste, avisa (logs/guardiao.desistiu, que o backend mostra ao subir) e só
+    volta a religar depois que o JARVIS responder de novo.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
 import time
 from pathlib import Path
-from typing import Optional
+from typing import IO, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -27,12 +37,17 @@ ROOT = Path(__file__).resolve().parents[1]
 LOGS = ROOT / "logs"
 PID_PATH = LOGS / "guardiao.pid"
 BEAT_PATH = LOGS / "guardiao.beat"
+LOCK_PATH = LOGS / "guardiao.lock"  # V9.6.1: só um guardião
+HISTORY_PATH = LOGS / "guardiao.religadas"  # V9.6.1: religadas de todos os guardiões
+GAVE_UP_PATH = LOGS / "guardiao.desistiu"  # V9.6.1: aviso para o backend mostrar ao subir
 STARTING_FLAG = LOGS / "iniciando.flag"
 CHECK_EVERY_S = 10
 DOWN_FOR_S = 45
 STARTING_GRACE_S = 300  # o Iniciar leva até uns minutos (interface nova, dependências)
 COOLDOWNS_S = (60, 300, 900)
 MAX_PER_HOUR = 4
+MAX_IN_WINDOW, WINDOW_S = 3, 600  # V9.6.1: no máximo 3 religadas em 10 min
+LOCK_WAIT_S = 15  # V9.6.1: o Iniciar encerra o guardião antigo e liga o novo logo em seguida
 BEAT_FRESH_S = 60
 NEVER_UP_S = 120  # V9.5.2: o Iniciar terminou e o JARVIS não respondeu em 2 min: religa
 
@@ -42,16 +57,27 @@ log = logging.getLogger("jarvis.guardiao")
 class Guardian:
     """Parte pura: decide quando religar."""
 
-    def __init__(self, started: Optional[float] = None) -> None:
+    def __init__(self, started: Optional[float] = None, history: Optional[Path] = None) -> None:
         self.seen_up = False
         self.started = started if started is not None else time.time()
         self.down_since: Optional[float] = None
-        self.revives: list[float] = []
+        # V9.6.1: as religadas ficam num arquivo (history). Antes ficavam só na memória deste guardião, e cada
+        # guardião novo (um por Iniciar) começava do zero: o limite de 4 por hora virava 4 POR GUARDIÃO.
+        self.history = history
+        self.revives: list[float] = load_history(history, self.started) if history else []
+        self.gave_up = False
+        self.notice: Optional[str] = None  # V9.6.1: o que avisar (uma vez) quando desiste
+
+    def _limit_reached(self, now: float) -> bool:
+        recent = [t for t in self.revives if now - t < WINDOW_S]
+        return len(self.revives) >= MAX_PER_HOUR or len(recent) >= MAX_IN_WINDOW
 
     def should_revive(self, up: bool, now: float, starting_age: Optional[float]) -> bool:
         if up:
-            self.seen_up, self.down_since = True, None
+            self.seen_up, self.down_since, self.gave_up = True, None, False
             return False
+        if self.gave_up:
+            return False  # V9.6.1: desistiu; só volta depois que o JARVIS responder (ou alguém ligar na mão)
         if not self.seen_up:
             # V9.5.2: nunca respondeu desde que o guardião ligou. Antes esperava para sempre (quem liga é o Iniciar);
             # se o JARVIS caiu logo ao subir, ninguém religava. Agora, com o Iniciar já terminado, espera 2 min.
@@ -69,15 +95,73 @@ class Guardian:
         if starting_age is not None and starting_age < STARTING_GRACE_S:
             return False  # ligando/atualizando agora
         self.revives = [t for t in self.revives if now - t < 3600]
-        if len(self.revives) >= MAX_PER_HOUR:
+        if self._limit_reached(now):
+            self.gave_up = True
+            self.notice = (f"O JARVIS não ficou de pé depois de {len(self.revives)} tentativas na última hora; "
+                           "o guardião parou de religar para não travar o PC. Ligue pelo Iniciar-JARVIS.bat "
+                           "e veja o motivo em logs/backend-erro.log.")
             return False
         if self.revives:
             wait = COOLDOWNS_S[min(len(self.revives), len(COOLDOWNS_S)) - 1]
             if now - self.revives[-1] < wait:
                 return False
         self.revives.append(now)
+        if self.history:
+            save_history(self.history, self.revives)
         self.down_since = now  # dá tempo para o Iniciar trabalhar antes de contar de novo
         return True
+
+
+def load_history(path: Path, now: Optional[float] = None) -> list[float]:
+    """V9.6.1: as religadas gravadas (de qualquer guardião), da última hora."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    now = now if now is not None else time.time()
+    return sorted(float(t) for t in data if isinstance(t, (int, float)) and 0 <= now - float(t) < 3600)
+
+
+def save_history(path: Path, revives: list[float]) -> None:
+    try:
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(revives[-20:]), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        log.exception("Não consegui gravar as religadas do guardião")
+
+
+def _lock_file(fh: IO[str]) -> None:
+    """Trava o arquivo aberto sem esperar (OSError se outro processo já travou). O sistema solta a trava quando o
+    processo morre, então uma queda nunca deixa uma trava presa."""
+    if os.name == "nt":
+        import msvcrt
+
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def hold_single(path: Path = LOCK_PATH, wait_s: float = LOCK_WAIT_S, sleep=time.sleep) -> Optional[IO[str]]:
+    """V9.6.1: pega a trava de guardião único. Devolve o arquivo aberto (fica aberto enquanto o guardião vive) ou
+    None se outro guardião já está rodando. Espera um pouco porque o Iniciar encerra o antigo logo antes."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    end = time.monotonic() + wait_s
+    while True:
+        fh = open(path, "a+", encoding="ascii")  # noqa: SIM115 - fica aberto de propósito (é a trava)
+        try:
+            _lock_file(fh)
+            return fh
+        except OSError:
+            fh.close()
+        if time.monotonic() >= end:
+            return None
+        sleep(0.5)
 
 
 def beat_is_fresh(now: Optional[float] = None, path: Path = BEAT_PATH) -> bool:
@@ -101,11 +185,16 @@ def main() -> int:
     LOGS.mkdir(exist_ok=True)
     logging.basicConfig(filename=LOGS / "guardiao.log", level=logging.INFO, encoding="utf-8",
                         format="%(asctime)s %(message)s")
+    lock = hold_single()
+    if lock is None:
+        # V9.6.1: antes cada guardião extra ficava vivo e religava por conta própria (a avalanche de 26/11)
+        log.info("Já existe um guardião rodando; este saiu.")
+        return 0
     try:
         PID_PATH.write_text(str(os.getpid()), encoding="ascii")
     except OSError:
         pass
-    guardian = Guardian()
+    guardian = Guardian(history=HISTORY_PATH)
     log.info("Guardião ligado.")
     while True:
         now = time.time()
@@ -120,6 +209,13 @@ def main() -> int:
                 start_hidden()
             except Exception:  # noqa: BLE001
                 log.exception("Não consegui religar o JARVIS")
+        elif guardian.notice:
+            log.error(guardian.notice)
+            try:
+                GAVE_UP_PATH.write_text(guardian.notice, encoding="utf-8")
+            except OSError:
+                log.exception("Não consegui gravar o aviso do guardião")
+            guardian.notice = None
         time.sleep(CHECK_EVERY_S)
 
 

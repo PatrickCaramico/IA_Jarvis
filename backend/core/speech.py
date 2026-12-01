@@ -81,6 +81,9 @@ async def speak(text: str, release_busy: bool = True, idle_after: bool = True) -
     await runtime.manager.broadcast({"type": "step", "step": "tts", "status": "active"})
 
     async def on_start() -> None:
+        from core import turn_timing
+
+        turn_timing.voice_started()  # V9.6.1: a primeira fala do turno entra na linha de latência
         await runtime.manager.broadcast({"type": "state", "state": "speaking"})
 
     from core import voice_route

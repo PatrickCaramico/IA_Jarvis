@@ -33,7 +33,7 @@ def client(isolated_data, monkeypatch):
     monkeypatch.setattr(tts_module, "stop_playback", lambda: None)
     monkeypatch.setattr(face, "has_profile", lambda: True)
     monkeypatch.setattr(face, "get_name", lambda: "Patrick")
-    monkeypatch.setattr(access_routes, "_last_snap", 0.0)
+    monkeypatch.setattr(access_routes, "_last_snap", float("-inf"))
     session.busy = False
     return TestClient(main.app)
 
@@ -136,7 +136,7 @@ def test_snap_attempt_saves_stranger_photo(isolated_data, monkeypatch):
     monkeypatch.setattr(face, "has_profile", lambda: True)
     monkeypatch.setattr(face, "look_once", lambda refs=None: STRANGER)
     monkeypatch.setattr(runtime, "notify", lambda kind, title, body: notified.append(title))
-    monkeypatch.setattr(access_routes, "_last_snap", 0.0)
+    monkeypatch.setattr(access_routes, "_last_snap", float("-inf"))
     assert prefs.get_all()["lock_save_failed_photo"] is True  # V9.4: vem ligado
     asyncio.run(access_routes.snap_attempt("PIN errado digitado no PC às 10:00."))
     ev = _events()[-1]
@@ -149,7 +149,7 @@ def test_snap_attempt_saves_stranger_photo(isolated_data, monkeypatch):
 def test_snap_attempt_ignores_owner_and_works_without_camera(isolated_data, monkeypatch):
     monkeypatch.setattr(face, "has_profile", lambda: True)
     monkeypatch.setattr(face, "look_once", lambda refs=None: OWNER)
-    monkeypatch.setattr(access_routes, "_last_snap", 0.0)
+    monkeypatch.setattr(access_routes, "_last_snap", float("-inf"))
     asyncio.run(access_routes.snap_attempt("PIN errado"))
     assert _events() == []  # o próprio dono errou o PIN
 
@@ -157,12 +157,12 @@ def test_snap_attempt_ignores_owner_and_works_without_camera(isolated_data, monk
         raise RuntimeError("sem câmera")
 
     monkeypatch.setattr(face, "look_once", broken)
-    monkeypatch.setattr(access_routes, "_last_snap", 0.0)
+    monkeypatch.setattr(access_routes, "_last_snap", float("-inf"))
     asyncio.run(access_routes.snap_attempt("PIN errado"))
     assert _events()[-1]["kind"] == "tentativa" and "photo" not in _events()[-1]
     prefs.update(lock_save_failed_photo=False)
     monkeypatch.setattr(face, "look_once", lambda refs=None: pytest.fail("não devia olhar"))
-    monkeypatch.setattr(access_routes, "_last_snap", 0.0)
+    monkeypatch.setattr(access_routes, "_last_snap", float("-inf"))
     asyncio.run(access_routes.snap_attempt("PIN errado"))  # foto desligada: registra sem olhar
     assert len(_events()) == 2
 
