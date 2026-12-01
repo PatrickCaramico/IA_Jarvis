@@ -46,6 +46,10 @@ _WRITABLE = (
     ("world_data", "_PREFS_PATH", "olho_avisos.json"),
     ("lock_key", "_PATH", "tecla_acesso.json"),  # V9.4
     ("holo_avatar", "_PATH", "avatar_holo.png"),  # V9.4
+    # V9.6: as contas de verdade ficam fora dos testes. Antes, os testes do briefing achavam o token do Spotify do
+    # usuário e PAUSAVAM a música dele a cada rodada da suíte (e falhavam quando havia música tocando).
+    ("spotify", "_TOKEN_PATH", "spotify_token.json"),
+    ("google_calendar", "_TOKEN_PATH", "google_calendar_token.json"),
 )
 # V8.11: arquivos das Skills (módulo completo, em backend/skills/)
 _WRITABLE_SKILLS = (

@@ -89,4 +89,6 @@ def test_musica_rapida_nao_precisa_de_aviso(monkeypatch):
 
 
 def test_sem_spotify_nao_avisa_nem_espera(monkeypatch):
+    # V9.6: "sem Spotify" = nunca configurado. Antes o teste dependia do token real do usuário (que agora fica fora)
+    monkeypatch.setattr(briefing_flow, "_morning_music_skip", lambda: "not_configured")
     assert _cenario(monkeypatch, demora=0.2, trying=False) == ["briefing"]
