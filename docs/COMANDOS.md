@@ -632,6 +632,17 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 | "Esquece onde está o passaporte" / "apaga o registro do passaporte" | ⚠️ Pergunta antes e só apaga depois do "sim". Skill `esquecer_objeto`. |
 | "O que eu já guardei?" / "quais objetos eu guardei?" | Fala até 5 objetos e mostra todos no cartão ONDE GUARDEI. Skill `listar_objetos`. |
 
+**Me avisa quando (V9.6)**
+
+| Diga | O que acontece |
+|---|---|
+| "Me avisa quando o OBS fechar" / "me avisa quando o instalador terminar" | "Combinado, senhor. Aviso quando o OBS fechar." Quando o programa fecha: "Senhor, o OBS foi fechado." (tela, celular e voz fora do silêncio; com a central bloqueada, a fala não diz o nome). Programa que não está aberto: "Não encontrei o OBS aberto, senhor." "Instalador" vigia qualquer setup/instalador aberto. Skill `criar_vigia` (`skills/me_avisa.py`). |
+| "Me avisa quando o download terminar" | Olha a pasta Downloads: avisa quando não há mais arquivo `.crdownload`/`.part`/`.tmp` e o tamanho parou de mudar. "Senhor, o download terminou: filme.mp4." |
+| "Me avisa quando o processador baixar" / "quando a CPU ficar abaixo de 20%" | Avisa quando o uso fica abaixo do limite (padrão 30%) por 30 segundos seguidos. |
+| "O que você está vigiando?" | Fala até 3 vigias e mostra todos no cartão VIGIAS. Skill `listar_vigias`. |
+| "Para de vigiar o download" / "cancela os avisos" | Cancela um ou todos. Sem vigia ativo, "cancela os avisos" continua nos lembretes. Skill `cancelar_vigia`. |
+| Regras | Cada vigia avisa uma vez e some; no máximo 5 ativos; expiram em 6 horas (com um aviso); sobrevivem a reiniciar o JARVIS (`data/vigias.json`). O nome do programa só é comparado com os processos abertos, nunca vira comando. Horário ("me avisa às 15h", "me lembra daqui a 10 minutos") continua nos lembretes. |
+
 **Auto-análise (V9.2)**
 
 | Diga | O que acontece |
