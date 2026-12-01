@@ -113,7 +113,8 @@ def test_guardiao_continua_respeitando_o_teto():
         if g.should_revive(False, t, None):
             revived.append(t)
         t += guardiao.CHECK_EVERY_S
-    assert len(revived) == guardiao.MAX_PER_HOUR
+    # V9.6.1: o teto agora é 3 em 10 min (antes 4 por hora); depois o guardião desiste e avisa
+    assert len(revived) == min(guardiao.MAX_PER_HOUR, guardiao.MAX_IN_WINDOW)
 
 
 # ------------------------------------------------------------------ o .bat
