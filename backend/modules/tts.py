@@ -70,6 +70,11 @@ def _clean_for_speech(text: str) -> str:
     text = re.sub(r"[*_`#>]+", "", text)
     text = re.sub(r"\.{3,}|…", ",", text)  # V6.1: "Olá... tudo bem" soava arrastado; vira uma pausa curta
     text = re.sub(r",\s*,", ",", text)
+    # V9.6.1: siglas soletradas ("IA" vira "I.A"; antes a voz lia "ia", do verbo ir). Só na voz: a tela recebe o
+    # texto antes daqui. Fica neste ponto para valer no PC, na voz pré-gerada do briefing e no celular (/api/tts).
+    from modules import pronuncia
+
+    text = pronuncia.para_fala(text)
     return re.sub(r"\s+", " ", text).strip()
 
 

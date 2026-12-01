@@ -391,7 +391,9 @@ def _news_multi_segment(theme: dict, items: list[dict]) -> dict | None:
         "domain": domain,
         "link": top.get("link", ""),
         "published": top.get("published", ""),
-        "items": [{"title": i["title"], "source": i.get("source", ""), "link": i.get("link", "")} for i in items],
+        # V9.6.1: cada manchete leva a hora dela (o Radar de notícias da tela final mostra "HÁ 2 H" em cada uma)
+        "items": [{"title": i["title"], "source": i.get("source", ""), "link": i.get("link", ""),
+                   "published": i.get("published", "")} for i in items],
         "footer": f"Google Notícias · {len(items)} principais",
     }
     n = len(items)

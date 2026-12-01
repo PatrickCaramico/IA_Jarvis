@@ -4,6 +4,7 @@
  * kind: weather | agenda | email | news | health (manhã), tasks | water (fechamento do "boa noite")
  * e notifications | metrics | commands (telas por assunto: "notificações", "meus dados de saúde", "comandos")
  */
+import { timeAgo } from "../utils/newsRadar.js"; // V9.6.1: a mesma hora do Radar de notícias
 
 const ICONS = {
   weather: "☀", agenda: "▦", email: "✉", news: "◉", health: "♥", tasks: "☑", water: "◍",
@@ -12,15 +13,6 @@ const ICONS = {
 
 const num = (v, digits = 1) =>
   v === null || v === undefined ? "—" : Number(v).toFixed(digits).replace(".", ",");
-
-function timeAgo(iso) {
-  if (!iso) return "";
-  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (Number.isNaN(min)) return "";
-  if (min < 60) return "AGORA";
-  const h = Math.round(min / 60);
-  return h < 24 ? `HÁ ${h} H` : `HÁ ${Math.round(h / 24)} D`;
-}
 
 // Como no vídeo: temperatura e mínima/máxima/sensação à esquerda, chuva e vento numa coluna à direita
 function WeatherBody({ c }) {
@@ -119,7 +111,8 @@ function NewsBody({ c }) {
             <span className="bf-num">{String(i + 1).padStart(2, "0")}</span>
             <span className="bf-li-text">
               <b>{it.title}</b>
-              {it.source && <small>{it.source}</small>}
+              {/* V9.6.1: fonte e hora de cada manchete (antes só a fonte) */}
+              {(it.source || it.published) && <small>{[it.source, timeAgo(it.published)].filter(Boolean).join(" · ")}</small>}
             </span>
           </li>
         ))}

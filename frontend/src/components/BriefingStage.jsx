@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import BriefingCard, { ReadinessPanel } from "./BriefingCard.jsx";
 import { PAUTA_ICON, pautaLabel } from "../utils/lockExtras.js";
+import { dayColumns, newsGroups, splitCards } from "../utils/newsRadar.js";
 
 /**
  * V4.3: palco do briefing "bom dia" / "boa noite" no centro da central.
@@ -131,6 +132,64 @@ function saveHidden(list) {
 // Duração aproximada da fala (~ritmo da voz pt-BR), usada para encher a barra da aba ativa
 const speechMs = (text) => Math.max(1500, (text || "").length * 60);
 
+/**
+ * V9.6.1: Radar de notícias da tela final. Um painel com as manchetes agrupadas por tema: título em até 2
+ * linhas, fonte, hora e link (abre a matéria). No GERENCIAR, cada tema pode ser escondido, como os cartões.
+ */
+function NewsRadar({ groups, managing, isHidden, onToggle }) {
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
+  return (
+    <section className="bf-radar" aria-label="Radar de notícias">
+      <header className="bf-radar-head">
+        <span className="bf-label"><i aria-hidden="true">◉</i> RADAR DE NOTÍCIAS</span>
+        <span className="bf-radar-count">{total} {total === 1 ? "manchete" : "manchetes"} · {groups.length} {groups.length === 1 ? "tema" : "temas"}</span>
+      </header>
+      <div className="bf-radar-scroll">
+        {groups.map((g, gi) => {
+          const off = isHidden(g);
+          return (
+            <div key={g.key} className={`bf-radar-group${off ? " is-hidden" : ""}`} style={{ "--i": gi }}>
+              <div className="bf-radar-topic">
+                <span className="bf-radar-name">{g.topic}</span>
+                <span className="bf-radar-n">{g.items.length}</span>
+                <button
+                  type="button"
+                  className={managing ? "bf-pill bf-radar-toggle" : "bf-slot-hide bf-radar-hide"}
+                  onClick={() => onToggle(g)}
+                  title={off ? "Mostrar este tema" : "Esconder este tema"}
+                >
+                  {managing ? (off ? "ESCONDIDO" : "VISÍVEL") : "✕"}
+                </button>
+              </div>
+              <ol className="bf-radar-list">
+                {g.items.map((it, i) => {
+                  const meta = [it.source, it.when].filter(Boolean).join(" · ");
+                  const body = (
+                    <>
+                      <span className="bf-radar-title">{it.title}</span>
+                      {meta && <small className="bf-radar-meta">{meta}</small>}
+                      {it.link && <span className="bf-radar-go" aria-hidden="true">↗</span>}
+                    </>
+                  );
+                  return (
+                    <li key={i} className="bf-radar-item">
+                      {it.link ? (
+                        <a href={it.link} target="_blank" rel="noopener noreferrer" title="Abrir a matéria">{body}</a>
+                      ) : (
+                        <div>{body}</div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function DoneRow({ briefing, onClose, onSay }) {
   const [hidden, setHidden] = useState(loadHidden);
   const [managing, setManaging] = useState(false);
@@ -138,6 +197,8 @@ function DoneRow({ briefing, onClose, onSay }) {
   const cards = briefing.cards || [];
   const hiddenHere = cards.filter((c) => hidden.includes(cardKey(c)));
   const visible = managing ? cards : cards.filter((c) => !hidden.includes(cardKey(c)));
+  const { day, news } = splitCards(visible);
+  const groups = newsGroups(news);
 
   const toggle = (c) => {
     const key = cardKey(c);
@@ -170,43 +231,54 @@ function DoneRow({ briefing, onClose, onSay }) {
           </button>
           <button type="button" className="bf-close" onClick={onClose} title="Fechar o briefing">✕</button>
         </div>
-        {/* V6.6.4: no PC, colunas pela quantidade de assuntos para caber em 2 fileiras (8 -> 4x2, 10 -> 5x2) */}
-        <div className="bf-row" style={{ "--bf-cols": Math.min(5, Math.max(2, Math.ceil(visible.length / 2))) }}>
-          {visible.map((c, i) => {
-            const isHidden = hidden.includes(cardKey(c));
-            return (
-              <div key={`${cardKey(c)}-${i}`} className={`bf-slot${isHidden ? " is-hidden" : ""}`} style={{ "--i": i }}>
-                {/* div, não button: o card de notícia tem o link "Abrir matéria" dentro */}
-                <div
-                  role="button"
-                  tabIndex={0}
-                  className="bf-slot-open"
-                  onClick={(e) => {
-                    if (e.target.closest("a")) return;
-                    if (managing) toggle(c);
-                    else setFocus(c);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter" && e.key !== " ") return;
-                    e.preventDefault();
-                    if (managing) toggle(c);
-                    else setFocus(c);
-                  }}
-                  title={managing ? (isHidden ? "Mostrar este card" : "Esconder este card") : "Ampliar"}
-                >
-                  <BriefingCard card={c} mini />
+        {/* V9.6.1: "Seu dia" à esquerda e o "Radar de notícias" à direita (antes tudo numa grade só, com as
+            manchetes cortadas). Sem notícias, a grade ocupa a largura toda, como antes. */}
+        <div className={`bf-done-body${groups.length ? " has-radar" : ""}`}>
+          {/* V6.6.4: no PC, colunas pela quantidade de assuntos para caber em 2 fileiras (8 -> 4x2, 10 -> 5x2) */}
+          <div
+            className="bf-row"
+            aria-label="Seu dia"
+            style={{ "--bf-cols": groups.length ? dayColumns(day.length) : Math.min(5, Math.max(2, Math.ceil(day.length / 2))) }}
+          >
+            {day.map((c, i) => {
+              const isHidden = hidden.includes(cardKey(c));
+              return (
+                <div key={`${cardKey(c)}-${i}`} className={`bf-slot${isHidden ? " is-hidden" : ""}`} style={{ "--i": i }}>
+                  {/* div, não button: o card de notícia tem o link "Abrir matéria" dentro */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    className="bf-slot-open"
+                    onClick={(e) => {
+                      if (e.target.closest("a")) return;
+                      if (managing) toggle(c);
+                      else setFocus(c);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter" && e.key !== " ") return;
+                      e.preventDefault();
+                      if (managing) toggle(c);
+                      else setFocus(c);
+                    }}
+                    title={managing ? (isHidden ? "Mostrar este card" : "Esconder este card") : "Ampliar"}
+                  >
+                    <BriefingCard card={c} mini />
+                  </div>
+                  {managing && (
+                    <span className="bf-slot-badge">{isHidden ? "ESCONDIDO" : "VISÍVEL"}</span>
+                  )}
+                  {!managing && (
+                    <button type="button" className="bf-slot-hide" onClick={() => toggle(c)} title="Esconder este card">
+                      ✕
+                    </button>
+                  )}
                 </div>
-                {managing && (
-                  <span className="bf-slot-badge">{isHidden ? "ESCONDIDO" : "VISÍVEL"}</span>
-                )}
-                {!managing && (
-                  <button type="button" className="bf-slot-hide" onClick={() => toggle(c)} title="Esconder este card">
-                    ✕
-                  </button>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+          {groups.length > 0 && (
+            <NewsRadar groups={groups} managing={managing} isHidden={(g) => hidden.includes(g.key)} onToggle={(g) => toggle(g.card)} />
+          )}
         </div>
         <VoiceHints onSay={onSay} compact />
       </div>
