@@ -34,6 +34,12 @@ def _startup_info() -> dict:
     return startup_timing.info()
 
 
+def _latency_info() -> dict:
+    from core import turn_timing
+
+    return turn_timing.summary()
+
+
 @router.get("/api/health")
 async def health() -> dict:
     provider, personality = prefs.get_llm_config()
@@ -52,6 +58,7 @@ async def health() -> dict:
         "always_on": bool(prefs.get_all().get("always_on", True)),
         "cooldown": {"active": in_cooldown, "remaining": remaining},
         "startup": _startup_info(),  # V9.4.1: quanto tempo levou para ligar (por etapa)
+        "latency": _latency_info(),  # V9.6.1: média das últimas respostas por etapa (só números)
         "services": {
             "ai": bool(settings.OPENAI_API_KEY or settings.ANTHROPIC_API_KEY or settings.GEMINI_API_KEY),
             "microphone": True,

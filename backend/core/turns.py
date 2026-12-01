@@ -30,7 +30,7 @@ from services.llm_orchestrator import (
     friendly_error,
     take_skill_cards,
 )
-from core import briefing_flow, confirm, runtime, session, speech, reactive_cards, turn_queue
+from core import briefing_flow, confirm, runtime, session, speech, reactive_cards, turn_queue, turn_timing
 from core.early_voice import EarlyVoice
 from core.skills import executor as skills_executor
 from core.skills import router as skills_router
@@ -121,7 +121,12 @@ async def handle_restricted_turn(message: str) -> dict:
 
 
 async def handle_turn(message: str, routine: bool, force_deep: bool = False) -> dict:
-    result = await _handle_turn(message, routine, force_deep)
+    timing = turn_timing.start(session.turn_id)  # V9.6.1: latência por etapa, uma linha por turno no log
+    try:
+        result = await _handle_turn(message, routine, force_deep)
+    finally:
+        turn_timing.finish()
+        turn_timing.reset(timing)
     # V8.11.1: pedido cancelado no meio devolve a tela para "em espera". Antes, se o cancelar chegava logo no
     # começo do turno, o "processando" do turno saía DEPOIS do "em espera" do /api/cancel e a central ficava
     # presa em PROCESSANDO/OCUPADO. Só quando nenhum pedido novo começou nesse meio tempo (session.busy).
@@ -582,13 +587,16 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     if not force_deep:
         # V8.11: Skills plug-and-play (backend/skills/): gatilho reconhecido = resposta na hora, sem IA
         skill_result = await skills_router.try_fast_path(message, name)
+        turn_timing.mark("skill")
         if skill_result is not None:
+            turn_timing.mark("skill_ok")
             if speech.canceled(turn):
                 return {"status": "canceled"}
             return await finish_local(skill_result.speech or "Pronto, senhor.", extra_cards=skill_result.cards or None)
         try:
             await runtime.doing("cuidando do pedido")
             tool_reply = await tools.run(message, name)
+            turn_timing.mark("legado")
         except Exception as exc:  # noqa: BLE001
             session.busy = False
             log.exception("Falha ao executar ferramenta local")
@@ -700,6 +708,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         def on_stream(event: dict) -> None:
             # V8.13: o texto aparece no chat enquanto a IA escreve; o primeiro pedaço já cala o "só um minutinho"
             stop.set()
+            turn_timing.mark("ia_1o_token")
             if not speech.canceled(turn):
                 runtime.track(runtime.manager.broadcast(event))
                 early.feed(event)  # V9.0: as primeiras frases completas já vão para a voz
@@ -757,6 +766,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     if speech.canceled(turn):  # o usuário cancelou enquanto a IA respondia: descarta a resposta
         early.cancel()
         return {"status": "canceled"}
+    turn_timing.mark("ia")
     log.info("Resposta da IA em %.1f s", time.monotonic() - started_ai)
 
     # V7.2: a voz começa a ser gerada JÁ; os cartões (clima, notícias, cotações) vêm em paralelo.
