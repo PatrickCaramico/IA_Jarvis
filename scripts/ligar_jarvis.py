@@ -182,7 +182,8 @@ def main(argv: list[str]) -> int:
     via_run = "--via" in argv and argv.index("--via") + 1 < len(argv) and argv[argv.index("--via") + 1] == "run"
     if "--logon" in argv:
         boot, logon = logon_times()
-        log.info(logon_note(time.time(), boot, logon) + (" [gatilho reserva]" if via_run else ""))
+        note = logon_note(time.time(), boot, logon)
+        log.info(note.replace("Atalho da Inicialização", "Gatilho reserva", 1) if via_run else note)
         time.sleep(LOGON_DELAY_S)
     if via_run:
         # V9.6.1: gatilho reserva: dá a vez ao atalho e respeita quem o desativou

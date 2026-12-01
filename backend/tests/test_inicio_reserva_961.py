@@ -176,3 +176,12 @@ def test_sem_o_registro_do_projeto_ainda_anota_no_local(monkeypatch, tmp_path):
                 root.removeHandler(h)
     text = ligar_jarvis.local_log_path().read_text(encoding="utf-8")
     assert "Não consegui abrir o registro" in text and "Ligando o JARVIS" in text
+
+
+def test_registro_diz_qual_gatilho_chamou(ligar, monkeypatch):
+    notes = []
+    monkeypatch.setattr(ligar_jarvis.log, "info", lambda msg, *a: notes.append(msg % a if a else msg))
+    ligar_jarvis.main(RUN_ARGS)
+    ligar_jarvis.main(["--logon"])
+    assert notes[0].startswith("Gatilho reserva chamado")
+    assert any(n.startswith("Atalho da Inicialização chamado") for n in notes[1:])
