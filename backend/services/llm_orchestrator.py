@@ -621,18 +621,75 @@ def _call_anthropic(prompt: str, frame_b64: Optional[str], history: list[dict]) 
         })
     content.append({"type": "text", "text": prompt})
 
-    kwargs = dict(model=settings.ANTHROPIC_MODEL, max_tokens=_max_tokens(), system=SYSTEM_PROMPT,
-                  messages=[*history, {"role": "user", "content": content}])
+    messages = [*history, {"role": "user", "content": content}]
+    return _anthropic_style(client, settings.ANTHROPIC_MODEL, messages, _tools_var.get())
+
+
+def _anthropic_create(client, kwargs: dict) -> tuple[str, list]:
+    """V9.5.10: uma chamada ao Claude. Devolve (texto, blocos da resposta). Com o canal de streaming ativo, vai
+    em pedaços para o chat (V8.13) e os blocos (texto e tool_use) vêm da mensagem final do stream."""
     sink = llm_stream.current()
-    if sink is not None:  # V8.13: em pedaços para o chat
-        return _anthropic_stream(client, sink, kwargs)
+    if sink is not None:
+        return _anthropic_stream_message(client, sink, kwargs)
     response = _with_temperature(client.messages.create, **kwargs)
-    return "".join(block.text for block in response.content if block.type == "text").strip()
+    blocks = list(getattr(response, "content", None) or [])
+    return "".join(b.text for b in blocks if getattr(b, "type", "") == "text"), blocks
+
+
+def _anthropic_style(client, model: str, messages: list[dict], ts: Optional[_ToolSession]) -> str:
+    """V9.5.10: conversa com o Claude, com as Skills como ferramentas (tool_use) quando houver. Antes o
+    _call_anthropic não passava "tools": com o Claude escolhido, "organiza as janelas" nunca chamava a skill."""
+    base = dict(model=model, max_tokens=_max_tokens(), messages=messages)
+    if ts is None or not ts.skills:
+        text, _ = _anthropic_create(client, {**base, "system": SYSTEM_PROMPT})
+        return text.strip()
+    import json
+
+    from core.skills.llm_adapters import to_anthropic
+
+    tools = to_anthropic(ts.skills)
+    try:
+        content, blocks = _anthropic_create(client, {**base, "system": _system_text(ts), "tools": tools,
+                                                     "tool_choice": {"type": "auto"}})
+    except Exception as exc:  # noqa: BLE001 - modelo sem suporte a ferramentas: responde sem elas
+        if is_quota_error(exc) or _is_timeout(exc):
+            raise
+        log.warning("Claude recusou as funções (%s); respondendo sem elas.", str(exc)[:160])
+        text, _ = _anthropic_create(client, {**base, "system": SYSTEM_PROMPT})
+        return text.strip()
+    calls = [b for b in blocks if getattr(b, "type", "") == "tool_use"][:MAX_TOOL_CALLS]
+    if not calls:
+        return content.strip()
+    results = [ts.run(c.name, c.input if isinstance(c.input, dict) else {}) for c in calls]
+    spoken = _spoken(results)
+    if spoken:
+        return spoken
+    # Toda tool_use enviada de volta precisa da sua tool_result: só vão as que rodaram (até MAX_TOOL_CALLS)
+    assistant = ([{"type": "text", "text": content}] if content.strip() else []) + [
+        {"type": "tool_use", "id": c.id, "name": c.name, "input": c.input if isinstance(c.input, dict) else {}}
+        for c in calls]
+    answers = [{"type": "tool_result", "tool_use_id": c.id,
+                "content": json.dumps(_tool_payload(r), ensure_ascii=False)} for c, r in zip(calls, results)]
+    follow = [*messages, {"role": "assistant", "content": assistant}, {"role": "user", "content": answers}]
+    try:
+        # a API exige "tools" quando a conversa tem tool_use; "none" impede uma segunda rodada de ações
+        text, _ = _anthropic_create(client, {**base, "messages": follow, "system": SYSTEM_PROMPT, "tools": tools,
+                                             "tool_choice": {"type": "none"}})
+        return text.strip() or _after_skills(results)
+    except Exception:  # noqa: BLE001 - a ação já rodou: não pode falhar (nem repetir em outra IA)
+        log.exception("A IA não montou a frase depois das Skills")
+        return _after_skills(results)
 
 
 def _anthropic_stream(client, sink, kwargs: dict) -> str:
+    """V8.13: Claude em streaming (só o texto)."""
+    return _anthropic_stream_message(client, sink, kwargs)[0].strip()
+
+
+def _anthropic_stream_message(client, sink, kwargs: dict) -> tuple[str, list]:
     """V8.13: Claude em streaming. O erro de "temperatura não aceita" só aparece ao abrir o stream: tenta de novo
-    sem ela (como o _with_temperature faz nas chamadas comuns)."""
+    sem ela (como o _with_temperature faz nas chamadas comuns). V9.5.10: devolve também os blocos da mensagem
+    final (onde vêm os tool_use das Skills)."""
     for attempt in ({"temperature": _temperature()}, {}):
         sink.begin()
         parts: list[str] = []
@@ -641,12 +698,13 @@ def _anthropic_stream(client, sink, kwargs: dict) -> str:
                 for piece in stream.text_stream:
                     parts.append(piece)
                     sink.delta(piece)
-            return "".join(parts).strip()
+                final = stream.get_final_message() if hasattr(stream, "get_final_message") else None
+            return "".join(parts), list(getattr(final, "content", None) or [])
         except Exception as exc:  # noqa: BLE001
             if not attempt or parts or "temperature" not in str(exc).lower() or is_quota_error(exc) or _is_timeout(exc):
                 raise
             log.info("O modelo não aceita temperatura; seguindo sem ela.")
-    return ""
+    return "", []
 
 
 def _call_groq(prompt: str, frame_b64: Optional[str], history: list[dict]) -> str:
