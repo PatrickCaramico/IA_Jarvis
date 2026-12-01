@@ -8,6 +8,24 @@ set "BACKEND=%ROOT%backend"
 set "FRONTEND=%ROOT%frontend"
 rem V8.11: sinal de "ligando/atualizando" para o guardiao nao religar no meio (apagado no fim)
 if not exist "%ROOT%logs" mkdir "%ROOT%logs"
+rem V9.6.1: [trava] so um Iniciar por vez. Em 26/11/2026 dezenas de Iniciar rodaram ao mesmo tempo (um por
+rem guardiao): cada um derrubava o backend que o anterior estava ligando e ligava mais um guardiao, ate faltar
+rem memoria e o PC reiniciar. O mkdir e atomico: so um consegue criar a pasta; os outros saem sem mexer em nada.
+rem Trava esquecida (Iniciar interrompido, PC desligado no meio) vale ate 15 min ou ate o PC religar. Se a trava
+rem sumiu enquanto este conferia, o outro Iniciar acabou de ligar tudo: este sai tambem (nao derruba o que subiu).
+set "LOCK=%ROOT%logs\iniciar.lock"
+set "LOCK_OK="
+mkdir "%LOCK%" 2>nul && set "LOCK_OK=1"
+if not defined LOCK_OK (
+  powershell -NoProfile -Command "$d=Get-Item -LiteralPath '%LOCK%' -ErrorAction SilentlyContinue; if (-not $d) { exit 1 }; $boot=(Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue).LastBootUpTime; if ($d.LastWriteTime -lt (Get-Date).AddMinutes(-15) -or ($boot -and $d.LastWriteTime -lt $boot)) { Remove-Item -LiteralPath '%LOCK%' -Recurse -Force -ErrorAction SilentlyContinue; exit 0 }; exit 1"
+  if not errorlevel 1 (mkdir "%LOCK%" 2>nul && set "LOCK_OK=1")
+)
+if not defined LOCK_OK (
+  >> "%ROOT%logs\subida.log" echo !date! !time! outro Iniciar ja esta rodando: este saiu sem mexer em nada, modo=%~1
+  echo  [OK] O JARVIS ja esta sendo ligado em outra janela.
+  exit /b 0
+)
+rem [/trava]
 > "%ROOT%logs\iniciando.flag" echo %date% %time%
 rem V9.5.8: o tempo de cada etapa da subida fica em logs\subida.log, para achar a demora logo depois de entrar
 rem no Windows em vez de adivinhar (junto com o ligar.log e a linha "Subida do backend" do jarvis.log).
@@ -56,12 +74,14 @@ if not exist "%BACKEND%\venv\Scripts\python.exe" (
   where python >nul 2>nul
   if errorlevel 1 (
     echo  [ERRO] Python nao encontrado. Instale o Python 3.12 com PATH ativado.
+    rmdir "%LOCK%" 2>nul
     pause
     exit /b 1
   )
   python -m venv "%BACKEND%\venv"
   if errorlevel 1 (
     echo  [ERRO] Falha ao criar o ambiente Python.
+    rmdir "%LOCK%" 2>nul
     pause
     exit /b 1
   )
@@ -92,6 +112,7 @@ if defined NEED_PIP (
   "%BACKEND%\venv\Scripts\python.exe" -m pip install --disable-pip-version-check -r "%BACKEND%\requirements.txt"
   if errorlevel 1 (
     echo  [ERRO] Falha ao instalar dependencias do backend.
+    rmdir "%LOCK%" 2>nul
     pause
     exit /b 1
   )
@@ -157,6 +178,7 @@ if not exist "%FRONTEND%\node_modules\vite" (
   where npm >nul 2>nul
   if errorlevel 1 (
     echo  [ERRO] Node.js/npm nao encontrado.
+    rmdir "%LOCK%" 2>nul
     pause
     exit /b 1
   )
@@ -250,6 +272,8 @@ if not defined FROM_SITE if not defined TAB_OPEN start "" "%OPEN_URL%"
 
 >> "%ROOT%logs\subida.log" echo !date! !time! fim
 del "%ROOT%logs\iniciando.flag" >nul 2>nul
+rem V9.6.1: solta a trava (o backup abaixo nao precisa dela)
+rmdir "%LOCK%" 2>nul
 
 echo.
 echo  ==============================================
