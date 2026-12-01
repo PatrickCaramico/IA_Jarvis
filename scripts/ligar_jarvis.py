@@ -6,6 +6,15 @@
 
 Se o JARVIS já está no ar, não faz nada. Senão roda o Iniciar-JARVIS.bat no modo "site" (liga tudo, não abre aba)
 com o console escondido. Registro em logs/ligar.log.
+
+V9.6.1: em 01/12/2026 o JARVIS não ligou ao entrar no Windows e o ligar.log não tinha nem uma linha: não dava para
+saber se o Windows chamou o atalho ou se este script caiu antes de abrir o registro (a pasta fica no OneDrive, que
+pode segurar arquivos logo depois de entrar). Agora:
+  - a primeira coisa que ele faz é anotar a chamada FORA do OneDrive (%LOCALAPPDATA%/JARVIS/ligar.log), que também
+    guarda o erro, se ele cair;
+  - há um segundo gatilho (a entrada "Run" do registro, criada por backend/modules/autostart.py) que chama
+    "--logon --via run": ele espera um pouco mais e só liga se o atalho não ligou e se o atalho não foi desativado
+    (desativar no Gerenciador de Tarefas continua valendo).
 """
 from __future__ import annotations
 
@@ -14,6 +23,7 @@ import os
 import subprocess
 import sys
 import time
+import traceback
 import urllib.request
 from typing import Optional
 from pathlib import Path
@@ -24,6 +34,12 @@ HEALTH = "http://127.0.0.1:8000/api/health"
 # V9.4: eram 20 s fixos ao entrar no Windows, somados à inicialização (a central ficava "procurando" o PC por ~1 min).
 # 5 s bastam para a área de trabalho assentar; o backend não depende da rede para subir.
 LOGON_DELAY_S = 5
+# V9.6.1: o gatilho reserva (registro "Run") espera mais um pouco: o atalho da pasta Inicializar costuma vir antes
+RUN_EXTRA_DELAY_S = 20
+STARTING_FLAG = ROOT / "logs" / "iniciando.flag"
+INICIAR_LOCK = ROOT / "logs" / "iniciar.lock"
+STARTING_FRESH_S = 300
+LOCAL_LOG_MAX = 200_000
 
 log = logging.getLogger("jarvis.ligar")
 
@@ -66,6 +82,72 @@ def start_hidden(bat: Path = BAT, mode: str = "site") -> bool:
     return True
 
 
+def local_log_path() -> Optional[Path]:
+    """V9.6.1: registro fora do OneDrive (%LOCALAPPDATA%\\JARVIS\\ligar.log)."""
+    base = os.environ.get("LOCALAPPDATA")
+    return Path(base) / "JARVIS" / "ligar.log" if base else None
+
+
+def note_local(text: str, path: Optional[Path] = None) -> None:
+    """Anota uma linha no registro local. Nunca falha: é o registro de último recurso."""
+    path = path or local_log_path()
+    if path is None:
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_file() and path.stat().st_size > LOCAL_LOG_MAX:
+            path.write_text("", encoding="utf-8")  # recomeça (só guarda as últimas chamadas)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {text}\n")
+    except OSError:
+        pass  # sem onde anotar: segue ligando o JARVIS do mesmo jeito
+
+
+def setup_logging() -> None:
+    """Registro em logs/ligar.log e, sempre, uma cópia em %LOCALAPPDATA%\\JARVIS\\ligar.log (fora do OneDrive)."""
+    fmt = logging.Formatter("%(asctime)s %(message)s")
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    for path in (ROOT / "logs" / "ligar.log", local_log_path()):
+        if path is None:
+            continue
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            handler = logging.FileHandler(path, encoding="utf-8")
+        except OSError as exc:
+            note_local(f"Não consegui abrir o registro {path}: {exc}")
+            continue
+        handler.setFormatter(fmt)
+        root.addHandler(handler)
+
+
+def shortcut_disabled() -> bool:
+    """O atalho da pasta Inicializar foi desativado (Gerenciador de Tarefas ou o Windows)? Mesma regra do
+    backend/modules/autostart.py: 1º byte ímpar em StartupApproved = desativado."""
+    if os.name != "nt":
+        return False
+    import winreg
+
+    key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            value, _ = winreg.QueryValueEx(k, "JARVIS.lnk")
+    except OSError:
+        return False
+    return isinstance(value, (bytes, bytearray)) and len(value) > 0 and value[0] % 2 == 1
+
+
+def starting_now(now: Optional[float] = None) -> bool:
+    """Outro Iniciar está trabalhando (o atalho chegou antes)?"""
+    now = now or time.time()
+    if INICIAR_LOCK.exists():
+        return True
+    try:
+        return now - STARTING_FLAG.stat().st_mtime < STARTING_FRESH_S
+    except OSError:
+        return False
+
+
 def logon_note(now: float, boot: Optional[float], logon: Optional[float]) -> str:
     """V9.5.8 (parte pura): quanto o Windows demorou para chamar o atalho da Inicialização. Antes o ligar.log só
     dizia "Ligando o JARVIS", e não dava para saber se a demora depois de entrar no Windows vinha do próprio Windows
@@ -96,13 +178,23 @@ def logon_times() -> tuple[Optional[float], Optional[float]]:
 
 
 def main(argv: list[str]) -> int:
-    (ROOT / "logs").mkdir(exist_ok=True)
-    logging.basicConfig(filename=ROOT / "logs" / "ligar.log", level=logging.INFO, encoding="utf-8",
-                        format="%(asctime)s %(message)s")
+    setup_logging()
+    via_run = "--via" in argv and argv.index("--via") + 1 < len(argv) and argv[argv.index("--via") + 1] == "run"
     if "--logon" in argv:
         boot, logon = logon_times()
-        log.info(logon_note(time.time(), boot, logon))
+        log.info(logon_note(time.time(), boot, logon) + (" [gatilho reserva]" if via_run else ""))
         time.sleep(LOGON_DELAY_S)
+    if via_run:
+        # V9.6.1: gatilho reserva: dá a vez ao atalho e respeita quem o desativou
+        time.sleep(RUN_EXTRA_DELAY_S)
+        if shortcut_disabled():
+            log.info("Gatilho reserva: o atalho do JARVIS está desativado na inicialização; não liguei.")
+            return 0
+        if backend_up() or starting_now():
+            log.info("Gatilho reserva: o JARVIS já estava ligado ou ligando (o atalho funcionou).")
+            return 0
+        log.warning("Gatilho reserva: o atalho da Inicialização não ligou o JARVIS; ligando por aqui.")
+        return 0 if start_hidden() else 1
     mode = mode_from_url(argv[argv.index("--url") + 1]) if "--url" in argv and argv.index("--url") + 1 < len(argv) else "site"
     if mode == "atualizar":  # V9.5.3: botão ⟳ ATUALIZAR E LIGAR da central
         log.info("Atualizando e ligando o JARVIS (botão da central).")
@@ -118,4 +210,9 @@ if __name__ == "__main__":
     if os.name != "nt":
         print("Só no Windows.")
         sys.exit(1)
-    sys.exit(main(sys.argv[1:]))
+    note_local(f"chamado: {' '.join(sys.argv[1:]) or '(sem argumentos)'}")  # V9.6.1: antes de qualquer coisa
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception:  # noqa: BLE001 - o pythonw não mostra erro: sem isto, a queda some sem rastro
+        note_local("caiu:\n" + traceback.format_exc())
+        sys.exit(1)

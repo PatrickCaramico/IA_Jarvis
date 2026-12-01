@@ -62,8 +62,12 @@ def ensure_autostart() -> dict:
 
         event_log.add("warning", "O JARVIS não liga mais com o Windows", autostart.BLOCKED_MESSAGE)
         return {**st, "changed": False}
-    if not enabled() or not st["available"] or st["enabled"]:
+    if not enabled() or not st["available"]:
         return {**st, "changed": False}
+    if st["enabled"]:
+        # V9.6.1: instalações de antes da reserva ganham o segundo gatilho (sem reativar nada)
+        added = autostart.ensure_backup()
+        return {**(autostart.status() if added else st), "changed": added}
     res = autostart.enable()
     if res.get("ok"):
         log.info("Sempre ligado: atalho da Inicialização do Windows criado.")
