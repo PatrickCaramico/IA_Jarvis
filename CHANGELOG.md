@@ -2,6 +2,28 @@
 
 Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
+## 9.6.0 — 30 de novembro de 2026
+
+**📦 "Onde guardei?"**
+- **"Guardei o passaporte na gaveta do escritório"** e, semanas depois, **"onde está o meu passaporte?"**: "Na gaveta do escritório, senhor. O senhor guardou lá no dia 3."
+- Guardar de novo troca o lugar (e lembra onde estava antes). Com nome parecido ("chave" e "chave do carro"), ele pergunta se é aquele.
+- "O que eu já guardei?" lista; "esquece onde está o passaporte" apaga, só depois do "sim". Cada perfil tem a sua lista.
+
+**🔔 "Me avisa quando…"**
+- **"Me avisa quando o OBS fechar"**, **"quando o download terminar"** ou **"quando a CPU ficar abaixo de 30%"**: ele avisa uma vez (tela, celular e voz) e esquece.
+- "O que você está vigiando?" e "para de vigiar o download" / "cancela os avisos". No máximo 5 ao mesmo tempo, e cada um vale por 6 horas.
+
+**📲 "Manda isso pro celular"**
+- **A última resposta do JARVIS vai para o celular como notificação,** com o link junto quando havia um. Pedido feito pelo próprio celular, nada recente ou celular não pareado: ele diz isso em vez de fingir que mandou.
+
+**📱 Central no celular fluida**
+- **Nada mais se solta com o dedo:** antes, rolar a página pegava o cabeçalho e o painel virava janela flutuante. No celular, painéis e cartões ficam no lugar; no PC, continuam arrastáveis com o mouse.
+- **Abre mais leve:** o orbe já começa no modo econômico no celular, a página não puxa mais para o lado e o fundo não repinta a cada rolagem.
+- **App Android:** sem o "elástico" e sem zoom; se o desenho da tela cair, ela é recriada em vez de o app fechar. Para ter isso no celular, instale o app de novo pelo QR em Configurações.
+
+**🧠 Claude também usa as habilidades**
+- **Com o Claude escolhido como IA,** pedidos como "organiza as janelas lado a lado" agora acionam a habilidade certa. Antes só a Groq, o Gemini e a OpenAI faziam isso.
+
 ## 9.5.9 — 26 de novembro de 2026
 
 **🖥️ App do Windows abre sempre e aparece na barra de tarefas**
