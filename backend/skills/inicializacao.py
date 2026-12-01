@@ -52,6 +52,9 @@ def iniciar_com_windows(ctx: SkillContext, acao: str) -> SkillResult:
     st = autostart.status()
     if not st["available"]:
         return SkillResult(ok=False, speech="Ligar junto com o Windows só funciona no PC com Windows, senhor.")
+    if acao == "consultar" and st.get("blocked"):
+        return SkillResult(speech="Não, senhor: o Windows me desativou nos aplicativos de inicialização. "
+                                  "Se quiser, diga: liga o JARVIS junto com o Windows.")
     if acao == "consultar":
         return SkillResult(speech="Sim, senhor: ligo sozinho quando o senhor entra no Windows." if st["enabled"]
                            else "Ainda não, senhor. Se quiser, diga: liga o JARVIS junto com o Windows.")

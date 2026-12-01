@@ -36,7 +36,7 @@ def windows(monkeypatch, tmp_path):
 # ------------------------------------------------------------------ ligar junto com o Windows
 def test_enable_and_disable_the_startup_shortcut(windows):
     calls, pyw = windows
-    assert autostart.status() == {"available": True, "enabled": False, "message": ""}
+    assert autostart.status() == {"available": True, "enabled": False, "blocked": False, "message": ""}
     res = autostart.enable()
     assert res["ok"] and res["enabled"] and autostart.shortcut_path().name == "JARVIS.lnk"
     args, env = calls[0]

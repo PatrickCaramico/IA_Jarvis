@@ -54,6 +54,13 @@ def keep_awake_enabled() -> bool:
 def ensure_autostart() -> dict:
     """Cria o atalho da Inicialização se o "sempre ligado" está ativo e ele ainda não existe."""
     st = autostart.status()
+    if st.get("blocked"):
+        # V9.6: desativado no Windows (talvez pelo próprio usuário): não reativa sozinho, só avisa
+        log.warning("O Windows desativou o JARVIS na inicialização: ele não liga sozinho até ser reativado.")
+        from modules import event_log
+
+        event_log.add("warning", "O JARVIS não liga mais com o Windows", autostart.BLOCKED_MESSAGE)
+        return {**st, "changed": False}
     if not enabled() or not st["available"] or st["enabled"]:
         return {**st, "changed": False}
     res = autostart.enable()

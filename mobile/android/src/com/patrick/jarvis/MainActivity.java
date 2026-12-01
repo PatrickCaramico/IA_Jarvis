@@ -28,6 +28,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -154,6 +155,13 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100); // o tamanho do texto é controlado pela acessibilidade do JARVIS
+        // V9.6.0: sem o "elástico" do Android 12+ nas pontas da rolagem. Ele esticava a central inteira quando o dedo
+        // puxava além do começo/fim da página — dava a impressão de que "dava pra arrastar tudo".
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // V9.6.0: sem zoom de pinça na central (o layout do celular já é do tamanho da tela; com zoom a página
+        // ficava solta para os lados). O tamanho do texto continua na acessibilidade do JARVIS.
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
 
         web.addJavascriptInterface(new Bridge(), "JarvisApp");
         web.setWebViewClient(new WebViewClient() {
@@ -186,6 +194,24 @@ public class MainActivity extends Activity {
                     // a central (React) precisa de um instante para montar antes de receber comandos
                     retryHandler.postDelayed(MainActivity.this::flushJs, 1800);
                 }
+            }
+
+            // V9.6.0: se o Android derrubar o processo que desenha a página (falta de memória ou travada), antes o app
+            // inteiro fechava ou ficava com a tela em branco. Agora a WebView morta sai e a tela é recriada com a
+            // central do mesmo endereço, como se o app tivesse acabado de abrir.
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                android.util.Log.w("JARVIS", "WebView perdeu o desenho (crash=" + (Build.VERSION.SDK_INT >= 26 && detail.didCrash()) + "); recriando a tela");
+                if (view == web) web = null;
+                try {
+                    view.setVisibility(View.GONE);
+                    view.destroy();
+                } catch (Exception e) {
+                    android.util.Log.w("JARVIS", "falha ao descartar a WebView", e);
+                }
+                retryHandler.removeCallbacksAndMessages(null);
+                recreate();
+                return true; // o app trata: não deixa o Android fechar o JARVIS
             }
 
             @Override
@@ -634,6 +660,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
+        if (web != null) web.onResume(); // V9.6.0: volta a desenhar (ver onPause)
         // V6.4: abriu o app de novo: a central confere a rede (avisa dados móveis ou a troca de rede)
         if (pausedAt > 0 && System.currentTimeMillis() - pausedAt > 60_000L) emitNetwork("open");
         // V5.2: voltou para o app com a tela "reconectando": tenta na hora
@@ -654,6 +681,9 @@ public class MainActivity extends Activity {
     protected void onPause() {
         visible = false;
         pausedAt = System.currentTimeMillis();
+        // V9.6.0: app em segundo plano não desenha a central. Antes a WebView seguia girando o orbe e as animações
+        // com a tela fora de vista (bateria e calor à toa). O JavaScript e os avisos continuam (NotifyService).
+        if (web != null) web.onPause();
         super.onPause();
     }
 
