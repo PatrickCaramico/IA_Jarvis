@@ -698,6 +698,14 @@ direita). Vêm do próprio JARVIS, que guarda uma cópia, então aparecem até s
 a reserva: o escudo local do Palmeiras ou a inicial do adversário num círculo verde. Nunca um espaço vazio
 e nunca o escudo do Palmeiras no lugar do adversário.
 
+**V9.6.2 — o escudo do Palmeiras igual ao do adversário.** Antes o placar usava a imagem de fundo do Modo
+Torcedor (um retrato verde de 682×1024 com o escudo no meio), e a 44 px ela virava um retângulo verde com
+um símbolo pequeno e borrado, ao lado do escudo redondo e nítido do adversário. Agora o placar, a faixa e o
+painel do bloqueio usam `frontend/public/fan/palmeiras/palmeiras_crest.png`: só o escudo, redondo, com fundo
+transparente, 256×256 e encostado nas bordas, o mesmo enquadramento dos escudos da ESPN; os dois ficam do
+mesmo tamanho, também no celular. A imagem retrato (`palmeiras_shield.png`) continua como fundo do Modo
+Torcedor e de reserva. Escudo novo de outro time segue a regra: `<time>_crest.png`, quadrado e transparente.
+
 **Jogo de verdade, nunca inventado.** Com a agenda da ESPN em dia, ela manda: o Google Notícias só
 confirma. Jogos da base (sub-20, sub-17), do feminino e listas "Jogos de hoje" não contam como jogo do
 time principal. Em dia sem jogo, a tela mostra o próximo ("Cruzeiro · Em 8d 20h"), nunca "Hoje · horário
