@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import BriefingCard, { ReadinessPanel } from "./BriefingCard.jsx";
-import { PAUTA_ICON, pautaLabel } from "../utils/lockExtras.js";
+import { daySummary, pautaChips, speechMs } from "../utils/briefingClose.js";
 import { dayColumns, newsGroups, splitCards } from "../utils/newsRadar.js";
 
 /**
@@ -129,9 +129,6 @@ function saveHidden(list) {
   }
 }
 
-// Duração aproximada da fala (~ritmo da voz pt-BR), usada para encher a barra da aba ativa
-const speechMs = (text) => Math.max(1500, (text || "").length * 60);
-
 /**
  * V9.6.1: Radar de notícias da tela final. Um painel com as manchetes agrupadas por tema: título em até 2
  * linhas, fonte, hora e link (abre a matéria). No GERENCIAR, cada tema pode ser escondido, como os cartões.
@@ -190,6 +187,56 @@ function NewsRadar({ groups, managing, isHidden, onToggle }) {
   );
 }
 
+/**
+ * V9.6.2: "Balanço do dia" ao lado dos cartões da tela final (quando não há Radar de notícias). Antes o
+ * fechamento do dia eram 4 cartões no meio, com as laterais vazias; agora diz quantos assuntos estão em dia,
+ * uma linha por assunto, a sugestão do JARVIS e atalhos de voz para o que falta.
+ */
+function DaySummary({ summary, closing, onSay }) {
+  const { rows, ok, total, headline, actions } = summary;
+  const allOk = ok === total;
+  return (
+    <section className={`bf-sum${allOk ? " is-clear" : ""}`} aria-label="Balanço do dia">
+      <header className="bf-sum-head">
+        <span className="bf-label"><i aria-hidden="true">◎</i> BALANÇO DO DIA</span>
+        <span className="bf-sum-count">{ok} DE {total} EM DIA</span>
+      </header>
+      <div className="bf-sum-status">
+        <span className="bf-sum-seal" aria-hidden="true">{allOk ? "✓" : "!"}</span>
+        <div className="bf-sum-status-text">
+          <strong>{headline}</strong>
+          <span className="bf-sum-meter" aria-hidden="true">
+            {rows.map((r, i) => <i key={i} className={`is-${r.state}`} style={{ "--i": i }} />)}
+          </span>
+        </div>
+      </div>
+      <ul className="bf-sum-list">
+        {rows.map((r, i) => (
+          <li key={`${r.kind}-${i}`} className={`bf-sum-row is-${r.state}`} data-kind={r.kind} style={{ "--i": i }}>
+            <span className="bf-sum-icon" aria-hidden="true">{r.icon}</span>
+            <span className="bf-sum-label">{r.label}</span>
+            <span className="bf-sum-value">{r.value}</span>
+            <span className="bf-sum-dot" title={r.state === "warn" ? "Pede atenção" : "Em dia"} />
+          </li>
+        ))}
+      </ul>
+      {closing && (
+        <p className="bf-sum-tip"><span className="bf-label">JARVIS SUGERE</span>{closing}</p>
+      )}
+      {actions.length > 0 && (
+        <div className="bf-sum-actions" aria-label="Atalhos de voz">
+          {actions.map((a) => (
+            <button key={a.say} type="button" className="bf-hint" onClick={() => onSay && onSay(a.say)} disabled={!onSay}
+              title={`Fale "${a.say}" ou clique`}>
+              <i aria-hidden="true">▸</i>{a.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function DoneRow({ briefing, onClose, onSay }) {
   const [hidden, setHidden] = useState(loadHidden);
   const [managing, setManaging] = useState(false);
@@ -199,6 +246,9 @@ function DoneRow({ briefing, onClose, onSay }) {
   const visible = managing ? cards : cards.filter((c) => !hidden.includes(cardKey(c)));
   const { day, news } = splitCards(visible);
   const groups = newsGroups(news);
+  // V9.6.2: sem notícias, o lado vazio vira o balanço do dia (com notícias, o Radar já ocupa esse lado)
+  const summary = groups.length ? null : daySummary(day, { mode: briefing.mode });
+  const withSummary = Boolean(summary && summary.total);
 
   const toggle = (c) => {
     const key = cardKey(c);
@@ -220,7 +270,8 @@ function DoneRow({ briefing, onClose, onSay }) {
       <div className="bf-row-wrap">
         <div className="bf-row-head">
           <span className="bf-label">{briefing.title || "BRIEFING"} · {cards.length - hiddenHere.length} ASSUNTOS</span>
-          {briefing.closing && <span className="bf-closing">{briefing.closing}</span>}
+          {briefing.closing && !withSummary && <span className="bf-closing">{briefing.closing}</span>}
+          {withSummary && <span className="bf-closing bf-closing-mode">{briefing.mode === "evening" ? "como o dia termina e o que fica para amanhã" : "como está o seu dia"}</span>}
           <button
             type="button"
             className={`bf-pill${managing ? " is-on" : ""}`}
@@ -233,12 +284,13 @@ function DoneRow({ briefing, onClose, onSay }) {
         </div>
         {/* V9.6.1: "Seu dia" à esquerda e o "Radar de notícias" à direita (antes tudo numa grade só, com as
             manchetes cortadas). Sem notícias, a grade ocupa a largura toda, como antes. */}
-        <div className={`bf-done-body${groups.length ? " has-radar" : ""}`}>
+        <div className={`bf-done-body${groups.length ? " has-radar" : ""}${withSummary ? " has-summary" : ""}`}>
+          {withSummary && <DaySummary summary={summary} closing={briefing.closing} onSay={onSay} />}
           {/* V6.6.4: no PC, colunas pela quantidade de assuntos para caber em 2 fileiras (8 -> 4x2, 10 -> 5x2) */}
           <div
             className="bf-row"
             aria-label="Seu dia"
-            style={{ "--bf-cols": groups.length ? dayColumns(day.length) : Math.min(5, Math.max(2, Math.ceil(day.length / 2))) }}
+            style={{ "--bf-cols": groups.length || withSummary ? dayColumns(day.length) : Math.min(5, Math.max(2, Math.ceil(day.length / 2))) }}
           >
             {day.map((c, i) => {
               const isHidden = hidden.includes(cardKey(c));
@@ -305,7 +357,8 @@ export default function BriefingStage({ briefing, onClose, onSkip, onSay }) {
   // que entram uma a uma (animação em cascata) e acendem quando chega a vez de cada assunto.
   const done = plan.length ? plan.slice(0, Math.max(0, index)) : cards.slice(0, -1);
   const shownDone = done.slice(-4);
-  const pauta = plan.length ? plan.map((c, i) => ({ card: c, state: i < index ? "is-done" : i === index ? "is-now" : "is-next" })) : [];
+  // V9.6.2: chips da pauta (pautaChips): chegam um a um durante a abertura e o da vez enche no ritmo da voz
+  const pauta = pautaChips(plan, index, speech);
   return (
     <div className={`bf-stage is-running${index < 0 ? " is-opening" : ""}`} aria-live="polite">
       <div className="bf-head">
@@ -344,9 +397,13 @@ export default function BriefingStage({ briefing, onClose, onSkip, onSay }) {
         {pauta.length > 0 && (
           <ol className="bf-pauta" aria-label="Pauta do briefing">
             {pauta.map((t, i) => (
-              <li key={i} className={`bf-pauta-item ${t.state}`} style={{ "--i": i }}>
-                <span aria-hidden="true">{t.card.badge || PAUTA_ICON[t.card.kind] || "•"}</span>
-                {pautaLabel(t.card)}
+              <li key={t.key} className={`bf-pauta-item ${t.state}`} style={{ "--i": i, animationDelay: `${t.delay}ms` }}
+                aria-current={t.state === "is-now" ? "step" : undefined}>
+                <span className="bf-pauta-icon" aria-hidden="true">{t.state === "is-done" ? "✓" : t.icon}</span>
+                <span className="bf-pauta-label">{t.label}</span>
+                {t.state === "is-now" && (
+                  <i className="bf-pauta-fill" aria-hidden="true"><b key={index} style={{ animationDuration: `${t.dur}ms` }} /></i>
+                )}
               </li>
             ))}
           </ol>
