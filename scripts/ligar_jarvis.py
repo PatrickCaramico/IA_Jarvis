@@ -111,6 +111,9 @@ def setup_logging() -> None:
     for path in (ROOT / "logs" / "ligar.log", local_log_path()):
         if path is None:
             continue
+        # V9.6.2: não abre o mesmo arquivo duas vezes (chamar de novo duplicava cada linha)
+        if any(getattr(h, "baseFilename", None) == str(path.resolve()) for h in root.handlers):
+            continue
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             handler = logging.FileHandler(path, encoding="utf-8")
@@ -179,22 +182,26 @@ def logon_times() -> tuple[Optional[float], Optional[float]]:
 
 def main(argv: list[str]) -> int:
     setup_logging()
-    via_run = "--via" in argv and argv.index("--via") + 1 < len(argv) and argv[argv.index("--via") + 1] == "run"
+    via = argv[argv.index("--via") + 1] if "--via" in argv and argv.index("--via") + 1 < len(argv) else ""
+    # V9.6.2: a tarefa agendada ("--via tarefa") segue a mesma regra da reserva ("--via run")
+    via_run = via in ("run", "tarefa")
+    label = "Tarefa agendada" if via == "tarefa" else "Gatilho reserva"
+    called = "Tarefa agendada chamada" if via == "tarefa" else "Gatilho reserva chamado"
     if "--logon" in argv:
         boot, logon = logon_times()
         note = logon_note(time.time(), boot, logon)
-        log.info(note.replace("Atalho da Inicialização", "Gatilho reserva", 1) if via_run else note)
+        log.info(note.replace("Atalho da Inicialização chamado", called, 1) if via_run else note)
         time.sleep(LOGON_DELAY_S)
     if via_run:
         # V9.6.1: gatilho reserva: dá a vez ao atalho e respeita quem o desativou
         time.sleep(RUN_EXTRA_DELAY_S)
         if shortcut_disabled():
-            log.info("Gatilho reserva: o atalho do JARVIS está desativado na inicialização; não liguei.")
+            log.info("%s: o atalho do JARVIS está desativado na inicialização; não liguei.", label)
             return 0
         if backend_up() or starting_now():
-            log.info("Gatilho reserva: o JARVIS já estava ligado ou ligando (o atalho funcionou).")
+            log.info("%s: o JARVIS já estava ligado ou ligando.", label)
             return 0
-        log.warning("Gatilho reserva: o atalho da Inicialização não ligou o JARVIS; ligando por aqui.")
+        log.warning("%s: ninguém ligou o JARVIS ao entrar no Windows; ligando por aqui.", label)
         return 0 if start_hidden() else 1
     mode = mode_from_url(argv[argv.index("--url") + 1]) if "--url" in argv and argv.index("--url") + 1 < len(argv) else "site"
     if mode == "atualizar":  # V9.5.3: botão ⟳ ATUALIZAR E LIGAR da central

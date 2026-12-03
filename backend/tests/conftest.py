@@ -106,6 +106,14 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
                         lambda cmd: fake_run.pop("cmd", None) if cmd is None else fake_run.__setitem__("cmd", cmd))
     monkeypatch.setattr(autostart, "_read_run_approved", lambda: None)
     monkeypatch.setattr(autostart, "_write_run_approved", _no_registry_write)
+    # V9.6.2: a tarefa agendada também é falsa, e o registro local do ligar_jarvis vai para a pasta temporária
+    # (antes, os testes que rodam o ligar_jarvis.main deixavam linhas no %LOCALAPPDATA%\\JARVIS\\ligar.log de verdade)
+    fake_task: dict = {}
+    monkeypatch.setattr(autostart, "_task_exists", lambda: "args" in fake_task)
+    monkeypatch.setattr(autostart, "_register_task", lambda exe, args: fake_task.update(exe=exe, args=args) or True)
+    monkeypatch.setattr(autostart, "_unregister_task", lambda: fake_task.clear() or True)
+    monkeypatch.setattr(autostart, "shortcut_uses_onedrive_python", lambda: False)
+    monkeypatch.setenv("LOCALAPPDATA", str(base / "LocalAppData"))
     device_access.reset_for_tests()  # V7.6: cache em memória dos aparelhos
     from modules import lock_key
     from skills import modo_gravar

@@ -70,15 +70,26 @@ export function formatElapsed(ms) {
 export function reconnectHint({ launchState = "", alwaysOn = null, elapsedMs = 0 } = {}) {
   if (launchState === "opening") return "Ligando o JARVIS do PC… pode levar 1 ou 2 minutos.";
   if (launchState === "asked") return "O Chrome perguntou se pode abrir o programa? Clique em Abrir.";
-  if (alwaysOn && elapsedMs > 5 * 60_000) {
+  if (alwaysOn && elapsedMs > 5 * 60_000 && launchState !== "missing") {
     return "O PC deve estar desligado ou sem internet. Quando ele ligar, o JARVIS sobe sozinho e eu entro.";
   }
-  // V9.5.2: demorando: diz o que está acontecendo no PC (antes a mesma frase ficava minutos na tela)
-  if (alwaysOn && elapsedMs > 90_000) {
-    return "Está demorando mais que o normal. O PC confere o motivo sozinho, instala o que faltar e religa o JARVIS; eu entro assim que ele responder.";
+  // V9.6.2: passou do tempo normal (o JARVIS fica pronto em 3 a 45 s depois de o PC chamá-lo), o mais provável é que
+  // ninguém o tenha ligado: em 01/12 e 02/12 o Windows não abriu o JARVIS ao entrar. Antes, depois de 90 s, a tela
+  // dizia que o PC "confere o motivo sozinho e religa", o que não era verdade nesse caso; agora pede o LIGAR.
+  if (nudgeLaunch({ launchState, elapsedMs })) {
+    return alwaysOn
+      ? "O PC ainda não ligou o JARVIS sozinho. Toque em LIGAR O JARVIS e eu entro assim que ele responder."
+      : "Toque em LIGAR O JARVIS e eu entro assim que ele responder.";
   }
   if (alwaysOn) return "Este PC liga o JARVIS sozinho. Assim que ele responder, eu entro.";
   return "Assim que o JARVIS do PC responder, eu entro sozinho.";
+}
+
+// V9.6.2: quando destacar o botão LIGAR O JARVIS (passou do tempo normal e ninguém está ligando agora)
+export const NUDGE_AFTER_MS = 45_000;
+export function nudgeLaunch({ launchState = "", elapsedMs = 0 } = {}) {
+  const busy = launchState === "opening" || launchState === "trying" || launchState === "asked";
+  return !busy && elapsedMs > NUDGE_AFTER_MS;
 }
 
 // 0 a 1: quanto falta para a próxima conferência (a barrinha embaixo do status)

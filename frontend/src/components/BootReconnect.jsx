@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatElapsed, knownAlwaysOn, knownStartup, nextCheckProgress, reconnectHint, startupText } from "../utils/bootStatus.js";
+import { formatElapsed, knownAlwaysOn, knownStartup, nextCheckProgress, nudgeLaunch, reconnectHint, startupText } from "../utils/bootStatus.js";
 
 // V8.12.3: "RECONECTANDO AO SEU JARVIS" mostra o estado de verdade: a central (site) no ar, o JARVIS do PC sendo
 // procurado (há quanto tempo, quantas tentativas e a barrinha até a próxima) e se o PC está no "sempre ligado".
@@ -16,6 +16,7 @@ export default function BootReconnect({ probe, launchState, onLaunch, onUpdate =
   const elapsed = probe?.since ? now - probe.since : 0;
   const progress = probe?.checking ? 1 : nextCheckProgress(now, probe?.lastAt, probe?.nextAt);
   const launching = launchState === "opening" || launchState === "trying" || launchState === "asked";
+  const nudge = nudgeLaunch({ launchState, elapsedMs: elapsed }); // V9.6.2: destaca o LIGAR quando passou do normal
 
   return (
     <div className="br-wrap">
@@ -59,7 +60,7 @@ export default function BootReconnect({ probe, launchState, onLaunch, onUpdate =
       </ul>
 
       <div className="ls-boot-actions">
-        <button type="button" onClick={onLaunch} disabled={launchState === "trying"} className="ls-btn-main br-main">
+        <button type="button" onClick={onLaunch} disabled={launchState === "trying"} className={`ls-btn-main br-main${nudge ? " is-nudge" : ""}`}>
           <span className="br-power" aria-hidden="true">⏻</span>
           <span>{launchState === "trying" ? "ABRINDO…" : "LIGAR O JARVIS"}</span>
         </button>
