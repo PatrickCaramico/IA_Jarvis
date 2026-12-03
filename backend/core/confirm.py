@@ -45,6 +45,10 @@ async def answer(norm: str) -> Optional[str]:
         return "Entendido, senhor. Não vou mais sugerir isso. Dá para reativar em Configurações, na aba Automação."
     if norm in NO:
         session.pending_action = None
+        if kind == "mission":  # V9.6.2: "não" a um passo da Missão (pula o opcional ou para a missão)
+            from core.missions import runner
+
+            return await runner.on_no(data)
         if kind == "routine":
             from modules import routine
 
@@ -78,6 +82,10 @@ async def answer(norm: str) -> Optional[str]:
             from core.skills import executor
 
             return await executor.run_confirmed(data)
+        if kind == "mission":  # V9.6.2: "sim" a um passo da Missão: roda já confirmado e a missão segue
+            from core.missions import runner
+
+            return await runner.on_yes(data)
         if kind == "whatsapp":
             from modules import whatsapp
 
