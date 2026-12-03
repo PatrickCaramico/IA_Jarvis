@@ -71,10 +71,16 @@ def _now_sp() -> datetime:
 
 
 def _logo_path_for_team(team_key: str) -> Optional[str]:
+    # V9.6.2: o placar usava o `<time>_shield.png`, que é um papel de parede (682x1024, fundo verde);
+    # encolhido a 44 px virava um retângulo verde com o escudo pequeno e borrado ao lado do escudo
+    # redondo do adversário. Agora vem primeiro o `<time>_crest.png` (só o escudo, quadrado e com fundo
+    # transparente, como os da ESPN); o `_shield.png` fica de reserva e segue como fundo do Modo Torcedor.
     team_key = (team_key or "palmeiras").strip().lower()
-    local_path = settings.BASE_DIR / "frontend" / "public" / "fan" / team_key / f"{team_key}_shield.png"
-    if local_path.exists():
-        return str(local_path)
+    folder = settings.BASE_DIR / "frontend" / "public" / "fan" / team_key
+    for name in (f"{team_key}_crest.png", f"{team_key}_shield.png"):
+        local_path = folder / name
+        if local_path.exists():
+            return str(local_path)
     return None
 
 
