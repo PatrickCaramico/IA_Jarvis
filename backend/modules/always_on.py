@@ -66,7 +66,11 @@ def ensure_autostart() -> dict:
         return {**st, "changed": False}
     if st["enabled"]:
         # V9.6.1: instalações de antes da reserva ganham o segundo gatilho (sem reativar nada)
+        # V9.6.2: e a tarefa agendada; o atalho antigo (pythonw do venv, no OneDrive) é refeito com o de fora
         added = autostart.ensure_backup()
+        if autostart.shortcut_uses_onedrive_python():
+            res = autostart.enable()
+            added = added or bool(res.get("ok"))
         return {**(autostart.status() if added else st), "changed": added}
     res = autostart.enable()
     if res.get("ok"):

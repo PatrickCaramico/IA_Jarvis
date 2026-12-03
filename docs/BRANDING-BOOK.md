@@ -518,6 +518,11 @@ perguntou se pode abrir o programa? Clique em Abrir."; o quadro âmbar tracejado
 resposta, com o título "O JARVIS ainda não respondeu." (nunca mais o falso "O botão ainda não está ativado").
 Na central, a faixa âmbar de queda ganha o chip "RECONECTAR"; a conexão tenta de novo em 1, 2, 4, 8 e 10 s,
 na hora quando a rede/aba volta, e derruba sozinha uma conexão parada (sem "pong" em 45 s).
+**V9.6.2:** passou de 45 s procurando (o normal é o JARVIS responder em 3 a 45 s), a linha vira "O PC ainda não ligou o
+JARVIS sozinho. Toque em LIGAR O JARVIS e eu entro assim que ele responder." e o botão LIGAR O JARVIS ganha um anel
+ciano que pulsa para fora (borda `rgba(125, 211, 252, 0.85)`, brilho `rgba(79, 220, 255, 0.55)`, 1,8 s, só
+transform/opacity; parado com "reduzir movimento"). Antes, depois de 90 s, a frase dizia que o PC "confere o motivo
+sozinho e religa", mesmo quando ninguém tinha ligado o JARVIS.
 
 **App Android sem pedir o PIN de novo (V5.2).** PC fora do ar com o celular já pareado: no lugar do formulário,
 um cartão com anel ciano girando, "RECONECTANDO AO SEU PC", contagem "Tento de novo em 5 s (tentativa 2)." e os
