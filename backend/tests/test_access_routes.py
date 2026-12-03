@@ -156,7 +156,7 @@ def test_verify_streams_frames_and_unlocks(client, monkeypatch):
 
     monkeypatch.setattr(main.manager, "send_local", fake_send_local)
 
-    def fake_verify(timeout=None, on_frame=None):
+    def fake_verify(timeout=None, on_frame=None, refs=None, on_stage=None):
         on_frame({"jpeg": b"\xff\xd8x", "box": [0.1, 0.1, 0.3, 0.4], "saw_face": True, "score": 0.2, "phase": "comparing"})
         on_frame({"jpeg": b"\xff\xd8y", "box": [0.1, 0.1, 0.3, 0.4], "saw_face": True, "score": 0.5, "phase": "verified"})
         return {"verified": True, "saw_face": True, "score": 0.5}
@@ -175,7 +175,7 @@ def test_verify_without_body_keeps_old_contract(client, monkeypatch):
     monkeypatch.setattr(face, "has_profile", lambda: True)
     monkeypatch.setattr(face, "get_name", lambda: "")
     monkeypatch.setattr(face, "verify_against_profile",
-                        lambda timeout=None, on_frame=None: {"verified": False, "saw_face": False, "score": -1.0})
+                        lambda timeout=None, on_frame=None, refs=None, on_stage=None: {"verified": False, "saw_face": False, "score": -1.0})
     r = client.post("/api/auth/verify").json()
     assert set(["verified", "name", "message"]) <= set(r)
     assert r["verified"] is False and "rosto" in r["message"]
@@ -187,7 +187,7 @@ def test_recheck_does_not_unlock_and_can_relock(client, monkeypatch):
     client.patch("/api/prefs", json={"clap_relock_on_fail": True})
     monkeypatch.setattr(face, "has_profile", lambda: True)
     monkeypatch.setattr(face, "verify_against_profile",
-                        lambda timeout=None, on_frame=None: {"verified": False, "saw_face": True, "score": 0.1})
+                        lambda timeout=None, on_frame=None, refs=None, on_stage=None: {"verified": False, "saw_face": True, "score": 0.1})
     r = client.post("/api/auth/verify", json={"mode": "recheck"}).json()
     assert r["verified"] is False and r["message"] == "Rosto não reconhecido."
     assert access.get_state() == access.LOCKED

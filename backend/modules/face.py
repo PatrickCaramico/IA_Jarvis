@@ -24,7 +24,7 @@ np = LazyModule("numpy")
 
 from config import settings
 from core.safe_io import replace_file
-from modules.vision import open_camera
+from modules.vision import open_camera, release_later
 
 log = logging.getLogger("jarvis.face")
 
@@ -64,6 +64,16 @@ _MODELS = {
 
 _detector = None
 _recognizer = None
+# V9.6.2: as redes do OpenCV não podem rodar em duas threads ao mesmo tempo. O preparo (carregar os modelos, os
+# vetores das fotos e o aquecimento) fica sob esta trava, para o pré-carregamento da subida e um escaneamento
+# que começa logo depois não se atropelarem.
+_models_lock = threading.RLock()
+_warmed = False
+
+
+def models_ready() -> bool:
+    """V9.6.2: True quando os modelos já estão na memória e aquecidos (o escaneamento vai direto para a câmera)."""
+    return _detector is not None and _recognizer is not None and _warmed
 
 
 def _download(filename: str, urls: list[str]) -> Path:
@@ -101,15 +111,55 @@ def _load_models() -> None:
     global _detector, _recognizer
     if _detector is not None and _recognizer is not None:
         return
-    det_path = _download(*_MODELS["detector"])
-    rec_path = _download(*_MODELS["recognizer"])
-    try:
-        _detector = cv2.FaceDetectorYN.create(str(det_path), "", (320, 320), 0.85, 0.3, 5000)
-        _recognizer = cv2.FaceRecognizerSF.create(str(rec_path), "")
-    except AttributeError as exc:
-        raise RuntimeError(
-            "Sua versão do OpenCV é antiga demais. Rode: pip install --upgrade opencv-python"
-        ) from exc
+    with _models_lock:
+        if _detector is not None and _recognizer is not None:
+            return
+        det_path = _download(*_MODELS["detector"])
+        rec_path = _download(*_MODELS["recognizer"])
+        try:
+            _detector = cv2.FaceDetectorYN.create(str(det_path), "", (320, 320), 0.85, 0.3, 5000)
+            _recognizer = cv2.FaceRecognizerSF.create(str(rec_path), "")
+        except AttributeError as exc:
+            raise RuntimeError(
+                "Sua versão do OpenCV é antiga demais. Rode: pip install --upgrade opencv-python"
+            ) from exc
+
+
+def _warm_networks() -> None:
+    """V9.6.2: a primeira passada de cada rede é lenta (o OpenCV monta o grafo nela). Medido no PC: o primeiro
+    escaneamento levava ~2 s entre o vídeo aparecer e o rosto ser visto. Uma passada num quadro vazio do tamanho
+    da webcam reduzida tira esse custo do escaneamento. Não decide nada: só aquece."""
+    global _warmed
+    if _warmed:
+        return
+    blank = np.zeros((240, DETECT_WIDTH, 3), dtype=np.uint8)
+    _faces(blank)
+    _recognizer.feature(np.zeros((112, 112, 3), dtype=np.uint8))
+    _warmed = True
+
+
+def preload(refs: Optional[list[tuple[str, Path]]] = None) -> dict:
+    """V9.6.2: prepara o escaneamento antes de ele ser pedido (chamado em segundo plano quando o backend sobe e
+    quando a foto muda). Carrega os modelos, aquece as redes e guarda os vetores das fotos cadastradas.
+
+    Antes, tudo isso acontecia dentro do primeiro escaneamento: ~1,7 s de modelo + ~0,4 s da foto + ~2 s de
+    aquecimento, com a pessoa olhando para a tela. Devolve o tempo de cada etapa (vai para o log)."""
+    took: dict[str, float] = {}
+    with _models_lock:
+        t = time.monotonic()
+        _load_models()
+        took["modelos"] = time.monotonic() - t
+        t = time.monotonic()
+        _warm_networks()
+        took["aquecer"] = time.monotonic() - t
+        t = time.monotonic()
+        refs_ok = len(_reference_embeddings(refs)) if (refs or has_profile()) else 0
+        took["fotos"] = time.monotonic() - t
+    log.info(
+        "Rosto pronto em segundo plano: modelos %.2f s, aquecimento %.2f s, %d foto(s) %.2f s.",
+        took["modelos"], took["aquecer"], refs_ok, took["fotos"],
+    )
+    return took
 
 
 def _faces(img: np.ndarray) -> list:
@@ -189,6 +239,7 @@ def save_profile(image_bytes: bytes, name: str) -> None:
 
 # ---------- Verificação ----------
 FrameCallback = Callable[[dict], None]
+CAMERA_OPEN_TIMEOUT = 20.0  # V9.6.2: segundos esperando o driver abrir a webcam (medido: 1 a 3 s; 5 s no MSMF)
 
 
 def _largest_face(faces: list):
@@ -218,6 +269,7 @@ def verify_against_profile(
     timeout: Optional[float] = None,
     on_frame: Optional[FrameCallback] = None,
     refs: Optional[list[tuple[str, Path]]] = None,
+    on_stage: Optional[Callable[[str], None]] = None,
 ) -> dict:
     """Olha para a webcam por até `timeout` segundos e compara com a foto de perfil.
 
@@ -229,21 +281,73 @@ def verify_against_profile(
     FACE_STREAM_FPS quadros por segundo, para mostrar a câmera ao vivo. Fases: searching,
     comparing, verified, failed. Sem on_frame, o comportamento é o de antes. Os quadros só
     existem em memória; a câmera é sempre liberada no finally. O limite FACE_THRESHOLD não muda.
+
+    on_stage (V9.6.2, opcional): avisa a etapa real antes do primeiro quadro: "preparing" (modelos ainda
+    carregando; a câmera já está abrindo junto) e "camera" (só falta o driver da webcam abrir).
     """
     timeout = settings.FACE_TIMEOUT if timeout is None else timeout
-    _load_models()
+    t_start = time.monotonic()
 
-    references: list[tuple[Optional[str], np.ndarray]] = []
-    for pid, path in refs or [(None, PHOTO_PATH)]:
+    def stage(name: str) -> None:
+        if on_stage is None:
+            return
         try:
-            ref_img = cv2.imdecode(np.frombuffer(Path(path).read_bytes(), np.uint8), cv2.IMREAD_COLOR)
-        except OSError:
-            continue
-        emb_ref, _ = _embedding(ref_img) if ref_img is not None else (None, 0)
-        if emb_ref is not None:
-            references.append((pid, emb_ref))
+            on_stage(name)
+        except Exception:  # noqa: BLE001 - o aviso na tela nunca derruba a verificação
+            log.debug("Falha ao avisar a etapa %s", name, exc_info=True)
+
+    # V9.6.2: a câmera começa a abrir JÁ, em paralelo com o preparo. Medido no PC: o driver leva de 1 a 3 s para
+    # abrir e o preparo frio ~2 s; antes um esperava o outro terminar. Se a câmera demorar demais, a thread que a
+    # abriu a libera sozinha quando conseguir (ninguém fica com a webcam presa).
+    first_stage = "camera" if models_ready() else "preparing"
+    stage(first_stage)
+    opened: dict = {"cap": None, "error": None, "abandoned": False}
+    cam_ready = threading.Event()
+    cam_guard = threading.Lock()
+
+    def open_cam() -> None:
+        try:
+            cap_ = open_camera()
+        except Exception as exc:  # noqa: BLE001 - devolvido abaixo
+            opened["error"] = exc
+            cam_ready.set()
+            return
+        with cam_guard:
+            if opened["abandoned"]:
+                cap_.release()
+                return
+            opened["cap"] = cap_
+        cam_ready.set()
+
+    def drop_camera() -> None:
+        with cam_guard:
+            opened["abandoned"] = True
+            if opened["cap"] is not None:
+                opened["cap"].release()
+                opened["cap"] = None
+
+    threading.Thread(target=open_cam, name="jarvis-face-camera", daemon=True).start()
+
+    try:
+        with _models_lock:
+            _load_models()
+            _warm_networks()
+            references = _reference_embeddings(refs)
+    except Exception:
+        drop_camera()
+        raise
     if not references:
+        drop_camera()
         raise RuntimeError("Não encontrei rosto na foto de perfil salva. Cadastre outra foto.")
+    t_prep = time.monotonic() - t_start
+    if first_stage != "camera" and not cam_ready.is_set():
+        stage("camera")
+    if not cam_ready.wait(CAMERA_OPEN_TIMEOUT):
+        drop_camera()
+        raise RuntimeError("A câmera não abriu a tempo. Verifique se outro app está usando a webcam.")
+    if opened["error"] is not None:
+        raise opened["error"]
+    t_cam = time.monotonic() - t_start
 
     min_interval = 1.0 / max(1.0, float(settings.FACE_STREAM_FPS))
     last_emit = 0.0
@@ -286,7 +390,8 @@ def verify_against_profile(
                     continue
                 done_seq = seq
                 h, w = frame.shape[:2]
-                face = _largest_face(_detect(frame))
+                with _models_lock:  # V9.6.2: nunca junto com o pré-carregamento (as redes não são thread-safe)
+                    face = _largest_face(_detect(frame))
                 if face is None:
                     with lock:
                         state["box"] = None
@@ -297,8 +402,8 @@ def verify_against_profile(
                     state["saw"] = True
                     state["box"] = box
                     state["phase"] = "comparing"
-                aligned = _recognizer.alignCrop(frame, face)
-                emb = _recognizer.feature(aligned).copy()
+                with _models_lock:
+                    emb = _recognizer.feature(_recognizer.alignCrop(frame, face)).copy()
                 score, who = max(
                     (float(_recognizer.match(r, emb, cv2.FaceRecognizerSF_FR_COSINE)), pid) for pid, r in references
                 )
@@ -317,11 +422,7 @@ def verify_against_profile(
     # medidos). Com 1 núcleo durante a verificação, a câmera segue a ~29 fps e a análise continua.
     threads_before = cv2.getNumThreads()
     cv2.setNumThreads(1)
-    try:
-        cap = open_camera()
-    except Exception:
-        cv2.setNumThreads(threads_before)
-        raise
+    cap = opened["cap"]
     worker = threading.Thread(target=analyze, name="jarvis-face-analise", daemon=True)
     worker.start()
     last_frame = None
@@ -341,20 +442,26 @@ def verify_against_profile(
     finally:
         stop.set()
         worker.join(timeout=2.0)
-        cap.release()
+        release_later(cap)  # V9.6.2: o resultado sai sem esperar os ~0,3 s do driver fechar a webcam
         cv2.setNumThreads(threads_before)
 
     if state["error"] is not None:
         raise state["error"]
     if state["hit"] is not None:
         score, who, frame, box = state["hit"]
-        log.info("Rosto reconhecido (similaridade %.3f, perfil %s).", score, who or "ativo")
+        log.info(
+            "Rosto reconhecido (similaridade %.3f, perfil %s) em %.2f s: preparo %.2f s, câmera aberta em %.2f s.",
+            score, who or "ativo", time.monotonic() - t_start, t_prep, t_cam,
+        )
         emit(frame, box, True, score, "verified", force=True)
         return {"verified": True, "saw_face": True, "score": score, "profile_id": who}
 
     best, saw_face = state["best"], state["saw"]
     emit(last_frame, state["box"], saw_face, best, "failed", force=True)
-    log.info("Rosto não reconhecido (melhor similaridade %.3f).", best)
+    log.info(
+        "Rosto não reconhecido (melhor similaridade %.3f) em %.2f s: preparo %.2f s, câmera aberta em %.2f s.",
+        best, time.monotonic() - t_start, t_prep, t_cam,
+    )
     return {"verified": False, "saw_face": saw_face, "score": best, "profile_id": None}
 
 
@@ -381,25 +488,43 @@ def detect_presence(timeout: float = 1.2) -> bool:
 
 
 # ---------- V9.3: olhada rápida do vigia da câmera ----------
-_ref_cache: dict = {"key": None, "refs": []}
+# V9.6.2: um vetor por foto (antes era uma vaga só: o vigia, com uma lista de fotos, e o escaneamento, com outra,
+# se revezavam e recalculavam tudo). A chave inclui data e tamanho do arquivo: foto nova = vetor novo.
+_ref_cache: dict = {}
+
+
+def _file_key(path: Path) -> Optional[tuple[int, int]]:
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
 
 
 def _reference_embeddings(refs: Optional[list[tuple[str, Path]]] = None) -> list[tuple[Optional[str], np.ndarray]]:
-    """Vetores das fotos cadastradas, guardados enquanto as fotos não mudam (a olhada do vigia fica em ~0,3 s)."""
+    """Vetores das fotos cadastradas, guardados enquanto as fotos não mudam (a olhada do vigia fica em ~0,3 s e o
+    escaneamento não recalcula a foto a cada vez, V9.6.2)."""
     items = refs or [(None, PHOTO_PATH)]
-    key = tuple((pid, str(p), Path(p).stat().st_mtime if Path(p).exists() else 0) for pid, p in items)
-    if _ref_cache["key"] == key:
-        return _ref_cache["refs"]
     out = []
-    for pid, path in items:
-        try:
-            img = cv2.imdecode(np.frombuffer(Path(path).read_bytes(), np.uint8), cv2.IMREAD_COLOR)
-        except OSError:
-            continue
-        emb, _ = _embedding(img) if img is not None else (None, 0)
-        if emb is not None:
-            out.append((pid, emb))
-    _ref_cache.update(key=key, refs=out)
+    with _models_lock:
+        _load_models()
+        for pid, path in items:
+            key = _file_key(path)
+            if key is None:
+                continue
+            cached = _ref_cache.get(str(path))
+            if cached is not None and cached[0] == key:
+                if cached[1] is not None:
+                    out.append((pid, cached[1]))
+                continue
+            try:
+                img = cv2.imdecode(np.frombuffer(Path(path).read_bytes(), np.uint8), cv2.IMREAD_COLOR)
+            except OSError:
+                continue
+            emb, _ = _embedding(img) if img is not None else (None, 0)
+            _ref_cache[str(path)] = (key, emb)
+            if emb is not None:
+                out.append((pid, emb))
     return out
 
 
@@ -422,12 +547,14 @@ def look_once(refs: Optional[list[tuple[str, Path]]] = None, warmup: int = 4) ->
         cap.release()
     if frame is None:
         raise RuntimeError("A câmera não entregou imagem.")
-    faces = _detect(frame)
+    with _models_lock:  # V9.6.2: as redes não rodam em duas threads ao mesmo tempo
+        faces = _detect(frame)
     known = unknown = 0
     best = -1.0
     for f in faces:
         try:
-            emb = _recognizer.feature(_recognizer.alignCrop(frame, f)).copy()
+            with _models_lock:
+                emb = _recognizer.feature(_recognizer.alignCrop(frame, f)).copy()
         except cv2.error:
             continue
         score = max((float(_recognizer.match(r, emb, cv2.FaceRecognizerSF_FR_COSINE)) for _, r in references), default=-1.0)
