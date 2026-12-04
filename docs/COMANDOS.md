@@ -659,6 +659,16 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 | "Volta pro projeto estudo" / "retoma o trabalho estudo" | Remonta as janelas, reabre as abas e volta a música do mesmo ponto; o que não der, ele diz. "Volta pro trabalho" sem nome só vale se houver um trabalho chamado "trabalho". Skill `voltar_projeto`. |
 | "Quais trabalhos eu guardei?" | Lista os nomes. Skill `listar_trabalhos`. |
 
+**Panorama do mercado (V9.6.2)**
+
+| Diga | O que acontece |
+|---|---|
+| "Como está o mercado?" / "panorama do mercado" / "me dá um resumo do mercado financeiro" / "analisa o mercado financeiro" | "Panorama do mercado, senhor." e depois um item por vez: Ibovespa (pontos e variação do dia; "fechou em…" com o pregão encerrado), dólar, exterior (S&P 500 e Nasdaq), bitcoin e, se houver ativos na lista, o que mais se mexeu ("o movimento mais relevante"). Na central abre o **palco do mercado**: o item falado à esquerda, o gráfico do dia atrás do orbe e a coluna de cotações à direita com o item aceso; troca junto com a fala e, no fim, fica só o orbe. No celular o item vai para o topo e as cotações numa fileira embaixo. Skill `panorama_mercado` (`skills/panorama_mercado.py`). |
+| "Como está o Ibovespa?" / "como fechou a bolsa?" / "como está o dólar hoje?" / "como está o bitcoin?" / "como está a Nasdaq?" / "como está o PETR4?" | Só aquele item, com o palco. "Cotação do dólar" e "quanto está o dólar" continuam na resposta curta de antes. |
+| "Como estão meus fundos?" / "como está minha carteira?" | Cada ativo da lista numa frase curta (até 4 na voz, todos na coluna). Lista vazia: explica como colocar. |
+| "Acompanhe o MXRF11" / "adiciona HGLG11 nos meus ativos" / "pare de acompanhar o MXRF11" | Põe ou tira uma ação ou FII da B3 da lista (até 12, em `data/mercado.json`); confere o código na bolsa antes de pôr. Skill `acompanhar_ativo`. |
+| Regras | Fontes públicas e gratuitas, sem chave: AwesomeAPI (dólar e bitcoin, últimas 24 h) e o gráfico do Yahoo Finance (índices, ações e FIIs), com prazo de 7 s por consulta e cache de 60 s. Nunca inventa número: item sem dado vira "não consegui a cotação de … agora" e não aparece na tela; sem nenhuma fonte, "Não consegui consultar o mercado agora" (e o aviso no registro de eventos). Só informa, não recomenda investimento. Linha opcional no briefing da manhã: `"briefing": true` em `data/mercado.json` (desligada por padrão; a função `briefing_line()` está pronta para o briefing usar). |
+
 **Intenção vira oferta (V9.6.1)**
 
 | Diga | O que acontece |

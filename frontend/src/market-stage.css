@@ -1,0 +1,222 @@
+/* V9.6.2: palco do mercado (components/MarketStage.jsx). Vidro com as variáveis --g-* SEM backdrop-filter
+   (pintado), animações só com transform/opacity e nada se mexendo sozinho: só troca quando o item muda.
+   PC: item à esquerda, gráfico atrás do orbe, coluna de cotações à direita.
+   Celular (≤ 760 px): o item vira o topo, a coluna vira uma fileira embaixo do orbe. */
+
+.mk-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  animation: mk-in 0.45s ease-out both;
+}
+.mk-stage.is-closing,
+.mk-chart-wrap.is-closing { opacity: 0; transition: opacity 0.6s ease; }
+
+/* ---------- tela limpa enquanto o palco está aberto (como no briefing): só o centro, de ponta a ponta ---------- */
+.hl-root.hl-market { grid-template-columns: minmax(0, 1fr) !important; }
+.hl-root.hl-market .hl-top,
+.hl-root.hl-market .hl-center,
+.hl-root.hl-market .hl-bottom { grid-column: 1 / -1 !important; }
+.hl-root.hl-market .hl-center { grid-row: 2; }
+.hl-root.hl-market .hl-left,
+.hl-root.hl-market .hl-right,
+.hl-root.hl-market .hl-left-tab-trigger,
+.hl-root.hl-market .hl-right-tab-trigger,
+.hl-root.hl-market .hl-orb-actions { display: none !important; }
+/* no centro ficam só o FALANDO, o orbe e o palco (contagem, frase do dia e dicas saem de cena) */
+.hl-root.hl-market .hl-center > :not(.hl-state):not(.hl-ticks):not(.hl-orb):not(.mk-stage) { display: none !important; }
+/* a mini janela do Spotify e a transcrição flutuante cobririam a coluna de cotações: saem só durante o palco
+   (o texto falado continua no Canal Ativo) */
+.hl-root.hl-market > .hl-spotify-float,
+.hl-root.hl-market > .cpk { display: none !important; }
+
+/* ---------- gráfico atrás do orbe ---------- */
+.mk-chart-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(78%, 900px);
+  height: 62%;
+  transform: translate(-50%, -46%);
+  z-index: 0;
+  pointer-events: none;
+  animation: mk-in 0.6s ease-out both;
+}
+.hl-orb:has(.mk-chart-wrap) > :not(.mk-chart-wrap) { position: relative; z-index: 1; }
+.mk-chart { width: 100%; height: 100%; overflow: visible; }
+.mk-grid line { stroke: rgba(120, 210, 255, 0.08); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.mk-line { transform-origin: 0 50%; animation: mk-draw 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.mk-stroke { fill: none; stroke: rgba(125, 235, 255, 0.42); stroke-width: 1.1; filter: drop-shadow(0 0 3px rgba(79, 220, 255, 0.45)); }
+.mk-area { fill: rgba(34, 211, 238, 0.05); stroke: none; }
+
+/* ---------- item da vez (esquerda) ---------- */
+.mk-left {
+  position: absolute;
+  left: clamp(12px, 3vw, 48px);
+  top: 50%;
+  width: min(30%, 340px);
+  transform: translateY(-50%);
+  padding: 18px 20px 16px;
+  border-radius: var(--g-radius, 16px);
+  background: var(--g-shine), var(--g-tint-strong, rgba(8, 20, 42, 0.62));
+  border: 1px solid var(--g-edge, rgba(200, 236, 255, 0.16));
+  box-shadow: var(--g-shadow);
+  animation: mk-swap 0.45s ease-out both;
+}
+.mk-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: "Orbitron", sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.32em;
+  color: var(--g-accent, #22d3ee);
+}
+.mk-tag::before { content: ""; width: 18px; height: 1px; background: currentColor; opacity: 0.7; }
+.mk-name {
+  margin: 6px 0 2px;
+  font-family: "JetBrains Mono", "Orbitron", monospace;
+  font-weight: 600;
+  font-size: clamp(1.5rem, 2.4vw, 2.3rem);
+  line-height: 1.1;
+  color: #eafcff;
+  text-shadow: 0 0 18px rgba(79, 220, 255, 0.35);
+}
+.mk-sub { margin: 0 0 12px; font-family: "Rajdhani", sans-serif; font-size: 0.92rem; color: rgba(201, 246, 255, 0.62); }
+.mk-value { display: flex; align-items: baseline; gap: 8px; }
+.mk-value strong {
+  font-family: "JetBrains Mono", "Orbitron", monospace;
+  font-weight: 500;
+  font-size: clamp(1.7rem, 2.8vw, 2.6rem);
+  color: #d9f6ff;
+  letter-spacing: 0.02em;
+}
+.mk-value small { font-family: "Rajdhani", sans-serif; font-size: 0.85rem; color: rgba(201, 246, 255, 0.55); }
+.mk-pct {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.8rem;
+  border: 1px solid currentColor;
+}
+.mk-pct.is-up { color: #34d399; background: rgba(52, 211, 153, 0.1); }
+.mk-pct.is-down { color: #fb7185; background: rgba(251, 113, 133, 0.1); }
+.mk-pct.is-flat { color: rgba(201, 246, 255, 0.7); background: rgba(201, 246, 255, 0.06); }
+
+/* ---------- coluna de cotações (direita) ---------- */
+.mk-col {
+  position: absolute;
+  right: clamp(12px, 3vw, 48px);
+  top: 50%;
+  width: min(20%, 230px);
+  transform: translateY(-50%);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mk-col li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 8px 12px;
+  border-radius: var(--g-radius-sm, 11px);
+  background: var(--g-tint, rgba(10, 26, 52, 0.42));
+  border: 1px solid rgba(200, 236, 255, 0.08);
+  border-left: 2px solid transparent;
+  opacity: 0.38;
+  transform: translateX(6px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.mk-col li.is-on {
+  opacity: 1;
+  transform: translateX(0) scale(1.03);
+  background: var(--g-shine), var(--g-tint-strong, rgba(8, 20, 42, 0.62));
+  border-color: var(--g-edge-hi, rgba(200, 236, 255, 0.32));
+  border-left-color: var(--g-accent, #22d3ee);
+  box-shadow: 0 0 22px rgba(34, 211, 238, 0.18);
+}
+.mk-col-label { grid-column: 1 / -1; font-family: "Orbitron", sans-serif; font-size: 0.56rem; letter-spacing: 0.22em; color: rgba(201, 246, 255, 0.6); text-transform: uppercase; }
+.mk-col-value { font-family: "JetBrains Mono", monospace; font-size: 0.95rem; color: #e9fbff; }
+.mk-col .mk-pct { margin: 0; font-size: 0.68rem; padding: 1px 6px; }
+
+.mk-foot {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  margin: 0;
+  white-space: nowrap;
+  font-family: "Rajdhani", sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: rgba(201, 246, 255, 0.38);
+}
+
+@keyframes mk-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mk-swap { from { opacity: 0; transform: translate(-14px, -50%); } to { opacity: 1; transform: translate(0, -50%); } }
+@keyframes mk-draw { from { opacity: 0; transform: scaleX(0.2); } to { opacity: 1; transform: scaleX(1); } }
+
+/* ---------- celular ---------- */
+@media (max-width: 760px) {
+  /* o palco entra no fluxo da coluna do centro: item em cima do orbe, cotações embaixo */
+  .mk-stage { display: contents; }
+  .mk-left {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: calc(100% - 20px);
+    order: -1;
+    transform: none;
+    margin: 2px 10px 0;
+    padding: 10px 14px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    column-gap: 10px;
+    animation-name: mk-swap-m;
+  }
+  .mk-left .mk-tag, .mk-left .mk-name, .mk-left .mk-sub { grid-column: 1 / -1; }
+  .mk-name { font-size: 1.45rem; margin-top: 2px; }
+  .mk-sub { margin-bottom: 6px; font-size: 0.82rem; }
+  .mk-value strong { font-size: 1.5rem; }
+  .mk-left .mk-pct { justify-self: end; margin: 0 0 4px; }
+  .mk-col {
+    position: relative;
+    right: auto;
+    top: auto;
+    order: 5;
+    width: 100%;
+    transform: none;
+    flex-direction: row;
+    gap: 6px;
+    padding: 2px 10px 4px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .mk-col::-webkit-scrollbar { display: none; }
+  .mk-col li { flex: none; min-width: 118px; scroll-snap-align: start; transform: none; padding: 6px 10px; }
+  .mk-col li.is-on { transform: translateY(-2px); }
+  .mk-foot { position: relative; left: auto; bottom: auto; order: 6; transform: none; white-space: normal; text-align: center; padding: 0 12px; font-size: 0.64rem; }
+  .mk-chart-wrap { width: 118%; height: 70%; }
+}
+@keyframes mk-swap-m { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* modo econômico, leve ou movimento reduzido: troca seca, sem animação nem brilho */
+.is-eco .mk-stage, .is-eco .mk-stage *, .is-eco .mk-chart-wrap, .is-eco .mk-chart-wrap *,
+.is-lite .mk-stage, .is-lite .mk-stage *, .is-lite .mk-chart-wrap, .is-lite .mk-chart-wrap *,
+[data-motion="reduce"] .mk-stage, [data-motion="reduce"] .mk-stage *, [data-motion="reduce"] .mk-chart-wrap * {
+  animation: none !important;
+  transition: none !important;
+}
+.is-eco .mk-stroke, .is-lite .mk-stroke { filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mk-stage, .mk-stage *, .mk-chart-wrap, .mk-chart-wrap * { animation: none !important; transition: none !important; }
+}
