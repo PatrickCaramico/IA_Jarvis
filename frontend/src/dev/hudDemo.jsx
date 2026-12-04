@@ -116,6 +116,11 @@ const DATA = {
     { id: 1, title: "Viagem a Maceió", target: new Date(Date.now() + (3 * 86400 + 4 * 3600 + 125) * 1000).toISOString().slice(0, 19), all_day: false },
   ] },
 };
+// V9.6.2: na demo do mercado, sem a tela de atualização por cima do palco
+if (q.get("mercado") === "1") {
+  DATA["/api/system/update/status"] = { available: false, count: 0 };
+  DATA["/api/security/claim"] = { status: "local" }; // celular da demo: sem a tela de aprovar aparelho
+}
 
 // V9.1: ?music=1 = Spotify conectado e tocando (janela de vidro do Spotify)
 if (q.get("music") === "1") {
@@ -196,6 +201,28 @@ class DemoSocket {
         setTimeout(() => send({ type: "state", state: "speaking" }), 1500);
         setTimeout(() => send({ type: "response", text: "Bom dia, senhor. Hoje faz 24 graus em São Paulo, com chance de chuva à tarde. Sua primeira reunião é às 10h.", cards: [] }), 1600);
         setTimeout(() => send({ type: "state", state: "idle" }), 6500);
+      }
+      // V9.6.2: ?mercado=1 = panorama do mercado falado item por item (palco em volta do orbe).
+      // ?passo=N congela no item N (-1 = abertura "Panorama"), para capturas.
+      if (q.get("mercado") === "1") {
+        import("./marketDemo.js").then(({ MARKET_DEMO }) => {
+          const { event, says } = MARKET_DEMO;
+          const freeze = q.get("passo");
+          setTimeout(() => send({ type: "state", state: "speaking" }), 600);
+          setTimeout(() => send(event), 700);
+          const steps = event.has_intro ? [-1, ...event.items.map((_, i) => i)] : event.items.map((_, i) => i);
+          steps.forEach((index, n) => {
+            if (freeze != null && n > steps.indexOf(Number(freeze))) return;
+            setTimeout(() => {
+              send({ type: "market_stage", phase: "step", id: event.id, index });
+              send({ type: "response", text: says[n], cards: [] });
+            }, 900 + n * 4200);
+          });
+          if (freeze == null) {
+            setTimeout(() => send({ type: "market_stage", phase: "end", id: event.id }), 900 + steps.length * 4200);
+            setTimeout(() => send({ type: "state", state: "idle" }), 1000 + steps.length * 4200);
+          }
+        });
       }
       // V8.13: ?stream=1 mostra uma resposta chegando em pedaços (streaming), parada no meio
       if (q.get("stream") === "1") {

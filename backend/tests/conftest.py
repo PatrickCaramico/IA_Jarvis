@@ -72,6 +72,7 @@ _WRITABLE_SKILLS = (
     ("skills.projeto", "_PATH", "projetos.json"),  # V9.6.1
     ("skills.escalacao", "_PATH", "escalacao.json"),  # V9.6.2
     ("core.missions.state", "_PATH", "missoes_jarvis.json"),  # V9.6.2: Missões do JARVIS (motor no core)
+    ("skills.panorama_mercado", "_PATH", "mercado.json"),  # V9.6.2
 )
 
 
@@ -124,6 +125,11 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     from modules import auto_update
 
     auto_update.reset_for_tests()  # V9.4.1: aviso/adiamento da atualização automática
+    from modules import news_preview
+
+    # V9.6.2: o briefing não busca a imagem das notícias na internet durante os testes (os testes da prévia ligam)
+    monkeypatch.setattr(news_preview, "ENABLED", False)
+    news_preview.reset_for_tests()
     modo_gravar.reset_for_tests()  # V9.4: cópia em memória das rotinas gravadas
     monkeypatch.setattr(settings_module(), "ACCESS_TOKEN_FILE", base / "access_token.txt")
     yield

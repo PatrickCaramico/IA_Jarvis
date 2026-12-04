@@ -659,6 +659,16 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 | "Volta pro projeto estudo" / "retoma o trabalho estudo" | Remonta as janelas, reabre as abas e volta a música do mesmo ponto; o que não der, ele diz. "Volta pro trabalho" sem nome só vale se houver um trabalho chamado "trabalho". Skill `voltar_projeto`. |
 | "Quais trabalhos eu guardei?" | Lista os nomes. Skill `listar_trabalhos`. |
 
+**Panorama do mercado (V9.6.2)**
+
+| Diga | O que acontece |
+|---|---|
+| "Como está o mercado?" / "panorama do mercado" / "me dá um resumo do mercado financeiro" / "analisa o mercado financeiro" | "Panorama do mercado, senhor." e depois um item por vez: Ibovespa (pontos e variação do dia; "fechou em…" com o pregão encerrado), dólar, exterior (S&P 500 e Nasdaq), bitcoin e, se houver ativos na lista, o que mais se mexeu ("o movimento mais relevante"). Na central abre o **palco do mercado**: o item falado à esquerda, o gráfico do dia atrás do orbe e a coluna de cotações à direita com o item aceso; troca junto com a fala e, no fim, fica só o orbe. No celular o item vai para o topo e as cotações numa fileira embaixo. Skill `panorama_mercado` (`skills/panorama_mercado.py`). |
+| "Como está o Ibovespa?" / "como fechou a bolsa?" / "como está o dólar hoje?" / "como está o bitcoin?" / "como está a Nasdaq?" / "como está o PETR4?" | Só aquele item, com o palco. "Cotação do dólar" e "quanto está o dólar" continuam na resposta curta de antes. |
+| "Como estão meus fundos?" / "como está minha carteira?" | Cada ativo da lista numa frase curta (até 4 na voz, todos na coluna). Lista vazia: explica como colocar. |
+| "Acompanhe o MXRF11" / "adiciona HGLG11 nos meus ativos" / "pare de acompanhar o MXRF11" | Põe ou tira uma ação ou FII da B3 da lista (até 12, em `data/mercado.json`); confere o código na bolsa antes de pôr. Skill `acompanhar_ativo`. |
+| Regras | Fontes públicas e gratuitas, sem chave: AwesomeAPI (dólar e bitcoin, últimas 24 h) e o gráfico do Yahoo Finance (índices, ações e FIIs), com prazo de 7 s por consulta e cache de 60 s. Nunca inventa número: item sem dado vira "não consegui a cotação de … agora" e não aparece na tela; sem nenhuma fonte, "Não consegui consultar o mercado agora" (e o aviso no registro de eventos). Só informa, não recomenda investimento. Linha opcional no briefing da manhã: `"briefing": true` em `data/mercado.json` (desligada por padrão; a função `briefing_line()` está pronta para o briefing usar). |
+
 **Intenção vira oferta (V9.6.1)**
 
 | Diga | O que acontece |
@@ -678,6 +688,22 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 | "Pausa a missão" / "continua a missão" / botões **PAUSAR** e **CONTINUAR** | Pausa depois do passo atual e continua de onde parou. Skills `pausar_missao` e `retomar_missao`. |
 | "Jarvis, cancela a missão" / botão **CANCELAR** | Para na hora (o passo em andamento é interrompido) e diz quantos passos foram feitos. Skill `cancelar_missao`. |
 | Regras | Uma missão por vez; no máximo 12 passos e 2 horas. O estado fica em `data/missoes_jarvis.json`: se o JARVIS reiniciar no meio, ele retoma sozinho (ou, se o passo interrompido era uma ação, avisa e espera o "continua a missão", para não fazer nada duas vezes). Skill `iniciar_missao` (`skills/missoes/`; motor em `core/missions/`). Os passos próprios das receitas (`ligar_modo_torcedor`, `lembrete_do_jogo`, `tocar_playlist`, `resumo_dos_emails`) só rodam dentro de uma missão. |
+
+**Playlist do Spotify e janela configurável (V9.6.2)** — tocar uma faixa escolhida exige Spotify Premium e o Spotify aberto em algum aparelho
+
+| Diga / faça | O que acontece |
+|---|---|
+| "Jarvis, mostra a playlist" / "mostra a playlist que está tocando" / "mostra minhas playlists" | Abre a janela do Spotify **expandida** no aparelho que pediu e diz o nome da playlist, quantas faixas tem e o que está tocando. Lá: **TOCANDO** (as faixas da playlist ou do álbum, com a atual em verde; busca dentro da lista; clicar toca dali e a playlist continua), **A SEGUIR** (a fila) e **PLAYLISTS** (as suas: abre, vê as faixas e toca uma delas ou a playlist inteira com ▶). |
+| "Toca a próxima da lista" / "próxima da playlist" | Pula para a próxima e diz qual entrou. |
+| "Toca a música Evidências dessa playlist" / "toca Tempo Perdido da lista" | Acha a faixa na playlist atual (sem acento, por parte do nome ou nome + artista) e toca a partir dela, sem sair da playlist. Se não achar, diz. |
+| Janela: **Mini · Normal · Expandida** | Mini = uma linha (capa, nome e controles); Normal = o player; Expandida = player + playlist. |
+| Janela: arrastar e redimensionar | Pelo cabeçalho e pelo canto de baixo (só com o mouse). Posição e tamanho ficam salvos **neste navegador** (cada tela lembra a sua). |
+| Janela: 📍 fixar · — esconder · ⚙ o que aparece | Fixada não anda e fica por cima; escondida vira uma bolinha ♫ (a música continua); a engrenagem liga e desliga capa grande, barra de progresso, volume, fila e atalhos de clima. |
+| Controles | Tocar/pausar, anterior/próxima, **aleatório**, **repetir** (playlist → esta faixa → desligado), volume e a **barra de progresso clicável** (setas ← → pulam 10 s). |
+| No celular | A janela vira uma folha que sobe de baixo, com a lista embaixo do player. |
+| Aviso "conecte o Spotify de novo" | A V9.6.2 pede permissões novas ao Spotify (ler suas playlists e as Curtidas). Quem conectou antes toca em **CONECTAR DE NOVO** uma vez. |
+
+Playlists feitas pelo próprio Spotify (Daily Mix, Descobertas da Semana) não abrem a lista de faixas para apps de fora: a janela avisa e a fila continua aparecendo.
 
 **Auto-análise (V9.2)**
 

@@ -56,6 +56,9 @@ class SkillResult:
     url: str = ""
     ok: bool = True
     pending: bool = False  # esperando o "sim" do usuário (ação crítica)
+    # V9.6.2: a skill já cuida da própria fala (ex.: o panorama do mercado fala item por item com o palco na tela).
+    # O caminho rápido mostra o texto e os cartões, mas não fala de novo por cima.
+    spoken: bool = False
 
 
 @dataclass

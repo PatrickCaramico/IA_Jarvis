@@ -31,6 +31,7 @@ TABS = [
     {"id": "email", "label": "E-mails"},
     {"id": "noticias", "label": "Notícias"},
     {"id": "saude", "label": "Prioridades"},
+    {"id": "leitura", "label": "Leitura"},  # V9.6.2: Leitura JARVIS (só com observações)
 ]
 
 # Um card por tema. "topic" usa as seções do Google News; "query" usa a busca por tema livre.
@@ -727,9 +728,24 @@ async def build_morning_briefing() -> dict:
     closing = _closing(weather_seg["card"] if weather_seg else None, len(agenda_seg["card"]["items"]),
                        email_seg["card"]["to_act"], pending, first_task, upcoming[0] if upcoming else None)
 
-    speech = " ".join(p for p in [greeting, opening_speech, *(s["speech"] for s in segments), closing] if p)
-    used_tabs = {s["tab"] for s in segments}
+    # V9.6.2: Leitura JARVIS, de 1 a 3 observações cruzando o que o briefing já leu (nada inventado). Vai à parte
+    # ("insight") e é falada por último, antes do conselho final; sem observação, o briefing termina como antes.
+    from modules import leitura
+
+    today_str = now.strftime("%Y-%m-%d")
+    insight = leitura.segment(leitura.observations(
+        now,
+        agenda=agenda_seg["card"]["items"],
+        reminders=[r for r in reminders.get_reminders(only_pending=True) if (r.get("data_hora") or "") <= f"{today_str} 23:59"],
+        tasks=pending_list,
+        email=email_seg["card"],
+        weather=weather_seg["card"] if weather_seg else None,
+    ))
+    spoken = [*segments, insight] if insight else segments
+    speech = " ".join(p for p in [greeting, opening_speech, *(s["speech"] for s in spoken), closing] if p)
+    used_tabs = {s["tab"] for s in spoken}
     return {
+        "insight": insight,
         "mode": "morning",
         "title": "BRIEFING",
         "greeting": greeting,

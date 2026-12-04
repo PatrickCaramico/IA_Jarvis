@@ -1,0 +1,210 @@
+/* ==========================================================================
+   V9.6.2: janela do Spotify configurável (SpotifyWindow.jsx) e a playlist tocando (SpotifyPlaylist.jsx).
+   Vidro PINTADO com as variáveis --g-* (a janela fica fixa na tela: nada de backdrop-filter aqui) e animações
+   só com transform/opacity. No celular (até 760 px) a janela vira uma folha que sobe de baixo.
+   ========================================================================== */
+html:root .spw {
+  position: fixed; z-index: 55; display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--g-edge); border-radius: var(--g-radius);
+  background: var(--g-shine), var(--g-tint-strong); box-shadow: var(--g-shadow);
+  color: #eafcff; animation: spw-in 0.22s ease-out both;
+}
+html:root .spw.is-pinned { z-index: 70; border-color: var(--g-edge-hi); }
+@keyframes spw-in { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: none; } }
+
+html:root .spw-bar {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; cursor: grab; user-select: none;
+  border-bottom: 1px solid var(--g-edge); background: rgba(4, 12, 28, 0.35);
+  font: 600 10px "Orbitron", sans-serif; letter-spacing: 0.16em; color: rgba(214, 242, 255, 0.78);
+}
+html:root .spw.is-pinned .spw-bar, html:root .spw.is-sheet .spw-bar { cursor: default; }
+html:root .spw-title { flex: 0 1 auto; min-width: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root .spw-sizes { display: flex; margin-left: auto; padding: 2px; border-radius: 999px; border: 1px solid var(--g-edge); background: rgba(255, 255, 255, 0.04); }
+html:root .spw-sizes button {
+  padding: 3px 9px; border: 0; border-radius: 999px; background: transparent; color: rgba(214, 242, 255, 0.7);
+  font: 600 11px "Rajdhani", sans-serif; letter-spacing: 0.06em; cursor: pointer;
+}
+html:root .spw-sizes button.is-on { background: var(--g-accent-soft); color: #fff; box-shadow: inset 0 0 0 1px rgba(165, 243, 252, 0.4); }
+html:root .spw-actions { display: flex; gap: 2px; }
+html:root .spw-actions button {
+  width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: #eafcff; font-size: 14px; cursor: pointer;
+}
+html:root .spw-actions button:hover, html:root .spw-sizes button:hover { background: rgba(255, 255, 255, 0.1); }
+html:root .spw-actions button.is-on { background: var(--g-accent-soft); }
+html:root .spw :is(button, input):focus-visible { outline: 2px solid var(--g-accent); outline-offset: 1px; }
+
+html:root .spw-body { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+html:root .spw .sg { min-height: 100%; padding: 16px; gap: 12px; }
+html:root .spw .sg-controls button { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* engrenagem: o que aparece */
+html:root .spw-gear {
+  position: absolute; z-index: 5; top: 42px; right: 8px; display: flex; flex-direction: column; gap: 8px; min-width: 210px;
+  padding: 12px 14px; border-radius: var(--g-radius-sm); border: 1px solid var(--g-edge-hi); background: var(--g-menu);
+  box-shadow: var(--g-shadow); font: 500 14px "Rajdhani", sans-serif; animation: spw-in 0.16s ease-out both;
+}
+html:root .spw-gear strong { font: 600 10px "Orbitron", sans-serif; letter-spacing: 0.18em; color: rgba(214, 242, 255, 0.7); }
+html:root .spw-gear label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+html:root .spw-gear input { width: 16px; height: 16px; accent-color: #1ed760; }
+html:root .spw-gear small { color: rgba(214, 242, 255, 0.5); font-size: 12px; }
+
+html:root .spw-resize {
+  position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: nwse-resize; opacity: 0.6;
+  background: linear-gradient(135deg, transparent 0 55%, rgba(214, 242, 255, 0.55) 55% 62%, transparent 62% 72%, rgba(214, 242, 255, 0.55) 72% 79%, transparent 79%);
+}
+html:root .spw-resize:hover { opacity: 1; }
+
+/* escondida: uma bolinha; a música continua */
+html:root .spw-bubble {
+  position: fixed; z-index: 55; left: 18px; bottom: 18px; width: 50px; height: 50px; border-radius: 50%;
+  border: 1px solid rgba(30, 215, 96, 0.55); background: radial-gradient(circle at 35% 30%, rgba(30, 215, 96, 0.45), rgba(6, 30, 20, 0.92));
+  color: #dcfce7; font-size: 22px; box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45), 0 0 22px rgba(30, 215, 96, 0.3);
+  cursor: pointer; animation: spw-in 0.2s ease-out both; transition: transform 0.18s;
+}
+html:root .spw-bubble:hover { transform: scale(1.06); }
+
+/* ---------------------------------------------------------------- modos do player */
+html:root .sg-device {
+  max-width: 120px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--g-edge); color: rgba(214, 242, 255, 0.7);
+  font: 600 10px "Rajdhani", sans-serif; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html:root .sg-device + .sg-pill { margin-left: 6px; }
+html:root .sg-head .sg-device { margin-left: auto; }
+
+html:root .sg-bar.is-seek { position: relative; height: 6px; cursor: pointer; }
+html:root .sg-bar.is-seek::after { content: ""; position: absolute; inset: -8px 0; } /* área de clique maior */
+html:root .sg-bar.is-seek span { width: 100%; transform-origin: 0 50%; transition: transform 1s linear; }
+html:root .sg-bar.is-seek:hover { background: rgba(255, 255, 255, 0.22); }
+
+html:root .sg-controls { gap: 12px; }
+html:root .sg-controls .sg-small { width: 36px; height: 36px; font-size: 14px; opacity: 0.7; }
+html:root .sg-controls .sg-small.is-on { opacity: 1; color: #1ed760; border-color: rgba(30, 215, 96, 0.55); box-shadow: 0 0 14px rgba(30, 215, 96, 0.25); }
+
+html:root .sg-now.is-compact { flex-direction: row; text-align: left; }
+html:root .sg-now.is-compact .sg-cover { width: 64px; border-radius: 12px; }
+
+/* Mini: uma linha só */
+html:root .sg.sg-mode-mini { padding: 10px 12px; gap: 8px; justify-content: center; }
+html:root .sg-mode-mini .sg-now { flex-direction: row; gap: 10px; text-align: left; }
+html:root .sg-mode-mini .sg-cover { width: 52px; border-radius: 10px; animation: none; }
+html:root .sg-mode-mini .sg-meta { flex: 1; }
+html:root .sg-mode-mini .sg-meta strong { font-size: 16px; }
+html:root .sg-mode-mini .sg-meta span { font-size: 12px; }
+html:root .sg-controls.is-mini { gap: 4px; }
+html:root .sg-controls.is-mini button { width: 32px; height: 32px; font-size: 13px; }
+html:root .sg-controls.is-mini .sg-main { width: 38px; height: 38px; font-size: 15px; }
+html:root .sg-progress.is-mini .sg-bar { height: 4px; }
+html:root .sg-mode-mini .sg-empty { flex-direction: row; padding: 0; text-align: left; }
+
+/* Expandida: player à esquerda, playlist à direita */
+html:root .sg.sg-mode-expanded { height: 100%; }
+html:root .sg-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 16px; }
+html:root .sg-player { display: flex; flex-direction: column; gap: 12px; justify-content: center; min-width: 0; }
+html:root .sg-mode-expanded .sg-cover { width: min(230px, 82%); }
+
+html:root .sg-reconnect {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.08); color: #fde68a; font-size: 13px;
+}
+html:root .sg-reconnect p { margin: 0; flex: 1; }
+html:root .sg-reconnect .sg-cta { flex-shrink: 0; padding: 8px 12px; font-size: 10px; }
+
+/* ---------------------------------------------------------------- a playlist (como no app) */
+html:root .spl {
+  display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; padding: 10px;
+  border-radius: 14px; border: 1px solid var(--g-edge); background: rgba(4, 12, 28, 0.42);
+}
+html:root .spl-tabs { display: flex; gap: 4px; }
+html:root .spl-tabs button {
+  flex: 1; padding: 7px 6px; border: 0; border-radius: 9px; background: transparent; cursor: pointer;
+  color: rgba(214, 242, 255, 0.62); font: 600 10px "Orbitron", sans-serif; letter-spacing: 0.14em;
+}
+html:root .spl-tabs button.is-on { background: rgba(255, 255, 255, 0.08); color: #fff; box-shadow: inset 0 -2px 0 #1ed760; }
+html:root .spl-problem { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(251, 191, 36, 0.08); color: #fde68a; font-size: 13px; }
+
+html:root .spl-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+html:root .spl-head > img, html:root .spl-head > .spl-art { width: 64px; height: 64px; flex-shrink: 0; border-radius: 10px; object-fit: cover; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4); }
+html:root .spl-title { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+html:root .spl-title small { font: 600 9px "Orbitron", sans-serif; letter-spacing: 0.2em; color: rgba(214, 242, 255, 0.55); }
+html:root .spl-title strong { font: 700 20px "Rajdhani", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root .spl-title span { font-size: 12px; color: rgba(214, 242, 255, 0.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root .spl-back, html:root .spl-playall {
+  flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--g-edge); background: rgba(255, 255, 255, 0.06); color: #eafcff; cursor: pointer;
+}
+html:root .spl-playall { width: 44px; height: 44px; border: 0; background: #1ed760; color: #04130a; font-size: 16px; box-shadow: 0 6px 18px rgba(30, 215, 96, 0.35); transition: transform 0.15s; }
+html:root .spl-playall:hover { transform: scale(1.06); }
+
+html:root .spl-search {
+  padding: 7px 12px; border-radius: 10px; border: 1px solid var(--g-edge); background: rgba(255, 255, 255, 0.05);
+  color: #eafcff; font: 500 14px "Rajdhani", sans-serif; outline: none;
+}
+html:root .spl-search::placeholder { color: rgba(214, 242, 255, 0.45); }
+
+html:root .spl-list { flex: 1; min-height: 0; margin: 0; padding: 0 2px 0 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+html:root .spl-row {
+  display: grid; grid-template-columns: 26px 38px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%;
+  padding: 5px 8px; border: 0; border-radius: 8px; background: transparent; color: #eafcff; text-align: left; cursor: pointer;
+}
+html:root .spl-row:hover { background: rgba(255, 255, 255, 0.07); }
+html:root .spl-row.is-now { background: rgba(30, 215, 96, 0.12); box-shadow: inset 2px 0 0 #1ed760; }
+html:root .spl-row.is-now strong { color: #1ed760; }
+html:root .spl-row.is-off { opacity: 0.4; cursor: default; }
+html:root .spl-row > img, html:root .spl-row > .spl-art { width: 38px; height: 38px; border-radius: 6px; object-fit: cover; }
+html:root .spl-art { display: grid; place-items: center; background: rgba(255, 255, 255, 0.07); color: rgba(214, 242, 255, 0.6); }
+html:root .spl-n { font: 500 12px "JetBrains Mono", monospace; color: rgba(214, 242, 255, 0.5); text-align: right; }
+html:root .spl-txt { display: flex; flex-direction: column; min-width: 0; }
+html:root .spl-txt strong { font: 600 15px "Rajdhani", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root .spl-txt span { font-size: 12px; color: rgba(214, 242, 255, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root .spl-time { font: 500 12px "JetBrains Mono", monospace; color: rgba(214, 242, 255, 0.55); }
+html:root .spl-empty { padding: 18px 10px; text-align: center; font-size: 13px; color: rgba(214, 242, 255, 0.62); list-style: none; }
+
+html:root .spl-eq { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; }
+html:root .spl-eq b { width: 3px; height: 12px; border-radius: 2px; background: #1ed760; transform-origin: 50% 100%; animation: spl-eq 1s ease-in-out infinite; }
+html:root .spl-eq b:nth-child(2) { animation-delay: -0.35s; }
+html:root .spl-eq b:nth-child(3) { animation-delay: -0.7s; }
+@keyframes spl-eq { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
+
+html:root .spl-grid { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; align-content: start; }
+html:root .spl-card {
+  display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04); color: #eafcff; text-align: left; cursor: pointer; transition: transform 0.15s;
+}
+html:root .spl-card:hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.08); }
+html:root .spl-card.is-now { border-color: rgba(30, 215, 96, 0.5); }
+html:root .spl-card > img, html:root .spl-card > .spl-art { width: 100%; aspect-ratio: 1; border-radius: 8px; object-fit: cover; }
+html:root .spl-card strong { font: 600 14px "Rajdhani", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root .spl-card span { font-size: 11px; color: rgba(214, 242, 255, 0.55); }
+
+/* ---------------------------------------------------------------- celular: folha que sobe de baixo */
+html:root .spw.is-sheet {
+  left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 92dvh;
+  border-radius: 22px 22px 0 0; border-bottom: 0; animation: spw-sheet 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+@keyframes spw-sheet { from { transform: translateY(100%); } to { transform: none; } }
+html:root .spw.is-sheet.spw-mini { height: auto; }
+html:root .spw.is-sheet.spw-normal { height: 74dvh; }
+html:root .spw.is-sheet.spw-expanded { height: 92dvh; }
+html:root .spw.is-sheet .spw-bar { position: relative; padding-top: 14px; }
+html:root .spw-grip { position: absolute; top: 5px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: rgba(214, 242, 255, 0.35); }
+html:root .spw.is-sheet .spw-title { display: none; }
+html:root .spw.is-sheet .spw-sizes { margin-left: 0; }
+html:root .spw.is-sheet .spw-actions { margin-left: auto; }
+html:root .spw.is-sheet .spw-actions button { width: 34px; height: 34px; }
+html:root .spw.is-sheet .spw-gear { left: 8px; right: 8px; }
+html:root .spw.is-sheet .sg-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+html:root .spw.is-sheet .sg-mode-expanded .sg-now { flex-direction: row; text-align: left; }
+html:root .spw.is-sheet .sg-mode-expanded .sg-cover { width: 64px; border-radius: 12px; animation: none; }
+html:root .spw.is-sheet .sg-mode-expanded .sg-volume { display: none; } /* o volume do celular fica nos botões dele */
+html:root .spw.is-sheet .spl { min-height: 260px; }
+html:root .spw.is-sheet .spl-row { padding: 8px 6px; } /* alvo de toque maior */
+@media (max-width: 760px) {
+  html:root .spw-bubble { left: auto; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom, 0)); }
+}
+
+html:root[data-motion="reduce"] :is(.spw, .spw-gear, .spw-bubble, .spl-eq b) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:root :is(.spw, .spw-gear, .spw-bubble, .spl-eq b) { animation: none; }
+}
+html:root.is-eco .spl-eq b { animation: none; }
+html:root .spw.is-sheet .sg-device { display: none; } /* no celular, sem espaço: "TOCANDO AGORA" numa linha só */

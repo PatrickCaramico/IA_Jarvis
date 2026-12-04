@@ -30,7 +30,9 @@ export const GROUPS = {
   intencao: { label: "Intenção vira lembrete", icon: "💬", order: 23 }, // V9.6.1
   projeto: { label: "Guarda meu trabalho", icon: "🗂", order: 24 }, // V9.6.1
   escalacao: { label: "Modo Torcedor", icon: "⚽", order: 25 }, // V9.6.2
-  missoes: { label: "Missões", icon: "🎯", order: 26 }, // V9.6.2
+  missoes: { label: "Missões", icon: "🎯", order: 28 }, // V9.6.2
+  panorama_mercado: { label: "Mercado financeiro", icon: "📈", order: 26 }, // V9.6.2
+  spotify_playlist: { label: "Playlist do Spotify", icon: "🎵", order: 27 }, // V9.6.2
   inicializacao: { label: "Inicialização", icon: "🚀", order: 70 },
   microfone: { label: "Microfone", icon: "🎙", order: 65 },
   habilidades: { label: "Central", icon: "⚡", order: 80 },

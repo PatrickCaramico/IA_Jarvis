@@ -256,6 +256,17 @@ def start_music(mode: str) -> Music:
     return Music(mode).start()
 
 
+async def _attach_previews(cards: list[dict]) -> None:
+    """V9.6.2: prévia (imagem da página) das notícias, em segundo plano e com prazo total (news_preview.attach)."""
+    from modules import news_preview
+
+    try:
+        n = await news_preview.attach(cards)
+        log.info("Briefing: %d de %d notícias com a imagem da página.", n, len(cards))
+    except Exception:  # noqa: BLE001 - sem prévia, o cartão da notícia fica como antes
+        log.exception("Prévia das notícias do briefing falhou")
+
+
 async def run_sequence(message: str, turn: int, data: dict, max_history: int, music: Optional[Music] = None) -> None:
     """Fala o briefing parte a parte. Libera o JARVIS (busy) ao terminar ou cancelar."""
     global _skip
@@ -272,7 +283,15 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
         except Exception as exc:  # noqa: BLE001
             log.warning("Não consegui registrar o briefing do dia: %s", exc)
     try:
-        segments = data["segments"]
+        # V9.6.2: a Leitura JARVIS (observações do dia) é a última parte falada, antes do conselho final
+        segments = [*data["segments"], *([data["insight"]] if data.get("insight") else [])]
+        # V9.6.2: a imagem da página de cada notícia é buscada enquanto ele já fala clima, agenda e e-mails; o
+        # cartão é o mesmo dicionário que o briefing_step envia depois (sem prévia, fica o cartão de antes)
+        from modules import news_preview
+
+        news_cards = [seg["card"] for seg in segments if seg["card"].get("kind") == "news"]
+        if news_cards and news_preview.ENABLED:
+            runtime.track(_attach_previews(news_cards))
         opening_text = " ".join(p for p in (data["greeting"], data["opening_speech"]) if p)
         if not prefs.is_silent_mode():
             # V6.5.1: gera a voz de todas as partes já (no celular, o texto inteiro, como ele pede)

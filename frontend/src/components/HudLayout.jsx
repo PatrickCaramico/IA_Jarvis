@@ -32,6 +32,7 @@ import ZenGlance from "./ZenGlance.jsx";
 import ChatPeek from "./ChatPeek.jsx";
 import { peekEnabled, setPeekEnabled } from "../utils/chatPeek.js";
 import { applyBackground } from "../utils/theme.js";
+import MarketStage, { MarketChart } from "./MarketStage.jsx"; // V9.6.2: palco do mercado em volta do orbe
 
 // Carregados sob demanda (otimização 4.2: pacote inicial menor)
 const ScreensOverlay = lazyComponent(() => import("./ScreensOverlay.jsx"));
@@ -971,6 +972,8 @@ export default function HudLayout({
   briefing = null,
   onCloseBriefing,
   onSkipBriefing,
+  marketStage = null, // V9.6.2: palco do mercado (utils/marketStage.js)
+  onClearMarket,
   photoUrl = "",
   devices = [],
   countdowns = [],
@@ -1098,7 +1101,7 @@ export default function HudLayout({
   };
 
   return (
-    <div className={`hl-root${zenMode && !showConversation ? " hl-zen" : zenMode && showConversation ? " hl-zen hl-zen-chat" : ""}${!leftOpen && !zenMode ? " hl-left-hidden" : ""}${!rightOpen && !zenMode ? " hl-right-hidden" : ""}${briefing ? " hl-briefing" : ""}${briefing?.phase === "done" ? " hl-briefing-done" : ""}`}>
+    <div className={`hl-root${zenMode && !showConversation ? " hl-zen" : zenMode && showConversation ? " hl-zen hl-zen-chat" : ""}${!leftOpen && !zenMode ? " hl-left-hidden" : ""}${!rightOpen && !zenMode ? " hl-right-hidden" : ""}${briefing ? " hl-briefing" : ""}${briefing?.phase === "done" ? " hl-briefing-done" : ""}${marketStage && !briefing ? " hl-market" : ""}`}>
       {!rightOpen && !zenMode && (
         <button
           type="button"
@@ -1347,10 +1350,13 @@ export default function HudLayout({
         <div className={`hl-state ${jarvisState}`}>{stateLabel.toUpperCase()}</div>
         <div className="hl-ticks" aria-hidden="true"><i /></div>
         {/* V8.11.1: o que está acontecendo agora, com o tempo do "pensando" e o cancelar à mão */}
-        {!briefing && <StateHint jarvisState={jarvisState} listening={listening} interim={interim} micOk={micOk} onCancel={onCancel} doing={doing} />}
+        {!briefing && !marketStage && <StateHint jarvisState={jarvisState} listening={listening} interim={interim} micOk={micOk} onCancel={onCancel} doing={doing} />}
+        {/* V9.6.2: item falado à esquerda e cotações à direita (no celular: em cima e numa fileira embaixo) */}
+        {marketStage && <MarketStage stage={marketStage} onClear={onClearMarket} />}
         <div className="hl-orb">
+          {marketStage && <MarketChart stage={marketStage} />}
           {orbSlot}
-          {!briefing && !zenMode && <OrbTelemetry api={api} connected={connected} onAnalyze={onCommand ? () => onCommand("faz uma auto análise") : null} onCommand={onCommand} />}
+          {!briefing && !zenMode && !marketStage && <OrbTelemetry api={api} connected={connected} onAnalyze={onCommand ? () => onCommand("faz uma auto análise") : null} onCommand={onCommand} />}
           {/* V4.3: identificação no orbe enquanto o JARVIS cumprimenta (início do briefing) */}
           {briefingRunning && briefing.index < 0 && photoUrl && (
             <span className="bf-identity" aria-hidden="true">
