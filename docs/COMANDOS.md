@@ -675,6 +675,22 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 |---|---|
 | "Preciso ligar pro dentista essa semana" / "tenho que pagar a conta de luz amanhã" / "não posso esquecer de comprar o presente até sexta" | "Quer que eu crie um lembrete para quinta às 09:00, senhor?" Só cria depois do "sim". Prazos: hoje (daqui a 2 h; "hoje à noite" às 19 h), amanhã e dias da semana às 9 h, "essa semana" na quinta (ou no dia seguinte, se já passou de quarta), "semana que vem" na segunda, "até sexta" um dia antes. No máximo uma oferta a cada 30 minutos; fora disso a frase segue para a conversa normal. Só com verbo de tarefa (ligar, pagar, marcar, comprar…): "preciso ir…" e desabafos não viram oferta. Skill `intencao_oferta` (`skills/intencao.py`). |
 
+**Playlist do Spotify e janela configurável (V9.6.2)** — tocar uma faixa escolhida exige Spotify Premium e o Spotify aberto em algum aparelho
+
+| Diga / faça | O que acontece |
+|---|---|
+| "Jarvis, mostra a playlist" / "mostra a playlist que está tocando" / "mostra minhas playlists" | Abre a janela do Spotify **expandida** no aparelho que pediu e diz o nome da playlist, quantas faixas tem e o que está tocando. Lá: **TOCANDO** (as faixas da playlist ou do álbum, com a atual em verde; busca dentro da lista; clicar toca dali e a playlist continua), **A SEGUIR** (a fila) e **PLAYLISTS** (as suas: abre, vê as faixas e toca uma delas ou a playlist inteira com ▶). |
+| "Toca a próxima da lista" / "próxima da playlist" | Pula para a próxima e diz qual entrou. |
+| "Toca a música Evidências dessa playlist" / "toca Tempo Perdido da lista" | Acha a faixa na playlist atual (sem acento, por parte do nome ou nome + artista) e toca a partir dela, sem sair da playlist. Se não achar, diz. |
+| Janela: **Mini · Normal · Expandida** | Mini = uma linha (capa, nome e controles); Normal = o player; Expandida = player + playlist. |
+| Janela: arrastar e redimensionar | Pelo cabeçalho e pelo canto de baixo (só com o mouse). Posição e tamanho ficam salvos **neste navegador** (cada tela lembra a sua). |
+| Janela: 📍 fixar · — esconder · ⚙ o que aparece | Fixada não anda e fica por cima; escondida vira uma bolinha ♫ (a música continua); a engrenagem liga e desliga capa grande, barra de progresso, volume, fila e atalhos de clima. |
+| Controles | Tocar/pausar, anterior/próxima, **aleatório**, **repetir** (playlist → esta faixa → desligado), volume e a **barra de progresso clicável** (setas ← → pulam 10 s). |
+| No celular | A janela vira uma folha que sobe de baixo, com a lista embaixo do player. |
+| Aviso "conecte o Spotify de novo" | A V9.6.2 pede permissões novas ao Spotify (ler suas playlists e as Curtidas). Quem conectou antes toca em **CONECTAR DE NOVO** uma vez. |
+
+Playlists feitas pelo próprio Spotify (Daily Mix, Descobertas da Semana) não abrem a lista de faixas para apps de fora: a janela avisa e a fila continua aparecendo.
+
 **Auto-análise (V9.2)**
 
 | Diga | O que acontece |

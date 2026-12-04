@@ -10,7 +10,7 @@ import LockAnswer from "./components/LockAnswer.jsx";
 import WeatherWidget from "./components/WeatherWidget.jsx";
 import AudioWaveformWidget from "./components/AudioWaveformWidget.jsx";
 import DigitalClockWidget from "./components/DigitalClockWidget.jsx";
-import SpotifyWidget from "./components/SpotifyWidget.jsx";
+import SpotifyWindow from "./components/SpotifyWindow.jsx"; // V9.6.2: janela própria, configurável, com a playlist
 import MotivationWidget, { getMotivationMessage } from "./components/MotivationWidget.jsx";
 import HudLayout from "./components/HudLayout.jsx";
 import SideNav from "./components/SideNav.jsx";
@@ -583,14 +583,22 @@ export default function App() {
   const apiWithBase = useCallback((path, options) => api(path, options), []);
   apiWithBase.baseUrl = API_URL;
 
-  const openSpotifyWindow = useCallback((monitor = 1) => {
+  // V9.6.2: `view` (mini | normal | expanded) abre a janela num tamanho; posição e tamanho vêm do que o usuário salvou
+  const openSpotifyWindow = useCallback((monitor = 1, view = null) => {
     setShowMonitorPanel(false);
     setShowWidgetWorkspace(false);
     setFloatingWindows((current) => [
       ...current.filter((item) => item.type !== "spotify"),
-      { id: `spotify-${Date.now()}`, type: "spotify", monitor, minimized: false, maximized: false, left: 32, top: 96, width: 400, height: 560 }, // V9.1: janela de vidro maior
+      { id: `spotify-${Date.now()}`, type: "spotify", monitor, view, minimized: false, maximized: false },
     ]);
   }, []);
+
+  // V9.6.2: "Jarvis, mostra a playlist" (skills/spotify_playlist.py) abre a janela expandida neste aparelho
+  useEffect(() => {
+    const onOpen = (e) => openSpotifyWindow(1, e.detail?.view || "expanded");
+    window.addEventListener("jarvis-open-spotify", onOpen);
+    return () => window.removeEventListener("jarvis-open-spotify", onOpen);
+  }, [openSpotifyWindow]);
 
   useEffect(() => {
     const handleGodsEyeShortcut = (event) => {
@@ -852,6 +860,9 @@ export default function App() {
           window.dispatchEvent(new CustomEvent("jarvis-open-agents", { detail: { agent: msg.agent || "mercado" } }));
         }
         if (msg.panel === "security") setSecurity({ initial: null, at: Date.now() }); // V9.3
+        if (msg.panel === "spotify" && (!msg.client_id || msg.client_id === clientId())) {
+          window.dispatchEvent(new CustomEvent("jarvis-open-spotify", { detail: { view: msg.view } })); // V9.6.2
+        }
         break;
       case "agent":
         // V6.8: sub-agente trabalhando ("🧭 Agente de rotas: rota para o trabalho")
@@ -3699,7 +3710,18 @@ export default function App() {
         />
       )}
       {/* V9.4: durante o briefing nada flutua por cima do palco (as janelas voltam quando ele termina) */}
-      {!(briefing && briefing.phase === "running") && floatingWindows.map((item) => (
+      {!(briefing && briefing.phase === "running") && floatingWindows.filter((item) => item.type === "spotify").map((item) => (
+        <SpotifyWindow
+          key={item.id}
+          api={apiWithBase}
+          onSend={send}
+          initialView={item.view}
+          monitor={item.monitor}
+          onMoveMonitor={() => setShowMonitorPanel(true)}
+          onClose={() => closeFloatingWindow(item.id)}
+        />
+      ))}
+      {!(briefing && briefing.phase === "running") && floatingWindows.filter((item) => item.type !== "spotify").map((item) => (
         <div
           key={item.id}
           id={item.id}
@@ -3791,7 +3813,6 @@ export default function App() {
           {!item.minimized && item.type === "clock" && <DigitalClockWidget />}
           {!item.minimized && item.type === "motivation" && <MotivationWidget />}
           {!item.minimized && item.type === "tasks" && <TodoWidget api={api} onSend={send} />}
-          {!item.minimized && item.type === "spotify" && <SpotifyWidget api={apiWithBase} onSend={send} />}
           {!item.minimized && (item.type === "focus" || item.type === "pomodoro") && (
             <FocusWidget api={api} onSend={send} />
           )}

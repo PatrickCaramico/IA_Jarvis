@@ -29,7 +29,28 @@ class SpotifyError(RuntimeError):
 
 NO_DEVICE_MSG = "Não achei o Spotify aberto em nenhum aparelho. Abra o Spotify (no PC ou no celular) e tente de novo."
 PREMIUM_MSG = "O Spotify só deixa o JARVIS escolher a música com uma conta Premium."
-_SCOPES = "user-modify-playback-state user-read-playback-state user-read-currently-playing"
+# V9.6.2: + playlist-read-private/collaborative e user-library-read para a janela mostrar as playlists do usuário e
+# as faixas da playlist (ou das Curtidas) que está tocando. Quem conectou antes precisa conectar de novo: o
+# `missing_scopes()` compara o que o Spotify concedeu (campo "scope" do token) com esta lista.
+_SCOPES = ("user-modify-playback-state user-read-playback-state user-read-currently-playing "
+           "playlist-read-private playlist-read-collaborative user-library-read")
+RECONNECT_MSG = "Para ver as playlists aqui, conecte o Spotify de novo: ele vai pedir uma permissão nova."
+
+
+def missing_scopes() -> list[str]:
+    """V9.6.2: permissões da lista acima que o token guardado não tem ([] = está tudo certo ou não dá para saber)."""
+    if not _TOKEN_PATH.exists():
+        return []
+    try:
+        data = json.loads(_TOKEN_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        log.exception("Token do Spotify ilegível")
+        return []
+    granted = data.get("scope")
+    if not isinstance(granted, str):
+        return []  # token antigo sem o campo: a falta aparece no primeiro 403 de permissão
+    have = set(granted.split())
+    return [s for s in _SCOPES.split() if s not in have]
 
 
 def configured() -> bool:

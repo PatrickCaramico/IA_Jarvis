@@ -4,9 +4,10 @@ import logging
 import asyncio
 import time
 from fastapi import HTTPException
-from fastapi.responses import RedirectResponse, HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
-from modules import google_calendar, spotify
+import requests
+from modules import google_calendar, spotify, spotify_lista
 from fastapi import APIRouter
 
 
@@ -135,7 +136,116 @@ async def google_calendar_events() -> dict:
 
 @router.get("/api/integrations/spotify/status")
 async def spotify_status() -> dict:
-    return {"configured": spotify.configured(), "connected": spotify.connected()}
+    # V9.6.2: missing_scopes/needs_reconnect: a janela pede para conectar de novo quando falta permissão nova
+    missing = await asyncio.to_thread(spotify.missing_scopes) if spotify.connected() else []
+    return {"configured": spotify.configured(), "connected": spotify.connected(),
+            "missing_scopes": missing, "needs_reconnect": bool(missing)}
+
+
+# ---------------------------------------------------------------- V9.6.2: janela do Spotify (playlist tocando)
+_SPOTIFY_FAIL = "O Spotify não respondeu agora. Tente de novo em instantes."
+
+
+async def _spotify_call(fn, *args, timeout: float = 25):
+    """Roda uma chamada do Spotify numa thread, com prazo, e devolve (resultado, None) ou (None, JSONResponse).
+
+    A resposta de erro leva `code` (scope | premium | no_device | not_connected | timeout | error) e uma frase
+    calma em `detail`, que a janela mostra como está. O detalhe técnico vai para o log."""
+    if not spotify.configured() or not spotify.connected():
+        return None, JSONResponse(status_code=409, content={"code": "not_connected", "detail": "Conecte o Spotify primeiro."})
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout=timeout), None
+    except asyncio.TimeoutError:
+        log.warning("Spotify passou do prazo (%s s) em %s", timeout, getattr(fn, "__name__", fn))
+        return None, JSONResponse(status_code=504, content={"code": "timeout", "detail": "O Spotify demorou demais para responder. Tente de novo."})
+    except spotify.SpotifyError as exc:
+        log.info("Spotify recusou (%s): %s", exc.code, exc)
+        return None, JSONResponse(status_code=409, content={"code": exc.code, "detail": str(exc)})
+    except ValueError as exc:
+        return None, JSONResponse(status_code=400, content={"code": "invalid", "detail": str(exc)})
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else 0
+        log.warning("Spotify respondeu %s em %s", status, getattr(fn, "__name__", fn))
+        if status == 403:
+            return None, JSONResponse(status_code=409, content={"code": "premium", "detail": spotify.PREMIUM_MSG})
+        if status == 404:
+            return None, JSONResponse(status_code=409, content={"code": "no_device", "detail": spotify.NO_DEVICE_MSG})
+        return None, JSONResponse(status_code=502, content={"code": "error", "detail": _SPOTIFY_FAIL})
+    except RuntimeError as exc:  # token expirado / sem conexão (a frase já é para a tela)
+        log.warning("Spotify: %s", exc)
+        return None, JSONResponse(status_code=409, content={"code": "not_connected", "detail": str(exc)})
+    except Exception:  # noqa: BLE001 - sem internet etc.: frase calma, detalhe no log
+        log.exception("Falha na janela do Spotify (%s)", getattr(fn, "__name__", fn))
+        return None, JSONResponse(status_code=502, content={"code": "error", "detail": _SPOTIFY_FAIL})
+
+
+@router.get("/api/integrations/spotify/player")
+async def spotify_player():
+    """Tocando agora + aleatório, repetir, volume e o contexto (playlist/álbum)."""
+    data, err = await _spotify_call(spotify_lista.player, timeout=15)
+    return err or data
+
+
+@router.get("/api/integrations/spotify/current-list")
+async def spotify_current_list():
+    """A playlist (ou álbum) que está tocando, com as faixas e a faixa atual marcada."""
+    data, err = await _spotify_call(spotify_lista.current_list, timeout=30)
+    return err or data
+
+
+@router.get("/api/integrations/spotify/context")
+async def spotify_context(uri: str):
+    """As faixas de uma playlist/álbum escolhido na janela (para ver antes de tocar)."""
+    data, err = await _spotify_call(spotify_lista.context_tracks, uri, timeout=30)
+    return err or data
+
+
+@router.get("/api/integrations/spotify/queue")
+async def spotify_queue():
+    data, err = await _spotify_call(spotify_lista.queue, timeout=15)
+    return err or {"queue": data}
+
+
+@router.get("/api/integrations/spotify/playlists")
+async def spotify_playlists():
+    data, err = await _spotify_call(spotify_lista.playlists, timeout=15)
+    return err or {"playlists": data}
+
+
+class SpotifyPlayContextRequest(BaseModel):
+    context_uri: str = ""
+    track_uri: str | None = None
+    position: int | None = None
+    uris: list[str] | None = None  # sem contexto (fila avulsa): toca estas a partir de `position`
+
+
+@router.post("/api/integrations/spotify/play-context")
+async def spotify_play_context(req: SpotifyPlayContextRequest):
+    """Toca uma faixa dentro da playlist/álbum (a lista continua dali), ou uma playlist do começo."""
+    if req.context_uri:
+        _, err = await _spotify_call(spotify_lista.play_in_context, req.context_uri, req.track_uri, req.position, timeout=35)
+    else:
+        _, err = await _spotify_call(spotify_lista.play_uris, req.uris or [], req.position or 0, timeout=35)
+    return err or {"status": "ok"}
+
+
+class SpotifyModeRequest(BaseModel):
+    shuffle: bool | None = None
+    repeat: str | None = None  # off | context | track
+    position_ms: int | None = None  # pular para este ponto da faixa (barra de progresso)
+
+
+@router.post("/api/integrations/spotify/mode")
+async def spotify_mode(req: SpotifyModeRequest):
+    """Aleatório, repetir e a barra de progresso clicável."""
+    for fn, value in ((spotify_lista.set_shuffle, req.shuffle), (spotify_lista.set_repeat, req.repeat),
+                      (spotify_lista.seek, req.position_ms)):
+        if value is None:
+            continue
+        _, err = await _spotify_call(fn, value, timeout=12)
+        if err:
+            return err
+    return {"status": "ok"}
 
 
 _TRACK_CACHE: dict = {"at": 0.0, "data": None}
@@ -220,6 +330,7 @@ async def spotify_callback(code: str | None = None, state: str | None = None, er
         )
     try:
         await asyncio.to_thread(spotify.exchange_code, code, state)
+        spotify_lista.clear_cache()  # V9.6.2: com a permissão nova, a lista volta a carregar na hora
     except Exception as exc:
         log.exception("Falha no callback do Spotify")
         return HTMLResponse(
