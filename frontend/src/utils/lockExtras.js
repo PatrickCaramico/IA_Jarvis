@@ -110,3 +110,12 @@ export function pautaLabel(card) {
   const t = String(raw || "").trim().toLowerCase();
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : "Assunto";
 }
+
+// V9.6.2: o aviso da tela de bloqueio ("Rosto não reconhecido", "Muitas teclas erradas"…) some sozinho depois de
+// 10 s e a tela volta ao normal. Antes ele ficava ali até a próxima tentativa.
+export const LOCK_ALERT_MS = 10_000;
+
+/** Há um aviso na tela de bloqueio para limpar? (falhou, ou ficou uma mensagem solta na tela pronta) */
+export function lockAlertToClear(phase, message) {
+  return phase === "failed" || (phase === "ready" && Boolean(message));
+}

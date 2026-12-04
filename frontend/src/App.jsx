@@ -66,7 +66,7 @@ import { enqueue, canDrain } from "./utils/turnQueue.js";
 import CommandPalette from "./components/CommandPalette.jsx";
 import { startMood } from "./utils/mood.js";
 import { shouldAutoOpen } from "./utils/security.js";
-import { lockKeyPress, pastedImage } from "./utils/lockExtras.js";
+import { LOCK_ALERT_MS, lockAlertToClear, lockKeyPress, pastedImage } from "./utils/lockExtras.js";
 import { reduceMarket } from "./utils/marketStage.js"; // V9.6.2: palco do mercado
 import RecordingBadge from "./components/RecordingBadge.jsx";
 import UpdateSoon from "./components/UpdateSoon.jsx";
@@ -165,6 +165,15 @@ export default function App() {
   }, []); // V9.4.1: { version, until, notes } — aviso da atualização automática
   const [lockPhase, setLockPhase] = useState("ready"); // ready | scanning | verified | failed
   const [lockMessage, setLockMessage] = useState("");
+  // V9.6.2: o aviso da tela de bloqueio some depois de 10 s e a tela volta ao normal (antes ficava até a próxima tentativa)
+  useEffect(() => {
+    if (!lockAlertToClear(lockPhase, lockMessage)) return undefined;
+    const t = setTimeout(() => {
+      setLockPhase((p) => (p === "failed" ? "ready" : p));
+      setLockMessage("");
+    }, LOCK_ALERT_MS);
+    return () => clearTimeout(t);
+  }, [lockPhase, lockMessage]);
   const [name, setName] = useState("");
   const [photoVersion, setPhotoVersion] = useState(() => Date.now());
   const [enrollError, setEnrollError] = useState("");

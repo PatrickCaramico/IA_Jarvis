@@ -181,3 +181,20 @@ export function errorView(error) {
   if (code === "not_connected") return { text: "Conecte o Spotify para ver as playlists aqui.", action: "connect" };
   return { text: error?.message || "O Spotify não respondeu agora. Tente de novo em instantes.", action: null };
 }
+
+// V9.6.2: depois de conectar, a janela confirma ("Spotify conectado") em vez de ficar calada. Antes, ao voltar da
+// janelinha do Spotify, nada mudava na tela e o aviso "CONECTAR DE NOVO" podia continuar ali.
+export const CONNECTED_TEXT = "Spotify conectado. Pode continuar.";
+export const CONNECTED_NOTE_MS = 5000;
+
+/** true quando o status passou de "sem conexão" (ou faltando permissão) para "tudo certo". */
+export function justConnected(prev, next) {
+  if (!prev || !next) return false;
+  const wasMissing = !prev.connected || Boolean(prev.needs_reconnect);
+  return wasMissing && Boolean(next.connected) && !next.needs_reconnect;
+}
+
+/** A página da janelinha do Spotify avisa a central (postMessage) quando a conta foi conectada. */
+export function isConnectedMessage(data) {
+  return Boolean(data && data.type === "jarvis-spotify" && data.connected);
+}

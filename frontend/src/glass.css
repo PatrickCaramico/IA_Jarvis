@@ -279,6 +279,7 @@ html:root .sg-link { align-self: center; border: 0; background: none; color: rgb
 html:root .sg-link:hover { color: #fff; }
 html:root .sg-note { margin: 0; font-size: 13px; color: rgba(214, 242, 255, 0.78); text-align: center; }
 html:root .sg-note.is-warn { color: #fda4af; }
+html:root .sg-note.is-ok { color: #1ed760; } /* V9.6.2: "Spotify conectado" */
 html:root .sg-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 10px 0; }
 html:root .sg-cta { padding: 10px 18px; border-radius: 999px; border: 1px solid rgba(30, 215, 96, 0.55); background: rgba(30, 215, 96, 0.16); color: #dcfce7; font: 700 12px "Orbitron", sans-serif; letter-spacing: 0.14em; }
 
