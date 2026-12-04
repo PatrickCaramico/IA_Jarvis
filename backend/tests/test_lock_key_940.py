@@ -90,7 +90,7 @@ def test_verify_needs_the_key(client, monkeypatch):
     lock_key.set_key("F8")
     calls = []
 
-    def fake_verify(timeout=None, on_frame=None):
+    def fake_verify(timeout=None, on_frame=None, refs=None, on_stage=None):
         calls.append(1)
         return {"verified": True, "saw_face": True, "score": 0.6}
 

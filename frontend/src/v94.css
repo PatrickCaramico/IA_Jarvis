@@ -161,17 +161,58 @@
 .bf-trail-item { flex: 0 0 200px; max-width: 200px; }
 .bf-trail-item, .bf-slot { animation: bf-deal 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 90ms); }
 @keyframes bf-deal { from { opacity: 0; transform: translateY(18px) scale(0.94); } to { opacity: 1; transform: none; } }
-.bf-pauta { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; max-width: 760px; }
+/* V9.6.2: pauta em chips maiores, fora do rosto. Antes, na abertura (sem cartão em destaque), a fileira ficava
+   no meio do orbe, por cima da foto, com chips de 0,66rem que entravam quase juntos. Agora a pauta desce para
+   baixo do orbe, cada chip chega na sua vez durante a fala (o atraso vem de pautaChips) e o chip do assunto
+   falado acende, cresce um pouco e enche uma barra no ritmo da voz. Cor pelo --g-accent (segue o tema do
+   time). Só transform/opacity nas animações. */
+.bf-stage.is-opening .bf-focus-area { justify-content: flex-end; padding-bottom: clamp(6px, 3vh, 28px); }
+.bf-pauta { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 10px; margin: 10px 0 0; padding: 0; list-style: none; max-width: 820px; }
 .bf-pauta-item {
-  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
-  border: 1px solid rgba(34, 211, 238, 0.28); background: rgba(5, 12, 24, 0.6); color: rgba(201, 246, 255, 0.55);
-  font: 600 0.66rem var(--font-data, "Orbitron"), sans-serif; letter-spacing: 0.06em;
-  animation: bf-deal 420ms ease-out both; animation-delay: calc(240ms + var(--i, 0) * 120ms);
-  transition: color 300ms, border-color 300ms, background-color 300ms, opacity 300ms;
+  position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 14px 5px 5px; border-radius: 999px;
+  border: 1px solid var(--g-edge-hi, rgba(200, 236, 255, 0.32));
+  background: var(--g-shine, none), var(--g-tint-strong, rgba(8, 20, 42, 0.62)), rgba(4, 12, 26, 0.55);
+  box-shadow: var(--g-shadow, 0 6px 18px rgba(0, 0, 0, 0.35));
+  color: rgba(225, 238, 250, 0.82);
+  font: 600 0.76rem var(--font-data, "Orbitron"), sans-serif; letter-spacing: 0.05em;
+  animation: bf-chip-in 560ms cubic-bezier(0.2, 0.9, 0.25, 1.25) backwards;
+  transition: transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 300ms, color 300ms, border-color 300ms;
 }
-.bf-pauta-item > span { color: var(--j-core, #22d3ee); }
-.bf-pauta-item.is-now { color: #fff; border-color: rgba(34, 211, 238, 0.9); background: rgba(34, 211, 238, 0.18); box-shadow: 0 0 14px rgba(34, 211, 238, 0.35); }
-.bf-pauta-item.is-done { opacity: 0.55; text-decoration: line-through rgba(201, 246, 255, 0.4); }
+.bf-pauta-icon {
+  position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; flex: none;
+  border: 1px solid var(--g-edge-hi, rgba(200, 236, 255, 0.32)); background: var(--g-accent-soft, rgba(34, 211, 238, 0.18));
+  color: var(--g-accent, #22d3ee); font-size: 0.72rem; line-height: 1;
+}
+/* brilho que atravessa o chip quando ele chega (mesmo atraso da entrada) */
+.bf-pauta-item::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.22) 50%, transparent 70%);
+  transform: translateX(-110%); animation: bf-shine 900ms ease-out backwards; animation-delay: inherit;
+}
+.bf-pauta-item.is-now {
+  color: #fff; border-color: var(--g-accent, #22d3ee); transform: translateY(-3px) scale(1.1);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4), 0 0 18px var(--g-accent-soft, rgba(34, 211, 238, 0.35));
+}
+.bf-pauta-item.is-now .bf-pauta-icon { background: var(--g-accent, #22d3ee); color: #04121f; border-color: transparent; }
+/* anel que pulsa em volta do ícone do assunto falado */
+.bf-pauta-item.is-now .bf-pauta-icon::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--g-accent, #22d3ee);
+  animation: bf-chip-ping 1.6s ease-out infinite;
+}
+/* barra que enche no ritmo da fala (a duração vem de pautaChips) */
+.bf-pauta-fill { position: absolute; left: 14px; right: 14px; bottom: 2px; height: 2px; border-radius: 2px; background: var(--g-accent-soft, rgba(34, 211, 238, 0.18)); overflow: hidden; }
+.bf-pauta-fill b { display: block; height: 100%; background: var(--g-accent, #22d3ee); transform-origin: left; animation: bf-chip-fill linear both; }
+.bf-pauta-item.is-done { opacity: 0.62; }
+.bf-pauta-item.is-done .bf-pauta-icon { border-color: rgba(52, 211, 153, 0.6); background: rgba(52, 211, 153, 0.16); color: #34d399; }
+.bf-stage:not(.is-opening) .bf-pauta-item.is-next { opacity: 0.6; }
+@keyframes bf-chip-in {
+  0% { opacity: 0; transform: translateY(16px) scale(0.6); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes bf-chip-ping { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.6); } }
+@keyframes bf-chip-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 /* Cartões do briefing: uma cor por assunto (faixa à esquerda e ícone), título em até 2 linhas, brilho ao entrar */
 .bf-card { --bf-accent: 34, 211, 238; position: relative; overflow: hidden; border-color: rgba(var(--bf-accent), 0.38);
@@ -199,6 +240,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .bf-trail-item, .bf-slot, .bf-pauta-item, .bf-card.is-entering::after { animation: none !important; }
+  /* V9.6.2: sem o brilho e o anel do chip; a barra do chip da vez fica cheia */
+  .bf-pauta-item::before, .bf-pauta-item.is-now .bf-pauta-icon::after { display: none; }
+  .bf-pauta-fill b { animation: none !important; }
+  .bf-pauta-item { transition: none; }
 }
 
 /* V9.4.1: aviso da atualização automática (UpdateSoon.jsx) */

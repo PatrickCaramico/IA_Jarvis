@@ -1094,6 +1094,15 @@
 .br-meter { height: 2px; margin-top: 4px; border-radius: 2px; background: rgba(79, 220, 255, 0.15); overflow: hidden; }
 .br-meter span { display: block; height: 100%; background: linear-gradient(90deg, rgba(79, 220, 255, 0.4), #4fdcff); transform-origin: left; transition: transform 250ms linear; }
 .br-main { padding: 14px 30px; font-size: 0.8rem; }
+/* V9.6.2: passou do tempo normal: o LIGAR pulsa (só transform/opacity, num pseudo-elemento) */
+.br-main.is-nudge { position: relative; }
+.br-main.is-nudge::after {
+  content: ""; position: absolute; inset: -4px; border-radius: inherit; pointer-events: none;
+  border: 2px solid rgba(125, 211, 252, 0.85); box-shadow: 0 0 18px rgba(79, 220, 255, 0.55);
+  animation: br-nudge 1.8s ease-out infinite;
+}
+@keyframes br-nudge { 0% { opacity: 0.9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .br-main.is-nudge::after { animation: none; opacity: 0.8; } }
 .br-power { font-size: 1rem; line-height: 1; color: #7dd3fc; text-shadow: 0 0 10px rgba(79, 220, 255, 0.9); }
 @keyframes br-ping { 0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.7); } 100% { box-shadow: 0 0 0 9px rgba(56, 189, 248, 0); } }
 @media (max-width: 520px) {

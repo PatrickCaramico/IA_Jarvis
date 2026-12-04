@@ -461,8 +461,8 @@ td:first-child { font-weight: 600; white-space: nowrap; }
       <div class="folio"><span>capa</span></div>
     </div>
     <div class="page">
-      <span class="stamp">✓ ATUALIZADO NA V5.1 · 11/11/2026</span>
-      <h1 id="t-capa">JARVIS<span>BRANDING BOOK · V3.0</span></h1>
+      <span class="stamp">✓ ATUALIZADO NA V9.6.2 · 02/12/2026</span>
+      <h1 id="t-capa">JARVIS<span>BRANDING BOOK · V3.2</span></h1>
       <p class="lead">Um mordomo digital competente, discreto e leal, com humor seco na medida certa. Este livro reúne como o JARVIS fala, como ele se parece e como ele se comporta na tela.</p>
       <ol class="contents" aria-label="Sumário">
         <li><a href="#identidade"><span class="n">I</span>Identidade e nomes<span class="pg">p. 02</span></a></li>
@@ -993,6 +993,15 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <li><b>Procedência:</b> fonte e hora em mono (<span class="mono">TECMUNDO · HÁ 2 H</span>) e ↗ quando abre a matéria.</li>
         <li><b>Gerenciar:</b> o ✕ e o GERENCIAR HUD escondem o tema inteiro, como os cards. No celular, o radar desce para baixo dos cards.</li>
       </ul>
+      <h3>Pauta em chips e Balanço do dia (V9.6.2)</h3>
+      <p>A pauta sai do meio do orbe (antes cobria a foto) e fica embaixo dele, em pílulas de vidro (<span class="mono">--g-tint-strong</span>, <span class="mono">--g-edge-hi</span>, <span class="mono">--g-shine</span>) com o ícone num círculo na cor do tema (<span class="mono">--g-accent</span>). Sem notícias na tela final, o lado vazio vira o <b>Balanço do dia</b>, no mesmo vidro do Radar.</p>
+      <ul class="rules">
+        <li><b>Chegada:</b> cada chip entra na sua vez durante a fala de abertura (sobe 16 px e cresce de 60% a 100%, com um brilho que o atravessa).</li>
+        <li><b>Assunto da vez:</b> o chip acende, sobe 3 px e cresce 10%; anel pulsando no ícone e uma barra de 2 px que enche no ritmo da voz. Já falado: ✓ verde e 60% de opacidade.</li>
+        <li><b>Balanço:</b> selo ✓ verde "Tudo em dia" ou ! âmbar "2 pontos pedem atenção", medidor em segmentos (um por assunto), uma linha por assunto com o valor em mono e um ponto verde (em dia), âmbar (atenção) ou ciano (só informa).</li>
+        <li><b>JARVIS SUGERE:</b> a recomendação final numa faixa com borda na cor do tema e, embaixo, atalhos de voz só para o que falta ("registrar um copo", "ver tarefas", "marcar despertador").</li>
+        <li><b>Movimento:</b> só transform/opacity; com "reduzir movimento", tudo parado e a barra do chip cheia.</li>
+      </ul>
       <h3>Como o briefing fala</h3>
       <ul class="rules">
         <li><b>Por exceção:</b> a abertura só cita o que justifica interromper a manhã.</li>
@@ -1150,6 +1159,7 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <li><b>Gol:</b> "GOOOOL!" em tela cheia por 8 s, com o autor, o placar e uma explosão verde e branca. Gol do adversário: cartão cinza e discreto. Intervalo e fim de jogo ganham cartão e fala próprios.</li>
         <li><b>Botão no canto:</b> "⚽ MODO TORCEDOR" ao lado do carimbo, da mesma altura. Azul-marinho e bola cinza quando desligado; verde aceso quando ligado. Funciona com a central bloqueada e vale como escolha sua.</li>
         <li><b>Cada fala uma vez por jogo:</b> ativação, grito, intervalo e fim. Abrindo com a bola rolando, o aviso já traz o placar e o "Avante Palestra!".</li>
+        <li><b>Escalação (V9.6.2):</b> quando o ge publica o time, uma vez só: "Senhor, saiu a escalação do Palmeiras para hoje.", aviso no celular e o cartão de skill "ESCALAÇÃO · PALMEIRAS" com uma linha por setor (goleiro, defesa, meio, ataque), reservas e técnico. Site fora do ar: nenhum aviso falso; na pergunta, "ainda não saiu" ou "não consegui ver agora".</li>
         <li><b>Rosa é "ao vivo"</b> (placar e selo), nunca erro. Sem agenda, "Agenda indisponível": nunca inventar jogo.</li>
       </ul>
       <p class="muted">No código: <span class="mono">frontend/src/blueprint.css</span>, <span class="mono">fan-mode.css</span>, <span class="mono">FanMatchBanner.jsx</span>, <span class="mono">FanGoalOverlay.jsx</span> e <span class="mono">backend/modules/sports_provider.py</span>.</p>
@@ -1312,6 +1322,7 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <li><b>Meus Sites:</b> aba nova em Configurações, no vidro azul. Formulário com nome, endereço e apelidos; "ADICIONAR SITE" em ciano cheio. Cada linha traz o ícone do site (ou a inicial), o endereço, os apelidos e um selo "Navegador" ou "Chrome app". Testar, Editar e Remover só com borda; remover pede confirmação.</li>
         <li><b>Na voz:</b> "Abrindo Gmail no navegador, senhor." O que ele não conhece: "Não conheço esse site. Adicione em Configurações > Meus Sites." O Spotify continua abrindo no app do PC.</li>
         <li><b>Escudos:</b> na faixa da central, no placar e no bloqueio, sempre do lado certo: mandante à esquerda. Vêm do próprio JARVIS, que guarda uma cópia, então aparecem até sem internet. Reserva: o escudo local do Palmeiras ou a inicial do adversário. Nunca um espaço vazio.</li>
+        <li><b>Escudo do Palmeiras (V9.6.2):</b> só o escudo, redondo, com fundo transparente e encostado nas bordas (<code>palmeiras_crest.png</code>, 256×256), no mesmo tamanho e enquadramento do escudo do adversário, também no celular. Antes saía a imagem de fundo do Modo Torcedor encolhida, um retângulo verde com o escudo pequeno e borrado; ela continua só como fundo e reserva.</li>
         <li><b>Jogo que já passou:</b> o placar final fica até a meia-noite; no dia seguinte entra o próximo jogo e o Modo Torcedor sai sozinho com o aviso "Modo Torcedor desligado. Próximo jogo: …".</li>
         <li><b>Versão nova:</b> "Verificar atualizações" em Manutenção, só com borda; uma linha com o resultado, as notas e o link da Release. Sem internet, uma frase calma. No celular, "Atualização do JARVIS disponível". Nada é instalado sozinho.</li>
         <li><b>Site (Netlify):</b> a vitrine pública na planta blueprint, com o orbe girando devagar, cartões de vidro, capturas em moldura de cantos ciano e o carimbo "FOLHA · SITE". O botão "ABRIR MEU JARVIS", com borda âmbar, abre a mesma central do PC publicada no site (/app/), que conversa com o JARVIS ligado no computador. Deixa claro que é só a vitrine: os dados nunca passam por ele.</li>
@@ -1398,13 +1409,13 @@ td:first-child { font-weight: 600; white-space: nowrap; }
       <p class="lead">A central abre pelo site, reconhece quem chegou e atende por voz como a Alexa: pesquisa sozinha, acorda você e lembra do que importa.</p>
       <ul class="rules">
         <li><b>Central pelo site:</b> "ABRIR MEU JARVIS" abre a mesma central do PC em /app/. Com o JARVIS desligado, a abertura mostrava (até a 5.1) em âmbar "O JARVIS DO SEU PC ESTÁ DESLIGADO" — na V5.2 virou "VAMOS LIGAR O SEU JARVIS" na primeira vez e "RECONECTANDO AO SEU JARVIS" para quem já usa —, oferece "LIGAR O JARVIS" (atalho jarvis://) e entra sozinha quando ele responde. Se o atalho não existe, um quadro âmbar tracejado explica como instalar: o botão nunca fica sem resposta.</li>
-        <li><b>Verificação rápida:</b> ao abrir, o rosto é lido sem clique ("LIGANDO A CÂMERA…" enquanto a webcam abre; depois o vídeo corre liso no orbe). É você: entra direto. Não reconheceu: frase âmbar e "＋ SOU NOVO: CRIAR PERFIL" em destaque.</li>
+        <li><b>Verificação rápida:</b> ao abrir, o rosto é lido sem clique ("LIGANDO A CÂMERA…" enquanto a webcam abre, ou "PREPARANDO O RECONHECIMENTO…" se a central abriu antes de o reconhecimento ficar pronto na subida — V9.6.2; depois o vídeo corre liso no orbe). É você: entra direto. Não reconheceu: frase âmbar e "＋ SOU NOVO: CRIAR PERFIL" em destaque.</li>
         <li><b>Briefing:</b> a pauta inteira aparece já na saudação; o assunto falado vira o destaque e os próximos ficam apagados embaixo, acendendo na vez de cada um.</li>
         <li><b>Como a Alexa:</b> "Jarvis, ..." também com a central aberta (o orbe vai a OUVINDO por 8 s ao ouvir o nome) e conversa contínua depois de cada resposta de voz. Perguntas factuais são pesquisadas no Google pela IA, sem abrir navegador nem perguntar; a resposta tem 1 a 3 frases e cita a fonte.</li>
         <li><b>Alarmes:</b> "me acorda às 7", "de segunda a sexta às 6 e meia". Tocando, um cartão de vidro com borda âmbar, anéis que se expandem, a hora grande em JetBrains Mono, PARAR em ciano cheio e SONECA só com borda; bipes no PC e a voz "Senhor, são 7 horas." a cada 25 s. Com a central bloqueada, sem o nome do alarme.</li>
         <li><b>Lembretes:</b> entendem "às 7 da noite", "sexta às 10", "dia 15 às 9", "daqui a 2 horas" e repetições ("toda terça"); "cancela o lembrete do dentista" apaga só aquele.</li>
         <li><b>Esqueci o PIN:</b> link em âmbar no teclado do PIN. Lê o rosto; se for você, pede o PIN novo duas vezes e entra. Também em Configurações › Bloqueio. Sem câmera, o Redefinir-PIN.bat no PC.</li>
-        <li><b>Entrada direta (V5.2):</b> quem já entrou neste navegador nas últimas 12 h, com o JARVIS do PC ainda liberado, reabre direto na central. PC desligado: "RECONECTANDO AO SEU JARVIS" em ciano, LIGAR O JARVIS + TENTAR AGORA e a ajuda recolhida em "Não está entrando?". Primeira vez: "VAMOS LIGAR O SEU JARVIS" em âmbar, com três passos numerados. Depois do toque em LIGAR: "O Chrome perguntou se pode abrir o programa? Clique em Abrir."; a ajuda âmbar ("O JARVIS ainda não respondeu.") só depois de 30 s (V5.2.1).</li>
+        <li><b>Entrada direta (V5.2):</b> quem já entrou neste navegador nas últimas 12 h, com o JARVIS do PC ainda liberado, reabre direto na central. PC desligado: "RECONECTANDO AO SEU JARVIS" em ciano, LIGAR O JARVIS + TENTAR AGORA e a ajuda recolhida em "Não está entrando?". Primeira vez: "VAMOS LIGAR O SEU JARVIS" em âmbar, com três passos numerados. Depois do toque em LIGAR: "O Chrome perguntou se pode abrir o programa? Clique em Abrir."; a ajuda âmbar ("O JARVIS ainda não respondeu.") só depois de 30 s (V5.2.1). <b>V9.6.2:</b> passou de 45 s procurando, a linha vira "O PC ainda não ligou o JARVIS sozinho. Toque em LIGAR O JARVIS…" e o botão ganha um anel ciano que pulsa para fora (1,8 s, parado com "reduzir movimento").</li>
         <li><b>Conexão (V5.2):</b> a faixa de queda ganha o chip "RECONECTAR"; a central tenta de novo sozinha (1 a 10 s) e na hora em que a rede ou a aba volta. O app Android pareado mostra "RECONECTANDO AO SEU PC" com contagem e não pede o PIN de novo.</li>
         <li><b>Central no celular (V5.2):</b> cabeçalho em uma linha que acompanha a rolagem, orbe menor, frases DIGA numa faixa que rola com o dedo e o Canal Ativo logo abaixo do orbe; sem RECOLHER, arrastar ou 2ª tela.</li>
         <li><b>Entrada sem repetição (V5.4):</b> o PC decide para todos os aparelhos: 1ª entrada do dia, o briefing; 2ª, a pergunta "quer que eu repita?" uma vez só; depois, uma saudação curta, nunca igual à anterior. Duas telas entrando juntas falam uma vez só (V5.6.2).</li>
@@ -1655,13 +1666,14 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <dt>9.5 · 25/11</dt><dd>Bloqueio renovado: o reator ganha o anel dos segundos (ponteiro de 60 s) e um anel de estado (verde ouvindo, feixe girando ao reconhecer, verde ao liberar, vermelho ao recusar), usa a forma e a cor do 🎨 REATOR, os atalhos vão para o ⚙ GERENCIAR (vidro, abre para cima) e a central entra abrindo do centro, a partir do reator.</dd>
         <dt>9.6 · 30/11</dt><dd>Central no celular fluida e firme: no toque nada se solta nem arrasta (painéis e cartões só andam com o mouse no PC), a página só rola de cima para baixo, o orbe já gira no modo econômico (10 quadros/s, igual no olho) e a vinheta e o fundo fixo saem da rolagem. No PC, nada muda. Na voz, três hábitos novos de mordomo: lembrar onde o senhor guardou as coisas (📦), avisar uma vez quando algo no PC acontecer (🔔) e passar a última resposta para o celular (📲), sempre dizendo com honestidade quando não conseguiu; e, se o Windows o desativa na inicialização, Configurações avisa em âmbar em vez de mostrar "Sempre ligado" marcado.</dd>
         <dt>9.6.1 · 30/11</dt><dd>O mordomo que antecipa sem agir sozinho: quando o senhor comenta "preciso ligar pro dentista essa semana", ele oferece o lembrete (💬) e só cria depois do "sim", no máximo uma vez a cada meia hora. "Guarda meu trabalho" (🗂) guarda janelas, abas e música e "volta pro projeto" devolve tudo; e a retrospectiva da semana chega sozinha na sexta à tarde, em até três frases. Na tela final do briefing, "Seu dia" à esquerda e o Radar de notícias à direita (manchetes por tema, com fonte e hora), e a voz soletra as siglas ("IA" vira "I.A").</dd>
+        <dt>9.6.2 · 02/12</dt><dd>Briefing mais limpo: a pauta em chips sai de cima do rosto e vai para baixo do orbe, cada chip chega na sua vez e o do assunto falado acende com uma barra no ritmo da voz. No "boa noite", o fechamento do dia ganha o Balanço do dia (o que está em dia, o que pede atenção, a sugestão do JARVIS e atalhos de voz para o que falta).</dd>
         <dt>9.6.2 · 02/12</dt><dd>As Missões do JARVIS: o senhor dá um objetivo ("me deixa pronto para trabalhar", "noite de jogo", "pesquisa X e manda pro celular") e ele planeja os passos com as próprias Skills, mostra o progresso no cartão MISSÃO (passos numerados, selos 🔵 🟡 🔴, ✓ ⏳ ✕, PAUSAR e CANCELAR), pede o "sim" só no que é sensível e fecha com um relatório curto do que deu certo e do que faltou.</dd>
       </dl>
       <div class="credit">
         <svg width="34" height="34" aria-hidden="true" style="color:var(--core)"><use href="#nucleo" /></svg>
         <p>Escrito e desenvolvido por <b>Patrick Souza</b></p>
       </div>
-      <p class="colophon">Branding Book v3.2 · atualizado em 01/12/2026<br>Aplicado na central do JARVIS v9.6.0<br>Fontes do histórico: pastas Fase testes, JARVIS e JARVIS_V3_Original</p>
+      <p class="colophon">Branding Book v3.2 · atualizado em 02/12/2026<br>Aplicado na central do JARVIS v9.6.2<br>Fontes do histórico: pastas Fase testes, JARVIS e JARVIS_V3_Original</p>
       <div class="folio"><span>Histórico</span><span>p. 41</span></div>
     </div>
   </section>

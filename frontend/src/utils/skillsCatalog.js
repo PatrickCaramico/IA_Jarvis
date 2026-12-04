@@ -29,7 +29,8 @@ export const GROUPS = {
   manda_celular: { label: "Manda pro celular", icon: "📲", order: 22 }, // V9.6
   intencao: { label: "Intenção vira lembrete", icon: "💬", order: 23 }, // V9.6.1
   projeto: { label: "Guarda meu trabalho", icon: "🗂", order: 24 }, // V9.6.1
-  missoes: { label: "Missões", icon: "🎯", order: 25 }, // V9.6.2
+  escalacao: { label: "Modo Torcedor", icon: "⚽", order: 25 }, // V9.6.2
+  missoes: { label: "Missões", icon: "🎯", order: 26 }, // V9.6.2
   inicializacao: { label: "Inicialização", icon: "🚀", order: 70 },
   microfone: { label: "Microfone", icon: "🎙", order: 65 },
   habilidades: { label: "Central", icon: "⚡", order: 80 },

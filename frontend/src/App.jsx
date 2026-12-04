@@ -76,6 +76,7 @@ import IdeasPad from "./components/IdeasPad.jsx";
 import ReminderModal from "./components/ReminderModal.jsx";
 import ReactorOrb from "./components/ReactorOrb.jsx";
 import ReactorStudio from "./components/ReactorStudio.jsx";
+import { applyScanStage } from "./utils/faceScanStage.js";
 
 // Carregados sob demanda (otimização 4.2: pacote inicial menor)
 // V7: telas e janelas que nem sempre aparecem também saem do pacote inicial
@@ -879,6 +880,9 @@ export default function App() {
         break;
       case "face_scan_start":
         setFaceScan({ status: "scanning", phase: "searching", mode: msg.mode, frame: null });
+        break;
+      case "face_scan_stage": // V9.6.2: etapa real antes do vídeo (preparando o reconhecimento / ligando a câmera)
+        setFaceScan((prev) => applyScanStage(prev, msg));
         break;
       case "face_frame":
         setFaceScan((prev) => ({

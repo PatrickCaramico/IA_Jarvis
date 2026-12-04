@@ -256,6 +256,8 @@ Mostra o Palmeiras e o jogo atual/próximo, com escudos, notícias e grito de to
 | "Desativar modo torcedor" / "Modo normal" | Volta imediatamente ao tema padrão e restaura o layout anterior. |
 | "Como está o jogo do Palmeiras?" | Consulta o placar, o estado da partida ou a contagem regressiva do próximo jogo. Jogos antigos não permanecem como ao vivo depois da janela de encerramento. |
 | "Avante Palestra!" | Dispara a saudação da torcida alviverde. |
+| "Qual a escalação do Palmeiras?" / "já saiu a escalação?" / "mostra a escalação do Verdão" (V9.6.2) | Lê a escalação do jogo de hoje no ge.globo.com: fala o esquema e os titulares por setor e mostra o cartão **ESCALAÇÃO · PALMEIRAS** (titulares por setor, reservas e técnico). Antes de sair: "A escalação do Palmeiras ainda não saiu, senhor." (com o Modo Torcedor ligado: "Eu aviso quando sair."). Dia sem jogo: "Hoje não tem jogo do Palmeiras, senhor." Site fora do ar: "Não consegui ver a escalação no ge agora, senhor." Outro time ("escalação do Flamengo") segue para a IA. Skill `escalacao_time` (`skills/escalacao.py`). |
+| Sozinho, em dia de jogo (V9.6.2) | Com o Modo Torcedor ligado, o JARVIS confere a página do jogo no ge a cada 5 min, de 2 h antes do início até 30 min depois (acha a página pela agenda do time no ge). Quando a escalação sai, avisa uma vez: "Senhor, saiu a escalação do Palmeiras para hoje.", com o cartão na central e o aviso no celular. Serviço `vigia_escalacao`. |
 
 ### Atualizações
 

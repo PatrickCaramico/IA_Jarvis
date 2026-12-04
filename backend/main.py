@@ -118,6 +118,16 @@ async def lifespan(app: FastAPI):
             await asyncio.to_thread(warm, face.np, face.cv2)
         except Exception:  # noqa: BLE001 - sem OpenCV: o rosto avisa quando for usado
             log.exception("Não consegui pré-carregar o OpenCV")
+            return
+        # V9.6.2: modelos, aquecimento das redes e vetores das fotos também já ficam prontos. Antes, o primeiro
+        # escaneamento ao abrir a central pagava tudo isso (5,6 s medidos no PC; agora 2,2 s).
+        try:
+            from modules import profiles
+
+            refs = profiles.face_refs() if profiles.count() > 1 else None
+            await asyncio.wait_for(asyncio.to_thread(face.preload, refs), timeout=180)
+        except Exception:  # noqa: BLE001 - sem o pré-carregamento, o escaneamento prepara tudo na hora, como antes
+            log.exception("Não consegui deixar o reconhecimento facial pronto em segundo plano")
 
     runtime.track(warm_camera_libs())
 

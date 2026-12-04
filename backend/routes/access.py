@@ -107,11 +107,16 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
             }
             pending["future"] = asyncio.run_coroutine_threadsafe(runtime.manager.send_local(event), loop)
 
+        def on_stage(stage: str) -> None:
+            """V9.6.2: etapa real antes do primeiro quadro (preparando o reconhecimento / ligando a câmera)."""
+            asyncio.run_coroutine_threadsafe(
+                runtime.manager.send_local({"type": "face_scan_stage", "stage": stage, "mode": mode}), loop
+            )
+
         # V4.5: no login, reconhece entre todas as pessoas do PC; na reverificação, só quem está dentro
         refs = profiles.face_refs() if mode == "login" and profiles.count() > 1 else None
         try:
-            args = (None, on_frame, refs) if refs else (None, on_frame)
-            result = await asyncio.to_thread(face.verify_against_profile, *args)
+            result = await asyncio.to_thread(face.verify_against_profile, None, on_frame, refs, on_stage)
         except Exception as exc:  # noqa: BLE001
             session.busy = False
             log.exception("Falha na verificação facial")

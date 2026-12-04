@@ -1,13 +1,11 @@
 """Rotas do Modo Torcedor."""
 
 import asyncio
-from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from config import settings
 from core import runtime
 from modules import fan_mode, prefs, sports_provider
 
@@ -51,11 +49,8 @@ async def get_fan_logo(side: str):
     team_id = prefs.get_all().get("fan_team", "palmeiras")
     logo_path = await asyncio.to_thread(sports_provider.resolve_logo_path, team_id, side)
 
-    if side == "ours":
-        local_path = Path(settings.BASE_DIR) / "frontend" / "public" / "fan" / team_id / f"{team_id}_shield.png"
-        if not logo_path and local_path.exists():
-            return FileResponse(local_path, media_type="image/png")
-
+    # V9.6.2: o escudo local (o recorte `_crest.png`, com o `_shield.png` de reserva) vem todo do
+    # `resolve_logo_path`; a segunda busca aqui só repetia o papel de parede.
     if not logo_path:
         return Response(status_code=204)
 

@@ -33,7 +33,7 @@ def unlock(isolated_data, monkeypatch):
     monkeypatch.setattr(face, "has_profile", lambda: True)
     monkeypatch.setattr(face, "get_name", lambda: "Patrick")
     monkeypatch.setattr(face, "verify_against_profile",
-                        lambda timeout=None, on_frame=None: {"verified": True, "saw_face": True, "score": 0.6})
+                        lambda timeout=None, on_frame=None, refs=None, on_stage=None: {"verified": True, "saw_face": True, "score": 0.6})
     lock_pin.set_pin("4821")
     access.lock("test")
     session.busy = False
