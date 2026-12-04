@@ -99,14 +99,24 @@ def _has_phone() -> bool:
     permission=Permission.ACTION,
     timeout=8,
     triggers=[_TRIGGER],
-    params={"type": "object", "properties": {}},
+    # V9.6.2: texto/titulo opcionais — a Missão "pesquisa com resumo no celular" manda o dossiê do passo anterior.
+    # Antes só ia a última troca da conversa, que dentro de uma missão é o "Missão ...: começando".
+    params={"type": "object", "properties": {
+        "texto": {"type": "string", "description": "Texto a enviar. Sem ele, vai a última resposta do JARVIS."},
+        "titulo": {"type": "string", "description": "Título da notificação (opcional)."}}},
     examples=["manda isso pro celular", "me manda no celular"],
 )
-def manda_pro_celular(ctx: SkillContext) -> SkillResult:
+def manda_pro_celular(ctx: SkillContext, texto: str = "", titulo: str = "") -> SkillResult:
     from core import voice_route
 
     if ctx.remote or ctx.device or voice_route.is_remote():
         return SkillResult(speech="O senhor já está com a resposta no celular.")
+    texto = plain(texto or "")
+    if texto:
+        if not _has_phone():
+            return SkillResult(ok=False, speech="Não encontrei um celular pareado, senhor. Dá para parear em Configurações.")
+        title = cut(plain(titulo), TITLE_CHARS) if (titulo or "").strip() else "Resposta do JARVIS"
+        return _send(title, cut(texto))
     from modules import memory
 
     last = memory.last_exchange()
@@ -125,10 +135,14 @@ def manda_pro_celular(ctx: SkillContext) -> SkillResult:
         body = cut(body, MAX_CHARS - len(url) - 2) + "\n\n" + url
     else:
         body = cut(body)
+    return _send(_title(last.get("user", "")), body)
+
+
+def _send(title: str, body: str) -> SkillResult:
     from core import runtime
 
     try:
-        runtime.notify("handoff", _title(last.get("user", "")), body)
+        runtime.notify("handoff", title, body)
     except Exception:  # noqa: BLE001 - nunca dizer "enviado" se não saiu
         log.exception("Não consegui mandar a resposta para o celular")
         from modules import event_log

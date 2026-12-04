@@ -675,6 +675,20 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 |---|---|
 | "Preciso ligar pro dentista essa semana" / "tenho que pagar a conta de luz amanhã" / "não posso esquecer de comprar o presente até sexta" | "Quer que eu crie um lembrete para quinta às 09:00, senhor?" Só cria depois do "sim". Prazos: hoje (daqui a 2 h; "hoje à noite" às 19 h), amanhã e dias da semana às 9 h, "essa semana" na quinta (ou no dia seguinte, se já passou de quarta), "semana que vem" na segunda, "até sexta" um dia antes. No máximo uma oferta a cada 30 minutos; fora disso a frase segue para a conversa normal. Só com verbo de tarefa (ligar, pagar, marcar, comprar…): "preciso ir…" e desabafos não viram oferta. Skill `intencao_oferta` (`skills/intencao.py`). |
 
+**Missões do JARVIS (V9.6.2)** — um objetivo, vários passos
+
+| Diga | O que acontece |
+|---|---|
+| "Noite de jogo" / "prepara tudo pro jogo" | Receita pronta: liga o modo torcedor (placar e notícias), marca um lembrete 30 min antes do jogo e toca a playlist do esquenta (se ela não existir, tenta "hinos do Palmeiras"). O lembrete e a música são opcionais: se falharem, a missão segue. |
+| "Me deixa pronto para trabalhar" / "prepara o PC para trabalhar" | Receita pronta: abre o workspace "trabalho" (se estiver salvo), organiza as janelas em grade, toca uma playlist de foco e fala o resumo dos e-mails (se o e-mail estiver conectado). "Modo trabalho" continua sendo o foco total de antes. |
+| "Pesquisa sobre carros elétricos e manda o resumo pro celular" | Receita pronta: faz o dossiê (Deep Brief, com fontes) e manda o resumo do dossiê para o celular pareado. Com a pesquisa profunda desligada, pergunta antes ("sim" libera só desta vez). |
+| "Inicia a missão de …" / "missão: …" | A IA monta um plano de até 12 passos só com as Skills do catálogo (cada passo com o porquê). Passo com Skill que não existe ou parâmetro errado é descartado; sem plano seguro, ele diz "Nada foi feito". Sem IA, as receitas acima ainda funcionam. |
+| (durante a missão) | O cartão **MISSÃO** mostra os passos numerados com o selo (🔵 consulta, 🟡 ação, 🔴 precisa de "sim") e o progresso ao vivo (✓ ⏳ ✕). As respostas das consultas são faladas; o resto aparece no cartão. Passo 🔴 espera o "sim" (o "não" para a missão, ou pula o passo opcional). Se um passo falhar, tenta o caminho alternativo uma vez; se não der, para. No fim, o relatório diz quantos passos deram certo e por que algum falhou. |
+| "Como está a missão?" / "status da missão" | Em que passo está (ou como terminou a última). Traz o cartão de volta. Skill `status_da_missao`. |
+| "Pausa a missão" / "continua a missão" / botões **PAUSAR** e **CONTINUAR** | Pausa depois do passo atual e continua de onde parou. Skills `pausar_missao` e `retomar_missao`. |
+| "Jarvis, cancela a missão" / botão **CANCELAR** | Para na hora (o passo em andamento é interrompido) e diz quantos passos foram feitos. Skill `cancelar_missao`. |
+| Regras | Uma missão por vez; no máximo 12 passos e 2 horas. O estado fica em `data/missoes_jarvis.json`: se o JARVIS reiniciar no meio, ele retoma sozinho (ou, se o passo interrompido era uma ação, avisa e espera o "continua a missão", para não fazer nada duas vezes). Skill `iniciar_missao` (`skills/missoes/`; motor em `core/missions/`). Os passos próprios das receitas (`ligar_modo_torcedor`, `lembrete_do_jogo`, `tocar_playlist`, `resumo_dos_emails`) só rodam dentro de uma missão. |
+
 **Playlist do Spotify e janela configurável (V9.6.2)** — tocar uma faixa escolhida exige Spotify Premium e o Spotify aberto em algum aparelho
 
 | Diga / faça | O que acontece |

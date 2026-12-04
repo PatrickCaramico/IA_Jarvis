@@ -69,6 +69,7 @@ import { shouldAutoOpen } from "./utils/security.js";
 import { lockKeyPress, pastedImage } from "./utils/lockExtras.js";
 import { reduceMarket } from "./utils/marketStage.js"; // V9.6.2: palco do mercado
 import RecordingBadge from "./components/RecordingBadge.jsx";
+import MissionCard from "./components/MissionCard.jsx"; // V9.6.2: cartão MISSÃO
 import UpdateSoon from "./components/UpdateSoon.jsx";
 import ReminderDue from "./components/ReminderDue.jsx";
 import LogsWindow from "./components/LogsWindow.jsx";
@@ -3505,6 +3506,7 @@ export default function App() {
       {diagOpen && <DiagnosticPanel api={api} connected={connected} onClose={() => setDiagOpen(false)} />}
         {pcScan && <PcScanPanel key={pcScan.at} api={api} initial={pcScan.data} onClose={() => setPcScan(null)} />}
       <RecordingBadge onStop={(t) => send(t)} /* V9.4: ⏺ GRAVANDO do modo gravar */ />
+      <MissionCard onCommand={(t) => send(t)} /* V9.6.2: passos e progresso da Missão */ />
       {updateSoon && <UpdateSoon api={api} soon={updateSoon} onClose={() => setUpdateSoon(null)} /* V9.4.1 */ />}
       <ReminderDue api={api} items={remindersDue} onDone={doneReminder} /* V9.5.6 */ />
       {logsOpen && <LogsWindow api={api} onClose={() => setLogsOpen(false)} />}
