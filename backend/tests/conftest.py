@@ -71,6 +71,7 @@ _WRITABLE_SKILLS = (
     ("skills.me_avisa", "_PATH", "vigias.json"),  # V9.6
     ("skills.projeto", "_PATH", "projetos.json"),  # V9.6.1
     ("skills.escalacao", "_PATH", "escalacao.json"),  # V9.6.2
+    ("skills.panorama_mercado", "_PATH", "mercado.json"),  # V9.6.2
 )
 
 

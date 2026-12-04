@@ -67,6 +67,7 @@ import CommandPalette from "./components/CommandPalette.jsx";
 import { startMood } from "./utils/mood.js";
 import { shouldAutoOpen } from "./utils/security.js";
 import { lockKeyPress, pastedImage } from "./utils/lockExtras.js";
+import { reduceMarket } from "./utils/marketStage.js"; // V9.6.2: palco do mercado
 import RecordingBadge from "./components/RecordingBadge.jsx";
 import UpdateSoon from "./components/UpdateSoon.jsx";
 import ReminderDue from "./components/ReminderDue.jsx";
@@ -190,6 +191,9 @@ export default function App() {
   const [responseCards, setResponseCards] = useState([]);
   // V4.3: briefing "bom dia" em etapas (null | {phase: "running" | "done", tabs, current, cards...})
   const [briefing, setBriefing] = useState(null);
+  // V9.6.2: palco do mercado (skill panorama_mercado): item falado, gráfico atrás do orbe e coluna de cotações
+  const [marketStage, setMarketStage] = useState(null);
+  const clearMarket = useCallback((id) => setMarketStage((s) => (s && (!id || s.id === id) ? null : s)), []);
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
 
@@ -751,6 +755,7 @@ export default function App() {
         break;
       case "state":
         setJarvisState(msg.state);
+        setMarketStage((s) => reduceMarket(s, msg)); // V9.6.2: no modo "auto" o palco fecha quando a fala acaba
         if (msg.state === "idle") setStream(EMPTY_STREAM);
         if (msg.state !== "processing") setDoing(""); // V9.1.2
         // V8.10.0: falando a resposta não é "ocupado": um pedido novo corta a fala e é atendido (antes era ignorado)
@@ -764,6 +769,9 @@ export default function App() {
         break;
       case "alarm":
         setAlarm(msg.state === "ringing" ? { id: msg.id, hora: msg.hora, rotulo: msg.rotulo, snooze_minutes: msg.snooze_minutes } : null);
+        break;
+      case "market_stage": // V9.6.2
+        setMarketStage((s) => reduceMarket(s, msg));
         break;
       case "briefing_start":
         setBriefing({
@@ -3967,6 +3975,8 @@ export default function App() {
         briefing={briefing}
         onCloseBriefing={() => setBriefing(null)}
         onSkipBriefing={() => api("/api/briefing/skip", { method: "POST" }).catch(() => {})}
+        marketStage={marketStage}
+        onClearMarket={clearMarket}
         photoUrl={photoUrl}
         error={error}
         audioVisible={showAudioWidget}
