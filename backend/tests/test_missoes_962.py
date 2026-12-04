@@ -312,12 +312,26 @@ def test_cancelar_a_missao_para_na_hora(mission, monkeypatch):
 
 def test_pausar_e_continuar(mission, monkeypatch):
     _fakes(mission["calls"])
+    gate = {}
+
+    async def segura(ctx):  # V9.6.2: o passo 1 só termina quando o teste soltar (sem corrida com a pausa)
+        mission["calls"].append(("segura",))
+        await gate["ev"].wait()
+        return SkillResult(speech="Segurei.")
+
+    _add(segura, permission=Permission.ACTION, timeout=30)
     _ai(monkeypatch, {"titulo": "Pausável", "passos": [
-        {"skill": "consulta", "args": {}}, {"skill": "acao", "args": {"alvo": "luz"}}]})
+        {"skill": "segura", "args": {}}, {"skill": "acao", "args": {"alvo": "luz"}}]})
 
     async def scenario():
+        gate["ev"] = asyncio.Event()
         await _start()
-        paused = await runner.pause()  # pede a pausa antes do primeiro passo começar
+        for _ in range(200):  # espera o passo 1 começar
+            if ("segura",) in mission["calls"]:
+                break
+            await asyncio.sleep(0.01)
+        paused = await runner.pause()  # pausa no meio do passo 1
+        gate["ev"].set()
         await _wait_task()
         mid = (runner.active()["status"], list(mission["calls"]))
         resumed = await runner.resume()
@@ -326,9 +340,9 @@ def test_pausar_e_continuar(mission, monkeypatch):
 
     paused, mid, resumed = asyncio.run(scenario())
     assert paused.startswith("Missão pausada")
-    assert mid == (state.PAUSED, [])  # pausada: nenhum passo rodou
-    assert resumed == "Continuando a missão Pausável do passo 1, consulta, senhor."
-    assert mission["calls"] == [("consulta", ""), ("acao", "luz")]
+    assert mid == (state.PAUSED, [("segura",)])  # o passo atual terminou e o seguinte esperou
+    assert resumed == "Continuando a missão Pausável do passo 2, acao, senhor."
+    assert mission["calls"] == [("segura",), ("acao", "luz")]
     assert state.last_finished()["status"] == state.DONE
 
 
