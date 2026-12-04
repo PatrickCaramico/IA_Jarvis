@@ -1,6 +1,7 @@
 // Camada da verificação facial ao vivo (seção 16): quadro da câmera transmitido pelo backend,
 // cantos táticos em volta do rosto, linha de varredura, barra de similaridade e estado.
 // A imagem é espelhada (como um espelho), e a caixa do rosto é espelhada junto.
+import { scanWaitText } from "../utils/faceScanStage.js";
 
 export const PHASE_TEXT = {
   searching: "PROCURANDO ROSTO",
@@ -67,11 +68,12 @@ export default function FaceScanOverlay({ scan, variant = "panel", recheck = fal
 // Informações abaixo do orbe na tela de bloqueio (o vídeo fica dentro do orbe).
 export function FaceScanStatus({ scan }) {
   if (!scan) return null;
-  // A webcam leva de 2 a 6 s para abrir (driver do Windows): avisa em vez de parecer travado
+  // A webcam leva de 1 a 3 s para abrir (driver do Windows): avisa em vez de parecer travado.
+  // V9.6.2: o texto segue a etapa real que o backend avisa (face_scan_stage).
   if (!scan.frame) {
     return scan.status === "scanning" ? (
       <div className="fs-status fs-phase-searching">
-        <div className="fs-meter-label ls-boot-wait" role="status">LIGANDO A CÂMERA…</div>
+        <div className="fs-meter-label ls-boot-wait" role="status">{scanWaitText(scan.stage)}</div>
       </div>
     ) : null;
   }

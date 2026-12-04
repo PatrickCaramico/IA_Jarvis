@@ -395,7 +395,8 @@ Planta Funda, para a câmera ler bem), "JARVIS NO CELULAR" em Orbitron, "Escanei
 "ANDROID · v4.5 · mesma Wi-Fi". Só aparece no modo rede. Nunca leva a chave de acesso.
 
 **Verificação rápida ao abrir.** Ao abrir a central (pelo site ou no PC), o JARVIS já lê o rosto uma vez,
-sem clicar. Enquanto a webcam abre (2 a 6 s), a linha embaixo do orbe pisca "LIGANDO A CÂMERA…"; depois,
+sem clicar. Enquanto a webcam abre (1 a 3 s), a linha embaixo do orbe pisca "LIGANDO A CÂMERA…" (V9.6.2: ou
+"PREPARANDO O RECONHECIMENTO…" quando a central abre antes de o reconhecimento ficar pronto na subida); depois,
 o vídeo corre liso dentro do orbe (até 15 quadros por segundo). Ele tenta por até 15 s depois que a
 câmera abre e para assim que reconhece. É alguém com perfil: entra sozinho na central dessa pessoa em cerca de 1,5 s. Não reconheceu:
 a frase âmbar "Não reconheci você. Se é a sua primeira vez aqui, crie o seu perfil..." aparece sobre os

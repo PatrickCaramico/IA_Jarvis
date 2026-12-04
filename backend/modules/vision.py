@@ -2,6 +2,7 @@
 import base64
 import logging
 import os
+import threading
 
 from config import settings
 from core.lazy import LazyModule
@@ -26,8 +27,33 @@ def list_available_cameras(max_tested: int = 5) -> list[dict]:
     return available
 
 
+# V9.6.2: fechar a webcam leva ~0,3 s no driver do Windows (medido no PC). No escaneamento facial isso atrasava o
+# "acesso autorizado"; agora o fechamento pode ir para segundo plano (release_later), e quem abre a câmera depois
+# espera esse fechamento terminar, para dois usos nunca se cruzarem no driver.
+_releasing = threading.Event()
+_releasing.set()  # set = nenhum fechamento pendente
+RELEASE_WAIT = 3.0
+
+
+def release_later(cap) -> None:
+    """Fecha a câmera numa thread à parte; o próximo open_camera espera (até RELEASE_WAIT s) o fechamento acabar."""
+    _releasing.clear()
+
+    def run() -> None:
+        try:
+            cap.release()
+        except Exception:  # noqa: BLE001 - a câmera já estava fechando; só registra
+            log.exception("Falha ao fechar a câmera em segundo plano")
+        finally:
+            _releasing.set()
+
+    threading.Thread(target=run, name="jarvis-camera-release", daemon=True).start()
+
+
 def open_camera(camera_index: int | None = None) -> "cv2.VideoCapture":
     """Abre a webcam (lança RuntimeError se não conseguir). Quem chama deve dar release()."""
+    if not _releasing.wait(RELEASE_WAIT):
+        log.warning("A câmera ainda estava fechando depois de %.0f s; abrindo assim mesmo.", RELEASE_WAIT)
     if camera_index is None:
         try:
             from modules import prefs

@@ -47,6 +47,7 @@ def fake_face(monkeypatch, tmp_path):
     monkeypatch.setattr(face, "_faces", lambda img: [np.array([80, 60, 100, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.99])])
     monkeypatch.setattr(face.settings, "FACE_TIMEOUT", 2.0)
     monkeypatch.setattr(face.settings, "FACE_STREAM_FPS", 1000.0)  # não limita no teste
+    monkeypatch.setattr(face, "release_later", lambda cap: cap.release())  # V9.6.2: fecha na hora, no teste
     return monkeypatch
 
 
