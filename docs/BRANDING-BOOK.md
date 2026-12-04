@@ -373,6 +373,7 @@ meia-noite e então entra o próximo jogo.
 | Gol do adversário | Cartão discreto, cinza, 5 s: "GOL DO ADVERSÁRIO", o autor e "Vamos virar, Verdão!" quando está atrás (sem explosão) |
 | Intervalo | Cartão pequeno por 5 s e a voz "Intervalo: Palmeiras 2 a 0 Remo." |
 | Fim de jogo | Cartão por 9 s com o placar e o resultado; explosão só na vitória. Voz: "Fim de jogo: Palmeiras 3 a 1 Remo. Vitória do Verdão!" |
+| Escalação (V9.6.2) | Quando o ge.globo.com publica o time, uma vez por jogo: voz "Senhor, saiu a escalação do Palmeiras para hoje.", aviso no celular e o cartão genérico de skill na central: etiqueta "ESCALAÇÃO · PALMEIRAS", origem "x Coritiba · 21h30 · ge" e uma linha por setor (Esquema, Goleiro, Defesa, Meio-campo, Ataque, Reservas, Técnico), nome com o número da camisa. Reservas ainda não publicados: "ainda não divulgados". Site fora do ar ou mudado: nenhum aviso, e na pergunta "ainda não saiu" ou "não consegui ver agora", com calma |
 | Bola rolando | "AVANTE PALESTRA!" uma vez por jogo |
 | Sem repetir | Cada fala vale uma vez por jogo: aviso de ativação, grito, intervalo e fim. Se o JARVIS abrir com o jogo rolando, o aviso já traz o placar e o grito ("Bola rolando: Palmeiras 2 a 0 Remo, aos 19 minutos. Modo Torcedor ativado. Avante Palestra!") e nada disso volta depois; gols que saíram antes de abrir não são comemorados |
 | Sem agenda | "Agenda indisponível"; nunca inventar jogo |
