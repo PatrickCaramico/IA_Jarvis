@@ -50,7 +50,8 @@ function rowLabel(card, fallback) {
 
 /** Uma linha do balanço para cada cartão (notícia fica de fora: tem o Radar). null = não entra. */
 export function summaryRow(card) {
-  if (!card || card.kind === "news") return null;
+  // V9.6.2: a Leitura JARVIS (insight) também fica de fora: é uma análise dos outros assuntos, não um assunto
+  if (!card || card.kind === "news" || card.kind === "insight") return null;
   const items = Array.isArray(card.items) ? card.items : [];
   const more = num(card.more) || 0;
   const base = { kind: card.kind, icon: card.badge || PAUTA_ICON[card.kind] || "•" };

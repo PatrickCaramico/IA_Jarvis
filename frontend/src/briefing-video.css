@@ -1,0 +1,183 @@
+/* ==========================================================
+   V9.6.2: briefing no modelo do vídeo de referência (BriefingStage.jsx + utils/briefingFocus.js).
+   Antes: o cartão falado no centro, só os 4 últimos assuntos embaixo (os outros sumiam), a pauta em chips
+   ainda na tela e o vidro com backdrop-filter por cima do orbe animado (caro: refaz o desfoque a cada quadro).
+   Agora:
+   - FOCO: o assunto falado é um cartão de vidro grande no centro do orbe, que entra crescendo;
+   - FILEIRA: os já falados descem para uma linha só, embaixo do foco; o que sai do foco desce encolhendo e a
+     trilha desliza para o lado quando não cabe (o mais novo sempre à vista);
+   - NOTÍCIA: a imagem da página da matéria em cima, a manchete embaixo, a fonte e ABRIR MATÉRIA;
+   - LEITURA JARVIS: no fim, o cartão das observações fica sozinho com o orbe (a fileira sai de cena);
+   - ORBE: os filamentos ondulam devagar durante o briefing (cada fio num ritmo), sobre uma grade discreta.
+   Animações só com transform/opacity. Vidro pelas variáveis --g-*. Modo econômico (html.is-eco), "reduzir
+   movimento" e o modo leve desligam as ondas e as entradas.
+   ========================================================== */
+
+/* ---------- foco ---------- */
+.bf-stage.is-running:not(.is-opening) .bf-focus-area { justify-content: center; gap: clamp(12px, 2.6vh, 24px); }
+/* quem cede espaço é o cartão em foco (a fileira mantém a altura dela): nada passa por baixo da legenda */
+.bf-focus-slot {
+  width: min(600px, 94%);
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  pointer-events: auto;
+  animation: bf-focus-in 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.bf-focus-slot > .bf-card.is-wide { width: 100%; max-height: 100%; min-height: 0; overflow: hidden; }
+.bf-focus-slot > .bf-card > * { flex-shrink: 0; }
+.bf-focus-slot > .bf-card > .bf-news-shot { flex-shrink: 1; }
+.bf-focus-slot > .bf-card.is-entering { animation: none; } /* quem anima é o slot (crescendo) */
+@keyframes bf-focus-in {
+  from { opacity: 0; transform: translateY(22px) scale(0.88); }
+  to { opacity: 1; transform: none; }
+}
+
+/* vidro mais denso e SEM backdrop-filter: o cartão fica por cima do orbe animado o briefing todo */
+.bf-stage.is-running .bf-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--g-shine, none), linear-gradient(160deg, rgba(14, 38, 70, 0.92), rgba(4, 11, 24, 0.95));
+  border-color: rgba(var(--bf-accent, 34, 211, 238), 0.42);
+}
+.bf-stage.is-running .bf-focus-slot > .bf-card {
+  border-color: var(--g-edge-hi, rgba(200, 236, 255, 0.32));
+  box-shadow: var(--g-shadow, 0 10px 34px rgba(0, 8, 30, 0.38)), 0 0 48px rgba(var(--bf-accent, 34, 211, 238), 0.22);
+}
+
+/* ---------- fileira dos já falados ---------- */
+.bf-dock {
+  position: relative;
+  flex: none;
+  width: min(1180px, 100%);
+  overflow: hidden;
+  pointer-events: auto;
+  opacity: 0;
+  transition: opacity 420ms ease, transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* as pontas esmaecem: o que deslizou para fora some aos poucos */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 36px, #000 calc(100% - 12px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 36px, #000 calc(100% - 12px), transparent 100%);
+}
+.bf-dock.is-measured { opacity: 1; }
+/* no fim, a fileira sai de cena sem ocupar lugar: a Leitura fica no meio do anel */
+.bf-stage.is-final .bf-focus-area { position: relative; }
+.bf-dock.is-final { position: absolute; bottom: 0; left: 50%; opacity: 0; transform: translate(-50%, 24px); pointer-events: none; }
+.bf-dock-track {
+  display: flex;
+  gap: var(--bf-dock-gap, 10px);
+  width: max-content;
+  padding: 4px 0 6px;
+  transition: transform 720ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+.bf-dock-item { flex: 0 0 var(--bf-dock-w, 200px); width: var(--bf-dock-w, 200px); display: flex; }
+.bf-dock-item > .bf-card { width: 100%; }
+.bf-dock .bf-card.is-mini { height: clamp(108px, 14vh, 150px); }
+/* o que acabou de sair do foco: desce do centro encolhendo até o lugar dele na fileira */
+.bf-dock-item.is-fresh { transform-origin: 50% 0; animation: bf-dock-in 680ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes bf-dock-in {
+  0% { opacity: 0; transform: translateY(-140px) scale(1.7); }
+  55% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+
+/* ---------- final: a Leitura JARVIS sozinha com o orbe ---------- */
+.bf-focus-slot.is-final { width: min(470px, 92%); }
+
+/* ---------- notícia com a imagem da página ---------- */
+.bf-news-shot {
+  position: relative;
+  margin: 0;
+  flex: none;
+  height: clamp(90px, 14vh, 150px);
+  border-radius: var(--g-radius-sm, 11px);
+  overflow: hidden;
+  border: 1px solid var(--g-edge, rgba(200, 236, 255, 0.16));
+  background: rgba(4, 10, 22, 0.8);
+}
+.bf-news-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; } /* o topo da página, como uma prévia do site */
+.bf-news-shot::after { /* reflexo do vidro por cima da imagem, para ela parecer parte do cartão */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), transparent 30%, transparent 70%, rgba(4, 10, 22, 0.35));
+}
+.bf-news-shot .bf-badge { position: absolute; top: 8px; right: 8px; z-index: 1; }
+.bf-card.is-wide .bf-news-shot { flex: 0 1 auto; min-height: 120px; height: clamp(130px, 26vh, 260px); }
+/* com a imagem, o rodapé "Google News" sai (a fonte já está ao lado do ABRIR MATÉRIA) e sobra altura para a prévia */
+.bf-card.is-wide:has(> .bf-news-shot) > .bf-foot { display: none; }
+.bf-card.is-mini .bf-news-shot { height: 44px; }
+.bf-card.is-mini .bf-news-shot .bf-badge { display: none; }
+.bf-news-shot + .bf-headline + .bf-news-foot .bf-link { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.66rem; }
+
+/* ---------- Leitura JARVIS ---------- */
+.bf-card[data-kind="insight"] { --bf-accent: 125, 211, 252; }
+.bf-insight-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.bf-insight-list li {
+  display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start;
+  padding: 9px 12px; border-radius: var(--g-radius-sm, 11px);
+  border: 1px solid var(--g-edge, rgba(200, 236, 255, 0.16));
+  background: var(--g-accent-soft, rgba(34, 211, 238, 0.12));
+  animation: bf-insight-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(240ms + var(--i, 0) * 180ms);
+}
+.bf-insight-icon {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px;
+  border: 1px solid rgba(var(--bf-accent), 0.55); background: rgba(var(--bf-accent), 0.14);
+  color: rgb(var(--bf-accent)); font-size: 0.8rem;
+}
+.bf-insight-list b { display: block; font-size: 0.86rem; color: var(--j-text, #e6f7fb); }
+.bf-insight-list small { display: block; font-size: 0.82rem; line-height: 1.4; color: rgba(225, 238, 250, 0.86); white-space: normal; overflow: visible; text-overflow: clip; }
+.bf-card[data-kind="insight"] .bf-foot { text-transform: uppercase; letter-spacing: 0.12em; }
+.bf-card.is-wide[data-kind="insight"] .bf-insight-list small { font-size: 0.9rem; }
+.bf-card.is-mini .bf-insight-list li { padding: 5px 8px; grid-template-columns: 18px 1fr; gap: 6px; animation: none; }
+.bf-card.is-mini .bf-insight-list li:nth-child(n + 2) { display: none; }
+.bf-card.is-mini .bf-insight-icon { width: 18px; height: 18px; font-size: 0.6rem; border-radius: 5px; }
+.bf-card.is-mini .bf-insight-list small { font-size: 0.68rem; white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@keyframes bf-insight-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* ---------- orbe: filamentos que ondulam e a grade ---------- */
+/* cada fio do orbe (WireOrb) achata e estica devagar, num ritmo próprio: o anel parece de luz viva */
+.wo-wave { transform-box: view-box; transform-origin: 200px 200px; }
+.hl-root.hl-briefing:not(.hl-briefing-done) .wo-wave {
+  animation: wo-wave calc(4.4s + var(--w, 0) * 0.31s) ease-in-out infinite alternate;
+  animation-delay: calc(var(--w, 0) * -0.7s);
+}
+@keyframes wo-wave {
+  from { transform: scale(0.955, 1.045); }
+  to { transform: scale(1.045, 0.955); }
+}
+/* o anel cresce um pouco atrás do cartão em foco, como no vídeo */
+.hl-root.hl-briefing:not(.hl-briefing-done) .hl-orb .wo { transform: scale(1.14); transition: transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* grade discreta no centro (fixa: nada se move nela) */
+.hl-root.hl-briefing:not(.hl-briefing-done) .hl-center::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background-image:
+    linear-gradient(rgba(34, 211, 238, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.06) 1px, transparent 1px);
+  background-size: 46px 46px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 75%);
+  mask-image: radial-gradient(ellipse at 50% 45%, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 75%);
+}
+
+/* ---------- economia e "reduzir movimento" ---------- */
+html.is-eco .wo-wave, html.is-lite .wo-wave, html[data-motion="reduce"] .wo-wave { animation: none !important; }
+html.is-eco .bf-dock-track, html.is-lite .bf-dock-track { transition-duration: 300ms; }
+html[data-motion="reduce"] :is(.bf-focus-slot, .bf-dock-item.is-fresh, .bf-insight-list li) { animation: none !important; }
+html[data-motion="reduce"] .bf-dock-track { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .wo-wave, .bf-focus-slot, .bf-dock-item.is-fresh, .bf-insight-list li { animation: none !important; }
+  .bf-dock-track, .bf-dock { transition: none; }
+}
+
+/* ---------- celular (central no app Android, 375 px) ---------- */
+@media (max-width: 760px) {
+  .bf-stage.is-running:not(.is-opening) .bf-focus-area { justify-content: flex-start; gap: 10px; }
+  .bf-focus-slot, .bf-focus-slot.is-final { width: 100%; }
+  .bf-dock { width: 100%; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 100%); mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 100%); }
+  .bf-card.is-wide .bf-news-shot { min-height: 100px; height: clamp(110px, 18vh, 170px); }
+  .hl-root.hl-briefing:not(.hl-briefing-done) .hl-orb .wo { transform: none; }
+  @keyframes bf-dock-in {
+    0% { opacity: 0; transform: translateY(-90px) scale(1.4); }
+    55% { opacity: 1; }
+    100% { opacity: 1; transform: none; }
+  }
+}

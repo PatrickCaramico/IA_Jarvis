@@ -88,7 +88,10 @@ export default function WireOrb({ state = "idle", flash = null, wires: count = W
               animationDelay: `${w.delay}s`,
             }}
           >
-            <path d={w.d} fill="none" stroke="currentColor" strokeWidth={w.width} strokeOpacity={w.opacity} />
+            {/* V9.6.2: grupo da onda: durante o briefing cada fio achata e estica no seu ritmo (briefing-video.css) */}
+            <g className="wo-wave" style={{ "--w": i }}>
+              <path d={w.d} fill="none" stroke="currentColor" strokeWidth={w.width} strokeOpacity={w.opacity} />
+            </g>
           </g>
         ))}
 

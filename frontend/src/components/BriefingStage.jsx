@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import BriefingCard, { ReadinessPanel } from "./BriefingCard.jsx";
 import { daySummary, pautaChips, speechMs } from "../utils/briefingClose.js";
 import { dayColumns, newsGroups, splitCards } from "../utils/newsRadar.js";
+import { ROW_GAP, focusModel, rowItemWidth, rowOffset } from "../utils/briefingFocus.js";
 
 /**
  * V4.3: palco do briefing "bom dia" / "boa noite" no centro da central.
@@ -346,25 +347,58 @@ function DoneRow({ briefing, onClose, onSay }) {
   );
 }
 
-export default function BriefingStage({ briefing, onClose, onSkip, onSay }) {
-  if (!briefing) return null;
-  if (briefing.phase === "done") return <DoneRow briefing={briefing} onClose={onClose} onSay={onSay} />;
+/** V9.6.2: largura de um elemento, atualizada quando a tela muda (ResizeObserver; sem ele, mede uma vez). */
+function useWidth(ref) {
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const read = () => setW(el.clientWidth || 0);
+    read();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
+}
 
-  const { tabs = [], activeTab, index = -1, total = 0, progress, current, cards = [], speech, plan = [] } = briefing;
-  const tabIdx = tabs.findIndex((t) => t.id === activeTab);
-  // V9.4: menos bagunça. Antes, na abertura, os ~10 cartões da pauta apareciam de uma vez em volta do orbe.
-  // Agora os já falados ficam como cartões pequenos (os 4 últimos) e os próximos viram uma pauta de etiquetas
-  // que entram uma a uma (animação em cascata) e acendem quando chega a vez de cada assunto.
-  const done = plan.length ? plan.slice(0, Math.max(0, index)) : cards.slice(0, -1);
-  const shownDone = done.slice(-4);
-  // V9.6.2: chips da pauta (pautaChips): chegam um a um durante a abertura e o da vez enche no ritmo da voz
-  const pauta = pautaChips(plan, index, speech);
+/**
+ * V9.6.2: fileira dos assuntos já falados, embaixo do cartão em foco (como no vídeo). Uma linha só: quando não
+ * cabe, a trilha desliza para a esquerda (transform) e o mais novo fica à vista. O cartão que acabou de sair do
+ * foco entra descendo e encolhendo (is-fresh). Antes eram só os 4 últimos, e os outros sumiam.
+ */
+function FocusRow({ row, final }) {
+  const viewRef = useRef(null);
+  const viewW = useWidth(viewRef);
+  const itemW = rowItemWidth(viewW);
+  const x = rowOffset({ count: row.length, itemW, gap: ROW_GAP, viewW });
   return (
-    <div className={`bf-stage is-running${index < 0 ? " is-opening" : ""}`} aria-live="polite">
+    <div ref={viewRef} className={`bf-dock${final ? " is-final" : ""}${viewW ? " is-measured" : ""}`} aria-label="Assuntos já falados">
+      <div className="bf-dock-track" style={{ transform: `translate3d(${x}px, 0, 0)`, "--bf-dock-w": `${itemW}px`, "--bf-dock-gap": `${ROW_GAP}px` }}>
+        {row.map((r) => (
+          <div key={r.key} className={`bf-dock-item${r.fresh ? " is-fresh" : ""}`}>
+            <BriefingCard card={r.card} mini />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RunningStage({ briefing, onSkip }) {
+  const { tabs = [], activeTab, index = -1, total = 0, progress, speech, plan = [] } = briefing;
+  const tabIdx = tabs.findIndex((t) => t.id === activeTab);
+  // V9.6.2: modelo do vídeo (focusModel): o assunto falado é o cartão em foco no centro e os já falados descem
+  // para a fileira embaixo dele. A pauta em chips (V9.6.2) fica só na abertura, antes do primeiro assunto.
+  const model = focusModel(briefing);
+  const pauta = model.opening ? pautaChips(plan, index, speech) : [];
+  return (
+    <div className={`bf-stage is-running${model.opening ? " is-opening" : ""}${model.final ? " is-final" : ""}`} aria-live="polite">
       <div className="bf-head">
         <div className="bf-opening">
           <strong>{briefing.opening}</strong>
-          <small>{index < 0 ? briefing.opening_sub : progress}</small>
+          <small>{model.opening ? briefing.opening_sub : progress}</small>
         </div>
         <nav className="bf-tabs" aria-label="Etapas do briefing">
           {tabs.map((t, i) => {
@@ -381,19 +415,13 @@ export default function BriefingStage({ briefing, onClose, onSkip, onSay }) {
         </nav>
       </div>
 
-      {/* Como no vídeo: o card falado agora fica largo no centro do orbe e os já falados
-          formam uma fileira logo abaixo dele */}
       <div className="bf-focus-area">
-        {current && <BriefingCard key={index} card={current} entering wide />}
-        {shownDone.length > 0 && (
-          <div className="bf-trail" aria-label="Assuntos já falados">
-            {shownDone.map((c, i) => (
-              <div key={`${done.length - shownDone.length + i}`} className="bf-trail-item is-done" style={{ "--i": i }}>
-                <BriefingCard card={c} mini />
-              </div>
-            ))}
+        {model.focus && (
+          <div className={`bf-focus-slot${model.final ? " is-final" : ""}`} key={index}>
+            <BriefingCard card={model.focus} entering wide />
           </div>
         )}
+        {!model.opening && model.row.length > 0 && <FocusRow row={model.row} final={model.final} />}
         {pauta.length > 0 && (
           <ol className="bf-pauta" aria-label="Pauta do briefing">
             {pauta.map((t, i) => (
@@ -414,7 +442,7 @@ export default function BriefingStage({ briefing, onClose, onSkip, onSay }) {
         <div className="bf-controls">
           {speech && <p className="bf-caption" key={index}>{speech}</p>}
           <div className="bf-controls-row">
-            <span className="bf-count">{index < 0 ? "ABERTURA" : `${index + 1} / ${total}`}</span>
+            <span className="bf-count">{model.opening ? "ABERTURA" : `${index + 1} / ${total}`}</span>
             {onSkip && total > 1 && (
               <button type="button" className="bf-skip" onClick={onSkip} title="Pular para o próximo assunto (→)">
                 PRÓXIMO ▸
@@ -426,4 +454,10 @@ export default function BriefingStage({ briefing, onClose, onSkip, onSay }) {
       </div>
     </div>
   );
+}
+
+export default function BriefingStage({ briefing, onClose, onSkip, onSay }) {
+  if (!briefing) return null;
+  if (briefing.phase === "done") return <DoneRow briefing={briefing} onClose={onClose} onSay={onSay} />;
+  return <RunningStage briefing={briefing} onSkip={onSkip} />;
 }

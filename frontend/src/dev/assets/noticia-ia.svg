@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <!-- V9.6.2: prévia de página de notícia FICTÍCIA, só para a demonstração do briefing (sem marca real) -->
+  <defs><linearGradient id="h" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#312e81"/><stop offset="1" stop-color="#0e7490"/></linearGradient></defs>
+  <rect width="1200" height="630" fill="#f4f6f9"/>
+  <rect width="1200" height="64" fill="#111827"/>
+  <rect x="32" y="18" width="150" height="28" rx="6" fill="#f59e0b"/>
+  <text x="107" y="38" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">DIÁRIO DIGITAL</text>
+  <g font-family="Arial, sans-serif" font-size="14" fill="#cbd5e1"><text x="220" y="38">NOTÍCIAS</text><text x="320" y="38">CIÊNCIA</text><text x="410" y="38">MERCADO</text><text x="510" y="38">GAMES</text><text x="590" y="38">VÍDEOS</text></g>
+  <rect x="0" y="64" width="1200" height="330" fill="url(#h)"/>
+  <circle cx="930" cy="230" r="120" fill="#ffffff" opacity="0.12"/>
+  <circle cx="1010" cy="170" r="60" fill="#ffffff" opacity="0.16"/>
+  <rect x="760" y="300" width="300" height="40" rx="8" fill="#000" opacity="0.18"/>
+  <text x="60" y="170" font-family="Arial, sans-serif" font-size="46" font-weight="700" fill="#fff">Laboratórios anunciam modelos</text>
+  <text x="60" y="226" font-family="Arial, sans-serif" font-size="46" font-weight="700" fill="#fff">com raciocínio mais longo</text>
+  <text x="60" y="290" font-family="Arial, sans-serif" font-size="22" fill="#e2e8f0">Novas versões chegam aos aplicativos nas próximas semanas</text>
+  <rect x="60" y="430" width="700" height="18" rx="4" fill="#cbd5e1"/>
+  <rect x="60" y="462" width="640" height="18" rx="4" fill="#d6dde6"/>
+  <rect x="60" y="494" width="680" height="18" rx="4" fill="#d6dde6"/>
+  <rect x="60" y="526" width="520" height="18" rx="4" fill="#e2e8f0"/>
+  <rect x="820" y="430" width="320" height="150" rx="10" fill="#e5e7eb"/>
+</svg>
