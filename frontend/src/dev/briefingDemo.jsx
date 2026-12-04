@@ -14,6 +14,7 @@ import "../briefing.css";
 import "../blueprint.css";
 import "../mobile.css"; // V5.8: mostra também o layout do celular
 import "../v94.css"; // V9.4: pauta em etiquetas, cascata e cartões com cor por assunto
+import "../glass.css"; // V9.6.2: o vidro da central real (--g-*), para os chips e o balanço saírem iguais
 
 const TABS = [
   { id: "clima", label: "Clima" },
@@ -69,6 +70,27 @@ const READINESS = {
   footer: "Relógio · 07:40",
 };
 
+// V9.6.2: "boa noite" igual ao do print do usuário (dia limpo, 4 assuntos): /briefing-demo.html?noite toca o
+// fechamento e ?noite&fim abre direto na tela final. Mesmo formato de backend/modules/briefing.py.
+const EVENING_TABS = [
+  { id: "tarefas", label: "Tarefas" },
+  { id: "agenda", label: "Amanhã" },
+  { id: "clima", label: "Clima" },
+  { id: "agua", label: "Água" },
+];
+const EVENING = [
+  { tab: "tarefas", progress: "Conferindo as tarefas do dia...", speech: "Todas as tarefas foram concluídas.",
+    card: { kind: "tasks", label: "TAREFAS · PENDENTES", title: "Tudo concluído", items: [], more: 0, empty_text: "Nenhuma tarefa pendente", empty_sub: "A lista fica limpa para amanhã", footer: "Lista de tarefas do JARVIS" } },
+  { tab: "agenda", progress: "Conferindo a agenda de amanhã...", speech: "Sua agenda está livre amanhã.",
+    card: { kind: "agenda", label: "AGENDA · AMANHÃ", title: "Agenda livre", items: [], more: 0, empty_text: "Nenhum compromisso registrado", empty_sub: "Seu horário permanece disponível", footer: "Agenda (iCal) + lembretes" } },
+  { tab: "clima", progress: "Lendo a previsão de amanhã...", speech: "Amanhã em São Paulo: chuva fraca, entre 17 e 21 graus. Chance de chuva de 70 por cento.",
+    card: { kind: "weather", label: "PANORAMA · CLIMA AMANHÃ", icon: "☂", tip: "Deixe o guarda-chuva separado.", title: "São Paulo", temperature: 21.4, description: "chuva fraca", minimum: 16.8, maximum: 21.4, apparent: null, rain_probability: 70, wind: null, footer: "Open-Meteo · previsão para amanhã" } },
+  { tab: "agua", progress: "Somando a hidratação...", speech: "Você bebeu 0 litros de água hoje, 0 por cento da meta.",
+    card: { kind: "water", label: "HIDRATAÇÃO · HOJE", title: "0,0 L de 2,0 L", percentage: 0, goal_reached: false, footer: "Registro de água do JARVIS" } },
+];
+const EVENING_CLOSING = "Deixe o guarda-chuva separado para amanhã e descanse bem.";
+const NIGHT = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("noite");
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const speechMs = (text) => Math.max(1800, text.length * 55); // ~ritmo da voz
 
@@ -84,6 +106,10 @@ function Demo() {
   // V9.6.1: /briefing-demo.html?fim abre direto na tela final (resumo), sem esperar a sequência inteira
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has("fim")) return;
+    if (NIGHT) {
+      setBriefing({ phase: "done", mode: "evening", title: "FECHAMENTO DO DIA", cards: EVENING.map((s) => s.card), readiness: null, closing: EVENING_CLOSING });
+      return;
+    }
     const closing = "Hoje, leve um guarda-chuva e mantenha o foco no essencial.";
     setBriefing({ phase: "done", mode: "morning", title: "BRIEFING", cards: SEGMENTS.map((s) => s.card), readiness: READINESS, closing });
   }, []);
@@ -102,27 +128,35 @@ function Demo() {
       skipRef.current = null;
     };
     (async () => {
-      setUserText("Bom dia");
+      const segs = NIGHT ? EVENING : SEGMENTS;
+      setUserText(NIGHT ? "Boa noite" : "Bom dia");
       setResponse("");
       setCards([]);
       setState("processing");
       await wait(900);
-      const opening = "Bom dia. Hoje é quarta-feira, 4 de novembro. Revisei o que já está consolidado e nada exige interromper a sua manhã.";
-      setBriefing({ phase: "running", mode: "morning", title: "BRIEFING", tabs: TABS, greeting: "Bom dia.",
-        opening: "Sem desvios relevantes", opening_sub: "dados consolidados desde ontem", index: -1, total: SEGMENTS.length,
-        plan: SEGMENTS.map((seg) => seg.card), current: null, cards: [], speech: opening });
+      const opening = NIGHT
+        ? "Boa noite, Patrick. Hora do balanço de quarta-feira, 2 de dezembro. O dia está limpo: nenhuma tarefa pendente e nada marcado para amanhã."
+        : "Bom dia. Hoje é quarta-feira, 4 de novembro. Revisei o que já está consolidado e nada exige interromper a sua manhã.";
+      setBriefing(NIGHT
+        ? { phase: "running", mode: "evening", title: "FECHAMENTO DO DIA", tabs: EVENING_TABS, greeting: "Boa noite.",
+          opening: "Dia encerrado sem pendências", opening_sub: "nada ficou para amanhã", index: -1, total: segs.length,
+          plan: segs.map((seg) => seg.card), current: null, cards: [], speech: opening }
+        : { phase: "running", mode: "morning", title: "BRIEFING", tabs: TABS, greeting: "Bom dia.",
+          opening: "Sem desvios relevantes", opening_sub: "dados consolidados desde ontem", index: -1, total: segs.length,
+          plan: segs.map((seg) => seg.card), current: null, cards: [], speech: opening });
       setResponse(opening);
       await say(opening);
-      for (let i = 0; i < SEGMENTS.length && alive; i += 1) {
-        const s = SEGMENTS[i];
-        setBriefing((b) => ({ ...b, index: i, total: SEGMENTS.length, activeTab: s.tab, progress: s.progress, speech: s.speech, current: s.card, cards: [...b.cards, s.card] }));
+      for (let i = 0; i < segs.length && alive; i += 1) {
+        const s = segs[i];
+        setBriefing((b) => ({ ...b, index: i, total: segs.length, activeTab: s.tab, progress: s.progress, speech: s.speech, current: s.card, cards: [...b.cards, s.card] }));
         setResponse(s.speech);
         await say(s.speech);
       }
       if (!alive) return;
-      const closing = "Hoje, resolva primeiro os e-mails que pedem ação e depois mantenha o foco no essencial.";
-      setBriefing((b) => ({ ...b, phase: "done", cards: SEGMENTS.map((s) => s.card), readiness: READINESS, closing }));
-      setCards([{ type: "briefing", data: { cards: SEGMENTS.map((s) => s.card), closing } }]);
+      const closing = NIGHT ? EVENING_CLOSING : "Hoje, resolva primeiro os e-mails que pedem ação e depois mantenha o foco no essencial.";
+      const all = segs.map((seg) => seg.card);
+      setBriefing((b) => ({ ...b, phase: "done", cards: all, readiness: NIGHT ? null : READINESS, closing }));
+      setCards([{ type: "briefing", data: { cards: all, closing } }]);
       setResponse(closing);
       await say(closing);
       setState("idle");
@@ -158,7 +192,7 @@ function Demo() {
         commandSlot={null}
         tasksSlot={null}
       />
-      <button type="button" className="bf-demo-run" onClick={() => setRun((n) => n + 1)}>▶ Simular "bom dia"</button>
+      <button type="button" className="bf-demo-run" onClick={() => setRun((n) => n + 1)}>▶ Simular {NIGHT ? '"boa noite"' : '"bom dia"'}</button>
     </>
   );
 }

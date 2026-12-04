@@ -993,6 +993,15 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <li><b>Procedência:</b> fonte e hora em mono (<span class="mono">TECMUNDO · HÁ 2 H</span>) e ↗ quando abre a matéria.</li>
         <li><b>Gerenciar:</b> o ✕ e o GERENCIAR HUD escondem o tema inteiro, como os cards. No celular, o radar desce para baixo dos cards.</li>
       </ul>
+      <h3>Pauta em chips e Balanço do dia (V9.6.2)</h3>
+      <p>A pauta sai do meio do orbe (antes cobria a foto) e fica embaixo dele, em pílulas de vidro (<span class="mono">--g-tint-strong</span>, <span class="mono">--g-edge-hi</span>, <span class="mono">--g-shine</span>) com o ícone num círculo na cor do tema (<span class="mono">--g-accent</span>). Sem notícias na tela final, o lado vazio vira o <b>Balanço do dia</b>, no mesmo vidro do Radar.</p>
+      <ul class="rules">
+        <li><b>Chegada:</b> cada chip entra na sua vez durante a fala de abertura (sobe 16 px e cresce de 60% a 100%, com um brilho que o atravessa).</li>
+        <li><b>Assunto da vez:</b> o chip acende, sobe 3 px e cresce 10%; anel pulsando no ícone e uma barra de 2 px que enche no ritmo da voz. Já falado: ✓ verde e 60% de opacidade.</li>
+        <li><b>Balanço:</b> selo ✓ verde "Tudo em dia" ou ! âmbar "2 pontos pedem atenção", medidor em segmentos (um por assunto), uma linha por assunto com o valor em mono e um ponto verde (em dia), âmbar (atenção) ou ciano (só informa).</li>
+        <li><b>JARVIS SUGERE:</b> a recomendação final numa faixa com borda na cor do tema e, embaixo, atalhos de voz só para o que falta ("registrar um copo", "ver tarefas", "marcar despertador").</li>
+        <li><b>Movimento:</b> só transform/opacity; com "reduzir movimento", tudo parado e a barra do chip cheia.</li>
+      </ul>
       <h3>Como o briefing fala</h3>
       <ul class="rules">
         <li><b>Por exceção:</b> a abertura só cita o que justifica interromper a manhã.</li>
@@ -1656,6 +1665,7 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <dt>9.5 · 25/11</dt><dd>Bloqueio renovado: o reator ganha o anel dos segundos (ponteiro de 60 s) e um anel de estado (verde ouvindo, feixe girando ao reconhecer, verde ao liberar, vermelho ao recusar), usa a forma e a cor do 🎨 REATOR, os atalhos vão para o ⚙ GERENCIAR (vidro, abre para cima) e a central entra abrindo do centro, a partir do reator.</dd>
         <dt>9.6 · 30/11</dt><dd>Central no celular fluida e firme: no toque nada se solta nem arrasta (painéis e cartões só andam com o mouse no PC), a página só rola de cima para baixo, o orbe já gira no modo econômico (10 quadros/s, igual no olho) e a vinheta e o fundo fixo saem da rolagem. No PC, nada muda. Na voz, três hábitos novos de mordomo: lembrar onde o senhor guardou as coisas (📦), avisar uma vez quando algo no PC acontecer (🔔) e passar a última resposta para o celular (📲), sempre dizendo com honestidade quando não conseguiu; e, se o Windows o desativa na inicialização, Configurações avisa em âmbar em vez de mostrar "Sempre ligado" marcado.</dd>
         <dt>9.6.1 · 30/11</dt><dd>O mordomo que antecipa sem agir sozinho: quando o senhor comenta "preciso ligar pro dentista essa semana", ele oferece o lembrete (💬) e só cria depois do "sim", no máximo uma vez a cada meia hora. "Guarda meu trabalho" (🗂) guarda janelas, abas e música e "volta pro projeto" devolve tudo; e a retrospectiva da semana chega sozinha na sexta à tarde, em até três frases. Na tela final do briefing, "Seu dia" à esquerda e o Radar de notícias à direita (manchetes por tema, com fonte e hora), e a voz soletra as siglas ("IA" vira "I.A").</dd>
+        <dt>9.6.2 · 02/12</dt><dd>Briefing mais limpo: a pauta em chips sai de cima do rosto e vai para baixo do orbe, cada chip chega na sua vez e o do assunto falado acende com uma barra no ritmo da voz. No "boa noite", o fechamento do dia ganha o Balanço do dia (o que está em dia, o que pede atenção, a sugestão do JARVIS e atalhos de voz para o que falta).</dd>
       </dl>
       <div class="credit">
         <svg width="34" height="34" aria-hidden="true" style="color:var(--core)"><use href="#nucleo" /></svg>
