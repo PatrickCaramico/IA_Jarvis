@@ -4,10 +4,12 @@
  * kind: weather | agenda | email | news | health (manhã), tasks | water (fechamento do "boa noite")
  * e notifications | metrics | commands (telas por assunto: "notificações", "meus dados de saúde", "comandos")
  */
+import { useState } from "react";
 import { timeAgo } from "../utils/newsRadar.js"; // V9.6.1: a mesma hora do Radar de notícias
+import { newsImage, newsLink } from "../utils/briefingFocus.js";
 
 const ICONS = {
-  weather: "☀", agenda: "▦", email: "✉", news: "◉", health: "♥", tasks: "☑", water: "◍",
+  weather: "☀", agenda: "▦", email: "✉", news: "◉", health: "♥", tasks: "☑", water: "◍", insight: "✦",
   notifications: "◔", metrics: "♥", commands: "◎",
 };
 
@@ -102,6 +104,7 @@ function EmailBody({ c }) {
 }
 
 function NewsBody({ c }) {
+  const [shotBroken, setShotBroken] = useState(false);
   // V6.2: tema com várias manchetes (ex.: Marvel, as 3 principais): lista numerada
   if (c.items?.length > 1) {
     return (
@@ -119,6 +122,30 @@ function NewsBody({ c }) {
       </ol>
     );
   }
+  // V9.6.2: com a imagem da página da matéria (og:image, buscada pelo backend), o cartão mostra a prévia do site
+  // como no vídeo: imagem em cima, manchete embaixo, fonte e ABRIR MATÉRIA. Sem imagem (ou se ela não carregar),
+  // fica o cartão de antes, com o ícone do site.
+  const shot = !shotBroken && newsImage(c);
+  const href = newsLink(c);
+  if (shot) {
+    return (
+      <>
+        <figure className="bf-news-shot">
+          <img src={shot} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setShotBroken(true)} />
+          <span className="bf-badge">{timeAgo(c.published) || "AGORA"}</span>
+        </figure>
+        <p className="bf-headline">{c.headline}</p>
+        <div className="bf-news-foot">
+          <small>{c.source}</small>
+          {href && (
+            <a className="bf-link" href={href} target="_blank" rel="noopener noreferrer">
+              Abrir matéria ↗
+            </a>
+          )}
+        </div>
+      </>
+    );
+  }
   const logo = c.domain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(c.domain)}&sz=128` : "";
   return (
     <>
@@ -132,8 +159,8 @@ function NewsBody({ c }) {
       <p className="bf-headline">{c.headline}</p>
       <div className="bf-news-foot">
         <small>{c.source}</small>
-        {c.link && (
-          <a className="bf-link" href={c.link} target="_blank" rel="noopener noreferrer">
+        {href && (
+          <a className="bf-link" href={href} target="_blank" rel="noopener noreferrer">
             Abrir matéria ↗
           </a>
         )}
@@ -224,10 +251,31 @@ function CommandsBody({ c }) {
   );
 }
 
+/** V9.6.2: Leitura JARVIS — de 1 a 3 observações tiradas dos dados do briefing (backend/modules/leitura.py). */
+function InsightBody({ c }) {
+  const items = Array.isArray(c.items) ? c.items : [];
+  return (
+    <>
+      {c.chip && <div className="bf-chips"><span className="bf-chip">{c.chip}</span></div>}
+      <ul className="bf-insight-list">
+        {items.map((it, i) => (
+          <li key={i} style={{ "--i": i }}>
+            <span className="bf-insight-icon" aria-hidden="true">{it.icon || "✦"}</span>
+            <span className="bf-li-text">
+              {items.length > 1 && <b>{it.title}</b>}
+              <small>{it.text}</small>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 const BODIES = {
   weather: WeatherBody, agenda: AgendaBody, email: EmailBody, news: NewsBody, health: HealthBody,
   tasks: TasksBody, water: WaterBody, notifications: NotificationsBody, metrics: MetricsBody,
-  commands: CommandsBody,
+  commands: CommandsBody, insight: InsightBody,
 };
 
 /**

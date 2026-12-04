@@ -1002,6 +1002,16 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <li><b>JARVIS SUGERE:</b> a recomendação final numa faixa com borda na cor do tema e, embaixo, atalhos de voz só para o que falta ("registrar um copo", "ver tarefas", "marcar despertador").</li>
         <li><b>Movimento:</b> só transform/opacity; com "reduzir movimento", tudo parado e a barra do chip cheia.</li>
       </ul>
+      <h3>Foco, fileira e Leitura JARVIS (V9.6.2)</h3>
+      <p>O "bom dia" no modelo do vídeo de referência. O assunto falado é o <b>cartão em foco</b>, grande, no centro do anel; os já falados descem para uma <b>fileira</b> de cartões pequenos embaixo dele, que desliza para o lado quando não cabe. No fim, a <b>Leitura JARVIS</b> fica sozinha com o orbe.</p>
+      <ul class="rules">
+        <li><b>Foco:</b> vidro denso (<span class="mono">--g-shine</span> sobre azul-noite a 92%, aresta <span class="mono">--g-edge-hi</span>, brilho na cor do assunto), sem <span class="mono">backdrop-filter</span> (fica por cima do orbe animado o briefing todo). Entra crescendo de 88% a 100%.</li>
+        <li><b>Fileira:</b> uma linha com TODOS os já falados (antes, só os 4 últimos). O que sai do foco desce encolhendo (170% → 100%); sem caber, a trilha desliza (720 ms) e o mais novo fica à direita; as pontas esmaecem.</li>
+        <li><b>Notícia:</b> a imagem da página da matéria (<span class="mono">og:image</span>) no topo, a manchete embaixo, a fonte e <span class="mono">ABRIR MATÉRIA ↗</span>. Sem imagem, o cartão de antes.</li>
+        <li><b>Leitura JARVIS:</b> ✦ em azul-gelo (<span class="mono">125, 211, 252</span>), de 1 a 3 observações em linhas de vidro, cada uma com ícone; rodapé <span class="mono">ANÁLISE BASEADA NOS DADOS DISPONÍVEIS</span>. Só o que os dados mostram, nunca um palpite.</li>
+        <li><b>Orbe:</b> o anel cresce 14% atrás do foco e cada fio achata e estica no seu ritmo (4,4 s a 10 s), sobre uma grade ciano fixa. Modo econômico e "reduzir movimento": as ondas param.</li>
+        <li><b>Celular:</b> foco na largura toda e fileira de cartões de ~150 px que desliza igual (2 à vista a 375 px).</li>
+      </ul>
       <h3>Como o briefing fala</h3>
       <ul class="rules">
         <li><b>Por exceção:</b> a abertura só cita o que justifica interromper a manhã.</li>
@@ -1666,6 +1676,7 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <dt>9.6 · 30/11</dt><dd>Central no celular fluida e firme: no toque nada se solta nem arrasta (painéis e cartões só andam com o mouse no PC), a página só rola de cima para baixo, o orbe já gira no modo econômico (10 quadros/s, igual no olho) e a vinheta e o fundo fixo saem da rolagem. No PC, nada muda. Na voz, três hábitos novos de mordomo: lembrar onde o senhor guardou as coisas (📦), avisar uma vez quando algo no PC acontecer (🔔) e passar a última resposta para o celular (📲), sempre dizendo com honestidade quando não conseguiu; e, se o Windows o desativa na inicialização, Configurações avisa em âmbar em vez de mostrar "Sempre ligado" marcado.</dd>
         <dt>9.6.1 · 30/11</dt><dd>O mordomo que antecipa sem agir sozinho: quando o senhor comenta "preciso ligar pro dentista essa semana", ele oferece o lembrete (💬) e só cria depois do "sim", no máximo uma vez a cada meia hora. "Guarda meu trabalho" (🗂) guarda janelas, abas e música e "volta pro projeto" devolve tudo; e a retrospectiva da semana chega sozinha na sexta à tarde, em até três frases. Na tela final do briefing, "Seu dia" à esquerda e o Radar de notícias à direita (manchetes por tema, com fonte e hora), e a voz soletra as siglas ("IA" vira "I.A").</dd>
         <dt>9.6.2 · 02/12</dt><dd>Briefing mais limpo: a pauta em chips sai de cima do rosto e vai para baixo do orbe, cada chip chega na sua vez e o do assunto falado acende com uma barra no ritmo da voz. No "boa noite", o fechamento do dia ganha o Balanço do dia (o que está em dia, o que pede atenção, a sugestão do JARVIS e atalhos de voz para o que falta).</dd>
+        <dt>9.6.2 · 03/12</dt><dd>O "bom dia" no modelo do vídeo: o assunto falado vira o cartão em foco no centro do anel, os anteriores descem para uma fileira que desliza para o lado, a notícia mostra a imagem da página da matéria e o briefing fecha com a Leitura JARVIS (de 1 a 3 observações tiradas dos dados do dia). Os fios do orbe ondulam durante o briefing.</dd>
       </dl>
       <div class="credit">
         <svg width="34" height="34" aria-hidden="true" style="color:var(--core)"><use href="#nucleo" /></svg>

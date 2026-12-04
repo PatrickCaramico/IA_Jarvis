@@ -102,6 +102,7 @@ export const PAUTA_ICON = { weather: "☀", agenda: "▦", email: "✉", news: "
 /** Rótulo curto de cada assunto na pauta ("RADAR · NOTÍCIAS" -> "Notícias"; notícia -> o tema). */
 const GENERIC = new Set(["hoje", "agora", "amanha", "amanhã", "semana", "ontem"]);
 export function pautaLabel(card) {
+  if (card?.kind === "insight") return "Leitura JARVIS"; // V9.6.2: o nome fica como a marca (não "Leitura jarvis")
   const parts = String(card?.label || card?.title || "").split("·").map((x) => x.trim()).filter(Boolean);
   // "AGENDA · HOJE" -> "Agenda" (a última parte é genérica); "PANORAMA · CLIMA" -> "Clima"
   const pick = parts.length > 1 && GENERIC.has(parts[parts.length - 1].toLowerCase()) ? parts[0] : parts[parts.length - 1];

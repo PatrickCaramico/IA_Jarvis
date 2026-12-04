@@ -15,6 +15,13 @@ import "../blueprint.css";
 import "../mobile.css"; // V5.8: mostra também o layout do celular
 import "../v94.css"; // V9.4: pauta em etiquetas, cascata e cartões com cor por assunto
 import "../glass.css"; // V9.6.2: o vidro da central real (--g-*), para os chips e o balanço saírem iguais
+import "../briefing-video.css"; // V9.6.2: foco, fileira, notícia com imagem e Leitura JARVIS
+
+// V9.6.2: prévias de página FICTÍCIAS (o backend manda a og:image da matéria de verdade; aqui é só demonstração)
+import shotTech from "./assets/noticia-tecnologia.svg?url";
+import shotIa from "./assets/noticia-ia.svg?url";
+
+const abs = (u) => (typeof window !== "undefined" ? new URL(u, window.location.origin).href : u);
 
 const TABS = [
   { id: "clima", label: "Clima" },
@@ -24,6 +31,7 @@ const TABS = [
   { id: "email", label: "E-mails" },
   { id: "noticias", label: "Notícias" },
   { id: "saude", label: "Prioridades" },
+  { id: "leitura", label: "Leitura" }, // V9.6.2
 ];
 
 const SEGMENTS = [
@@ -43,9 +51,9 @@ const SEGMENTS = [
       items: [{ sender: "Stripe", summary: "Sua fatura de novembro vence em 3 dias" }, { sender: "Santander", summary: "Confirme o novo acesso ao aplicativo" }],
       footer: "Triagem do briefing · somente itens verificados" } },
   { tab: "noticias", progress: "Atualizando o radar de notícias...", speech: "Em tecnologia: Nova geração de chips promete dobrar autonomia de notebooks. A informação é do Tecmundo.",
-    card: { kind: "news", label: "RADAR · NOTÍCIAS", title: "Tecnologia", headline: "Nova geração de chips promete dobrar autonomia de notebooks", source: "Tecmundo", domain: "www.tecmundo.com.br", link: "https://www.tecmundo.com.br", published: new Date().toISOString(), footer: "Google News" } },
+    card: { kind: "news", label: "RADAR · NOTÍCIAS", title: "Tecnologia", headline: "Nova geração de chips promete dobrar autonomia de notebooks", source: "Tecmundo", domain: "www.tecmundo.com.br", link: "https://www.tecmundo.com.br", published: new Date().toISOString(), footer: "Google News", image: abs(shotTech) } },
   { tab: "noticias", progress: "Atualizando o radar de notícias...", speech: "Em novos modelos de IA: Laboratórios anunciam modelos com raciocínio mais longo. A informação é do g1.",
-    card: { kind: "news", label: "RADAR · NOTÍCIAS", title: "Novos modelos de IA", headline: "Laboratórios anunciam modelos com raciocínio mais longo", source: "g1", domain: "g1.globo.com", link: "https://g1.globo.com", published: new Date().toISOString(), footer: "Google News" } },
+    card: { kind: "news", label: "RADAR · NOTÍCIAS", title: "Novos modelos de IA", headline: "Laboratórios anunciam modelos com raciocínio mais longo", source: "g1", domain: "g1.globo.com", link: "https://g1.globo.com", published: new Date().toISOString(), footer: "Google News", image: abs(shotIa) } },
   { tab: "noticias", progress: "Atualizando o radar de notícias...", speech: "Em política: Congresso vota pauta econômica nesta semana. A informação é do Correio Braziliense.",
     card: { kind: "news", label: "RADAR · NOTÍCIAS", title: "Política", headline: "Congresso vota pauta econômica nesta semana", source: "Correio Braziliense", domain: "www.correiobraziliense.com.br", link: "https://www.correiobraziliense.com.br", published: new Date().toISOString(), footer: "Google News" } },
   // V9.6.1: mais temas com várias manchetes, como no briefing real (DC, séries, time)
@@ -57,6 +65,11 @@ const SEGMENTS = [
       items: [{ title: "Palmeiras bate Corinthians novamente e conquista o Brasileirão sub-20", source: "Palmeiras", published: new Date(Date.now() - 50 * 60e3).toISOString() }, { title: "Ao vivo: Palmeiras x Coritiba | Rodada 37 do Brasileirão", source: "ge", published: new Date(Date.now() - 5 * 3600e3).toISOString() }] } },
   { tab: "saude", progress: "Organizando prioridades...", speech: "Seus dados de saúde estão disponíveis sob demanda.",
     card: { kind: "health", label: "SAÚDE · LEITURA DE DADOS", title: "Observações disponíveis", chip: "sob demanda", text: "Por privacidade, não leio detalhes de saúde automaticamente. Peça \"meus dados de saúde\" quando quiser.", footer: "20 leituras sensíveis preservadas" } },
+  // V9.6.2: Leitura JARVIS no fim (mesmo formato de backend/modules/leitura.py)
+  { tab: "leitura", progress: "Cruzando os dados do dia...", speech: "Duas observações, senhor. Primeira: O lembrete pagar o plano de saúde está marcado para hoje, às 18:00, e ainda pendente. Segunda: 5 e-mails pedem uma ação sua, a começar por Stripe.",
+    card: { kind: "insight", badge: "✦", label: "LEITURA JARVIS", title: "Observações do dia", chip: "2 observações", footer: "Análise baseada nos dados disponíveis",
+      items: [{ icon: "$", title: "Pagamento pendente", text: "O lembrete pagar o plano de saúde está marcado para hoje, às 18:00, e ainda pendente." },
+        { icon: "✉", title: "5 e-mails para agir", text: "5 e-mails pedem uma ação sua, a começar por Stripe." }] } },
 ];
 
 const READINESS = {
@@ -102,6 +115,20 @@ function Demo() {
   const [cards, setCards] = useState([]);
   const [run, setRun] = useState(0);
   const skipRef = React.useRef(null);
+
+  // V9.6.2: /briefing-demo.html?passo=N congela o briefing no assunto N (0, 1, 2...; -1 = abertura), para capturas
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has("passo")) return;
+    const segs = NIGHT ? EVENING : SEGMENTS;
+    const i = Math.max(-1, Math.min(segs.length - 1, Number(q.get("passo")) || 0));
+    const s = segs[i];
+    setState("speaking");
+    setBriefing({ phase: "running", mode: NIGHT ? "evening" : "morning", title: "BRIEFING", tabs: NIGHT ? EVENING_TABS : TABS,
+      greeting: "Bom dia.", opening: "Sem desvios relevantes", opening_sub: "dados consolidados desde ontem", index: i,
+      total: segs.length, plan: segs.map((seg) => seg.card), current: s ? s.card : null, cards: segs.slice(0, i + 1).map((seg) => seg.card),
+      activeTab: s ? s.tab : undefined, progress: s ? s.progress : "", speech: s ? s.speech : "Bom dia. Hoje é quarta-feira, 4 de novembro." });
+  }, []);
 
   // V9.6.1: /briefing-demo.html?fim abre direto na tela final (resumo), sem esperar a sequência inteira
   useEffect(() => {
