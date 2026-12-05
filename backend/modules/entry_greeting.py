@@ -8,6 +8,11 @@ repita?", junto com o "Em que posso ajudar?". Agora:
 - 2ª entrada: pergunta UMA vez se repete o briefing ou pula;
 - dali em diante: uma saudação curta, sempre diferente da última (ou nada no modo silencioso).
 Pedir "bom dia" por voz também conta como briefing feito.
+
+V9.6.2: desbloquear a central NÃO começa mais o briefing. Em 04/12, às 20:40, o usuário liberou a central pelo
+rosto e, 28 s depois, o "boa noite" inteiro começou sozinho (e pausou a música dele). Agora o briefing completo só
+começa quando ele pede ("bom dia", "boa noite"...) ou numa rotina que ele mesmo marcou. Na 1ª entrada do dia, a
+saudação do desbloqueio ganha só uma frase curta lembrando que o resumo está à disposição (entry_hint).
 """
 from __future__ import annotations
 
@@ -57,13 +62,32 @@ def briefing_command(now: datetime) -> str:
     return "boa tarde" if now.hour >= 12 else "bom dia"  # V6.5: resumo da tarde
 
 
+# V9.6.2: a frase curta da 1ª entrada do dia (no lugar do briefing que começava sozinho)
+ENTRY_HINTS = {
+    "bom dia": "Quando quiser o resumo do dia, é só dizer bom dia.",
+    "boa tarde": "Quando quiser o resumo da tarde, é só dizer boa tarde.",
+    "boa noite": "Quando quiser o fechamento do dia, é só dizer boa noite.",
+}
+
+
 def briefing_pending(now: Optional[datetime] = None) -> bool:
-    """V6.1: a próxima entrada vai fazer o briefing? (aí o desbloqueio não diz "bom dia", o briefing diz)"""
+    """V6.1: a próxima entrada vai fazer o briefing? V9.6.2: nunca mais (a entrada não começa o briefing)."""
+    return False
+
+
+def entry_hint(now: Optional[datetime] = None) -> str:
+    """V9.6.2: frase curta para a 1ª entrada do dia ("" = nada). Não fala se o briefing já rodou hoje, nem com o
+    "Resumo do dia" desligado; com "Sempre", lembra em toda entrada até o briefing rodar."""
     now = now or datetime.now()
     mode = prefs._load().get("lock_daily_summary") or "first_login"
     if mode == "off":
-        return False
-    return mode == "always" or not _state(now)["briefed"]
+        return ""
+    st = _state(now)
+    if st["briefed"] or (mode != "always" and st.get("hinted")):
+        return ""
+    st["hinted"] = True
+    _save(st)
+    return ENTRY_HINTS[briefing_command(now)]
 
 
 def mark_briefed(now: Optional[datetime] = None) -> None:
@@ -75,29 +99,19 @@ def mark_briefed(now: Optional[datetime] = None) -> None:
 
 
 def decide(now: Optional[datetime] = None, rng: Optional[random.Random] = None) -> dict:
-    """{"action": "briefing"|"ask"|"greet"|"none", "command"?, "text"?} e já registra a decisão."""
+    """{"action": "greet"|"none", "text"?} e já registra a decisão (V9.6.2: nunca "briefing" nem "ask")."""
     global _last_decision_at
     now = now or datetime.now()
-    mode = prefs._load().get("lock_daily_summary") or "first_login"
     st = _state(now)
-    command = briefing_command(now)
 
     tick = time.monotonic()
     if _last_decision_at and tick - _last_decision_at < SAME_ENTRY_SECONDS:
         return {"action": "none"}  # outra tela acabou de entrar: esta fica em silêncio
     _last_decision_at = tick
 
-    if mode == "always" or (mode != "off" and not st["briefed"]):
-        st["briefed"] = True
-        _save(st)
-        return {"action": "briefing", "command": command}
-    if mode != "off" and not st["asked"]:
-        st["asked"] = True
-        _save(st)
-        from modules import phrases
-
-        return {"action": "ask", "command": command, "text": phrases.pick("ask_repeat")}  # V6.5.3: varia
-
+    # V9.6.2: antes, a 1ª entrada do dia devolvia "briefing" (o briefing inteiro começava sozinho) e a 2ª,
+    # "ask" ("quer que eu repita?"). Agora a entrada nunca começa nem oferece o briefing: a lembrança curta vai
+    # junto com a saudação do desbloqueio (unlock_speech + entry_hint).
     # V6.1: já fez o briefing e já perguntou hoje: o desbloqueio já cumprimentou, então a entrada fica em
     # silêncio (antes vinha "Bem-vindo de volta" logo depois do "Olá... tudo bem?": duas saudações)
     if not GREET_AFTER_UNLOCK:
@@ -120,8 +134,10 @@ GREET_GAP_HOURS = 3
 def unlock_speech(hello: str, confirm: str, note: str = "", now: Optional[datetime] = None) -> str:
     """O que falar ao desbloquear ("" = silêncio). hello/confirm já vêm sorteados das frases."""
     now = now or datetime.now()
-    if briefing_pending(now):
-        return confirm + note  # o briefing vem logo depois; aqui só confirma
+    hint = entry_hint(now)
+    if hint:  # V9.6.2: 1ª entrada do dia: saudação + lembrança curta (antes: "confirmado" e o briefing inteiro)
+        prefs.update(unlock_greeting={"at": now.isoformat(timespec="seconds")})
+        return f"{hello} {hint}{note}"
     mode = prefs._load().get("lock_unlock_greeting") or "sometimes"
     if mode == "always":
         return hello + note

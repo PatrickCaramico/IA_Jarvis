@@ -8,7 +8,8 @@ NOW = datetime(2026, 11, 13, 14, 0)
 
 def setup(monkeypatch, mode="sometimes", pending=False):
     prefs.update(lock_unlock_greeting=mode, unlock_greeting={})
-    monkeypatch.setattr(entry_greeting, "briefing_pending", lambda now=None: pending)
+    # V9.6.2: a 1ª entrada do dia leva a lembrança curta (entry_hint); aqui ela fica de fora, salvo pending=True
+    monkeypatch.setattr(entry_greeting, "entry_hint", lambda now=None: "Dica." if pending else "")
 
 
 def test_sometimes_greets_first_then_silent_until_gap(isolated_data, monkeypatch):
@@ -33,6 +34,7 @@ def test_modes_and_briefing(isolated_data, monkeypatch):
     setup(monkeypatch, mode="off")
     assert entry_greeting.unlock_speech("Oi.", "Ok.", now=NOW) == ""
     setup(monkeypatch, pending=True)
-    assert entry_greeting.unlock_speech("Oi.", "Identidade confirmada.", now=NOW) == "Identidade confirmada."
+    # V9.6.2: com a lembrança do dia, a saudação vem inteira (antes só "confirmado" e o briefing começava)
+    assert entry_greeting.unlock_speech("Oi.", "Identidade confirmada.", now=NOW) == "Oi. Dica."
     assert prefs.validate_patch({"lock_unlock_greeting": "talvez"})
     assert prefs.validate_patch({"lock_unlock_greeting": "sometimes"}) is None

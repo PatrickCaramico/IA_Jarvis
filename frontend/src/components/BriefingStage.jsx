@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import BriefingCard, { ReadinessPanel } from "./BriefingCard.jsx";
-import { daySummary, pautaChips, speechMs } from "../utils/briefingClose.js";
+import { closeFocus, closeTile, daySummary, pautaChips, speechMs } from "../utils/briefingClose.js";
 import { dayColumns, newsGroups, splitCards } from "../utils/newsRadar.js";
 import { ROW_GAP, focusModel, rowItemWidth, rowOffset } from "../utils/briefingFocus.js";
 
@@ -189,44 +189,20 @@ function NewsRadar({ groups, managing, isHidden, onToggle }) {
 }
 
 /**
- * V9.6.2: "Balanço do dia" ao lado dos cartões da tela final (quando não há Radar de notícias). Antes o
- * fechamento do dia eram 4 cartões no meio, com as laterais vazias; agora diz quantos assuntos estão em dia,
- * uma linha por assunto, a sugestão do JARVIS e atalhos de voz para o que falta.
+ * V9.6.2: fechamento no modelo do "bom dia" novo (foco e fileira). Antes, o "Balanço do dia" à esquerda e os 4
+ * cartões à direita diziam a mesma coisa, num painel achatado e largo. Agora o recado do centro diz o que
+ * importa (a sugestão do JARVIS e uma frase com o que está em dia e o que pede atenção), com os atalhos de voz;
+ * os assuntos ficam numa fileira embaixo (ClosingTile), cada um com o selo EM DIA / ATENÇÃO.
  */
-function DaySummary({ summary, closing, onSay }) {
-  const { rows, ok, total, headline, actions } = summary;
-  const allOk = ok === total;
+function ClosingFocus({ focus, onSay }) {
   return (
-    <section className={`bf-sum${allOk ? " is-clear" : ""}`} aria-label="Balanço do dia">
-      <header className="bf-sum-head">
-        <span className="bf-label"><i aria-hidden="true">◎</i> BALANÇO DO DIA</span>
-        <span className="bf-sum-count">{ok} DE {total} EM DIA</span>
-      </header>
-      <div className="bf-sum-status">
-        <span className="bf-sum-seal" aria-hidden="true">{allOk ? "✓" : "!"}</span>
-        <div className="bf-sum-status-text">
-          <strong>{headline}</strong>
-          <span className="bf-sum-meter" aria-hidden="true">
-            {rows.map((r, i) => <i key={i} className={`is-${r.state}`} style={{ "--i": i }} />)}
-          </span>
-        </div>
-      </div>
-      <ul className="bf-sum-list">
-        {rows.map((r, i) => (
-          <li key={`${r.kind}-${i}`} className={`bf-sum-row is-${r.state}`} data-kind={r.kind} style={{ "--i": i }}>
-            <span className="bf-sum-icon" aria-hidden="true">{r.icon}</span>
-            <span className="bf-sum-label">{r.label}</span>
-            <span className="bf-sum-value">{r.value}</span>
-            <span className="bf-sum-dot" title={r.state === "warn" ? "Pede atenção" : "Em dia"} />
-          </li>
-        ))}
-      </ul>
-      {closing && (
-        <p className="bf-sum-tip"><span className="bf-label">JARVIS SUGERE</span>{closing}</p>
-      )}
-      {actions.length > 0 && (
-        <div className="bf-sum-actions" aria-label="Atalhos de voz">
-          {actions.map((a) => (
+    <section className={`bf-fech-focus${focus.allOk ? " is-clear" : ""}`} aria-label="Fechamento do dia">
+      <span className="bf-label">{focus.kicker}</span>
+      {focus.title && <h2 className="bf-fech-title">{focus.title}</h2>}
+      {focus.text && <p className="bf-fech-text">{focus.text}</p>}
+      {focus.actions.length > 0 && (
+        <div className="bf-fech-actions" aria-label="Atalhos de voz">
+          {focus.actions.map((a) => (
             <button key={a.say} type="button" className="bf-hint" onClick={() => onSay && onSay(a.say)} disabled={!onSay}
               title={`Fale "${a.say}" ou clique`}>
               <i aria-hidden="true">▸</i>{a.label}
@@ -235,6 +211,24 @@ function DaySummary({ summary, closing, onSay }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** V9.6.2: um assunto da fileira do fechamento (clique amplia o cartão completo). */
+function ClosingTile({ tile }) {
+  return (
+    <article className={`bf-fech-tile is-${tile.state}`} data-kind={tile.kind}>
+      <header>
+        <span className="bf-fech-tile-label"><i aria-hidden="true">{tile.icon}</i>{tile.label}</span>
+        {tile.stamp && <span className="bf-fech-stamp">{tile.stamp}</span>}
+      </header>
+      <strong>{tile.title}</strong>
+      {tile.meter !== null ? (
+        <span className="bf-fech-meter" role="img" aria-label={tile.detail}><b style={{ "--p": tile.meter / 100 }} /></span>
+      ) : (
+        tile.detail && <span className="bf-fech-detail">{tile.detail}</span>
+      )}
+    </article>
   );
 }
 
@@ -250,6 +244,7 @@ function DoneRow({ briefing, onClose, onSay }) {
   // V9.6.2: sem notícias, o lado vazio vira o balanço do dia (com notícias, o Radar já ocupa esse lado)
   const summary = groups.length ? null : daySummary(day, { mode: briefing.mode });
   const withSummary = Boolean(summary && summary.total);
+  const focusNote = withSummary ? closeFocus(summary, { closing: briefing.closing, mode: briefing.mode }) : null;
 
   const toggle = (c) => {
     const key = cardKey(c);
@@ -270,9 +265,9 @@ function DoneRow({ briefing, onClose, onSay }) {
       {briefing.readiness && <ReadinessPanel data={briefing.readiness} />}
       <div className="bf-row-wrap">
         <div className="bf-row-head">
-          <span className="bf-label">{briefing.title || "BRIEFING"} · {cards.length - hiddenHere.length} ASSUNTOS</span>
+          {/* V9.6.2: no fechamento, só o nome; a contagem e o subtítulo saíram (o recado do centro já diz) */}
+          <span className="bf-label">{briefing.title || "BRIEFING"}{withSummary ? "" : ` · ${cards.length - hiddenHere.length} ASSUNTOS`}</span>
           {briefing.closing && !withSummary && <span className="bf-closing">{briefing.closing}</span>}
-          {withSummary && <span className="bf-closing bf-closing-mode">{briefing.mode === "evening" ? "como o dia termina e o que fica para amanhã" : "como está o seu dia"}</span>}
           <button
             type="button"
             className={`bf-pill${managing ? " is-on" : ""}`}
@@ -286,15 +281,16 @@ function DoneRow({ briefing, onClose, onSay }) {
         {/* V9.6.1: "Seu dia" à esquerda e o "Radar de notícias" à direita (antes tudo numa grade só, com as
             manchetes cortadas). Sem notícias, a grade ocupa a largura toda, como antes. */}
         <div className={`bf-done-body${groups.length ? " has-radar" : ""}${withSummary ? " has-summary" : ""}`}>
-          {withSummary && <DaySummary summary={summary} closing={briefing.closing} onSay={onSay} />}
+          {withSummary && <ClosingFocus focus={focusNote} onSay={onSay} />}
           {/* V6.6.4: no PC, colunas pela quantidade de assuntos para caber em 2 fileiras (8 -> 4x2, 10 -> 5x2) */}
           <div
-            className="bf-row"
+            className={`bf-row${withSummary ? " is-fech" : ""}`}
             aria-label="Seu dia"
             style={{ "--bf-cols": groups.length || withSummary ? dayColumns(day.length) : Math.min(5, Math.max(2, Math.ceil(day.length / 2))) }}
           >
             {day.map((c, i) => {
               const isHidden = hidden.includes(cardKey(c));
+              const tile = withSummary ? closeTile(c) : null;
               return (
                 <div key={`${cardKey(c)}-${i}`} className={`bf-slot${isHidden ? " is-hidden" : ""}`} style={{ "--i": i }}>
                   {/* div, não button: o card de notícia tem o link "Abrir matéria" dentro */}
@@ -315,7 +311,7 @@ function DoneRow({ briefing, onClose, onSay }) {
                     }}
                     title={managing ? (isHidden ? "Mostrar este card" : "Esconder este card") : "Ampliar"}
                   >
-                    <BriefingCard card={c} mini />
+                    {tile ? <ClosingTile tile={tile} /> : <BriefingCard card={c} mini />}
                   </div>
                   {managing && (
                     <span className="bf-slot-badge">{isHidden ? "ESCONDIDO" : "VISÍVEL"}</span>
@@ -333,7 +329,8 @@ function DoneRow({ briefing, onClose, onSay }) {
             <NewsRadar groups={groups} managing={managing} isHidden={(g) => hidden.includes(g.key)} onToggle={(g) => toggle(g.card)} />
           )}
         </div>
-        <VoiceHints onSay={onSay} compact />
+        {/* V9.6.2: no fechamento, os atalhos certos já estão no recado; a fileira "DIGA" sairia repetida */}
+        {!withSummary && <VoiceHints onSay={onSay} compact />}
       </div>
       {focus && (
         <div className="bf-focus" role="dialog" aria-label={focus.title} onClick={() => setFocus(null)}>

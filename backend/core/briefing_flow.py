@@ -130,13 +130,30 @@ async def _morning_music_start():
         return None
 
 
+PAUSE_WAIT_S = 6  # V8.15.1: quanto o briefing espera a pausa antes de seguir
+PAUSE_LATE_S = 20  # V9.6.2: quanto ainda espera a resposta atrasada do Spotify, em segundo plano
+
+
 async def _pause_music():
-    """V8.15.1: música tocando no Spotify? Pausa para o JARVIS ler o briefing (rápido; no máximo 6 s)."""
+    """V8.15.1: música tocando no Spotify? Pausa para o JARVIS ler o briefing (rápido; no máximo 6 s).
+
+    V9.6.2: em 04/12 o Spotify levou 10 s: o prazo de 6 s cancelava a ESPERA, não a pausa. O log dizia "Não
+    consegui pausar a música", a música pausava 4 s depois e, como o briefing achava que nada tinha pausado,
+    ela não voltava no fim. Agora, passado o prazo, ele avisa no log e continua esperando a resposta em
+    segundo plano (até PAUSE_LATE_S); se a música pausou, ela volta no fim como sempre."""
     from modules import briefing_music
 
+    job = asyncio.ensure_future(asyncio.to_thread(briefing_music.pause_if_playing))
     try:
-        return await asyncio.wait_for(asyncio.to_thread(briefing_music.pause_if_playing), timeout=6)
+        return await asyncio.wait_for(asyncio.shield(job), timeout=PAUSE_WAIT_S)
+    except asyncio.TimeoutError:
+        log.warning("Briefing: o Spotify demorou para pausar a música; sigo e confiro a resposta depois.")
     except Exception:  # noqa: BLE001 - sem pausar, o briefing segue igual
+        log.exception("Não consegui pausar a música para o briefing")
+        return None
+    try:
+        return await asyncio.wait_for(job, timeout=PAUSE_LATE_S)
+    except Exception:  # noqa: BLE001
         log.exception("Não consegui pausar a música para o briefing")
         return None
 

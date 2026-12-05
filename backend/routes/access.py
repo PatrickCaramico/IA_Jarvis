@@ -164,7 +164,7 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
                 from modules import phrases
 
                 tg = speech.time_greeting()
-                # V6.1: com briefing logo depois, só confirma; V7.2: a saudação vem só de vez em quando
+                # V7.2: a saudação vem só de vez em quando
                 message = entry_greeting.unlock_speech(
                     phrases.pick("unlock_hello", tg=tg.lower(), TG=tg, who=who),
                     phrases.pick("unlock_confirm", who=who), failures_note,
@@ -286,13 +286,13 @@ async def device_unlock(req: DeviceUnlockRequest) -> dict:
     name = face.get_name()
     from modules import entry_greeting
 
-    if not entry_greeting.briefing_pending():
-        from modules import phrases
+    from modules import phrases
 
-        tg = speech.time_greeting()
-        spoken = entry_greeting.unlock_speech(phrases.pick("unlock_hello", tg=tg.lower(), TG=tg, who=", " + name if name else ""), "")
-        if spoken:  # V7.2: só de vez em quando
-            runtime.track(speech.speak(spoken))
+    # V9.6.2: o briefing não vem mais depois da entrada; a saudação (com a lembrança curta do dia) vale sempre
+    tg = speech.time_greeting()
+    spoken = entry_greeting.unlock_speech(phrases.pick("unlock_hello", tg=tg.lower(), TG=tg, who=", " + name if name else ""), "")
+    if spoken:  # V7.2: só de vez em quando
+        runtime.track(speech.speak(spoken))
     return {"verified": True, "name": name, "message": f"Acesso liberado pela digital{', ' + name if name else ''}."}
 
 
