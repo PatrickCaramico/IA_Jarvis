@@ -461,7 +461,7 @@ td:first-child { font-weight: 600; white-space: nowrap; }
       <div class="folio"><span>capa</span></div>
     </div>
     <div class="page">
-      <span class="stamp">✓ ATUALIZADO NA V9.6.2 · 02/12/2026</span>
+      <span class="stamp">✓ ATUALIZADO NA V9.6.2 · 04/12/2026</span>
       <h1 id="t-capa">JARVIS<span>BRANDING BOOK · V3.2</span></h1>
       <p class="lead">Um mordomo digital competente, discreto e leal, com humor seco na medida certa. Este livro reúne como o JARVIS fala, como ele se parece e como ele se comporta na tela.</p>
       <ol class="contents" aria-label="Sumário">
@@ -1002,6 +1002,15 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <li><b>JARVIS SUGERE:</b> a recomendação final numa faixa com borda na cor do tema e, embaixo, atalhos de voz só para o que falta ("registrar um copo", "ver tarefas", "marcar despertador").</li>
         <li><b>Movimento:</b> só transform/opacity; com "reduzir movimento", tudo parado e a barra do chip cheia.</li>
       </ul>
+      <h3>Fechamento do dia em foco e fileira (V9.6.2 · 04/12)</h3>
+      <p>O Balanço do dia ao lado dos 4 cartões repetia a mesma informação, num painel achatado e largo. Das três direções mostradas, o usuário escolheu <b>foco e fileira</b>, no modelo do "bom dia" novo: um recado no centro e os assuntos numa fileira embaixo.</p>
+      <ul class="rules">
+        <li><b>Recado:</b> vidro com aresta ciano (<span class="mono">--g-tint-strong</span>, <span class="mono">--g-shine</span>, sem <span class="mono">backdrop-filter</span>, até 620 px). Em cima, em mono âmbar (verde quando tudo está em dia), "BOA NOITE · 2 DE 4 EM DIA"; o título é a sugestão do JARVIS; uma frase sem números com o que está em dia e o que pede atenção; atalhos de voz só para o que falta.</li>
+        <li><b>Fileira:</b> um cartão por assunto (220 px, borda de cima na cor do assunto), selo <b>EM DIA</b> (verde) ou <b>ATENÇÃO</b> (âmbar) — o que só informa não leva selo —, valor grande e detalhe em mono ou a barra da água. Clique amplia o cartão completo.</li>
+        <li><b>Menos ruído:</b> cabeçalho só "FECHAMENTO DO DIA", sem contagem nem subtítulo; a fileira "DIGA" sai dessa tela.</li>
+        <li><b>Celular:</b> recado em cima, cartões em duas colunas.</li>
+        <li><b>Movimento:</b> só transform/opacity (recado sobe 10 px, cartões em sequência, barra da água pela escala); "reduzir movimento" deixa tudo parado.</li>
+      </ul>
       <h3>Foco, fileira e Leitura JARVIS (V9.6.2)</h3>
       <p>O "bom dia" no modelo do vídeo de referência. O assunto falado é o <b>cartão em foco</b>, grande, no centro do anel; os já falados descem para uma <b>fileira</b> de cartões pequenos embaixo dele, que desliza para o lado quando não cabe. No fim, a <b>Leitura JARVIS</b> fica sozinha com o orbe.</p>
       <ul class="rules">
@@ -1429,6 +1438,7 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <li><b>Conexão (V5.2):</b> a faixa de queda ganha o chip "RECONECTAR"; a central tenta de novo sozinha (1 a 10 s) e na hora em que a rede ou a aba volta. O app Android pareado mostra "RECONECTANDO AO SEU PC" com contagem e não pede o PIN de novo.</li>
         <li><b>Central no celular (V5.2):</b> cabeçalho em uma linha que acompanha a rolagem, orbe menor, frases DIGA numa faixa que rola com o dedo e o Canal Ativo logo abaixo do orbe; sem RECOLHER, arrastar ou 2ª tela.</li>
         <li><b>Entrada sem repetição (V5.4):</b> o PC decide para todos os aparelhos: 1ª entrada do dia, o briefing; 2ª, a pergunta "quer que eu repita?" uma vez só; depois, uma saudação curta, nunca igual à anterior. Duas telas entrando juntas falam uma vez só (V5.6.2).</li>
+        <li><b>Desbloquear não começa o briefing (V9.6.2):</b> o briefing completo só vem quando o usuário pede ("bom dia", "boa noite") ou numa rotina que ele marcou. Na 1ª entrada do dia, a saudação ganha uma frase curta: "Quando quiser o fechamento do dia, é só dizer boa noite." Em Configurações, "Lembrar do resumo do dia".</li>
         <li><b>Janela do perfil (V5.4):</b> cobre a tela e rola quando não cabe (Esc ou clique fora fecha); uma coluna no celular; rodapé com a versão real.</li>
         <li><b>QR do app (V5.4):</b> o QR de Acesso Mobile abre o app sozinho, já conectado, sem PIN; sem o app, a página oferece "BAIXAR JARVIS.apk". O PIN nunca é mostrado (o PC guarda só o hash).</li>
         <li><b>Celular de verdade (V5.5):</b> "APARELHOS CONECTADOS" no painel de serviços (🖥 Este PC, 📱 Celular · modelo) e o aviso "📱 Conectado: …" no PC; foto do perfil no app; 🔊 em cada resposta do Canal Ativo (■ turquesa enquanto lê, no próprio aparelho); pílula "ALTO-FALANTE" que lê as respostas novas sozinha; no app, a pílula "📳 AVISOS".</li>
@@ -1681,12 +1691,13 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <dt>9.6.2 · 02/12</dt><dd>Briefing mais limpo: a pauta em chips sai de cima do rosto e vai para baixo do orbe, cada chip chega na sua vez e o do assunto falado acende com uma barra no ritmo da voz. No "boa noite", o fechamento do dia ganha o Balanço do dia (o que está em dia, o que pede atenção, a sugestão do JARVIS e atalhos de voz para o que falta).</dd>
         <dt>9.6.2 · 02/12</dt><dd>As Missões do JARVIS: o senhor dá um objetivo ("me deixa pronto para trabalhar", "noite de jogo", "pesquisa X e manda pro celular") e ele planeja os passos com as próprias Skills, mostra o progresso no cartão MISSÃO (passos numerados, selos 🔵 🟡 🔴, ✓ ⏳ ✕, PAUSAR e CANCELAR), pede o "sim" só no que é sensível e fecha com um relatório curto do que deu certo e do que faltou.</dd>
         <dt>9.6.2 · 03/12</dt><dd>O "bom dia" no modelo do vídeo: o assunto falado vira o cartão em foco no centro do anel, os anteriores descem para uma fileira que desliza para o lado, a notícia mostra a imagem da página da matéria e o briefing fecha com a Leitura JARVIS (de 1 a 3 observações tiradas dos dados do dia). Os fios do orbe ondulam durante o briefing. Spotify como no app: janela configurável (Mini, Normal, Expandida; arrastar, redimensionar, fixar, esconder e escolher o que aparece) e a playlist que está tocando, com a fila, as playlists do usuário, aleatório, repetir e barra de progresso clicável; por voz, "mostra a playlist", "toca a próxima da lista" e "toca X dessa playlist". O aviso da tela de bloqueio some em 10 s, e depois de conectar o Spotify a janela confirma "✓ Spotify conectado. Pode continuar."</dd>
+        <dt>9.6.2 · 04/12</dt><dd>Desbloquear a central não começa mais o briefing (só quando o senhor pede ou numa rotina marcada); a 1ª entrada do dia só lembra, numa frase, que o resumo está à disposição. O fechamento do "boa noite" virou foco e fileira: a sugestão do JARVIS no centro, com os atalhos, e um cartão por assunto com o selo EM DIA ou ATENÇÃO, sem repetir o balanço. A música pausada com atraso volta no fim do briefing.</dd>
       </dl>
       <div class="credit">
         <svg width="34" height="34" aria-hidden="true" style="color:var(--core)"><use href="#nucleo" /></svg>
         <p>Escrito e desenvolvido por <b>Patrick Souza</b></p>
       </div>
-      <p class="colophon">Branding Book v3.2 · atualizado em 02/12/2026<br>Aplicado na central do JARVIS v9.6.2<br>Fontes do histórico: pastas Fase testes, JARVIS e JARVIS_V3_Original</p>
+      <p class="colophon">Branding Book v3.2 · atualizado em 04/12/2026<br>Aplicado na central do JARVIS v9.6.2<br>Fontes do histórico: pastas Fase testes, JARVIS e JARVIS_V3_Original</p>
       <div class="folio"><span>Histórico</span><span>p. 41</span></div>
     </div>
   </section>

@@ -118,3 +118,83 @@ export function daySummary(cards, { mode = "" } = {}) {
     actions,
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// V9.6.2 (fechamento no modelo do "bom dia" novo). O usuário não gostou do Balanço do dia ao lado dos 4
+// cartões: o balanço e os cartões diziam a mesma coisa, o painel ficava achatado e largo e nada se destacava.
+// Agora a tela final sem notícias é "foco e fileira": um recado no centro (o que importa + atalhos de voz) e
+// os assuntos numa fileira embaixo, cada um com o selo EM DIA / ATENÇÃO (`closeFocus` e `closeTile`).
+
+const lower = (s) => String(s || "").charAt(0).toLowerCase() + String(s || "").slice(1);
+const joinPt = (list) => (list.length <= 1 ? list.join("") : `${list.slice(0, -1).join(", ")} e ${list[list.length - 1]}`);
+
+/**
+ * Recado do centro: { kicker, title, text, actions, allOk }.
+ * - title: a sugestão do JARVIS (o que fazer); sem ela, o placar ("2 pontos pedem atenção" / "Tudo em dia").
+ * - text: uma frase só, sem repetir os números dos cartões: "Em dia: tarefas e agenda amanhã. Pede atenção:
+ *   clima amanhã e hidratação."
+ */
+export function closeFocus(summary, { closing = "", mode = "" } = {}) {
+  const rows = summary?.rows || [];
+  const ok = rows.filter((r) => r.state === "ok").map((r) => lower(r.label));
+  const warn = rows.filter((r) => r.state === "warn").map((r) => lower(r.label));
+  const parts = [];
+  if (ok.length) parts.push(`${warn.length ? "Em dia" : "Tudo em dia"}: ${joinPt(ok)}.`);
+  if (warn.length) parts.push(`${warn.length === 1 ? "Pede" : "Pedem"} atenção: ${joinPt(warn)}.`);
+  const greet = mode === "evening" ? "BOA NOITE" : mode === "afternoon" ? "BOA TARDE" : "SEU DIA";
+  const tip = String(closing || "").trim();
+  return {
+    kicker: rows.length ? `${greet} · ${summary.ok} DE ${summary.total} EM DIA` : greet,
+    title: tip || summary?.headline || "",
+    text: parts.join(" "),
+    actions: summary?.actions || [],
+    allOk: Boolean(rows.length) && !warn.length,
+  };
+}
+
+const firstItem = (card) => {
+  const it = Array.isArray(card?.items) ? card.items[0] : null;
+  if (!it) return "";
+  if (typeof it === "string") return it;
+  return [it.time, it.title || it.text || it.subject].filter(Boolean).join(" · ");
+};
+
+/**
+ * Cartão da fileira: { kind, label, state, stamp, title, detail, meter }.
+ * - stamp: "EM DIA" | "ATENÇÃO" | "" (assunto só informativo não leva selo).
+ * - meter: 0 a 100 só na hidratação (a barra), senão null.
+ */
+export function closeTile(card) {
+  const row = summaryRow(card);
+  if (!row) return null;
+  const stamp = row.state === "ok" ? "EM DIA" : row.state === "warn" ? "ATENÇÃO" : "";
+  const base = { kind: row.kind, icon: row.icon, label: row.label, state: row.state, stamp, meter: null };
+  const items = Array.isArray(card.items) ? card.items : [];
+  const more = num(card.more) || 0;
+  if (card.kind === "tasks") {
+    const n = num(card.total) ?? items.length + more;
+    return { ...base, title: n ? plural(n, "pendente", "pendentes") : "Tudo concluído", detail: n ? firstItem(card) : "lista limpa para amanhã" };
+  }
+  if (card.kind === "agenda") {
+    const n = items.length + more;
+    return { ...base, title: n ? plural(n, "compromisso", "compromissos") : "Agenda livre", detail: n ? firstItem(card) : "nenhum compromisso" };
+  }
+  if (card.kind === "weather") {
+    const hi = num(card.maximum) ?? num(card.temperature);
+    const lo = num(card.minimum);
+    const rain = num(card.rain_probability);
+    const wet = rain !== null && rain >= 50;
+    const temp = hi !== null ? `${Math.round(hi)}°` : "";
+    const title = [wet ? `☂ ${temp}` : temp, wet ? `chuva ${Math.round(rain)}%` : card.description].filter(Boolean).join(" · ");
+    const detail = [card.title, lo !== null ? `mín. ${Math.round(lo)}°` : ""].filter(Boolean).join(" · ");
+    return { ...base, title: title || String(card.title || ""), detail };
+  }
+  if (card.kind === "water") {
+    const pct = clamp(Math.round(num(card.percentage) ?? 0), 0, 100);
+    return { ...base, title: String(card.title || `${pct}% da meta`), detail: row.state === "ok" ? "meta batida" : `${pct}% da meta`, meter: pct };
+  }
+  if (card.kind === "email") {
+    return { ...base, title: row.value.charAt(0).toUpperCase() + row.value.slice(1), detail: firstItem(card) };
+  }
+  return { ...base, title: String(card.title || "").trim(), detail: firstItem(card) || String(card.subtitle || card.empty_sub || "") };
+}
