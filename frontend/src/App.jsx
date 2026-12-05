@@ -68,6 +68,7 @@ import { startMood } from "./utils/mood.js";
 import { shouldAutoOpen } from "./utils/security.js";
 import { LOCK_ALERT_MS, lockAlertToClear, lockKeyPress, pastedImage } from "./utils/lockExtras.js";
 import { reduceMarket } from "./utils/marketStage.js"; // V9.6.2: palco do mercado
+import { entryGreetingText } from "./utils/entryGreeting.js"; // V9.6.2: entrar não começa o briefing
 import RecordingBadge from "./components/RecordingBadge.jsx";
 import MissionCard from "./components/MissionCard.jsx"; // V9.6.2: cartão MISSÃO
 import UpdateSoon from "./components/UpdateSoon.jsx";
@@ -1575,13 +1576,12 @@ export default function App() {
       } catch {
         decision = null; // PC antigo ou sem resposta: segue sem falar nada
       }
-      if (decision?.action === "briefing") {
-        setPendingToRun(decision.command);
-      } else if (decision?.action === "ask") {
-        setBriefingAsk({ command: decision.command });
-        if (!prefsNow.silent_mode) speak(decision.text).catch(() => {});
-      } else if (decision?.action === "greet" && !prefsNow.silent_mode) {
-        speak(decision.text).catch(() => {});
+      // V9.6.2: entrar na central nunca começa (nem oferece) o briefing; ele só vem quando o senhor pede
+      // ("bom dia", "boa noite"...) ou numa rotina marcada. Antes, "briefing" aqui rodava o "boa noite" inteiro
+      // logo depois do rosto. Um PC antigo que ainda mande "briefing"/"ask" é ignorado.
+      const greetText = entryGreetingText(decision, { silent: prefsNow.silent_mode });
+      if (greetText) {
+        speak(greetText).catch(() => {});
         startIntroMusic();
       }
       return;

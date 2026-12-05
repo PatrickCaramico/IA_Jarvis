@@ -143,11 +143,13 @@ export default function LockSettings({ api, prefs, onPatch }) {
 
       <Section title="AO ENTRAR">
         <SelectRow
-          label="Resumo do dia"
+          label="Lembrar do resumo do dia"
           value={prefs.lock_daily_summary || "first_login"}
           onChange={(v) => onPatch({ lock_daily_summary: v })}
-          options={[["first_login", "Só no 1º acesso do dia"], ["always", "Sempre"], ["off", "Desligado"]]}
+          options={[["first_login", "Só no 1º acesso do dia"], ["always", "Em toda entrada"], ["off", "Desligado"]]}
         />
+        {/* V9.6.2: entrar não começa mais o briefing; aqui só se escolhe a lembrança curta na saudação */}
+        <Note>Entrar não começa o briefing: ele vem quando o senhor diz “bom dia” ou “boa noite”, ou numa rotina marcada. Aqui o JARVIS só lembra, numa frase, que o resumo está à disposição.</Note>
         <SelectRow
           label="Saudação ao desbloquear"
           value={prefs.lock_unlock_greeting || "sometimes"}
