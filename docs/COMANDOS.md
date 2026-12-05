@@ -701,7 +701,7 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 | Janela: 📍 fixar · — esconder · ⚙ o que aparece | Fixada não anda e fica por cima; escondida vira uma bolinha ♫ (a música continua); a engrenagem liga e desliga capa grande, barra de progresso, volume, fila e atalhos de clima. |
 | Controles | Tocar/pausar, anterior/próxima, **aleatório**, **repetir** (playlist → esta faixa → desligado), volume e a **barra de progresso clicável** (setas ← → pulam 10 s). |
 | No celular | A janela vira uma folha que sobe de baixo, com a lista embaixo do player. |
-| Aviso "conecte o Spotify de novo" | A V9.6.2 pede permissões novas ao Spotify (ler suas playlists e as Curtidas). Quem conectou antes toca em **CONECTAR DE NOVO** uma vez. |
+| Aviso "conecte o Spotify de novo" | A V9.6.2 pede permissões novas ao Spotify (ler suas playlists e as Curtidas). Quem conectou antes toca em **CONECTAR DE NOVO** uma vez. Ao terminar, a janelinha do Spotify mostra "Spotify conectado" e fecha sozinha, e a janela do JARVIS confirma com "✓ Spotify conectado. Pode continuar." e recarrega a playlist. Se já estava tudo conectado, a janelinha só diz isso, sem pedir o login de novo. |
 
 Playlists feitas pelo próprio Spotify (Daily Mix, Descobertas da Semana) não abrem a lista de faixas para apps de fora: a janela avisa e a fila continua aparecendo.
 

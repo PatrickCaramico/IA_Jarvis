@@ -3,6 +3,7 @@
 import logging
 import asyncio
 import time
+from html import escape
 from fastapi import HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
@@ -308,8 +309,27 @@ async def spotify_play_search(req: SpotifyPlayRequest) -> dict:
         raise HTTPException(status_code=502, detail="Não foi possível buscar no Spotify.") from exc
 
 
+def _spotify_page(title: str, text: str, ok: bool, status_code: int = 200) -> HTMLResponse:
+    """V9.6.2: página da janelinha do Spotify. Antes era só um título solto, e a central não ficava sabendo que
+    a conta tinha sido conectada: a janela do Spotify seguia pedindo "CONECTAR DE NOVO". Agora a página avisa a
+    central (postMessage) e fecha sozinha quando deu certo."""
+    color = "#1ed760" if ok else "#ffb454"
+    notify = ("<script>try{window.opener&&window.opener.postMessage({type:'jarvis-spotify',connected:true},'*')}"
+              "catch(e){};setTimeout(function(){window.close()},2500)</script>") if ok else ""
+    body = (f"<!doctype html><html lang=\"pt-BR\"><meta charset=\"utf-8\"><title>JARVIS · Spotify</title>"
+            f"<body style=\"margin:0;display:grid;place-items:center;height:100vh;background:#04101f;color:#e6f6ff;"
+            f"font-family:system-ui,sans-serif;text-align:center\"><div><div style=\"font-size:44px;color:{color}\">"
+            f"{'✓' if ok else '!'}</div><h1 style=\"font-size:22px;margin:8px 0\">{escape(title)}</h1>"
+            f"<p style=\"opacity:.8\">{escape(text)}</p></div>{notify}</body></html>")
+    return HTMLResponse(body, status_code=status_code)
+
+
 @router.get("/api/integrations/spotify/authorize")
-async def spotify_authorize():
+async def spotify_authorize(force: bool = False):
+    # V9.6.2: já conectado e com todas as permissões: não manda o usuário para o login do Spotify à toa
+    if not force and spotify.connected() and not await asyncio.to_thread(spotify.missing_scopes):
+        return _spotify_page("O Spotify já está conectado", "Pode continuar no JARVIS. Esta janela fecha sozinha.",
+                             ok=True)
     try:
         return RedirectResponse(spotify.authorization_url())
     except RuntimeError as exc:
@@ -319,25 +339,19 @@ async def spotify_authorize():
 @router.get("/api/integrations/spotify/callback")
 async def spotify_callback(code: str | None = None, state: str | None = None, error: str | None = None):
     if error:
-        return HTMLResponse(
-            f"<h1>Spotify não conectado</h1><p>{error}</p><p>Você pode fechar esta janela.</p>",
-            status_code=400,
-        )
+        return _spotify_page("Spotify não conectado", f"{error}. Você pode fechar esta janela.", ok=False,
+                             status_code=400)
     if not code or not state:
-        return HTMLResponse(
-            "<h1>Resposta OAuth incompleta</h1><p>Você pode fechar esta janela.</p>",
-            status_code=400,
-        )
+        return _spotify_page("Resposta do Spotify incompleta", "Tente conectar de novo pelo JARVIS.", ok=False,
+                             status_code=400)
     try:
         await asyncio.to_thread(spotify.exchange_code, code, state)
         spotify_lista.clear_cache()  # V9.6.2: com a permissão nova, a lista volta a carregar na hora
-    except Exception as exc:
+    except Exception:  # noqa: BLE001 - o detalhe vai para o log; a página fica calma
         log.exception("Falha no callback do Spotify")
-        return HTMLResponse(
-            f"<h1>Falha ao conectar</h1><p>{exc}</p><p>Você pode fechar esta janela.</p>",
-            status_code=500,
-        )
-    return HTMLResponse("<h1>Spotify conectado</h1><p>Volte ao JARVIS. Você pode fechar esta janela.</p>")
+        return _spotify_page("Não consegui conectar o Spotify", "Tente de novo pelo JARVIS em instantes.", ok=False,
+                             status_code=500)
+    return _spotify_page("Spotify conectado", "Pode continuar no JARVIS. Esta janela fecha sozinha.", ok=True)
 
 
 @router.delete("/api/integrations/spotify")

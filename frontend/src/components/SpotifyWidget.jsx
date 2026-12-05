@@ -4,7 +4,7 @@ import SpotifyPlaylist from "./SpotifyPlaylist.jsx";
 import usePolling from "../hooks/usePolling.js";
 import { hasTrack, standbyView } from "../utils/nowPlaying.js";
 import { MOODS, clampVolume, fmtTime } from "../utils/spotifyMoods.js";
-import { DEFAULT_PREFS, RECONNECT_TEXT, REPEAT_LABELS, errorView, nextRepeat, seekFromClick } from "../utils/spotifyWindow.js";
+import { CONNECTED_NOTE_MS, CONNECTED_TEXT, DEFAULT_PREFS, RECONNECT_TEXT, REPEAT_LABELS, errorView, isConnectedMessage, justConnected, nextRepeat, seekFromClick } from "../utils/spotifyWindow.js";
 
 // V9.1: janela do Spotify em VIDRO (glassmorphism), mais calma e futurista. Antes era um formulário com bordas
 // retas e o nome da faixa num texto só. Agora: a capa do álbum desfocada vira o fundo (com uma aurora que se mexe
@@ -41,16 +41,37 @@ export default function SpotifyWidget({ api, onSend, mode = "normal", show = DEF
   const [volume, setVolume] = useState(null);
   const [seekTo, setSeekTo] = useState(null); // posição escolhida na barra, até a próxima consulta confirmar
   const volTimer = useRef(null);
+  // V9.6.2: confirmação "Spotify conectado" e a lista recarregada depois de conectar
+  const prevStatus = useRef(null);
+  const [connectedNote, setConnectedNote] = useState(false);
+  const [listKey, setListKey] = useState(0);
 
   const loadStatus = useCallback(async () => {
     try {
       const s = await api("/api/integrations/spotify/status");
+      if (justConnected(prevStatus.current, s)) {
+        setConnectedNote(true);
+        setListKey((k) => k + 1);
+        setMessage("");
+      }
+      prevStatus.current = s;
       setStatus(s);
       setNeedsReconnect(Boolean(s.needs_reconnect));
     } catch {
       setStatus({ configured: false, connected: false });
     }
   }, [api]);
+  useEffect(() => {
+    if (!connectedNote) return undefined;
+    const t = setTimeout(() => setConnectedNote(false), CONNECTED_NOTE_MS);
+    return () => clearTimeout(t);
+  }, [connectedNote]);
+  // A janelinha do Spotify avisa quando conectou (não precisa esperar a central voltar ao foco)
+  useEffect(() => {
+    const onMsg = (event) => { if (isConnectedMessage(event.data)) loadStatus(); };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, [loadStatus]);
 
   useEffect(() => { loadStatus(); }, [loadStatus]);
   // Voltou da janelinha de conectar (OAuth): confere de novo se a permissão nova chegou
@@ -266,6 +287,9 @@ export default function SpotifyWidget({ api, onSend, mode = "normal", show = DEF
         </div>
       ) : (
         <>
+          {connectedNote && (
+            <p className="sg-note is-ok" role="status">✓ {CONNECTED_TEXT}</p>
+          )}
           {needsReconnect && !mini && (
             <div className="sg-reconnect" role="status">
               <p>{RECONNECT_TEXT}</p>
@@ -276,6 +300,7 @@ export default function SpotifyWidget({ api, onSend, mode = "normal", show = DEF
             <div className="sg-split">
               <div className="sg-player">{playerBody}</div>
               <SpotifyPlaylist
+                key={listKey}
                 api={api}
                 currentUri={player?.track?.uri || ""}
                 showQueue={show.queue !== false}
