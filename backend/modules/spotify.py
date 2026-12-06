@@ -1,14 +1,15 @@
 """Integração Spotify Web API via OAuth 2.0, com tokens armazenados localmente."""
-import json
 import logging
 import os
 import secrets
+import threading
 import time
 from urllib.parse import urlencode
 
 import requests
 
 from config import settings
+from core import safe_io
 
 _TOKEN_PATH = settings.DATA_DIR / "spotify_token.json"
 _states: set[str] = set()
@@ -39,12 +40,8 @@ RECONNECT_MSG = "Para ver as playlists aqui, conecte o Spotify de novo: ele vai 
 
 def missing_scopes() -> list[str]:
     """V9.6.2: permissões da lista acima que o token guardado não tem ([] = está tudo certo ou não dá para saber)."""
-    if not _TOKEN_PATH.exists():
-        return []
-    try:
-        data = json.loads(_TOKEN_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        log.exception("Token do Spotify ilegível")
+    data = _load_token()
+    if not data:
         return []
     granted = data.get("scope")
     if not isinstance(granted, str):
@@ -82,45 +79,215 @@ def exchange_code(code: str, state: str) -> None:
     response.raise_for_status()
     token = response.json()
     token["created_at"] = time.time()
-    _TOKEN_PATH.write_text(json.dumps(token, ensure_ascii=False), encoding="utf-8")
+    _save_token(token)  # V9.6.2: conectou de novo: some o "conecte de novo" (o token novo não tem "revoked")
+    _health.update(auth_lost=False, last_error="", premium=None)
 
 
 def disconnect() -> None:
     if _TOKEN_PATH.exists():
         _TOKEN_PATH.unlink()
+    safe_io.forget_json_cache()
+
+
+# ---------------------------------------------------------------- V9.6.2: conexão robusta
+# O que o log do PC mostrou (logs/jarvis.log, 12/11 a 06/12):
+# - 04/12 20:42: a música da manhã falhou por uma queda de SSL passageira (SSLEOFError em /me/player/devices e
+#   depois em /me/player/volume). Ninguém tentava de novo: um soluço da rede derrubava o pedido inteiro.
+# - 12/11: "pausar" com o Spotify parado havia um tempo deu 404 (nenhum aparelho ativo) e o protocolo falhou.
+# - o token era renovado só no último minuto, dentro do pedido; uma renovação que falhasse (rede) virava "autorize
+#   novamente", e um 401 também, mesmo quando bastava renovar. Dois pedidos juntos renovavam duas vezes.
+# Agora: o token é renovado antes (5 min de folga, e o serviço de fundo em skills/spotify_conexao.py renova sozinho),
+# com trava; falha passageira (rede, SSL, 429, 5xx) tenta de novo com espera curta e prazo total; 401 renova uma vez
+# e repete; só um refresh_token recusado pelo Spotify ("invalid_grant") vira "conecte de novo".
+REFRESH_MARGIN_S = 300       # renova quando faltam 5 min (o token dura 1 h)
+REQUEST_TIMEOUT = (4, 10)    # conectar / esperar resposta (antes: 20 s numa coisa só)
+RETRIES = 2                  # novas tentativas numa falha passageira
+RETRY_BUDGET_S = 14.0        # nunca passa disso tentando (as rotas têm prazo de 15 a 35 s)
+MAX_RETRY_AFTER_S = 3.0      # 429: espera o que o Spotify pedir, até 3 s; mais que isso, desiste agora
+_TRANSIENT_STATUS = {429, 500, 502, 503, 504}
+_IDEMPOTENT = {"GET", "PUT", "DELETE"}  # POST (próxima/anterior) só repete se o pedido nem saiu daqui
+_token_lock = threading.Lock()
+_health: dict = {"auth_lost": False, "premium": None, "last_error": "", "last_ok": 0.0}
+RECONNECT_AUTH_MSG = "A conexão com o Spotify foi desfeita. Toque em CONECTAR DE NOVO para autorizar outra vez."
+OFFLINE_MSG = "O Spotify não respondeu agora (internet ou o próprio Spotify). Eu tento de novo sozinho."
+
+
+def _sleep(seconds: float) -> None:  # trocado nos testes
+    time.sleep(seconds)
+
+
+def _http(method: str, url: str, **kwargs) -> requests.Response:  # trocado nos testes (sem internet)
+    return requests.request(method, url, **kwargs)
+
+
+def _load_token() -> dict:
+    """O token guardado ({} se não há ou está ilegível). Lido pelo safe_io (cache por data/tamanho)."""
+    if not _TOKEN_PATH.exists():
+        return {}
+    try:
+        data = safe_io.read_json(_TOKEN_PATH)
+    except (OSError, ValueError):
+        log.exception("Token do Spotify ilegível")
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _save_token(data: dict) -> None:
+    safe_io.write_json(_TOKEN_PATH, data, indent=None)
+
+
+def token_seconds_left(data: dict | None = None, now: float | None = None) -> float:
+    data = _load_token() if data is None else data
+    if not data:
+        return 0.0
+    now = time.time() if now is None else now
+    return float(data.get("created_at", 0)) + float(data.get("expires_in", 0)) - now
+
+
+def auth_lost() -> bool:
+    """O Spotify recusou a renovação (acesso revogado ou senha trocada): só conectando de novo."""
+    return bool(_health.get("auth_lost")) or bool(_load_token().get("revoked"))
+
+
+def _transient(exc: Exception) -> bool:
+    return isinstance(exc, (requests.ConnectionError, requests.Timeout))
+
+
+def refresh_token(force: bool = False) -> str:
+    """Renova o token (com trava: dois pedidos juntos não renovam duas vezes) e devolve o access_token.
+
+    Sem force, só renova quando faltam menos de REFRESH_MARGIN_S. Falha passageira: tenta de novo e, se não der,
+    levanta a exceção da rede (o token velho continua guardado e vale até expirar). Refresh recusado
+    (400/401 invalid_grant): marca "revoked" e levanta SpotifyError("reconnect")."""
+    with _token_lock:
+        data = _load_token()
+        if not data:
+            raise RuntimeError("Spotify ainda não está conectado. Autorize a integração primeiro.")
+        if data.get("revoked"):
+            raise SpotifyError("reconnect", RECONNECT_AUTH_MSG)
+        if not force and token_seconds_left(data) > REFRESH_MARGIN_S:
+            return data["access_token"]
+        if not data.get("refresh_token"):
+            raise SpotifyError("reconnect", RECONNECT_AUTH_MSG)
+        started = time.monotonic()
+        for attempt in range(RETRIES + 1):
+            try:
+                response = requests.post(
+                    _TOKEN_URL,
+                    data={"grant_type": "refresh_token", "refresh_token": data["refresh_token"]},
+                    auth=(settings.SPOTIFY_CLIENT_ID, settings.SPOTIFY_CLIENT_SECRET),
+                    timeout=REQUEST_TIMEOUT,
+                )
+            except (requests.ConnectionError, requests.Timeout) as exc:
+                if attempt < RETRIES and time.monotonic() - started < RETRY_BUDGET_S:
+                    log.info("Spotify: renovação do token falhou na rede (%s); tentando de novo", type(exc).__name__)
+                    _sleep(0.6 * (attempt + 1))
+                    continue
+                _health["last_error"] = "offline"
+                raise
+            if response.status_code in (400, 401):
+                body = _json_or_empty(response)
+                log.warning("Spotify recusou a renovação do token (%s): %s", response.status_code, body.get("error"))
+                if body.get("error") in ("invalid_grant", "invalid_client") or response.status_code == 401:
+                    _save_token({**data, "revoked": True})
+                    _health["auth_lost"] = True
+                    raise SpotifyError("reconnect", RECONNECT_AUTH_MSG)
+            if response.status_code in _TRANSIENT_STATUS and attempt < RETRIES and time.monotonic() - started < RETRY_BUDGET_S:
+                _sleep(_retry_wait(response, attempt))
+                continue
+            response.raise_for_status()
+            # o Spotify às vezes devolve um refresh_token novo; sem ele, o antigo continua valendo
+            refreshed = {**data, **response.json(), "created_at": time.time()}
+            refreshed.pop("revoked", None)
+            _save_token(refreshed)
+            _health.update(auth_lost=False, last_ok=time.time())
+            log.info("Spotify: token renovado (vale por %s s)", refreshed.get("expires_in"))
+            return refreshed["access_token"]
+    raise RuntimeError("Não consegui renovar o token do Spotify.")  # pragma: no cover - o laço sempre sai antes
 
 
 def _access_token() -> str:
-    if not _TOKEN_PATH.exists():
+    data = _load_token()
+    if not data:
         raise RuntimeError("Spotify ainda não está conectado. Autorize a integração primeiro.")
-    data = json.loads(_TOKEN_PATH.read_text(encoding="utf-8"))
-    if time.time() < data.get("created_at", 0) + data.get("expires_in", 0) - 60:
+    if data.get("revoked"):
+        raise SpotifyError("reconnect", RECONNECT_AUTH_MSG)
+    if token_seconds_left(data) > 60:
         return data["access_token"]
-    if not data.get("refresh_token"):
-        raise RuntimeError("Sessão do Spotify expirou. Autorize novamente.")
-    response = requests.post(
-        _TOKEN_URL,
-        data={"grant_type": "refresh_token", "refresh_token": data["refresh_token"]},
-        auth=(settings.SPOTIFY_CLIENT_ID, settings.SPOTIFY_CLIENT_SECRET),
-        timeout=20,
-    )
-    response.raise_for_status()
-    refreshed = {**data, **response.json(), "created_at": time.time()}
-    _TOKEN_PATH.write_text(json.dumps(refreshed, ensure_ascii=False), encoding="utf-8")
-    return refreshed["access_token"]
+    return refresh_token(force=True)
 
 
 def _headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {_access_token()}"}
 
 
+def _json_or_empty(response) -> dict:
+    try:
+        data = response.json()
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _retry_wait(response, attempt: int) -> float:
+    """429: o Retry-After do Spotify (até MAX_RETRY_AFTER_S); 5xx: espera curta crescente."""
+    if getattr(response, "status_code", 0) == 429:
+        try:
+            return min(MAX_RETRY_AFTER_S, max(0.2, float(response.headers.get("Retry-After", 1))))
+        except (TypeError, ValueError):
+            return 1.0
+    return 0.5 * (attempt + 1)
+
+
+def _reason(response) -> str:
+    return str((_json_or_empty(response).get("error") or {}).get("reason") or "") if response is not None else ""
+
+
 def _request(method: str, path: str, **kwargs) -> requests.Response:
-    response = requests.request(method, f"{_API_URL}{path}", headers=_headers(), timeout=20, **kwargs)
-    if response.status_code == 401:
-        raise RuntimeError("A autorização do Spotify expirou. Autorize novamente.")
-    if response.status_code not in (200, 202, 204):
-        response.raise_for_status()
-    return response
+    """Um pedido à API, com a conexão robusta da V9.6.2 (ver acima). Devolve a resposta 200/202/204; outros
+    status levantam requests.HTTPError (como antes), e uma autorização perdida levanta SpotifyError("reconnect")."""
+    method = method.upper()
+    url = f"{_API_URL}{path}"
+    started = time.monotonic()
+    renewed = False
+    attempt = 0
+    while True:
+        try:
+            response = _http(method, url, headers=_headers(), timeout=REQUEST_TIMEOUT, **kwargs)
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            # SSL/conexão caiu antes de mandar: pode repetir sempre; resposta que não veio: só o que é idempotente
+            sent = isinstance(exc, requests.ReadTimeout)
+            if attempt < RETRIES and time.monotonic() - started < RETRY_BUDGET_S and (not sent or method in _IDEMPOTENT):
+                attempt += 1
+                log.info("Spotify: %s %s falhou na rede (%s); tentativa %s", method, path, type(exc).__name__, attempt + 1)
+                _sleep(0.5 * attempt)
+                continue
+            _health["last_error"] = "offline"
+            raise
+        status = response.status_code
+        if status == 401 and not renewed:
+            renewed = True  # token recusado antes da hora (revogado e devolvido, relógio): renova uma vez e repete
+            refresh_token(force=True)
+            continue
+        if status == 401:
+            _health["auth_lost"] = True
+            raise SpotifyError("reconnect", RECONNECT_AUTH_MSG)
+        if status in _TRANSIENT_STATUS and attempt < RETRIES and time.monotonic() - started < RETRY_BUDGET_S \
+                and (status == 429 or method in _IDEMPOTENT):
+            wait = _retry_wait(response, attempt)
+            if status == 429 and float(response.headers.get("Retry-After", 0) or 0) > MAX_RETRY_AFTER_S:
+                log.warning("Spotify pediu para esperar %s s (429); não insisto agora", response.headers.get("Retry-After"))
+            else:
+                attempt += 1
+                _sleep(wait)
+                continue
+        if status == 403 and _reason(response) == "PREMIUM_REQUIRED":
+            _health["premium"] = False
+        if status not in (200, 202, 204):
+            _health["last_error"] = f"http_{status}"
+            response.raise_for_status()
+        _health.update(last_error="", last_ok=time.time())
+        return response
 
 
 def devices() -> list[dict]:
@@ -196,33 +363,79 @@ def ensure_device(launch: bool = True, wait_s: float = DEVICE_WAIT_S, sleep=time
 
 
 def _play(body: dict | None = None, launch: bool = True, device_id: str | None = None) -> None:
-    """Toca no aparelho escolhido, com o motivo certo quando o Spotify recusa."""
+    """Toca no aparelho escolhido, com o motivo certo quando o Spotify recusa.
+
+    V9.6.2: conta sem Premium (o Spotify já disse PREMIUM_REQUIRED nesta execução) não abre o app à toa; e se o
+    aparelho escolhido sumiu entre a escolha e o "toca" (404), escolhe outro uma vez antes de desistir."""
+    if _health.get("premium") is False:
+        launch = False
     device_id = device_id or ensure_device(launch=launch)
-    try:
-        _request("PUT", "/me/player/play", params={"device_id": device_id}, json=body or None)
-    except requests.HTTPError as exc:
-        status = exc.response.status_code if exc.response is not None else 0
-        if status == 403:
-            raise SpotifyError("premium", PREMIUM_MSG) from exc
-        if status == 404:
-            raise SpotifyError("no_device", NO_DEVICE_MSG) from exc
-        raise
+    for retry in (False, True):
+        try:
+            _request("PUT", "/me/player/play", params={"device_id": device_id}, json=body or None)
+            _health["premium"] = True
+            return
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else 0
+            if status == 403:
+                raise SpotifyError("premium", PREMIUM_MSG) from exc
+            if status == 404 and not retry:
+                other = pick_device([d for d in devices() if d.get("id") != device_id])
+                if other:
+                    log.info("Spotify: o aparelho sumiu; tocando em %s", other.get("name"))
+                    device_id = other["id"]
+                    continue
+            if status == 404:
+                raise SpotifyError("no_device", NO_DEVICE_MSG) from exc
+            raise
 
 
 def play() -> None:
     _play()
 
 
+def _player_command(method: str, path: str, quiet_without_device: bool = False) -> None:
+    """V9.6.2: pausar/próxima/anterior sem aparelho ATIVO (404): antes falhava ("pausar" no protocolo de 12/11).
+    Agora manda para um aparelho do usuário que esteja aberto; sem nenhum, pausar não tem o que fazer (fica
+    quieto) e próxima/anterior dizem para abrir o Spotify."""
+    try:
+        _request(method, path)
+        return
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else 0
+        if status == 403 and _health.get("premium") is False:
+            raise SpotifyError("premium", PREMIUM_MSG) from exc
+        if status != 404:
+            raise
+    found = pick_device(devices())
+    if not found:
+        if quiet_without_device:
+            log.info("Spotify: %s sem nenhum aparelho aberto; nada a fazer", path)
+            return
+        raise SpotifyError("no_device", NO_DEVICE_MSG)
+    try:
+        _request(method, path, params={"device_id": found["id"]})
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else 0
+        if status == 404 and quiet_without_device:
+            return
+        if status == 404:
+            raise SpotifyError("no_device", NO_DEVICE_MSG) from exc
+        if status == 403:
+            raise SpotifyError("premium", PREMIUM_MSG) from exc
+        raise
+
+
 def pause() -> None:
-    _request("PUT", "/me/player/pause")
+    _player_command("PUT", "/me/player/pause", quiet_without_device=True)
 
 
 def next_track() -> None:
-    _request("POST", "/me/player/next")
+    _player_command("POST", "/me/player/next")
 
 
 def previous_track() -> None:
-    _request("POST", "/me/player/previous")
+    _player_command("POST", "/me/player/previous")
 
 
 def current_track() -> str:
@@ -358,3 +571,95 @@ def play_playlist(uri: str, ramp: bool = True, target_volume: int = 60) -> str:
             except Exception:  # noqa: BLE001
                 break
     return "Playlist de abertura iniciada."
+
+
+# ---------------------------------------------------------------- V9.6.2: estado da conexão para a janela
+STATE_TEXT = {
+    "not_configured": "O Spotify não está configurado neste PC.",
+    "not_connected": "Conecte o Spotify para controlar a música por aqui.",
+    "reconnect": RECONNECT_AUTH_MSG,
+    "scope": RECONNECT_MSG,
+    "offline": OFFLINE_MSG,
+    "no_device": "Sem aparelho ativo: abra o Spotify no PC ou no celular.",
+    "connected": "Conectado.",
+}
+_STATE_CACHE: dict = {"at": 0.0, "data": None}
+STATE_TTL_S = 15.0
+_STATE_LOCK = threading.Lock()
+
+
+def connection_state(check: bool = True, now: float | None = None) -> dict:
+    """Um estado claro para a janela: connected | no_device | reconnect | scope | offline | not_connected |
+    not_configured, com a frase (`text`) e, quando conectado, o aparelho que vai tocar.
+
+    check=False só olha o que está guardado (sem rede). Com check, pergunta os aparelhos ao Spotify (no máximo
+    a cada STATE_TTL_S; renova o token sozinho se precisar). Bloqueante: quem chama do event loop usa to_thread."""
+    if not configured():
+        return {"state": "not_configured", "text": STATE_TEXT["not_configured"]}
+    if not connected():
+        return {"state": "not_connected", "text": STATE_TEXT["not_connected"]}
+    if auth_lost():
+        return {"state": "reconnect", "text": STATE_TEXT["reconnect"]}
+    missing = missing_scopes()
+    base = {"premium": _health.get("premium"), "missing_scopes": missing}
+    if missing:
+        return {**base, "state": "scope", "text": STATE_TEXT["scope"]}
+    if not check:
+        return {**base, "state": "connected", "text": STATE_TEXT["connected"], "checked": False}
+    now = time.monotonic() if now is None else now
+    with _STATE_LOCK:
+        cached = _STATE_CACHE["data"]
+        if cached is not None and now - _STATE_CACHE["at"] < STATE_TTL_S:
+            return {**cached, "premium": _health.get("premium"), "missing_scopes": missing}
+    try:
+        items = devices()
+    except SpotifyError as exc:
+        data = {"state": exc.code if exc.code in STATE_TEXT else "reconnect", "text": str(exc)}
+    except (requests.ConnectionError, requests.Timeout):
+        log.info("Spotify: sem resposta ao conferir a conexão", exc_info=True)
+        data = {"state": "offline", "text": STATE_TEXT["offline"]}
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else 0
+        log.warning("Spotify respondeu %s ao conferir os aparelhos", status)
+        data = {"state": "offline", "text": STATE_TEXT["offline"]}
+    except RuntimeError as exc:
+        data = {"state": "reconnect", "text": str(exc)}
+    else:
+        found = pick_device(items)
+        if not found:
+            data = {"state": "no_device", "text": STATE_TEXT["no_device"]}
+        else:
+            name = found.get("name") or "aparelho"
+            active = bool(found.get("is_active"))
+            data = {"state": "connected", "device": {"name": name, "type": (found.get("type") or "").lower(), "active": active},
+                    "text": f"Conectado · tocando em {name}." if active else f"Conectado · pronto no {name}."}
+    data["checked"] = True
+    with _STATE_LOCK:
+        _STATE_CACHE.update(at=now, data=data)
+    return {**data, "premium": _health.get("premium"), "missing_scopes": missing}
+
+
+def forget_state() -> None:
+    with _STATE_LOCK:
+        _STATE_CACHE.update(at=0.0, data=None)
+
+
+def keep_alive() -> str:
+    """V9.6.2: o que o serviço de fundo faz a cada rodada: renova o token antes de expirar. Devolve o que houve:
+    off | lost | fresh | renewed | offline."""
+    if not configured() or not connected():
+        return "off"
+    if auth_lost():
+        return "lost"
+    if token_seconds_left() > REFRESH_MARGIN_S:
+        return "fresh"
+    try:
+        refresh_token()
+    except SpotifyError:
+        forget_state()
+        return "lost"
+    except (requests.ConnectionError, requests.Timeout, requests.HTTPError):
+        log.info("Spotify: não deu para renovar o token agora; tento na próxima rodada", exc_info=True)
+        return "offline"
+    forget_state()
+    return "renewed"
