@@ -139,12 +139,36 @@ class WindowsDesktop:
                 hmon = int(u.MonitorFromWindow(hwnd, 2) or 0)  # MONITOR_DEFAULTTONEAREST
                 out.append(Window(hwnd=int(hwnd), title=title, process=name, exe=exe, monitor=handles.get(hmon, 1),
                                   rect=(rect.left, rect.top, rect.right, rect.bottom),
-                                  maximized=bool(u.IsZoomed(hwnd)), minimized=bool(u.IsIconic(hwnd))))
+                                  maximized=bool(u.IsZoomed(hwnd)), minimized=bool(u.IsIconic(hwnd)),
+                                  # V9.6.2: o processo dono, para a tela do JARVIS achar a janela do navegador dela
+                                  extra={"pid": int(pid.value)}))
             return out
 
     def foreground(self) -> Optional[int]:
         h = self.u.GetForegroundWindow()
         return int(h) if h else None
+
+    def cursor(self) -> Optional[tuple[int, int]]:
+        """V9.6.2: posição do mouse (coordenadas reais), para a tela do JARVIS saber se o senhor está nela."""
+        pt = self.wt.POINT()
+        with self._dpi():
+            if not self.u.GetCursorPos(self.ct.byref(pt)):
+                return None
+        return pt.x, pt.y
+
+    def idle_seconds(self) -> float:
+        """V9.6.2: segundos desde a última tecla ou mexida no mouse (GetLastInputInfo)."""
+        ct, wt = self.ct, self.wt
+
+        class LASTINPUTINFO(ct.Structure):
+            _fields_ = [("cbSize", wt.UINT), ("dwTime", wt.DWORD)]
+
+        info = LASTINPUTINFO()
+        info.cbSize = ct.sizeof(LASTINPUTINFO)
+        if not self.u.GetLastInputInfo(ct.byref(info)):
+            return 0.0
+        now = ct.windll.kernel32.GetTickCount() & 0xFFFFFFFF
+        return ((now - info.dwTime) & 0xFFFFFFFF) / 1000.0
 
     # ------------------------------------------------------------------ ações
     def _margins(self, hwnd) -> tuple[int, int, int, int]:
@@ -165,6 +189,18 @@ class WindowsDesktop:
                 self.u.ShowWindow(hwnd, 9)  # SW_RESTORE
             ml, mt, mr, mb = self._margins(hwnd)
             self.u.SetWindowPos(hwnd, 0, x - ml, y - mt, w + ml + mr, h + mt + mb, 0x0004 | 0x0010 | 0x0040)
+
+    def raise_no_focus(self, hwnd: int) -> None:
+        """V9.6.2: põe a janela por cima das outras SEM ativá-la (o teclado continua onde o senhor estava).
+
+        "Sempre por cima" e volta ao normal, com SWP_NOACTIVATE: o Windows não deixa um programa em segundo plano
+        tomar a frente com SetForegroundWindow, e roubar o foco atrapalharia quem digita no outro monitor."""
+        flags = 0x0001 | 0x0002 | 0x0010  # NOSIZE | NOMOVE | NOACTIVATE
+        # HWND_TOPMOST (-1) e HWND_NOTOPMOST (-2) têm de ir como ponteiro: um int de 32 bits no Windows de 64 bits
+        # vira um endereço inválido e o Windows ignora (no teste real, a janela ficou atrás do app da frente)
+        top, not_top = self.wt.HWND(-1 & 0xFFFFFFFFFFFFFFFF), self.wt.HWND(-2 & 0xFFFFFFFFFFFFFFFF)
+        self.u.SetWindowPos(hwnd, top, 0, 0, 0, 0, flags)
+        self.u.SetWindowPos(hwnd, not_top, 0, 0, 0, 0, flags)
 
     def maximize(self, hwnd: int) -> None:
         self.u.ShowWindow(hwnd, 3)  # SW_MAXIMIZE

@@ -33,6 +33,7 @@ export const GROUPS = {
   missoes: { label: "Missões", icon: "🎯", order: 28 }, // V9.6.2
   panorama_mercado: { label: "Mercado financeiro", icon: "📈", order: 26 }, // V9.6.2
   spotify_playlist: { label: "Playlist do Spotify", icon: "🎵", order: 27 }, // V9.6.2
+  tela_jarvis: { label: "Tela do JARVIS", icon: "🖥️", order: 29 }, // V9.6.2
   inicializacao: { label: "Inicialização", icon: "🚀", order: 70 },
   microfone: { label: "Microfone", icon: "🎙", order: 65 },
   habilidades: { label: "Central", icon: "⚡", order: 80 },

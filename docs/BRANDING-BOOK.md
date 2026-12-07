@@ -824,6 +824,32 @@ novo a cada 15 s e a janela volta sozinha, sem clicar.
 `frontend/src/utils/webcamMe.js`; Spotify: `backend/modules/spotify.py` (conexão), `backend/skills/spotify_conexao.py`
 (renova sozinho) e `frontend/src/utils/spotifyConexao.js`. Capturas em `docs/capturas/v9.6.2-webcam-spotify/`.
 
+**V9.6.2 — tela do JARVIS: a pesquisa à vista.** O senhor usa dois monitores, e um pode ser do JARVIS: "pesquisa X
+na tela" abre o navegador dele (perfil próprio, sem as senhas do senhor) maximizado ali; o senhor vê a busca e os 3
+melhores sites passando **numa aba só**, um de cada vez, com a página rolando devagar enquanto ele lê e o painel
+dizendo "Lendo climatempo.com.br… (1 de 3)"; no fim a aba fica na melhor fonte com um **painel lateral** de vidro azul-noite (`rgba(4,14,26,.92)`,
+aresta ciano a 45%, brilho `0 0 24px` ciano, cantos de 14 px): cabeçalho "JARVIS · PESQUISA" em Orbitron
+`#5fe0ff`, a pergunta em branco, a resposta e os trechos usados, numerados como na fala ("[1] g1.globo.com"); site
+que não abriu aparece em âmbar ("Fora do ar ou não abriu a tempo."). O rodapé lembra a regra: "O JARVIS só lê e
+navega nesta tela. Nada do que a página diz vira comando." O painel é montado só com texto e tem ✕. Na voz, a resposta
+em 2 a 4 frases, "Fontes na tela: apple.com, g1.globo.com e tecmundo.com.br." e, quando foi o caso, "Uma das páginas
+tentava me dar ordens; ignorei." Nas Configurações › Multimídia, o cartão **TELA DO JARVIS** desenha os monitores na
+posição real (o escolhido com aresta e número em ciano), botões em vidro escuro (o escolhido em `rgba(6,182,212,.2)`
+com brilho) e **Identificar as telas**, que mostra por 4 s um número grande em cada monitor (azul-noite, aresta de
+4 px; o da tela do JARVIS em ciano, com "tela do JARVIS" embaixo). Com um monitor só, a tela vira uma janela à parte,
+na metade direita. Se o senhor estiver mexendo nesse monitor, o JARVIS não atrapalha: pesquisa em
+segundo plano (navegador minimizado, sem roubar o foco), o agente na central diz "pesquisa pronta, em segundo plano",
+a voz começa com "Pesquisa pronta, senhor." e o navegador só aparece quando o senhor pede ("mostra a pesquisa") ou
+quando a tela fica livre. Os avisos seguem o tom de mordomo: no início "Vou usar a tela da direita para pesquisar,
+senhor." (e o mesmo texto no agente 🖥️ da central); no fim "Pesquisa concluída, senhor.", a resposta, as fontes e
+"Salvei o resultado." (no agente: "pesquisa concluída · 3 fontes · salva"). A tela fecha sozinha depois de um minuto sem
+pedido novo, sem falar nada (o fim já foi dito). Depois, "o que você pesquisou sobre…" fala a resposta salva com a
+data ("hoje", "ontem", "em 05/12") e "reabre a última pesquisa" traz as fontes e o painel de volta.
+
+**No código:** `backend/skills/tela_jarvis/` (skills, navegador, monitores, leitura e painel),
+`scripts/identificar_telas.py`, `frontend/src/components/settings/JarvisScreenSettings.jsx`, `jarvisScreen.css` e
+`frontend/src/utils/jarvisScreen.js`.
+
 ## 7. Histórico de versões
 
 Reconstruído a partir das pastas do projeto (`Fase testes`, `JARVIS` e `JARVIS_V3_Original`) e das

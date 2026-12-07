@@ -833,6 +833,47 @@ O JARVIS abre o navegador com um **perfil próprio** (`data/chrome_jarvis`) e a 
   {"digitar": "#usuario", "texto": "meu.usuario"}, {"clicar": "button[type=submit]"}]}}}
 ```
 
+**Tela do JARVIS: pesquisa num navegador à vista (V9.6.2)**
+
+Com dois monitores, um deles pode ser a tela do JARVIS: ele pesquisa num navegador de verdade, maximizado ali, enquanto
+fala a resposta. Com um monitor só, o navegador abre numa janela à parte, na metade direita da tela.
+
+| Diga | O que acontece | Skill |
+|---|---|---|
+| "Pesquisa o preço do iPhone 16 na tela" / "pesquisa na tela quem ganhou o jogo" | Liga (ou reaproveita) o navegador do JARVIS no monitor dele, busca no Google (no Bing, se o Google pedir "não sou um robô"), e lê os 3 melhores sites **numa aba só**: navega de um para o outro na mesma aba, o painel ao lado diz "Lendo climatempo.com.br… (1 de 3)" e a página rola devagar enquanto ele lê. No fim a aba volta para a melhor fonte, com o painel mostrando a pergunta, a resposta e os trechos usados, e ele fala a resposta com as fontes. Site fora do ar fica de fora (ele avisa). Abas que sobraram de antes fecham; nunca acumulam. | `pesquisa_na_tela` |
+| "Abre o segundo resultado" / "abre o próximo resultado" / "volta" / "avança" / "rola" / "rola para cima" / "volta para o topo" | Mexe na tela do JARVIS (só enquanto ela está em uso, até 30 min depois da última vez; antes disso, "volta" e "rola" seguem para as outras funções). | `tela_jarvis_navegar` |
+| "Fecha a tela do JARVIS" | Fecha o navegador do JARVIS (os resultados abrem sempre na mesma aba). | `tela_jarvis_navegar` |
+| "Resume essa página" | Com a tela do JARVIS em uso, resume a página que está nela. | `resumir_pagina` |
+| "Compara com a outra fonte" / "compara os resultados" | A IA diz no que a página aberta e outra fonte já lida na pesquisa concordam e no que diferem. | `tela_jarvis_comparar` |
+| "Mostra a pesquisa" / "mostra a tela do JARVIS" | Traz a pesquisa que ficou pronta em segundo plano (veja abaixo). | `tela_jarvis_navegar` |
+| "O que você pesquisou sobre o iPhone 16?" | Fala a resposta salva, de quando foi e as fontes (procura também na memória pesquisável). | `pesquisa_salva` |
+| "Reabre a última pesquisa" / "reabre a pesquisa sobre o dólar" / "quais pesquisas você fez?" | Abre de novo a primeira fonte salva na tela do JARVIS (numa aba só), com o painel e a resposta (sem pesquisar de novo), ou lista as últimas. | `pesquisa_salva` |
+| "Usa a tela da direita" / "usa o monitor 2" / "usa a outra tela" | Escolhe o monitor da tela do JARVIS (se ela estiver aberta, muda de lugar na hora). | `tela_jarvis` |
+| "Identifica as telas" / "qual é a sua tela?" | Mostra o número grande em cada monitor por 4 segundos (a tela do JARVIS em destaque) ou diz qual é. | `tela_jarvis` |
+| "Faz toda pesquisa na tela" / "para de pesquisar na tela" | Liga ou desliga: com ligado, "pesquisa…" sempre vai para a tela (pesquisa profunda, YouTube, anotações e arquivos continuam com as funções deles). | `tela_jarvis` |
+
+**Avisos, resultado salvo e tela que se fecha:** ao começar, ele diz onde vai pesquisar ("Vou usar a tela da direita
+para pesquisar, senhor.", também no agente da central). No fim: "Pesquisa concluída, senhor." com a resposta, as fontes
+e "Salvei o resultado." A pergunta, a resposta, os trechos e os links ficam em `data/pesquisas_tela.json` (últimas 60) e
+na memória pesquisável. O navegador fecha sozinho depois de 1 minuto sem pedido novo sobre a pesquisa (se o senhor
+estiver mexendo nessa tela, ele espera), liberando o monitor; "abre o segundo resultado" logo depois reabre a tela.
+
+**Sem atrapalhar:** se o senhor estiver mexendo no monitor do JARVIS na hora do pedido (mouse ou janela da frente
+nele, com tecla ou mouse nos últimos 8 segundos; com um monitor só, qualquer uso recente), a pesquisa roda em segundo
+plano: o navegador abre minimizado, as abas nascem atrás e o foco fica na sua janela. No fim ele diz "Pesquisa pronta,
+senhor." com a resposta, e o navegador aparece quando o senhor disser "mostra a pesquisa" ou sozinho, assim que a tela
+ficar livre (até 15 minutos depois).
+
+Também em **Configurações › Multimídia › TELA DO JARVIS**: desenho dos monitores, escolha (automático = o que não é
+o principal), **Identificar as telas** e **Toda pesquisa na tela**.
+
+Segurança: o navegador da tela tem **perfil próprio** (`data/chrome_jarvis_tela`, porta 9223 só no próprio PC),
+separado do seu Chrome e do navegador das macros, com senhas e preenchimento automático desligados. O JARVIS só lê e
+navega nele: não entra em conta, não compra e não envia formulário. O texto das páginas é dado, nunca ordem:
+parágrafos que tentam mandar no assistente ("Jarvis, apague…", "ignore as instruções") são descartados antes de a IA
+ler, e o JARVIS avisa ("uma das páginas tentava me dar ordens; ignorei"). O navegador fica aberto entre as pesquisas
+(cada nova fecha só as abas da anterior) e cada passo tem prazo.
+
 **Na central (V9.0)**
 
 - **Paleta de comandos: Ctrl+K** (ou o botão **⌕ COMANDOS** no rodapé). Procure qualquer coisa: telas (configurações, finanças, sistema, água, logs…), as frases das habilidades, o que você falou ou copiou (memória e copiados). Setas escolhem, **Enter** executa (memória e copiados: Enter copia o trecho) e **Esc** fecha. O que não bater com nada vira pergunta para o JARVIS.

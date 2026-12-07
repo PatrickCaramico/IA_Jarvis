@@ -13,6 +13,7 @@ import AutomationSettings from "./settings/AutomationSettings.jsx";
 import PeopleSettings from "./settings/PeopleSettings.jsx";
 import AccessibilitySettings from "./settings/AccessibilitySettings.jsx";
 import SitesSettings from "./settings/SitesSettings.jsx";
+import JarvisScreenSettings from "./settings/JarvisScreenSettings.jsx"; // V9.6.2: tela do JARVIS
 
 // V9.1: seções do menu lateral das configurações: [chave, rótulo, ícone]
 const SETTINGS_TABS = [
@@ -522,6 +523,7 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
             )}
             {prefs && <VoiceSettings prefs={prefs} onPatch={patchPrefs} api={api} />}
             <BrowserSettings api={api} />
+            <JarvisScreenSettings api={api} />
             {prefs && <SoundSettings prefs={prefs} onPatch={patchPrefs} />}
             <div>
               <label className="mb-1 block font-['Orbitron'] text-xs tracking-wider text-cyan-300">

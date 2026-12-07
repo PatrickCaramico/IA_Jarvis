@@ -1,0 +1,57 @@
+/* V9.6.2: tela do JARVIS nas Configurações (desenho dos monitores + opções). Vidro pelas variáveis --g-*. */
+.jscreen-map {
+  position: relative;
+  height: 92px;
+  margin: 8px 0 10px;
+}
+.jscreen-mon {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--g-edge, rgba(200, 236, 255, 0.16));
+  border-radius: var(--g-radius-sm, 11px);
+  background: var(--g-tint, rgba(10, 26, 52, 0.42));
+  color: rgba(207, 239, 255, 0.7);
+  font: 700 20px/1 "Orbitron", sans-serif;
+  outline: 3px solid transparent;
+  outline-offset: -5px;
+}
+.jscreen-mon.is-on {
+  border-color: var(--g-accent, #22d3ee);
+  color: #5fe0ff;
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.35);
+}
+.jscreen-opt {
+  display: block;
+  border-radius: var(--g-radius-sm, 11px);
+  border: 1px solid rgba(34, 211, 238, 0.2);
+  background: rgba(0, 0, 0, 0.3);
+  padding: 10px;
+  text-align: left;
+  transition: border-color 0.15s;
+}
+.jscreen-opt:hover:not(:disabled) { border-color: rgba(34, 211, 238, 0.7); }
+.jscreen-opt:disabled { opacity: 0.65; cursor: default; }
+.jscreen-opt strong {
+  display: block;
+  font: 600 11px/1.3 "Orbitron", sans-serif;
+  letter-spacing: 0.06em;
+  color: #cffafe;
+}
+.jscreen-opt span { font-size: 11px; color: rgba(165, 243, 252, 0.7); }
+.jscreen-opt.is-on {
+  border-color: #67e8f9;
+  background: rgba(6, 182, 212, 0.2);
+  box-shadow: 0 0 10px rgba(31, 194, 245, 0.3);
+}
+.jscreen-btn {
+  border-radius: 9px;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  background: rgba(6, 182, 212, 0.12);
+  padding: 5px 12px;
+  font: 600 11px/1.2 "Orbitron", sans-serif;
+  letter-spacing: 0.06em;
+  color: #a5f3fc;
+}
+.jscreen-btn:hover:not(:disabled) { background: rgba(6, 182, 212, 0.25); }
