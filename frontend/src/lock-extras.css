@@ -1113,3 +1113,5 @@
   .br-row .br-led { animation: none; }
   .br-meter span { transition: none; }
 }
+/* V9.6.2: botão do cartão "sobre você" na câmera */
+.camw-actions button.is-on { background: rgba(103, 232, 249, 0.3); box-shadow: inset 0 0 0 1px rgba(103, 232, 249, 0.6); }

@@ -312,3 +312,15 @@ def test_servico_avisa_uma_vez_quando_a_conexao_cai(monkeypatch, sp):
     monkeypatch.setattr(spotify, "keep_alive", lambda: "renewed")
     asyncio.run(spotify_conexao.check_once())
     assert spotify_conexao._warned["lost"] is False
+
+
+def test_abrir_o_spotify_ja_aberto_nao_e_falha_e_tem_prazo(monkeypatch):
+    """03/12: o Windows não deixou trazer a janela para a frente e o JARVIS disse que não conseguiu abrir."""
+    from modules import tools
+
+    chamadas = []
+    monkeypatch.setattr(tools.os, "name", "nt")
+    monkeypatch.setattr(tools.subprocess, "run", lambda args, **kw: chamadas.append((args, kw)))
+    tools._open_spotify_desktop()
+    args, kw = chamadas[0]
+    assert kw.get("timeout") and "exit 1" not in args[-1]

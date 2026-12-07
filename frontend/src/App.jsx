@@ -79,6 +79,7 @@ import ReminderModal from "./components/ReminderModal.jsx";
 import ReactorOrb from "./components/ReactorOrb.jsx";
 import ReactorStudio from "./components/ReactorStudio.jsx";
 import { applyScanStage } from "./utils/faceScanStage.js";
+import { recheckCloseMs } from "./utils/webcamMe.js"; // V9.6.2
 
 // Carregados sob demanda (otimização 4.2: pacote inicial menor)
 // V7: telas e janelas que nem sempre aparecem também saem do pacote inicial
@@ -924,6 +925,16 @@ export default function App() {
           phase: msg.phase,
           mode: msg.mode,
         }));
+        break;
+      case "face_card": // V9.6.2: cartão "sobre você" (o PC só manda quando o rosto é o do dono)
+        setFaceScan((prev) => (prev.status === "idle" ? prev : { ...prev, me: msg.card || null }));
+        if (msg.mode === "recheck" && relockStateRef.current?.recheckOpen) {
+          clearTimeout(recheckTimerRef.current); // dá tempo de ler; fechou o painel, o cartão vai junto
+          recheckTimerRef.current = setTimeout(() => {
+            setRecheckOpen(false);
+            setFaceScan({ status: "idle" });
+          }, recheckCloseMs({ me: msg.card }));
+        }
         break;
       case "face_scan_end":
         setFaceScan((prev) => ({

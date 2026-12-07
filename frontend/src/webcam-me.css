@@ -1,0 +1,87 @@
+/* V9.6.2: cartão holográfico "sobre você" (WebcamMeCard.jsx). Vidro --g-*, animação só com transform/opacity. */
+.wm-card {
+  position: absolute;
+  z-index: 4;
+  width: min(270px, 44%);
+  padding: 10px 12px 8px;
+  color: #e6f6ff;
+  background: linear-gradient(160deg, var(--g-tint-strong, rgba(8, 34, 58, 0.86)), var(--g-tint, rgba(4, 18, 34, 0.78)));
+  border: 1px solid var(--g-edge, rgba(120, 220, 255, 0.28));
+  border-radius: var(--g-radius, 14px);
+  box-shadow: var(--g-shadow, 0 10px 30px rgba(0, 0, 0, 0.35)), inset 0 1px 0 var(--g-edge-hi, rgba(255, 255, 255, 0.12));
+  font-size: 12px;
+  line-height: 1.25;
+  pointer-events: none;
+  transform-origin: left center;
+  animation: wm-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.wm-side-left { transform-origin: right center; }
+.wm-card::after { /* linha de varredura que passa uma vez */
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, transparent 0%, rgba(120, 230, 255, 0.16) 50%, transparent 100%);
+  transform: translateY(-100%);
+  opacity: 0;
+  animation: wm-scan 1.6s ease-out 0.3s 1;
+  pointer-events: none;
+}
+.wm-link { /* traço que liga o cartão ao rosto */
+  position: absolute;
+  top: 22px;
+  width: 18px;
+  height: 1px;
+  background: var(--g-accent, #5fe1ff);
+  opacity: 0.8;
+}
+.wm-side-right .wm-link { left: -18px; }
+.wm-side-left .wm-link { right: -18px; }
+.wm-orb .wm-link, .wm-panel .wm-link { display: none; }
+.wm-camera { max-height: 94%; overflow: hidden; }
+.wm-camera .wm-rows { gap: 3px; }
+.wm-camera .wm-row { padding-top: 3px; }
+.wm-head { display: grid; gap: 1px; margin-bottom: 6px; }
+.wm-tag { font-size: 9px; letter-spacing: 0.14em; color: var(--g-accent, #5fe1ff); }
+.wm-name { font-size: 17px; letter-spacing: 0.04em; text-transform: uppercase; }
+.wm-hello { font-size: 11px; opacity: 0.75; }
+.wm-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.wm-row {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 6px;
+  align-items: start;
+  padding-top: 5px;
+  border-top: 1px solid rgba(120, 220, 255, 0.12);
+  opacity: 0;
+  transform: translateX(-6px);
+  animation: wm-row 0.32s ease-out both;
+  animation-delay: calc(0.12s + var(--wm-i, 0) * 0.06s);
+}
+.wm-icon { text-align: center; color: var(--g-accent, #5fe1ff); }
+.wm-text { display: grid; min-width: 0; }
+.wm-text small { font-size: 9px; letter-spacing: 0.12em; opacity: 0.65; }
+.wm-text b, .wm-text i { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wm-text b { font-weight: 600; }
+.wm-text i { font-style: normal; font-size: 11px; opacity: 0.72; }
+.wm-bar { display: block; height: 3px; margin-top: 3px; border-radius: 2px; background: rgba(120, 220, 255, 0.15); overflow: hidden; }
+.wm-bar > span { display: block; height: 100%; background: var(--g-accent, #5fe1ff); transform-origin: left center; }
+.wm-foot { margin-top: 7px; font-size: 8.5px; letter-spacing: 0.14em; opacity: 0.5; text-align: right; }
+
+/* Na tela de bloqueio (orbe) e no painel da reverificação, o cartão fica ao lado, fora da imagem. */
+.wm-orb { position: absolute; left: calc(100% + 28px); top: 50%; width: 270px; margin-top: -120px; }
+.wm-panel { position: relative; width: auto; margin: 8px 0 0; }
+
+@keyframes wm-in { from { opacity: 0; transform: scale(0.94) translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes wm-row { to { opacity: 1; transform: none; } }
+@keyframes wm-scan { 0% { opacity: 1; transform: translateY(-100%); } 100% { opacity: 0; transform: translateY(100%); } }
+
+@media (max-width: 760px) {
+  .wm-card.wm-camera { left: 8px !important; right: 8px !important; top: auto !important; bottom: 8px; width: auto; }
+  .wm-camera .wm-link { display: none; }
+  .wm-orb { position: relative; left: auto; top: auto; margin: 12px auto 0; width: min(300px, 92vw); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wm-card, .wm-row, .wm-card::after { animation: none; opacity: 1; transform: none; }
+  .wm-card::after { opacity: 0; }
+}
