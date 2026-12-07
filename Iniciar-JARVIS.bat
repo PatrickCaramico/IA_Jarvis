@@ -173,7 +173,13 @@ if errorlevel 1 (
 )
 
 rem ---------- 4. Dependencias do Frontend ----------
-if not exist "%FRONTEND%\node_modules\vite" (
+rem V9.6.2: so precisa do Node quando vai montar a interface aqui (modo dev ou sem a interface pronta). A instalacao
+rem feita pelo instalador ja vem com a interface montada e nao tem Node: antes este passo parava com "npm nao
+rem encontrado" e o JARVIS nao ligava.
+set "NEED_NODE="
+if "%JARVIS_DEV%"=="1" set "NEED_NODE=1"
+if not exist "%FRONTEND%\dist\index.html" set "NEED_NODE=1"
+if defined NEED_NODE if not exist "%FRONTEND%\node_modules\vite" (
   echo  [4/5] Instalando dependencias do frontend...
   where npm >nul 2>nul
   if errorlevel 1 (

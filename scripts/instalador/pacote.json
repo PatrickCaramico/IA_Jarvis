@@ -1,0 +1,37 @@
+{
+  "_comentario": "V9.6.2: o que vai no instalador e o que a atualização por pacote troca. 'preservar' nunca é tocado (dados, chaves, ambiente); 'excluir' não vai para a instalação (fica só no repositório).",
+  "repo": "PatrickCaramico/IA_Jarvis",
+  "canal": "main",
+  "preservar": [
+    "data/",
+    "logs/",
+    ".env",
+    "instalacao.json",
+    ".atualizacao/",
+    "backend/venv/",
+    "frontend/dist/",
+    "frontend/node_modules/",
+    "python/",
+    "desktop/.venv/",
+    "desktop/jarvis.ico"
+  ],
+  "excluir": [
+    ".git/",
+    ".github/",
+    ".claude/",
+    "mobile/",
+    "site/",
+    "netlify/",
+    "netlify.toml",
+    "node_modules/",
+    "tests/",
+    "backend/tests/",
+    "scripts/tests/",
+    "frontend/tests/",
+    "*.pdf",
+    "legenda-linkedin.txt",
+    "Preparar-App-no-GitHub.bat",
+    "Gerar-App-Android.bat",
+    "Empacotar-Projeto.bat"
+  ]
+}

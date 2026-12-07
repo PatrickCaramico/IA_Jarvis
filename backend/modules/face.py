@@ -212,6 +212,19 @@ def get_name() -> str:
     return name.strip() or settings.USER_NAME
 
 
+def set_name(name: str) -> None:
+    """V9.6.2: grava só o nome (primeiro uso: o nome vem antes da foto do rosto)."""
+    from core import safe_io
+
+    try:
+        meta = json.loads(META_PATH.read_text(encoding="utf-8")) if META_PATH.exists() else {}
+    except (OSError, ValueError):
+        meta = {}
+    meta = meta if isinstance(meta, dict) else {}
+    meta["name"] = name.strip()
+    safe_io.write_text(META_PATH, json.dumps(meta, ensure_ascii=False))
+
+
 def save_profile(image_bytes: bytes, name: str) -> None:
     """Valida (exatamente 1 rosto) e salva a foto de perfil + nome. Lança ValueError se inválida."""
     _load_models()

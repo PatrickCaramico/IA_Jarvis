@@ -850,6 +850,18 @@ data ("hoje", "ontem", "em 05/12") e "reabre a última pesquisa" traz as fontes 
 `scripts/identificar_telas.py`, `frontend/src/components/settings/JarvisScreenSettings.jsx`, `jarvisScreen.css` e
 `frontend/src/utils/jarvisScreen.js`.
 
+### Primeiro uso guiado e "ao entrar no Windows" (V9.6.2)
+
+- **Tela de boas-vindas** (instalação nova; refazer em Configurações › Inicialização): o painel azul de cantos táticos,
+  sem desfoque de fundo. "BEM-VINDO AO JARVIS" em Orbitron, "PASSO N DE 5 · NOME" em versalete ciano, barra ciano→
+  turquesa (`#5eead4`) e a trilha dos passos (✓ feito · – pulado). Passos: nome e voz, rosto, IA (cartões das quatro IAs,
+  "onde consigo uma chave?", "TESTAR E GUARDAR"), o que ligar (linhas de vidro com "Conectar") e celular (QR branco,
+  `#0d3170`). Rodapé: ◂ Voltar · Pular este passo · botão principal. A chave some do campo assim que é guardada.
+- **Ao entrar no Windows, abrir:** rádio com **O app com a ilha** (padrão), **A central** (janela de app do Edge/Chrome)
+  e **Nada**; apagado (50%) enquanto o JARVIS não liga com o Windows. Um app só por vez.
+- **No código:** `frontend/src/components/Onboarding.jsx`, `utils/primeiroUso.js`, `settings/MaintenanceSettings.jsx`,
+  `backend/modules/primeiro_uso.py`, `routes/setup.py`, `scripts/ligar_jarvis.py` (abrir ao entrar).
+
 ## 7. Histórico de versões
 
 Reconstruído a partir das pastas do projeto (`Fase testes`, `JARVIS` e `JARVIS_V3_Original`) e das

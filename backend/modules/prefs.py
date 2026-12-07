@@ -48,6 +48,7 @@ _DEFAULTS: dict[str, Any] = {
     "skills_disabled": [],                # V8.11: Skills desligadas pelo usuário (nomes)
     "always_on": True,                    # V8.12.3: sempre ligado (liga com o Windows e religa o guardião)
     "keep_awake": True,                   # V8.12.3: na tomada, o PC não suspende por inatividade (a tela apaga)
+    "abrir_ao_entrar": "app",             # V9.6.2: ao entrar no Windows, abrir "nada" | "central" | "app" (a ilha)
     "news_notify_enabled": True,          # V6.5: manchetes novas dos temas viram aviso no celular
     "audio_output_device": "",            # V6.5.8: caixa de som da voz no PC ("" = padrão do Windows)
     "voice_input_device": "",             # V6.5.8: microfone do ouvido offline ("" = padrão do Windows)

@@ -15,6 +15,12 @@ pode segurar arquivos logo depois de entrar). Agora:
   - há um segundo gatilho (a entrada "Run" do registro, criada por backend/modules/autostart.py) que chama
     "--logon --via run": ele espera um pouco mais e só liga se o atalho não ligou e se o atalho não foi desativado
     (desativar no Gerenciador de Tarefas continua valendo).
+
+V9.6.2 (pedido do usuário): ao entrar no Windows, depois que o JARVIS liga, abre o que o usuário escolheu em
+"Ao entrar no Windows, abrir" (preferência abrir_ao_entrar; primeiro uso e Configurações): nada, a central numa
+janela de app do Edge/Chrome (sem barra de endereço) ou o app com a ilha (desktop/jarvis_desktop.py, que abre só a
+ilha). Não é um gatilho novo: só quem ligou o JARVIS ao entrar abre, uma vez por entrada (trava em
+%LOCALAPPDATA%\\JARVIS), e o próprio app tem trava de instância única.
 """
 from __future__ import annotations
 
@@ -24,6 +30,8 @@ import subprocess
 import sys
 import time
 import traceback
+import json
+import socket
 import urllib.request
 from typing import Optional
 from pathlib import Path
@@ -180,6 +188,108 @@ def logon_times() -> tuple[Optional[float], Optional[float]]:
     return boot, logon
 
 
+# --------------------------------------------------------------------------- V9.6.2: abrir ao entrar
+SETTINGS = ROOT / "data" / "jarvis_settings.json"
+APP_PYW = ROOT / "desktop" / ".venv" / "Scripts" / "pythonw.exe"
+APP_SCRIPT = ROOT / "desktop" / "jarvis_desktop.py"
+CENTRAL_URL = "https://projeto-jarvis-ia.netlify.app/app/"
+ABRIR = ("nada", "central", "app")
+OPEN_WAIT_S = 180
+
+
+def preferencia_abrir(path: Path = SETTINGS) -> str:
+    """O que abrir ao entrar ("app" se não houver escolha ou o arquivo não der para ler)."""
+    try:
+        valor = json.loads(path.read_text(encoding="utf-8")).get("abrir_ao_entrar")
+    except (OSError, ValueError, AttributeError):
+        return "app"
+    return valor if valor in ABRIR else "app"
+
+
+def navegador_app(env: Optional[dict] = None) -> Optional[Path]:
+    """O Edge (vem com o Windows) ou o Chrome, para abrir a central como janela de app (--app=)."""
+    env = env if env is not None else os.environ
+    bases = [env.get("ProgramFiles(x86)"), env.get("ProgramFiles"), env.get("LOCALAPPDATA")]
+    for rel in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
+        for base in bases:
+            if base and (Path(base) / rel).is_file():
+                return Path(base) / rel
+    return None
+
+
+def comando_abrir(pref: str, app_pyw: Path = APP_PYW, navegador: Optional[Path] = None) -> Optional[list[str]]:
+    """O comando (lista fixa, sem shell) para a escolha. Sem o app instalado, cai na central; sem navegador, None."""
+    if pref == "nada":
+        return None
+    if pref == "app" and app_pyw.is_file():
+        return [str(app_pyw), str(APP_SCRIPT)]
+    if navegador:
+        return [str(navegador), f"--app={CENTRAL_URL}"]
+    return None
+
+
+def marcar_abertura(chave: str, base: Optional[Path] = None) -> bool:
+    """Uma abertura por entrada no Windows: o mkdir é atômico, só o primeiro gatilho consegue. Apaga as antigas."""
+    base = base or (Path(os.environ.get("LOCALAPPDATA") or ROOT / "logs") / "JARVIS")
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        for antigo in base.glob("abriu-*"):
+            if antigo.name != f"abriu-{chave}":
+                try:
+                    antigo.rmdir()
+                except OSError:
+                    pass
+        (base / f"abriu-{chave}").mkdir()
+    except FileExistsError:
+        return False
+    except OSError:
+        return True  # sem onde marcar: abre (o app ainda tem a trava de instância única)
+    return True
+
+
+def front_up(timeout: float = 2.0) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", 5173), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def abrir_ao_entrar(chave: str, pref: Optional[str] = None, up=None, popen=None, sleep=time.sleep,
+                    navegador: Optional[Path] = None, espera_s: float = OPEN_WAIT_S) -> str:
+    """Depois de ligar o JARVIS ao entrar: espera ele responder e abre a escolha. Devolve o que aconteceu."""
+    pref = pref or preferencia_abrir()
+    if pref == "nada":
+        log.info("Ao entrar no Windows: nada a abrir (escolha do usuário).")
+        return "nada"
+    if shortcut_disabled():
+        return "desativado"
+    if not marcar_abertura(chave):
+        log.info("Ao entrar no Windows: outro gatilho já abriu %s.", pref)
+        return "ja-aberto"
+    up = up or (lambda: backend_up() and front_up())
+    tentativas = max(1, int(espera_s // 2))
+    while not up():
+        tentativas -= 1
+        if tentativas <= 0:
+            log.warning("Ao entrar no Windows: o JARVIS não respondeu a tempo; não abri %s.", pref)
+            return "sem-jarvis"
+        sleep(2)
+    cmd = comando_abrir(pref, navegador=navegador if navegador is not None else navegador_app())
+    if not cmd:
+        log.warning("Ao entrar no Windows: sem o app nem um navegador para abrir %s.", pref)
+        return "sem-programa"
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    (popen or subprocess.Popen)(cmd, cwd=str(ROOT), creationflags=flags, close_fds=True)  # noqa: S603 - lista fixa
+    log.info("Ao entrar no Windows: abri %s.", "o app com a ilha" if cmd[0].endswith("pythonw.exe") else "a central")
+    return pref
+
+
+def chave_entrada(boot: Optional[float], logon: Optional[float]) -> str:
+    """Identifica esta entrada no Windows (hora em que o explorer nasceu; senão, a do PC ligado)."""
+    return str(int(logon or boot or time.time() // 3600))
+
+
 def main(argv: list[str]) -> int:
     setup_logging()
     via = argv[argv.index("--via") + 1] if "--via" in argv and argv.index("--via") + 1 < len(argv) else ""
@@ -187,6 +297,7 @@ def main(argv: list[str]) -> int:
     via_run = via in ("run", "tarefa")
     label = "Tarefa agendada" if via == "tarefa" else "Gatilho reserva"
     called = "Tarefa agendada chamada" if via == "tarefa" else "Gatilho reserva chamado"
+    boot = logon = None
     if "--logon" in argv:
         boot, logon = logon_times()
         note = logon_note(time.time(), boot, logon)
@@ -202,16 +313,23 @@ def main(argv: list[str]) -> int:
             log.info("%s: o JARVIS já estava ligado ou ligando.", label)
             return 0
         log.warning("%s: ninguém ligou o JARVIS ao entrar no Windows; ligando por aqui.", label)
-        return 0 if start_hidden() else 1
+        if not start_hidden():
+            return 1
+        abrir_ao_entrar(chave_entrada(boot, logon))  # V9.6.2: quem ligou abre a escolha do usuário
+        return 0
     mode = mode_from_url(argv[argv.index("--url") + 1]) if "--url" in argv and argv.index("--url") + 1 < len(argv) else "site"
     if mode == "atualizar":  # V9.5.3: botão ⟳ ATUALIZAR E LIGAR da central
         log.info("Atualizando e ligando o JARVIS (botão da central).")
         return 0 if start_hidden(mode="atualizar") else 1
     if backend_up():
         log.info("O JARVIS já estava ligado.")
-        return 0
-    log.info("Ligando o JARVIS%s.", " (entrada no Windows)" if "--logon" in argv else "")
-    return 0 if start_hidden() else 1
+    else:
+        log.info("Ligando o JARVIS%s.", " (entrada no Windows)" if "--logon" in argv else "")
+        if not start_hidden():
+            return 1
+    if "--logon" in argv:
+        abrir_ao_entrar(chave_entrada(boot, logon))  # V9.6.2: só ao entrar no Windows (o botão do site não abre)
+    return 0
 
 
 if __name__ == "__main__":
