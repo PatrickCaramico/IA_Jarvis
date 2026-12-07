@@ -3,7 +3,7 @@ import asyncio
 
 import pytest
 
-from modules import cloud_sync, memory, memory_learn, prefs
+from modules import cloud_sync, memory, memory_learn, perfil_vivo, prefs
 from modules.quick_replies import _norm
 
 
@@ -28,12 +28,14 @@ def test_learns_durable_facts_without_repeating(fake_llm):
     calls = fake_llm('```json\n["Gosta de café sem açúcar", "Treina às 18h de segunda a sexta"]\n```')
     assert learn("eu sempre tomo café sem açúcar e treino às 18h de segunda a sexta") == [
         "Gosta de café sem açúcar", "Treina às 18h de segunda a sexta"]
-    assert all(f["source"] == "auto" for f in memory.get_memory()["facts"])
+    # V9.6.2: o que a IA aprende vai para o perfil vivo (com origem "conversa"), não mais para memoria.json
+    assert all(f["origem"]["como"] == "conversa" for f in perfil_vivo.facts())
+    assert memory.facts(50) == []
     # o que já sabe vai junto no pedido e não é guardado de novo
     fake_llm('["Gosta de café sem açúcar.", "A esposa se chama Ana"]')
     assert learn("minha esposa Ana também gosta de café") == ["A esposa se chama Ana"]
     assert "Gosta de café sem açúcar" in calls[0] or "Memórias que você já tem" in calls[0]
-    assert len(memory.facts(50)) == 3
+    assert len(perfil_vivo.facts()) == 3
 
 
 def test_only_tries_when_talking_about_himself(fake_llm):

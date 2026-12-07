@@ -58,6 +58,7 @@ _WRITABLE = (
     ("primeiro_uso", "_PATH", "primeiro_uso.json"),  # V9.6.2: primeiro uso guiado
     ("saude", "_PATH", "saude.json"),  # V9.6.2: Saúde do JARVIS (resumo diário)
     ("saude", "LOGS", "logs"),  # V9.6.2: os testes nunca leem os registros de verdade (ligar, guardião, jarvis.log)
+    ("perfil_vivo", "_PATH", "perfil_vivo.json"),  # V9.6.2: perfil vivo e memória proativa
 )
 # V8.11: arquivos das Skills (módulo completo, em backend/skills/)
 _WRITABLE_SKILLS = (
@@ -142,6 +143,9 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     # V9.6.2: o briefing não busca a imagem das notícias na internet durante os testes (os testes da prévia ligam)
     monkeypatch.setattr(news_preview, "ENABLED", False)
     news_preview.reset_for_tests()
+    from modules import perfil_vivo
+
+    perfil_vivo.reset_for_tests()  # V9.6.2: o "último fato anotado" (para o "não guarda mais isso") fica em memória
     modo_gravar.reset_for_tests()  # V9.4: cópia em memória das rotinas gravadas
     from skills.tela_jarvis import browser as tela_browser
 

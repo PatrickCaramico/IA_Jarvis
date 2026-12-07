@@ -60,6 +60,7 @@ PERSONAL_FILES: tuple[tuple[str, str, str], ...] = (
     ("wellbeing", "_PATH", "humor.json"),             # V6.7: registro de humor
     ("agents", "_PATH", "lugares.json"),              # V6.8: lugares do agente de rotas
     ("skills.onde_guardei", "_PATH", "objetos.json"),  # V9.6: onde cada pessoa guardou as coisas
+    ("perfil_vivo", "_PATH", "perfil_vivo.json"),     # V9.6.2: o que o JARVIS sabe de cada pessoa
 )
 
 _lock = threading.RLock()

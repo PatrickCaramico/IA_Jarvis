@@ -1,4 +1,4 @@
-# Branding Book do JARVIS (v3.2, atualizado na V9.6.2 em 07/12/2026: cartão de consulta com a resposta primeiro, transcrição desligada por padrão e coluna direita organizável; antes, em 04/12/2026: fechamento do dia em foco e fileira, e desbloquear não começa mais o briefing; antes, em 02/12/2026; antes, na V6.5.21 em 12/11/2026: fala não é mais confundida com palmas no bloqueio; microfone do bloqueio lembra se ficou ligado; o JARVIS se religa sozinho se cair; botão FUNDO na central e chat que recolhe sozinho; voz sem cortar o começo da frase; botão LIMPAR do chat; Área Limpa como smart display; entende melhor a voz e estilo Alexa; faixa do microfone acima dos botões do rodapé; botão BLOQUEAR e rodapé longe do selo do Netlify; escolher o navegador ao abrir sites; carimbo à esquerda e CELULAR à direita no bloqueio, Spotify com vinil e capa; atualização do app pelo instalador do Android; botão ÁUDIO e mini janela de respostas no bloqueio, sites em janela média; "modo bloqueio" por voz e atualização do app que conclui no celular; janela de pesquisa que fecha sozinha; painel CONTROLES ampliado, fixar comandos na tela inicial do celular e pesquisa enxuta no celular; entrada com frases variadas, pular/cancelar calam a voz no celular; ATUALIZAR APP também traz a central nova; briefing com voz e cards no mesmo ritmo; resumo da tarde ("boa tarde"), janela de notícias e notícias no celular; aviso de rede no app (Wi-Fi ou dados móveis); ouvido offline ("Jarvis" sem o navegador) e acesso de longe pelo PIN; temas de notícias no briefing (Marvel); voz mais natural, uma saudação só e barra de progresso; lista de compras, rotinas, digital, compartilhar e fora de casa; mini janelas de detalhes no bloqueio; fundo Universo, anel dourado, bloqueio completo e briefing no celular; voz no aparelho que pediu e atalhos do celular; agenda dos próximos dias e contagem regressiva; celular com voz, foto e aparelhos conectados; entrada sem repetição, janela do perfil e QR que abre o app; entrada direta para quem já usa, reconexão sozinha e central enxuta no celular)
+# Branding Book do JARVIS (v3.2, atualizado na V9.6.2 em 07/12/2026: tela "O que eu sei de você" e memória proativa; cartão de consulta com a resposta primeiro, transcrição desligada por padrão e coluna direita organizável; antes, em 04/12/2026: fechamento do dia em foco e fileira, e desbloquear não começa mais o briefing; antes, em 02/12/2026; antes, na V6.5.21 em 12/11/2026: fala não é mais confundida com palmas no bloqueio; microfone do bloqueio lembra se ficou ligado; o JARVIS se religa sozinho se cair; botão FUNDO na central e chat que recolhe sozinho; voz sem cortar o começo da frase; botão LIMPAR do chat; Área Limpa como smart display; entende melhor a voz e estilo Alexa; faixa do microfone acima dos botões do rodapé; botão BLOQUEAR e rodapé longe do selo do Netlify; escolher o navegador ao abrir sites; carimbo à esquerda e CELULAR à direita no bloqueio, Spotify com vinil e capa; atualização do app pelo instalador do Android; botão ÁUDIO e mini janela de respostas no bloqueio, sites em janela média; "modo bloqueio" por voz e atualização do app que conclui no celular; janela de pesquisa que fecha sozinha; painel CONTROLES ampliado, fixar comandos na tela inicial do celular e pesquisa enxuta no celular; entrada com frases variadas, pular/cancelar calam a voz no celular; ATUALIZAR APP também traz a central nova; briefing com voz e cards no mesmo ritmo; resumo da tarde ("boa tarde"), janela de notícias e notícias no celular; aviso de rede no app (Wi-Fi ou dados móveis); ouvido offline ("Jarvis" sem o navegador) e acesso de longe pelo PIN; temas de notícias no briefing (Marvel); voz mais natural, uma saudação só e barra de progresso; lista de compras, rotinas, digital, compartilhar e fora de casa; mini janelas de detalhes no bloqueio; fundo Universo, anel dourado, bloqueio completo e briefing no celular; voz no aparelho que pediu e atalhos do celular; agenda dos próximos dias e contagem regressiva; celular com voz, foto e aparelhos conectados; entrada sem repetição, janela do perfil e QR que abre o app; entrada direta para quem já usa, reconexão sozinha e central enxuta no celular)
 
 Versão aprovada do Branding Book proposto no plano da 4.2. Há também uma versão ilustrada e animada: abra `docs/branding-book.html` no navegador. Tudo aqui já está aplicado no projeto;
 no fim de cada seção há onde isso vive no código.
@@ -891,6 +891,34 @@ registros viraram um resumo de uma olhada: **Central de Agentes › aba 🩺 SA�
 - **No código:** `frontend/src/components/HealthPanel.jsx`, `utils/healthPanel.js`, `saude.css`,
   `backend/modules/saude.py`, `skills/saude_do_jarvis.py`, rota `/api/health/report`. Capturas em
   `docs/capturas/v9.6.2-saude/`.
+
+### "O que eu sei de você" e memória proativa (V9.6.2, 07/12)
+
+A Alexa não lembra de nada; o JARVIS lembra, mostra o que sabe e deixa o senhor corrigir. Antes, o aprendizado
+sozinho (V6.7.3) guardava frases soltas, sem categoria nem origem, e nada na tela mostrava isso.
+
+- **Configurações › 🧠 O que sei de você:** no mesmo vidro das outras seções (`Section` com aresta ciano, fundo preto
+  40%). No alto, o total ("O QUE EU SEI DE VOCÊ · 12 fatos"), a busca (sem acento) e o filtro de categoria. Uma seção
+  por categoria, com ícone e contagem: ☕ Gostos, 🗓️ Rotina, 👥 Pessoas, 📍 Lugares, 💼 Trabalho e estudo,
+  🤖 Preferências do JARVIS, 📝 Outros. Cada fato é uma linha de vidro: o texto em ciano claro e, embaixo (10 px), o
+  selo de confiança (**confirmado em 07/12** em verde · *quase certo* ciano · *provável* âmbar · *incerto* rosa) e a
+  origem ("o senhor pediu para anotar em 07/12: “…”", "aprendi numa conversa…", "escrito nesta tela…"); 🎂 nos
+  aniversários. Botões em pílula Orbitron 10 px: **✓ ESTÁ CERTO** (verde, só nos não confirmados), **EDITAR**,
+  **APAGAR** e **NÃO GUARDAR MAIS ISSO** (âmbar; pede "APAGAR E NÃO GUARDAR MAIS" em rosa antes de agir).
+  Embaixo: **ANOTAR ALGO SOBRE MIM**, **SUGESTÕES DO JARVIS** (interruptor + as pendências, "ligar pro dentista ·
+  há 3 dias · esperando"), **NÃO GUARDAR MAIS** (seção âmbar com **LIBERAR**) e as frases de voz.
+- **Voz (tom de mordomo, sempre honesta):** "Anotado em gostos, senhor: gosta de café sem açúcar." · "Eu já sabia,
+  senhor, e agora está confirmado: …" · "Pronto, senhor. Esqueci: …" · "Não achei isso no que sei do senhor. Nada
+  foi apagado." Senha e documento: "Senha, documento ou dado de banco eu não guardo na memória, senhor."
+- **Sugestão proativa:** o mesmo aviso (`alert`) das sugestões da rotina, uma frase e uma pergunta: "Senhor, na
+  semana passada o senhor falou em ligar pro dentista, e não achei lembrete nem tarefa disso. Quer que eu crie um
+  lembrete para amanhã às 09:00?". No máximo uma por hora, nunca em reunião, jogo ou gravação; "para de sugerir
+  isso" vale para sempre.
+- **Briefing:** as conexões do perfil entram na **Leitura JARVIS** com ícones próprios (🎂 aniversário chegando,
+  ⚽ jogo e compromisso, 🗓 rotina e agenda), sem cartão novo.
+- **Privacidade:** com a central bloqueada ou no modo visitante, nada disso aparece (nem na IA nem no briefing).
+- **No código:** `backend/modules/perfil_vivo.py`, `skills/perfil.py`, `skills/memoria_proativa.py`,
+  `routes/perfil.py`, `frontend/src/components/settings/PerfilSettings.jsx`, `utils/perfilVivo.js`.
 
 ## 7. Histórico de versões
 

@@ -218,6 +218,17 @@ def _build_prompt(user_text: str, *, routine: bool, frame: bool, camera_asked: b
     context = memory.prompt_context()
     if context:
         lines.append(context)
+    # V9.6.2: perfil vivo, um resumo curto (até 700 caracteres) e do que tem a ver com a frase. Vazio com a central
+    # bloqueada ou no modo visitante. Vai depois da nota de veracidade (grounding), que continua valendo.
+    try:
+        from modules import perfil_vivo
+
+        perfil = perfil_vivo.prompt_context(user_text)
+    except Exception:  # noqa: BLE001 - sem o perfil, a resposta sai como antes
+        log.exception("Perfil vivo indisponível no contexto da IA")
+        perfil = ""
+    if perfil:
+        lines.append(perfil)
     return "\n".join(lines)
 
 
