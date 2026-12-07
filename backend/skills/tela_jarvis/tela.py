@@ -113,6 +113,15 @@ def user_on_screen(mon: Optional[Monitor], own: bool, cursor: Optional[tuple[int
     return fg_monitor == mon.index
 
 
+def where_phrase(monitors_now: list[Monitor], chosen: int) -> str:
+    """Para o aviso de início: "a tela da direita", "o monitor 3", "uma janela à parte"."""
+    mon, own = pick_monitor(monitors_now, chosen)
+    if mon is None or not own:
+        return "uma janela à parte"
+    side = position_word(mon, monitors_now)
+    return f"a tela da {side}" if side in ("direita", "esquerda") else f"o monitor {mon.index}"
+
+
 # ------------------------------------------------------------------ Windows
 def screen_busy(chosen: int) -> bool:
     """Lê o PC agora: o senhor está usando o monitor do JARVIS? Na dúvida (fora do Windows, erro), diz que não."""

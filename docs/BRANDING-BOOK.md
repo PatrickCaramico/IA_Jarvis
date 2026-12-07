@@ -839,7 +839,11 @@ com brilho) e **Identificar as telas**, que mostra por 4 s um número grande em 
 na metade direita. Se o senhor estiver mexendo nesse monitor, o JARVIS não atrapalha: pesquisa em
 segundo plano (navegador minimizado, sem roubar o foco), o agente na central diz "pesquisa pronta, em segundo plano",
 a voz começa com "Pesquisa pronta, senhor." e o navegador só aparece quando o senhor pede ("mostra a pesquisa") ou
-quando a tela fica livre.
+quando a tela fica livre. Os avisos seguem o tom de mordomo: no início "Vou usar a tela da direita para pesquisar,
+senhor." (e o mesmo texto no agente 🖥️ da central); no fim "Pesquisa concluída, senhor.", a resposta, as fontes e
+"Salvei o resultado." (no agente: "pesquisa concluída · 3 fontes · salva"). A tela fecha sozinha depois de um minuto sem
+pedido novo, sem falar nada (o fim já foi dito). Depois, "o que você pesquisou sobre…" fala a resposta salva com a
+data ("hoje", "ontem", "em 05/12") e "reabre a última pesquisa" traz as fontes e o painel de volta.
 
 **No código:** `backend/skills/tela_jarvis/` (skills, navegador, monitores, leitura e painel),
 `scripts/identificar_telas.py`, `frontend/src/components/settings/JarvisScreenSettings.jsx`, `jarvisScreen.css` e

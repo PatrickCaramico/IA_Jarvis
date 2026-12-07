@@ -123,9 +123,9 @@ class FakeScreen:
 
         mp.setattr(browser, "activate", activate)
 
-        def close_browser():
+        def close_browser(keep_results=False):
             self.browser_closed, self.up, self.tabs = True, False, []
-            browser.forget()
+            browser.after_close(keep_results)
 
         mp.setattr(browser, "close_browser", close_browser)
 
@@ -210,6 +210,8 @@ def screen(real_skills, monkeypatch):
         return await real_execute(name, args, ctx, *a, **kw)
 
     monkeypatch.setattr(executor, "execute", spy)
+    fake.said = []
+    monkeypatch.setattr(tj, "_say", fake.said.append)  # aviso falado de início (sem voz de verdade no teste)
     return fake
 
 
@@ -399,7 +401,7 @@ def test_panel_is_text_only():
 def test_research_happy_path(screen):
     res = ask("pesquisa o preço do iPhone 16 na tela")
     assert res.ok, res.speech
-    assert res.speech.startswith(screen.answer)
+    assert res.speech.startswith("Pesquisa concluída, senhor. " + screen.answer)
     assert "Fontes na tela: apple.com, g1.globo.com e tecmundo.com.br." in res.speech
     assert screen.launches == 1
     # a janela foi para o monitor 2, maximizada
@@ -434,7 +436,7 @@ def test_page_down_is_skipped(screen):
     screen.down = {"g1.globo.com"}
     res = ask("pesquisa o preço do iPhone 16 na tela")
     assert res.ok
-    assert res.speech.endswith("Um dos sites não abriu.") and "g1.globo.com" not in res.speech
+    assert res.speech.endswith("Um dos sites não abriu. Salvei o resultado.") and "g1.globo.com" not in res.speech
     assert "g1.globo.com" not in screen.prompts[-1] and "tecmundo.com.br" in screen.prompts[-1]
     assert res.data["fora_do_ar"] == ["g1.globo.com"]
     assert "Fora do ar ou não abriu a tempo." in screen.panels[-1][1]
@@ -514,7 +516,7 @@ def test_follow_up_when_the_user_closed_the_window(screen):
     ask("pesquisa o preço do iPhone 16 na tela")
     screen.up = False  # o senhor fechou a janela no X
     res = ask("rola para baixo")
-    assert res.ok is False and res.speech == tj.CLOSED and not browser.session_active()
+    assert res.ok is False and "o resultado ficou salvo" in res.speech
     assert ask("fecha a tela do jarvis").speech == "A minha tela já está fechada, senhor."
 
 
@@ -553,7 +555,7 @@ def test_busy_rule():
 def test_free_screen_shows_the_browser_live(screen):
     screen.desk.idle = 1.0  # o senhor mexe agora, mas no monitor 1 (mouse e janela da frente lá)
     res = ask("pesquisa o preço do iPhone 16 na tela")
-    assert res.ok and not res.speech.startswith("Pesquisa pronta")
+    assert res.ok and screen.said == ["Vou usar a tela da direita para pesquisar, senhor."]
     assert screen.launched_minimized is False and not any(screen.background_tabs)
     assert screen.desk.moves == [(77, (1920, 0, 1920, 1040))] and screen.desk.maxed == [77]
     assert screen.activated[-1] == "T2" and not browser.SESSION["pending_show"]
@@ -564,7 +566,8 @@ def test_busy_screen_researches_in_the_background(screen):
     screen.desk.idle, screen.desk.cursor_at, screen.desk.fg = 0.5, (2500, 400), 9  # o senhor está no VS Code, no monitor 2
     res = ask("pesquisa o preço do iPhone 16 na tela")
     assert res.ok
-    assert res.speech.startswith("Pesquisa pronta, senhor. " + screen.answer)
+    assert res.speech.startswith("Pesquisa concluída, senhor. " + screen.answer)
+    assert screen.said == ["O senhor está usando a minha tela; vou pesquisar em segundo plano."]
     assert "diga mostra a pesquisa" in res.speech
     # sem roubar o foco: abriu minimizado, abas atrás, nada ativado, janela minimizada sem ativar, foco onde estava
     assert screen.launched_minimized is True and all(screen.background_tabs) and screen.background_tabs
@@ -589,3 +592,101 @@ def test_show_the_background_research_on_request(screen):
     res = ask("mostra a pesquisa")
     assert res.speech == "Aqui está a pesquisa, senhor." and screen.activated == ["T2"] and screen.desk.maxed == [77]
     assert not browser.SESSION["pending_show"]
+
+
+# ------------------------------------------------------------------ V9.6.2: avisa, salva e fecha
+def test_start_and_end_notices(screen):
+    res = ask("pesquisa o preço do iPhone 16 na tela")
+    assert screen.said == ["Vou usar a tela da direita para pesquisar, senhor."]
+    agent = [e["text"] for e in screen.events if e.get("type") == "agent"]
+    assert agent[0] == "Vou usar a tela da direita para pesquisar, senhor."
+    assert agent[-1] == "pesquisa concluída · 3 fontes · salva"
+    assert res.speech.startswith("Pesquisa concluída, senhor. ") and res.speech.endswith("Salvei o resultado.")
+    screen.desk._monitors = mons(1)
+    ask("pesquisa na tela iPhone 16 Pro")
+    assert screen.said[-1] == "Vou usar uma janela à parte para pesquisar, senhor."
+
+
+def test_result_is_saved_to_file_and_memory(screen):
+    from modules import memory_index
+
+    ask("pesquisa o preço do iPhone 16 na tela")
+    saved = tj.load_history()
+    assert len(saved) == 1 and saved[0]["pergunta"] == "o preço do iPhone 16" and saved[0]["resposta"] == screen.answer
+    assert [f["url"] for f in saved[0]["fontes"]] == ["https://www.apple.com/br/iphone-16/",
+                                                      "https://g1.globo.com/tecnologia/iphone-16-preco.ghtml",
+                                                      "https://www.tecmundo.com.br/iphone-16"]
+    assert all(f["trechos"] for f in saved[0]["fontes"])
+    hits = memory_index.search("iPhone 16 preço", kinds=["pesquisa"])
+    assert hits and hits[0]["title"] == "o preço do iPhone 16" and hits[0]["label"] == "Pesquisa"
+
+
+def test_screen_closes_after_a_quiet_minute_but_not_mid_conversation(screen, monkeypatch):
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(tj.time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(browser.time, "monotonic", lambda: clock["t"])
+    ask("pesquisa o preço do iPhone 16 na tela")
+    clock["t"] += 40
+    assert tj.maybe_close() is False  # ainda dentro do minuto
+    assert ask("abre o segundo resultado").ok  # pedido novo: o minuto recomeça
+    clock["t"] += 40
+    assert tj.maybe_close() is False and not screen.browser_closed
+    screen.desk.idle, screen.desk.cursor_at = 1.0, (2500, 300)  # o senhor está lendo/rolando na tela do JARVIS
+    clock["t"] += 30
+    assert tj.maybe_close() is False and not screen.browser_closed
+    screen.desk.idle = 60.0
+    clock["t"] += 20
+    assert tj.maybe_close() is True and screen.browser_closed  # monitor liberado
+    # logo depois, seguir na mesma pesquisa reabre a tela
+    assert browser.session_active() and match("abre o terceiro resultado")[0].name == "tela_jarvis_navegar"
+    res = ask("abre o terceiro resultado")
+    assert res.speech == "Abrindo o terceiro resultado, do tecmundo.com.br, senhor." and screen.up
+    assert screen.launches == 2 and screen.desk.maxed[-1] == 77
+    assert ask("rola para baixo").ok
+
+
+def test_scroll_after_close_explains(screen):
+    ask("pesquisa o preço do iPhone 16 na tela")
+    browser.close_browser(keep_results=True)
+    res = ask("rola para baixo")
+    assert res.ok is False and "reabre a última pesquisa" in res.speech
+
+
+def test_saved_research_phrases(real_skills):
+    cases = [
+        ("Jarvis, o que você pesquisou sobre o iPhone 16?", {"acao": "consultar", "tema": "o iphone 16"}),
+        ("o que você achou sobre a previsão do tempo", {"acao": "consultar", "tema": "a previsao do tempo"}),
+        ("reabre a última pesquisa", {"acao": "reabrir"}),
+        ("reabre a pesquisa sobre o dólar", {"acao": "reabrir", "tema": "o dolar"}),
+        ("quais pesquisas você fez?", {"acao": "listar"}),
+    ]
+    for phrase, args in cases:
+        hit = match(phrase)
+        assert hit and hit[0].name == "pesquisa_salva" and hit[1] == args, (phrase, hit and (hit[0].name, hit[1]))
+    assert match("o que eu falei sobre o dentista")[0].name != "pesquisa_salva"
+
+
+def test_what_did_you_research_and_reopen(screen):
+    assert ask("reabre a última pesquisa").speech == "Ainda não fiz pesquisas na minha tela, senhor."
+    ask("pesquisa o preço do iPhone 16 na tela")
+    screen.answer = "O Pro Max custa R$ 12.999, segundo a Apple."
+    ask("pesquisa na tela preço do Pro Max")
+    res = ask("o que você pesquisou sobre o iPhone 16?")
+    assert res.speech.startswith("Pesquisei sobre o preço do iPhone 16 hoje, senhor: O iPhone 16 custa")
+    assert "reabre a pesquisa sobre o preço do iPhone 16" in res.speech
+    assert res.data["fontes"][0]["value"] == "https://www.apple.com/br/iphone-16/"
+    assert ask("o que você pesquisou sobre carros elétricos").ok is False
+    # fechou tudo; reabrir a última traz as fontes salvas e o painel com a resposta, sem chamar a IA de novo
+    ask("fecha a tela do jarvis")
+    prompts = len(screen.prompts)
+    res = ask("reabre a última pesquisa")
+    assert res.speech == "Reabri a pesquisa sobre preço do Pro Max na minha tela, senhor."
+    assert screen.up and screen.desk.maxed[-1] == 77 and len(screen.prompts) == prompts
+    assert screen.answer in screen.panels[-1][1]
+    assert ask("quais pesquisas você fez?").speech == ("As últimas pesquisas foram: preço do Pro Max; "
+                                                        "o preço do iPhone 16.")
+
+
+def test_pages_that_do_not_talk_about_the_question(screen):
+    res = ask("pesquisa na tela previsão do tempo amanhã")  # as páginas falsas só falam do iPhone
+    assert res.ok is False and "não falam disso" in res.speech and screen.prompts == [] and tj.load_history() == []

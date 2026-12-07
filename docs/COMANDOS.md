@@ -846,9 +846,17 @@ fala a resposta. Com um monitor só, o navegador abre numa janela à parte, na m
 | "Resume essa página" | Com a tela do JARVIS em uso, resume a página que está nela. | `resumir_pagina` |
 | "Compara com a outra aba" | A IA diz no que as duas páginas concordam e no que diferem. | `tela_jarvis_comparar` |
 | "Mostra a pesquisa" / "mostra a tela do JARVIS" | Traz a pesquisa que ficou pronta em segundo plano (veja abaixo). | `tela_jarvis_navegar` |
+| "O que você pesquisou sobre o iPhone 16?" | Fala a resposta salva, de quando foi e as fontes (procura também na memória pesquisável). | `pesquisa_salva` |
+| "Reabre a última pesquisa" / "reabre a pesquisa sobre o dólar" / "quais pesquisas você fez?" | Abre de novo as fontes salvas na tela do JARVIS, com o painel e a resposta (sem pesquisar de novo), ou lista as últimas. | `pesquisa_salva` |
 | "Usa a tela da direita" / "usa o monitor 2" / "usa a outra tela" | Escolhe o monitor da tela do JARVIS (se ela estiver aberta, muda de lugar na hora). | `tela_jarvis` |
 | "Identifica as telas" / "qual é a sua tela?" | Mostra o número grande em cada monitor por 4 segundos (a tela do JARVIS em destaque) ou diz qual é. | `tela_jarvis` |
 | "Faz toda pesquisa na tela" / "para de pesquisar na tela" | Liga ou desliga: com ligado, "pesquisa…" sempre vai para a tela (pesquisa profunda, YouTube, anotações e arquivos continuam com as funções deles). | `tela_jarvis` |
+
+**Avisos, resultado salvo e tela que se fecha:** ao começar, ele diz onde vai pesquisar ("Vou usar a tela da direita
+para pesquisar, senhor.", também no agente da central). No fim: "Pesquisa concluída, senhor." com a resposta, as fontes
+e "Salvei o resultado." A pergunta, a resposta, os trechos e os links ficam em `data/pesquisas_tela.json` (últimas 60) e
+na memória pesquisável. O navegador fecha sozinho depois de 1 minuto sem pedido novo sobre a pesquisa (se o senhor
+estiver mexendo nessa tela, ele espera), liberando o monitor; "abre o segundo resultado" logo depois reabre a tela.
 
 **Sem atrapalhar:** se o senhor estiver mexendo no monitor do JARVIS na hora do pedido (mouse ou janela da frente
 nele, com tecla ou mouse nos últimos 8 segundos; com um monitor só, qualquer uso recente), a pesquisa roda em segundo

@@ -209,8 +209,10 @@ def pick_snippets(items: list[str], query: str, k: int = SNIPPETS_PER_PAGE) -> l
         score = sum(1 for w in words if w in n)
         scored.append((score, i, p))
     best = [t for t in sorted(scored, key=lambda t: (-t[0], t[1])) if t[0] > 0][:k]
-    if not best:
+    if not best and not words:  # pergunta sem palavra que conte: o começo da página
         best = [(0, i, p) for i, p in enumerate(items[:k])]
+    # V9.6.2: página sem nenhum parágrafo sobre a pergunta fica sem trechos (antes, o começo dela entrava como fonte;
+    # no teste real, um trecho sobre esqui entrou na previsão do tempo)
     return [_cut(p) for _, _, p in sorted(best, key=lambda t: t[1])]
 
 

@@ -196,8 +196,11 @@ class WindowsDesktop:
         "Sempre por cima" e volta ao normal, com SWP_NOACTIVATE: o Windows não deixa um programa em segundo plano
         tomar a frente com SetForegroundWindow, e roubar o foco atrapalharia quem digita no outro monitor."""
         flags = 0x0001 | 0x0002 | 0x0010  # NOSIZE | NOMOVE | NOACTIVATE
-        self.u.SetWindowPos(hwnd, -1, 0, 0, 0, 0, flags)  # HWND_TOPMOST
-        self.u.SetWindowPos(hwnd, -2, 0, 0, 0, 0, flags)  # HWND_NOTOPMOST
+        # HWND_TOPMOST (-1) e HWND_NOTOPMOST (-2) têm de ir como ponteiro: um int de 32 bits no Windows de 64 bits
+        # vira um endereço inválido e o Windows ignora (no teste real, a janela ficou atrás do app da frente)
+        top, not_top = self.wt.HWND(-1 & 0xFFFFFFFFFFFFFFFF), self.wt.HWND(-2 & 0xFFFFFFFFFFFFFFFF)
+        self.u.SetWindowPos(hwnd, top, 0, 0, 0, 0, flags)
+        self.u.SetWindowPos(hwnd, not_top, 0, 0, 0, 0, flags)
 
     def maximize(self, hwnd: int) -> None:
         self.u.ShowWindow(hwnd, 3)  # SW_MAXIMIZE

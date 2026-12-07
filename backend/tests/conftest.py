@@ -74,6 +74,7 @@ _WRITABLE_SKILLS = (
     ("core.missions.state", "_PATH", "missoes_jarvis.json"),  # V9.6.2: Missões do JARVIS (motor no core)
     ("skills.panorama_mercado", "_PATH", "mercado.json"),  # V9.6.2
     ("skills.tela_jarvis", "_PATH", "tela_jarvis.json"),  # V9.6.2: tela do JARVIS (monitor, toda pesquisa)
+    ("skills.tela_jarvis", "_HIST_PATH", "pesquisas_tela.json"),  # V9.6.2: pesquisas salvas da tela do JARVIS
     ("skills.tela_jarvis.browser", "PROFILE_DIR", "chrome_jarvis_tela"),  # V9.6.2: perfil do navegador dela
 )
 

@@ -25,8 +25,10 @@ log = logging.getLogger("jarvis.memory_index")
 
 _DB_PATH = settings.DATA_DIR / "memoria_busca.db"
 MAX_CONVERSAS = 20000  # ~anos de conversa; o arquivo fica pequeno (texto puro)
-KINDS = ("conversa", "memoria", "tarefa", "lembrete", "copiado")
-KIND_LABEL = {"conversa": "Conversa", "memoria": "Memória", "tarefa": "Tarefa", "lembrete": "Lembrete", "copiado": "Copiado"}
+# V9.6.2: "pesquisa" = resultado salvo da tela do JARVIS (pergunta, resposta e fontes; skills/tela_jarvis)
+KINDS = ("conversa", "memoria", "tarefa", "lembrete", "copiado", "pesquisa")
+KIND_LABEL = {"conversa": "Conversa", "memoria": "Memória", "tarefa": "Tarefa", "lembrete": "Lembrete", "copiado": "Copiado",
+              "pesquisa": "Pesquisa"}
 _lock = threading.Lock()
 
 

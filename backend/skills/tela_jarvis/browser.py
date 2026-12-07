@@ -43,7 +43,7 @@ _PROFILE_PREFS = {
 
 # Estado da conversa com a tela (em memória; morre com o backend, como a própria janela)
 SESSION: dict = {"open": False, "last_use": 0.0, "pid": None, "query": "", "results": [], "result_tabs": {},
-                 "search_tab": None, "focus": [], "panel": None, "pending_show": 0.0}
+                 "search_tab": None, "focus": [], "panel": None, "pending_show": 0.0, "close_at": 0.0}
 
 
 def _url(path: str) -> str:
@@ -56,13 +56,17 @@ def touch() -> None:
 
 
 def session_active() -> bool:
-    """Sem rede (roda dentro do reconhecedor de frases): só o que a memória sabe."""
-    return bool(SESSION["open"]) and time.monotonic() - SESSION["last_use"] < SESSION_TTL_S
+    """Sem rede (roda dentro do reconhecedor de frases): só o que a memória sabe.
+
+    V9.6.2: vale também logo depois de a tela fechar sozinha no fim da pesquisa (os resultados ficam guardados), para
+    "abre o segundo resultado" reabrir a tela em vez de cair em outra função."""
+    recent = time.monotonic() - SESSION["last_use"] < SESSION_TTL_S
+    return recent and (bool(SESSION["open"]) or bool(SESSION["results"]))
 
 
 def forget() -> None:
     SESSION.update(open=False, last_use=0.0, query="", results=[], result_tabs={}, search_tab=None, focus=[],
-                   panel=None, pending_show=0.0)
+                   panel=None, pending_show=0.0, close_at=0.0)
 
 
 def focused_tab() -> Optional[dict]:
@@ -191,14 +195,24 @@ def page_down(tab: dict) -> bool:
     return href.startswith(("chrome-error://", "edge-error://")) or href in ("", "about:blank")
 
 
-def close_browser() -> None:
-    """Fecha a janela inteira do navegador do JARVIS (Browser.close)."""
+def close_browser(keep_results: bool = False) -> None:
+    """Fecha a janela inteira do navegador do JARVIS (Browser.close).
+
+    keep_results=True (V9.6.2, fim da pesquisa): libera o monitor mas guarda pergunta, resultados e painel, para
+    "abre o segundo resultado" reabrir a tela logo depois."""
     try:
         ver = requests.get(_url("/json/version"), timeout=HTTP_TIMEOUT_S).json()
         _send(ver["webSocketDebuggerUrl"], "Browser.close", timeout=3)
     except (requests.RequestException, ValueError, KeyError, OSError, TimeoutError, BrowserError):
         log.info("Tela do JARVIS: Browser.close não respondeu (provavelmente já fechou)")
-    forget()
+    after_close(keep_results)
+
+
+def after_close(keep_results: bool) -> None:
+    if keep_results:
+        SESSION.update(open=False, result_tabs={}, search_tab=None, focus=[], pending_show=0.0, close_at=0.0)
+    else:
+        forget()
 
 
 # ------------------------------------------------------------------ abrir
