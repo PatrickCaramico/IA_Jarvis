@@ -45,11 +45,20 @@ def page_with(mutate) -> str:
     return head + json.dumps(obj, ensure_ascii=False) + raw[end:]
 
 
+def _confirm(obj):
+    obj["match"]["squads"]["isConfirmed"] = True
+
+
+# V9.6.2: a página salva (1 h antes do jogo) traz a escalação PROVÁVEL (isConfirmed = false). Os testes do caminho feliz
+# usam a mesma página com a marca de oficial; o caso da provável está em test_torcedor_oficial_962.py.
+OFFICIAL = page_with(_confirm)
+
+
 class Ge:
     """O ge falso: responde a agenda e a página do jogo; `down` = fora do ar."""
 
     def __init__(self):
-        self.page = PAGE
+        self.page = OFFICIAL
         self.agenda = AGENDA
         self.down = False
         self.calls = []
@@ -141,7 +150,7 @@ def test_card_with_bench_and_without_formation():
     lineup = esc.parse_lineup(page_with(add_bench), "palmeiras", "Palmeiras")
     data = esc.card(lineup)["data"]
     rows = {r["label"]: r["value"] for r in data["rows"]}
-    assert data["tag"] == "ESCALAÇÃO · PALMEIRAS" and "x Coritiba" in data["source"] and "21h30" in data["source"]
+    assert data["tag"] == "ESCALAÇÃO OFICIAL · PALMEIRAS" and "x Coritiba" in data["source"] and "21h30" in data["source"]
     assert rows["Reservas"] == "Weverton (21), Flaco López (42)"
     assert rows["Goleiro"] == "Marcelo Lomba (14)" and rows["Técnico"] == "Abel Ferreira"
     assert "Esquema" not in rows and "Defesa" in rows and "Ataque" in rows  # sem esquema: agrupa pela posição
@@ -196,7 +205,7 @@ def test_voice_lineup_out(ge):
 def test_voice_not_out_yet(ge):
     ge.page = page_without_lineup()
     res = run(router.try_fast_path("já saiu a escalação?"))
-    assert res.speech == "A escalação do Palmeiras ainda não saiu, senhor. Eu aviso quando sair."
+    assert res.speech == "A escalação oficial ainda não saiu, senhor. Eu aviso quando sair."
     assert not res.cards and not esc.already_announced("palmeiras", DAY)
 
 
@@ -228,7 +237,7 @@ def test_watcher_announces_once(ge):
     assert ge.announced == []
     assert run(esc.check_once(NOW)) == "wait"  # não volta ao site antes de 5 min
     esc._last_check.clear()  # passaram os 5 min
-    ge.page = PAGE
+    ge.page = OFFICIAL
     assert run(esc.check_once(NOW)) == "out"
     assert len(ge.announced) == 1 and ge.announced[0]["coach"] == "Abel Ferreira"
     esc._last_check.clear()

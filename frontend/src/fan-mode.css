@@ -306,6 +306,11 @@
 .flp-next { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.25); font-size: 0.85rem; }
 .flp-next-l { grid-row: span 2; align-self: center; font-family: "Orbitron", sans-serif; font-size: 0.48rem; letter-spacing: 0.18em; color: #6ee7b7; }
 .flp-next-d { font-size: 0.72rem; color: rgba(209, 250, 229, 0.65); }
+/* V9.6.2: dado velho aparece como velho ("atualizado há 2 h"), em âmbar, e o painel perde o brilho de "agora". */
+.flp-stale { align-self: center; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(120, 53, 15, 0.35); color: #fcd34d; font-family: "Orbitron", sans-serif; font-size: 0.5rem; letter-spacing: 0.14em;
+  text-transform: uppercase; }
+.flp-root.is-stale .flp-count strong { opacity: 0.6; }
 .flp-src { align-self: flex-end; font-family: "Orbitron", sans-serif; font-size: 0.42rem; letter-spacing: 0.16em; color: rgba(209, 250, 229, 0.45); }
 
 /* Telas largas: o painel vira a coluna da esquerda, na altura do orbe */

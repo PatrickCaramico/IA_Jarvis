@@ -39,6 +39,11 @@ GOOGLE_NEWS_RSS = "https://news.google.com/rss/search?q={q}&hl=pt-BR&gl=BR&ceid=
 BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
 SCHEDULE_TTL = timedelta(hours=6)   # agenda completa
+# V9.6.2: no dia do jogo a agenda é reconsultada a cada hora (horário mudado, jogo adiado); antes eram 6 h o dia todo.
+MATCHDAY_SCHEDULE_TTL = timedelta(hours=1)
+# V9.6.2: o jogo de hoje já encerrado fica na tela (com o placar) até 4 h depois do início; depois dá lugar ao próximo.
+# Antes ele ficava o dia inteiro, e a tela de bloqueio seguia mostrando o jogo da tarde à noite.
+FINISHED_KEEP = timedelta(hours=4)
 LIVE_TTL = timedelta(seconds=50)    # placar durante o jogo
 DETAILS_TTL = timedelta(minutes=10) # escudos, tabela e estatísticas no resto do dia de jogo
 GOOGLE_TTL = timedelta(minutes=30)  # confirmação pelo Google Notícias
@@ -405,6 +410,11 @@ def _matches(cache: dict, team_key: str) -> list[dict[str, Any]]:
     return list(((cache.get("schedule") or {}).get(team_key) or {}).get("matches") or [])
 
 
+def _has_match_today(matches: list[dict[str, Any]], now: datetime) -> bool:
+    return any((dt := _parse_dt(m.get("date"))) is not None and dt.date() == now.date()
+               and m.get("status") != "postponed" for m in matches)
+
+
 def _in_live_window(match: dict[str, Any], now: datetime) -> bool:
     dt = _parse_dt(match.get("date"))
     if not dt or match.get("status") in {"finished", "postponed"} or not match.get("espn_event_id"):
@@ -426,7 +436,8 @@ def refresh(team_key: str = "palmeiras", force: bool = False) -> dict[str, Any]:
         now = _now_sp()
         schedule_attempted = False
 
-        if espn_id and (force or _stale(sched.get("fetched_at"), SCHEDULE_TTL)):
+        sched_ttl = MATCHDAY_SCHEDULE_TTL if _has_match_today(sched.get("matches") or [], now) else SCHEDULE_TTL
+        if espn_id and (force or _stale(sched.get("fetched_at"), sched_ttl)):
             schedule_attempted = True
             try:
                 matches = _fetch_espn_schedule(espn_id)
@@ -506,7 +517,9 @@ def _pick_match(matches: list[dict], now: datetime) -> Optional[dict]:
     live = [m for m in matches if m.get("status") == "live" and _in_live_window(m, now)]
     if live:
         return live[0]
-    today = [m for m in matches if (_parse_dt(m.get("date")) or now).date() == now.date() and m.get("status") != "postponed"]
+    # V9.6.2: o de hoje sai da tela FINISHED_KEEP depois do início (já acabou há umas 2 h) e entra o próximo.
+    today = [m for m in matches if (_parse_dt(m.get("date")) or now).date() == now.date() and m.get("status") != "postponed"
+             and now <= (_parse_dt(m.get("date")) or now) + FINISHED_KEEP]
     if today:
         return today[0]
     upcoming = [m for m in matches if (_parse_dt(m.get("date")) or now) > now and m.get("status") == "scheduled"]
@@ -544,6 +557,8 @@ def get_current_or_next_match(team_key: str = "palmeiras") -> Dict[str, Any]:
     sources = ["espn"] if match else []
 
     sched = ((cache.get("schedule") or {}).get(team_key)) or {}
+    # V9.6.2: quando a fonte foi consultada pela última vez (a central mostra "atualizado há X" se ficou velho).
+    updated_at = sched.get("fetched_at")
     # V5: com a agenda da ESPN em dia (ela traz todas as competições do time principal), o Google
     # Notícias só confirma; não inventa jogo. Ele vira reserva apenas com a ESPN fora do ar.
     espn_fresh = bool(sched.get("matches")) and not _stale(sched.get("fetched_at"), ESPN_TRUST_TTL)
@@ -569,6 +584,7 @@ def get_current_or_next_match(team_key: str = "palmeiras") -> Dict[str, Any]:
             "minute": None,
         }
         sources = ["google_news"]
+        updated_at = google.get("checked_at")
 
     if not match:
         return {
@@ -588,6 +604,8 @@ def get_current_or_next_match(team_key: str = "palmeiras") -> Dict[str, Any]:
             "time_known": False,
             "source": "sem_dados",
             "sources": [],
+            "updated_at": updated_at,
+            "estimated": False,
         }
 
     match_dt = _parse_dt(match.get("date")) or now
@@ -595,11 +613,18 @@ def get_current_or_next_match(team_key: str = "palmeiras") -> Dict[str, Any]:
     status = match.get("status", "scheduled")
     minute = match.get("minute")
     time_known = match.get("time_known", True)
+    # V9.6.2: a última leitura do placar conta como atualização (é o que vale no dia do jogo).
+    checked = _parse_dt(match.get("live_checked_at"))
+    if checked and (_parse_dt(updated_at) is None or checked > _parse_dt(updated_at)):
+        updated_at = match.get("live_checked_at")
+    estimated = False
     if status == "live" and now > match_dt + LIVE_WINDOW_AFTER:
-        status, minute = "finished", "Fim"
-    # Sem placar ao vivo recente (ESPN fora): estima pelo horário.
+        status, minute, estimated = "finished", "Fim", True
+    # Sem placar ao vivo recente (ESPN fora): estima pelo horário. V9.6.2: marcado como estimado, para a central
+    # não mostrar o 0 x 0 guardado como se fosse o placar de verdade.
     if status == "scheduled" and time_known and total_seconds <= 0 and _stale(match.get("live_checked_at"), timedelta(minutes=5)):
         elapsed = -total_seconds
+        estimated = True
         if elapsed <= 2 * 3600:
             status, minute = "live", f"{min(90, max(1, elapsed // 60))}'"
         else:
@@ -624,6 +649,8 @@ def get_current_or_next_match(team_key: str = "palmeiras") -> Dict[str, Any]:
         "sources": sources,
         "logos": match.get("logos") or {},
         "details": match.get("details"),
+        "updated_at": updated_at,
+        "estimated": estimated,
     }
 
 

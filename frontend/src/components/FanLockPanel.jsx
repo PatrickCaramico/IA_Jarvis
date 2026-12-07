@@ -2,11 +2,14 @@ import { useState } from "react";
 import useNow from "../hooks/useNow.js";
 import useFanMatch, { matchLogoUrl, matchSides, matchTime } from "../hooks/useFanMatch.js";
 import { API_URL, getJarvisToken } from "../utils/api.js";
+import { fanPhase, freshness, phaseTag } from "../utils/fanClock.js";
 
 // V4.4: painel do jogo na tela de bloqueio (Modo Torcedor). Só dados públicos do jogo (ESPN e
 // Google Notícias, sem IA), então pode aparecer com a central bloqueada.
 // Antes do jogo: contagem e próximos jogos. Durante: placar, tempo, gols e estatísticas.
 // Depois: resultado e o próximo jogo.
+// V9.6.2: fase, contagem e rótulo calculados aqui a cada segundo (utils/fanClock.js), não pelo texto pronto do
+// backend; placar estimado não aparece como real; dado velho mostra "atualizado há X".
 
 function minuteNumber(minute) {
   const m = String(minute || "").match(/^(\d+)(?:'?\s*\+\s*(\d+))?/);
@@ -48,42 +51,39 @@ function eventLabel(e) {
 }
 
 export default function FanLockPanel({ api, refreshKey = 0 }) {
-  const { match, team, upcoming } = useFanMatch(api, true, refreshKey);
+  const { match, team, upcoming, receivedAt } = useFanMatch(api, true, refreshKey);
   const now = useNow(true);
   if (!match || match.status === "unknown") return null;
+  const clock = fanPhase(match, now);
+  const fresh = freshness(match, now, receivedAt);
 
   const teamName = team?.name || "Palmeiras";
   const s = matchSides(match, teamName);
-  const live = match.status === "live";
-  const half = live && match.minute === "Intervalo";
-  const done = match.status === "finished";
+  const live = clock.phase === "live";
+  const half = live && !clock.estimated && match.minute === "Intervalo";
+  const done = clock.phase === "done";
   const today = match.is_match_day;
   const homeLogo = matchLogoUrl(match, s.homeLogoSide, { base: API_URL, token: getJarvisToken() });
   const awayLogo = matchLogoUrl(match, s.awayLogoSide, { base: API_URL, token: getJarvisToken() });
   const details = match.details || {};
   const stats = details.stats;
   const events = (details.events || []).filter((e) => e.kind !== "own_goal" || e.player);
-  const minute = minuteNumber(match.minute);
+  const minute = clock.estimated ? null : minuteNumber(match.minute);
   const progress = half ? 50 : minute != null ? Math.min(100, (minute / 90) * 100) : done ? 100 : 0;
   const standing = details.standing;
 
-  let tag;
-  if (half) tag = "INTERVALO";
-  else if (live) tag = `AO VIVO · ${match.minute || ""}`;
-  else if (done) tag = "FIM DE JOGO";
-  else if (today) tag = `HOJE · ${matchTime(match)}`;
-  else tag = "PRÓXIMO JOGO";
+  const tag = phaseTag(match, now, matchTime(match));
 
   const ours = s.weAreHome ? s.homeScore : s.awayScore;
   const theirs = s.weAreHome ? s.awayScore : s.homeScore;
-  const result = done ? (ours > theirs ? "VITÓRIA" : ours === theirs ? "EMPATE" : "DERROTA") : null;
+  const result = done && !clock.estimated ? (ours > theirs ? "VITÓRIA" : ours === theirs ? "EMPATE" : "DERROTA") : null;
   const next = upcoming?.[0];
-  const showScore = live || done;
-  const kickoff = new Date(match.date);
-  const minsToKick = Math.round((kickoff - now) / 60000);
+  // Placar só o confirmado pela fonte; o estimado (dado de antes do jogo) fica como "a confirmar".
+  const showScore = (live || done) && !clock.estimated;
+  const minsToKick = clock.minsLeft;
 
   return (
-    <aside className={`flp-root ${live ? "is-live" : ""} ${done ? "is-done" : ""}`} aria-label="Jogo do Palmeiras" role="status" aria-live="polite">
+    <aside className={`flp-root ${live ? "is-live" : ""} ${done ? "is-done" : ""} ${fresh.stale ? "is-stale" : ""}`} aria-label="Jogo do Palmeiras" role="status" aria-live="polite">
       <header className="flp-head">
         <span className="flp-tag">{tag}</span>
         <span className="flp-comp">{match.competition}</span>
@@ -108,7 +108,7 @@ export default function FanLockPanel({ api, refreshKey = 0 }) {
         </div>
       </div>
 
-      {live && (
+      {live && !clock.estimated && (
         <div className="flp-clock" aria-label={`Tempo de jogo: ${match.minute}`}>
           <div className="flp-clock-bar"><i style={{ width: `${progress}%` }} /><b aria-hidden="true" /></div>
           <div className="flp-clock-l"><span>0'</span><span>INT</span><span>90'</span></div>
@@ -117,15 +117,21 @@ export default function FanLockPanel({ api, refreshKey = 0 }) {
 
       {!showScore && (
         <div className="flp-count">
-          {today && match.time_known && minsToKick > 0 ? (
+          {clock.phase === "pre" && today && minsToKick > 0 ? (
             <>
               <strong>{minsToKick >= 60 ? `${Math.floor(minsToKick / 60)}h ${String(minsToKick % 60).padStart(2, "0")}` : `${minsToKick} min`}</strong>
               <span>para a bola rolar</span>
             </>
           ) : (
-            <span>{match.countdown}</span>
+            <span>{clock.phase === "pre" ? clock.countdown : clock.phase === "live" ? "Placar ainda não confirmado" : "Placar a confirmar"}</span>
           )}
         </div>
+      )}
+
+      {fresh.stale && (
+        <span className="flp-stale" role="note" title="A fonte não respondeu desde então; o JARVIS segue tentando.">
+          {fresh.text}
+        </span>
       )}
 
       {events.length > 0 && (
