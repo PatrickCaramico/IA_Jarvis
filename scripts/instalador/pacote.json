@@ -11,7 +11,9 @@
     "backend/venv/",
     "frontend/dist/",
     "frontend/node_modules/",
-    "python/"
+    "python/",
+    "desktop/.venv/",
+    "desktop/jarvis.ico"
   ],
   "excluir": [
     ".git/",

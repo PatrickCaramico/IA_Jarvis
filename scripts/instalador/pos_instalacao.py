@@ -13,7 +13,9 @@ Etapas (cada uma anota em ``%LOCALAPPDATA%\\JARVIS\\instalacao.log``):
   3. interface: já vem montada no instalador; se faltar, baixa a pronta do site (scripts/prebuilt.py);
   4. ``instalacao.json`` (é o que faz a atualização ir pelo pacote, sem Git) e o manifesto do código;
   5. migração da pasta antiga, se o usuário pediu (scripts/instalador/migrar.py);
-  6. ligar com o Windows (os três gatilhos da V9.6.2, backend/modules/autostart.py), se o usuário pediu.
+  6. ligar com o Windows (os três gatilhos da V9.6.2, backend/modules/autostart.py), se o usuário pediu;
+  7. o app do Windows com a ilha (desktop/jarvis_desktop.py): o ambiente dele (``desktop/.venv``, com o pywebview)
+     e o ícone. O atalho "JARVIS" do Menu Iniciar abre o app (não o site).
 Sai com 0 se o JARVIS ficou pronto para ligar; 1 se uma etapa essencial (1 ou 2) falhou.
 """
 from __future__ import annotations
@@ -82,16 +84,16 @@ def _modulo(path: Path, nome: str):
 # --------------------------------------------------------------------------- etapas
 def criar_ambiente(app: Path, python: Path) -> bool:
     if venv_python(app).is_file():
-        anotar("1/6 ambiente Python: já existe")
+        anotar("1/7 ambiente Python: já existe")
         return True
-    anotar("1/6 criando o ambiente Python")
+    anotar("1/7 criando o ambiente Python")
     return rodar([str(python), "-m", "venv", str(app / "backend" / "venv")])
 
 
 def instalar_bibliotecas(app: Path, rodas: Optional[Path] = None) -> bool:
     req = app / "backend" / "requirements.txt"
     py = str(venv_python(app))
-    anotar("2/6 instalando as bibliotecas (pode levar alguns minutos)")
+    anotar("2/7 instalando as bibliotecas (pode levar alguns minutos)")
     base = [py, "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "-r", str(req)]
     ok = False
     if rodas and rodas.is_dir() and any(rodas.iterdir()):
@@ -107,14 +109,14 @@ def instalar_bibliotecas(app: Path, rodas: Optional[Path] = None) -> bool:
 
 def garantir_interface(app: Path) -> bool:
     if (app / "frontend" / "dist" / "index.html").is_file():
-        anotar("3/6 interface: já veio pronta")
+        anotar("3/7 interface: já veio pronta")
         return True
-    anotar("3/6 baixando a interface pronta do site")
+    anotar("3/7 baixando a interface pronta do site")
     return rodar([str(venv_python(app)), str(app / "scripts" / "prebuilt.py"), str(app / "frontend")])
 
 
 def marcar_instalacao(app: Path, python: Path) -> None:
-    anotar("4/6 anotando a instalação")
+    anotar("4/7 anotando a instalação")
     import re
 
     try:
@@ -134,17 +136,39 @@ def marcar_instalacao(app: Path, python: Path) -> None:
 
 
 def migrar_de(app: Path, origem: Path) -> bool:
-    anotar(f"5/6 trazendo os dados de {origem}")
+    anotar(f"5/7 trazendo os dados de {origem}")
     return rodar([str(venv_python(app)), str(app / "scripts" / "instalador" / "migrar.py"),
                   "--origem", str(origem), "--destino", str(app)], timeout=STEP_TIMEOUT_S)
 
 
 def ligar_com_windows(app: Path, ligar: bool) -> bool:
     acao = "instalar" if ligar else "status"
-    anotar(f"6/6 ligar junto com o Windows: {'sim' if ligar else 'não'}")
+    anotar(f"6/7 ligar junto com o Windows: {'sim' if ligar else 'não'}")
     if not ligar:
         return True
     return rodar([str(venv_python(app)), str(app / "backend" / "modules" / "autostart.py"), acao])
+
+
+APP_LIBS = ("pywebview==5.3.2", "pillow==11.0.0")  # as mesmas do scripts/desktop/build_exe.ps1
+
+
+def instalar_app(app: Path, python: Path, rodas: Optional[Path] = None) -> bool:
+    """O app com a ilha: ambiente próprio (como o Gerar-App-Windows.bat) e o ícone do atalho."""
+    desk = app / "desktop"
+    vpy = desk / ".venv" / "Scripts" / ("python.exe" if os.name == "nt" else "python")
+    anotar("7/7 instalando o app do Windows com a ilha")
+    if not vpy.is_file() and not rodar([str(python), "-m", "venv", str(desk / ".venv")]):
+        return False
+    base = [str(vpy), "-m", "pip", "install", "--disable-pip-version-check", "--no-input", *APP_LIBS]
+    ok = bool(rodas and rodas.is_dir() and any(rodas.iterdir())
+              and rodar(base + ["--no-index", "--find-links", str(rodas)], timeout=PIP_TIMEOUT_S))
+    if not ok and not rodar(base, timeout=PIP_TIMEOUT_S):
+        return False
+    png, ico = app / "frontend" / "public" / "brand" / "avatar-512.png", desk / "jarvis.ico"
+    if png.is_file() and not ico.is_file():
+        rodar([str(vpy), "-c", "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2], "
+               "sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])", str(png), str(ico)])
+    return True
 
 
 def parar(app: Path) -> None:
@@ -206,9 +230,11 @@ def instalar(app: Path, python: Path, origem: Optional[Path], inicializacao: boo
             anotar("  tirando da inicialização os gatilhos da pasta antiga")
             rodar([str(venv_python(app)), str(app / "backend" / "modules" / "autostart.py"), "remover"])
     else:
-        anotar("5/6 migração: não pedida")
+        anotar("5/7 migração: não pedida")
     if not ligar_com_windows(app, inicializacao):
         anotar("AVISO: não consegui ligar junto com o Windows; dá para ligar em Configurações")
+    if not instalar_app(app, python, rodas):
+        anotar("AVISO: o app com a ilha não foi instalado (precisa de internet); a central abre no navegador")
     anotar("pronto")
     return 0
 

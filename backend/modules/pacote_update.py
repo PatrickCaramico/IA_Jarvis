@@ -46,7 +46,7 @@ REGRAS_PADRAO = {
     "repo": "PatrickCaramico/IA_Jarvis",
     "canal": "main",
     "preservar": ["data/", "logs/", ".env", "instalacao.json", ".atualizacao/", "backend/venv/", "frontend/dist/",
-                  "frontend/node_modules/", "python/"],
+                  "frontend/node_modules/", "python/", "desktop/.venv/", "desktop/jarvis.ico"],
     "excluir": [".git/", ".github/", ".claude/", "mobile/", "site/", "netlify/", "node_modules/", "tests/"],
 }
 

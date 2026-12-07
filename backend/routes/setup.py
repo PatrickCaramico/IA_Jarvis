@@ -39,6 +39,10 @@ class AppOAuthRequest(BaseModel):
     client_secret: str
 
 
+class AbrirRequest(BaseModel):
+    valor: str
+
+
 class RefazerRequest(BaseModel):
     passo: str | None = None
 
@@ -123,5 +127,21 @@ async def setup_concluir() -> dict:
 async def setup_refazer(req: RefazerRequest | None = None) -> dict:
     try:
         return await asyncio.to_thread(primeiro_uso.refazer, req.passo if req else None)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/api/setup/abrir-ao-entrar")
+async def setup_abrir_status() -> dict:
+    """V9.6.2: o que abre ao entrar no Windows (nada, a central ou o app com a ilha)."""
+    return await asyncio.to_thread(primeiro_uso.abrir_ao_entrar)
+
+
+@router.post("/api/setup/abrir-ao-entrar")
+async def setup_abrir(req: AbrirRequest, request: Request) -> dict:
+    if not runtime.is_local_conn(request):
+        raise HTTPException(status_code=403, detail="Isso só pode ser mudado no próprio PC.")
+    try:
+        return await asyncio.to_thread(primeiro_uso.salvar_abrir_ao_entrar, req.valor)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

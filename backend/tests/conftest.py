@@ -146,6 +146,12 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     from config import cofre
 
     monkeypatch.setattr(cofre, "_PATH", base / "cofre.json")
+    # V9.6.2: os testes do ligar_jarvis.main("--logon") nunca abrem o app/a central de verdade (nem esperam por eles)
+    import sys
+
+    ligar = sys.modules.get("ligar_jarvis")
+    if ligar is not None and hasattr(ligar, "abrir_ao_entrar"):
+        monkeypatch.setattr(ligar, "abrir_ao_entrar", lambda *a, **k: "teste")
     env_antes = {n: os.environ.get(n) for n in cofre.NOMES}
     yield
     for nome, valor in env_antes.items():

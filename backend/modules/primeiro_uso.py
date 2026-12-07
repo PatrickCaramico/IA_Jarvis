@@ -34,6 +34,10 @@ PASSOS = (
     ("celular", "Celular"),
 )
 ESTADOS = ("feito", "pulado", "pendente")
+# V9.6.2 (pedido do usuário): o que abre ao entrar no Windows, depois que o JARVIS liga (scripts/ligar_jarvis.py)
+ABRIR_OPCOES = {"nada": "Nada (o JARVIS liga em segundo plano)", "central": "A central, numa janela sem barra",
+                "app": "O app com a ilha (recomendado)"}
+APP_PYW = settings.BASE_DIR / "desktop" / ".venv" / "Scripts" / "pythonw.exe"
 TESTE_TIMEOUT_S = 10
 
 # Onde conseguir a chave (o link "onde consigo uma chave?") e o endereço usado no teste (lista de modelos: não gasta
@@ -150,6 +154,25 @@ def _torcedor_status() -> dict:
     return {"ligado": bool(p.get("fan_mode_enabled")), "time": p.get("fan_team") or "", "times": times}
 
 
+def abrir_ao_entrar() -> dict:
+    """V9.6.2: a opção "Ao entrar no Windows, abrir" e se o app com a ilha está instalado neste PC."""
+    from modules import prefs
+
+    valor = str(prefs.get_all().get("abrir_ao_entrar") or "app")
+    return {"valor": valor if valor in ABRIR_OPCOES else "app", "opcoes": ABRIR_OPCOES,
+            "app_instalado": APP_PYW.is_file()}
+
+
+def salvar_abrir_ao_entrar(valor: str) -> dict:
+    from modules import prefs
+
+    if valor not in ABRIR_OPCOES:
+        raise ValueError("Opção desconhecida.")
+    prefs.update({"abrir_ao_entrar": valor})
+    log.info("Ao entrar no Windows, abrir: %s", valor)
+    return abrir_ao_entrar()
+
+
 def _pronto(ia: dict) -> dict:
     from modules import face
 
@@ -202,6 +225,7 @@ def status() -> dict:
         "integracoes": _oauth_status(),
         "torcedor": _torcedor_status(),
         "celular": _celular_status(),
+        "abrir_ao_entrar": abrir_ao_entrar(),
         "cofre": {"guardadas": cofre.guardadas(), "no_env": segredos_no_env()},
     }
 

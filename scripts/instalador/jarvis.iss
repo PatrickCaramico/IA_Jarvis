@@ -63,20 +63,26 @@ Root: HKCU; Subkey: "Software\Classes\jarvis"; ValueType: string; ValueName: "UR
 Root: HKCU; Subkey: "Software\Classes\jarvis\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\python\pythonw.exe"" ""{app}\app\scripts\ligar_jarvis.py"" --url ""%1"""
 
 [Icons]
-Name: "{autoprograms}\JARVIS\JARVIS"; Filename: "{app}\app\Iniciar-JARVIS.bat"; WorkingDir: "{app}\app"; Flags: runminimized; Comment: "Liga o JARVIS e abre a central"
+; O atalho JARVIS abre o app com a ilha (o mesmo do Gerar-App-Windows.bat; o AppUserModelID casa com o do app, para
+; fixar na barra de tarefas). A central no navegador fica no atalho "JARVIS no navegador".
+Name: "{autoprograms}\JARVIS\JARVIS"; Filename: "{app}\app\desktop\.venv\Scripts\pythonw.exe"; Parameters: """{app}\app\desktop\jarvis_desktop.py"""; WorkingDir: "{app}\app\desktop"; IconFilename: "{app}\app\desktop\jarvis.ico"; AppUserModelID: "JARVIS.Assistente"; Comment: "JARVIS com a ilha"
+Name: "{autoprograms}\JARVIS\JARVIS no navegador"; Filename: "{app}\app\Iniciar-JARVIS.bat"; WorkingDir: "{app}\app"; Flags: runminimized; Comment: "Liga o JARVIS e abre a central no navegador"
 Name: "{autoprograms}\JARVIS\Parar o JARVIS"; Filename: "{app}\app\Parar-JARVIS.bat"; WorkingDir: "{app}\app"; Flags: runminimized
 Name: "{autoprograms}\JARVIS\Pasta dos dados do JARVIS"; Filename: "{app}\app\data"
 Name: "{autoprograms}\JARVIS\Desinstalar o JARVIS"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\JARVIS"; Filename: "{app}\app\Iniciar-JARVIS.bat"; WorkingDir: "{app}\app"; Flags: runminimized; Tasks: areadetrabalho
+Name: "{autodesktop}\JARVIS"; Filename: "{app}\app\desktop\.venv\Scripts\pythonw.exe"; Parameters: """{app}\app\desktop\jarvis_desktop.py"""; WorkingDir: "{app}\app\desktop"; IconFilename: "{app}\app\desktop\jarvis.ico"; AppUserModelID: "JARVIS.Assistente"; Tasks: areadetrabalho
 
 [Run]
-Filename: "{app}\app\Iniciar-JARVIS.bat"; WorkingDir: "{app}\app"; Description: "Abrir o JARVIS agora"; Flags: postinstall nowait skipifsilent runminimized
+Filename: "{app}\app\desktop\.venv\Scripts\pythonw.exe"; Parameters: """{app}\app\desktop\jarvis_desktop.py"""; WorkingDir: "{app}\app\desktop"; Description: "Abrir o JARVIS agora (o app com a ilha)"; Flags: postinstall nowait skipifsilent; Check: AppInstalado
+Filename: "{app}\app\Iniciar-JARVIS.bat"; WorkingDir: "{app}\app"; Description: "Abrir o JARVIS agora (no navegador)"; Flags: postinstall nowait skipifsilent runminimized; Check: not AppInstalado
 
 [UninstallRun]
 Filename: "{app}\python\python.exe"; Parameters: """{app}\app\scripts\instalador\pos_instalacao.py"" --app ""{app}\app"" --desinstalar"; Flags: runhidden waituntilterminated; RunOnceId: "DesligarJarvis"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\app\backend\venv"
+Type: filesandordirs; Name: "{app}\app\desktop\.venv"
+Type: files; Name: "{app}\app\desktop\jarvis.ico"
 Type: filesandordirs; Name: "{app}\app\frontend\dist"
 Type: filesandordirs; Name: "{app}\app\logs"
 Type: filesandordirs; Name: "{app}\app\.atualizacao"
@@ -196,6 +202,21 @@ begin
            ExpandConstant('{localappdata}\JARVIS\instalacao.log') + '). Confira a internet e rode o instalador ' +
            'de novo: seus dados não são apagados.', mbError, MB_OK);
   WizardForm.ProgressGauge.Style := npbstNormal;
+end;
+
+function AppInstalado(): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\app\desktop\.venv\Scripts\pythonw.exe'));
+end;
+
+{ O Windows não deixa um programa se fixar sozinho na barra de tarefas: a última tela ensina como. }
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpFinished then
+    WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
+      'Para fixar o JARVIS na barra de tarefas: abra o app, clique com o botão direito no ícone dele na barra e ' +
+      'escolha "Fixar na barra de tarefas". O que abre ao entrar no Windows (nada, a central ou o app com a ' +
+      'ilha) se escolhe na central, no primeiro uso ou em Configurações.';
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

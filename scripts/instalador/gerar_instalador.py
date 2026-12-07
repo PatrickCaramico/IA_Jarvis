@@ -134,7 +134,9 @@ def preparar_rodas(app: Path, destino: Path, python_versao: str) -> None:
     py_curta = "".join(python_versao.split(".")[:2])
     subprocess.run([sys.executable, "-m", "pip", "download", "--disable-pip-version-check", "--only-binary=:all:",
                     "--platform", "win_amd64", "--python-version", py_curta, "--implementation", "cp",
-                    "-r", str(app / "backend" / "requirements.txt"), "-d", str(destino)], check=True, timeout=1800)
+                    "-r", str(app / "backend" / "requirements.txt"), "-d", str(destino),
+                    "pywebview==5.3.2", "pillow==11.0.0"],  # V9.6.2: e as do app com a ilha
+                   check=True, timeout=1800)
 
 
 def achar_iscc(dado: str = "") -> Path | None:

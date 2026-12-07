@@ -445,3 +445,102 @@ def test_iniciar_so_pede_node_quando_vai_montar_a_interface():
     texto = bat.decode("ascii")
     assert 'if not exist "%FRONTEND%\\dist\\index.html" set "NEED_NODE=1"' in texto
     assert 'if defined NEED_NODE if not exist "%FRONTEND%\\node_modules\\vite" (' in texto
+
+
+# --------------------------------------------------------------------------- ao entrar no Windows, abrir (V9.6.2)
+def _ligar():
+    spec = importlib.util.spec_from_file_location("jarvis_ligar_teste", ROOT / "scripts" / "ligar_jarvis.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_preferencia_abrir_salva_e_lida(tmp_path, monkeypatch):
+    st = primeiro_uso.abrir_ao_entrar()
+    assert st["valor"] == "app" and set(st["opcoes"]) == {"nada", "central", "app"}  # padrão: o app com a ilha
+    assert primeiro_uso.salvar_abrir_ao_entrar("central")["valor"] == "central"
+    assert prefs.get_all()["abrir_ao_entrar"] == "central"
+    with pytest.raises(ValueError):
+        primeiro_uso.salvar_abrir_ao_entrar("calc.exe")
+    ligar = _ligar()
+    arq = tmp_path / "jarvis_settings.json"
+    arq.write_text(json.dumps({"abrir_ao_entrar": "nada"}), encoding="utf-8")
+    assert ligar.preferencia_abrir(arq) == "nada"
+    arq.write_text(json.dumps({"abrir_ao_entrar": "rm -rf"}), encoding="utf-8")
+    assert ligar.preferencia_abrir(arq) == "app"
+    assert ligar.preferencia_abrir(tmp_path / "nao-existe.json") == "app"
+
+
+def test_rota_abrir_ao_entrar():
+    import main
+
+    access.reset_for_tests(access.UNLOCKED)
+    c = TestClient(main.app)
+    assert c.get("/api/setup/abrir-ao-entrar").json()["valor"] == "app"
+    assert c.post("/api/setup/abrir-ao-entrar", json={"valor": "nada"}).json()["valor"] == "nada"
+    assert c.post("/api/setup/abrir-ao-entrar", json={"valor": "x"}).status_code == 400
+    access.reset_for_tests(access.LOCKED)
+
+
+def test_comando_de_abrir_app_ou_central(tmp_path):
+    ligar = _ligar()
+    pyw = tmp_path / "pythonw.exe"
+    edge = Path("C:/Edge/msedge.exe")
+    assert ligar.comando_abrir("nada", pyw, edge) is None
+    assert ligar.comando_abrir("app", pyw, edge) == [str(edge), f"--app={ligar.CENTRAL_URL}"]  # sem o app: central
+    pyw.write_text("", encoding="utf-8")
+    assert ligar.comando_abrir("app", pyw, edge) == [str(pyw), str(ligar.APP_SCRIPT)]
+    assert ligar.comando_abrir("central", pyw, edge)[1].startswith("--app=https://")
+    assert ligar.comando_abrir("central", pyw, None) is None
+    base = tmp_path / "pf"
+    (base / "Microsoft" / "Edge" / "Application").mkdir(parents=True)
+    (base / "Microsoft" / "Edge" / "Application" / "msedge.exe").write_text("", encoding="utf-8")
+    assert ligar.navegador_app({"ProgramFiles": str(base)}).name == "msedge.exe"
+
+
+def test_abre_uma_vez_por_entrada_e_respeita_nada(tmp_path, monkeypatch):
+    ligar = _ligar()
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setattr(ligar, "shortcut_disabled", lambda: False)
+    abertos = []
+    popen = lambda cmd, **kw: abertos.append(cmd)  # noqa: E731
+    edge = Path("C:/Edge/msedge.exe")
+    kw = dict(up=lambda: True, popen=popen, sleep=lambda s: None, navegador=edge)
+    assert ligar.abrir_ao_entrar("111", pref="nada", **kw) == "nada" and abertos == []
+    assert ligar.abrir_ao_entrar("111", pref="central", **kw) == "central" and len(abertos) == 1
+    assert ligar.abrir_ao_entrar("111", pref="central", **kw) == "ja-aberto" and len(abertos) == 1  # outro gatilho
+    assert ligar.abrir_ao_entrar("222", pref="central", **kw) == "central" and len(abertos) == 2  # nova entrada
+    assert not (tmp_path / "local" / "JARVIS" / "abriu-111").exists()  # a trava antiga sai
+
+
+def test_nao_abre_com_a_inicializacao_desativada_nem_sem_o_jarvis(tmp_path, monkeypatch):
+    ligar = _ligar()
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    abertos = []
+    kw = dict(popen=lambda cmd, **k: abertos.append(cmd), sleep=lambda s: None, navegador=Path("C:/e.exe"))
+    monkeypatch.setattr(ligar, "shortcut_disabled", lambda: True)
+    assert ligar.abrir_ao_entrar("1", pref="app", up=lambda: True, **kw) == "desativado"
+    monkeypatch.setattr(ligar, "shortcut_disabled", lambda: False)
+    assert ligar.abrir_ao_entrar("2", pref="app", up=lambda: False, espera_s=6, **kw) == "sem-jarvis"
+    assert abertos == []
+
+
+def test_ligar_ao_entrar_chama_a_abertura_so_no_logon(monkeypatch):
+    ligar = _ligar()
+    chamadas = []
+    monkeypatch.setattr(ligar, "abrir_ao_entrar", lambda chave, **k: chamadas.append(chave) or "app")
+    monkeypatch.setattr(ligar, "start_hidden", lambda **kw: True)
+    monkeypatch.setattr(ligar, "backend_up", lambda timeout=2.0: False)
+    monkeypatch.setattr(ligar, "logon_times", lambda: (100.0, 200.0))
+    monkeypatch.setattr(ligar.time, "sleep", lambda s: None)
+    monkeypatch.setattr(ligar, "setup_logging", lambda: None)
+    assert ligar.main(["--logon"]) == 0 and chamadas == ["200"]
+    assert ligar.main(["--url", "jarvis://ligar"]) == 0 and chamadas == ["200"]  # o botão do site não abre nada
+
+
+def test_app_tem_trava_de_instancia_unica():
+    texto = (ROOT / "desktop" / "jarvis_desktop.py").read_text(encoding="utf-8")
+    assert "def single_instance" in texto and "if not single_instance():" in texto
+    iss = (INSTALADOR / "jarvis.iss").read_text(encoding="utf-8")
+    assert r'Name: "{autoprograms}\JARVIS\JARVIS"; Filename: "{app}\app\desktop\.venv\Scripts\pythonw.exe"' in iss
+    assert 'AppUserModelID: "JARVIS.Assistente"' in iss

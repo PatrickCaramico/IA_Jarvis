@@ -967,6 +967,53 @@ def listen_hotkey(bridge: Bridge, name: str) -> None:
             bridge.talk()
 
 
+MUTEX_NAME = r"Local\JARVIS.AppIlha"
+_mutex = None  # fica guardado enquanto o app roda (o Windows solta a trava quando o processo sai)
+
+
+def single_instance(name: str = MUTEX_NAME) -> bool:
+    """V9.6.2: só um app com a ilha por vez. Ao entrar no Windows, o JARVIS pode abrir o app (ligar_jarvis.py) e o
+    usuário pode clicar no atalho também: antes isso abria duas ilhas. Devolve False se outro app já estiver aberto."""
+    global _mutex
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+        k32.CreateMutexW.restype = wintypes.HANDLE
+        handle = k32.CreateMutexW(None, False, name)
+        if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+            k32.CloseHandle(handle)
+            return False
+        _mutex = handle
+    except Exception as exc:  # noqa: BLE001 - sem a trava, abre do mesmo jeito (como antes)
+        log.info("trava de instância única indisponível: %s", exc)
+    return True
+
+
+def show_running_app() -> bool:
+    """V9.6.2: o app já está aberto: traz a janela grande dele para a frente (em vez de abrir outra ilha)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        u = _user32()
+        u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        hwnd = u.FindWindowW(None, "JARVIS")
+        if not hwnd:
+            return False
+        u.ShowWindow(hwnd, 9)  # SW_RESTORE (também mostra a janela escondida)
+        return focus_window(int(hwnd))
+    except Exception as exc:  # noqa: BLE001
+        log.info("não consegui mostrar o app aberto: %s", exc)
+        return False
+
+
 def main() -> None:
     # V8.6.3: o fundo padrão do navegador embutido (WebView2) é BRANCO e aparecia nas pontas da pílula e em volta do
     # Pac-Man. Preto combina com tudo do app (e é o que fica por baixo das partes recortadas).
@@ -981,6 +1028,10 @@ def main() -> None:
     except Exception:  # noqa: BLE001
         pass
 
+    if not single_instance():  # V9.6.2: já há uma ilha aberta: mostra o app que já está rodando e sai
+        log.info("o app já estava aberto: mostrando a janela dele")
+        show_running_app()
+        return
     if not jarvis_up() and not start_jarvis():
         webview.create_window("JARVIS", html=(
             "<body style='background:#0b0d12;color:#eef2f7;font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0'>"
