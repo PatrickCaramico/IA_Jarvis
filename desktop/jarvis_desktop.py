@@ -349,8 +349,52 @@ def set_window_icon(title: str, path: Path = ICON_PATH) -> bool:
         return False
 
 
+# V9.6.2: cantos da ilha pelo próprio Windows 11 (DWM). O recorte (SetWindowRgn) deixava uma borda BRANCA em volta da
+# pílula: o WebView2 desenha por outra camada (DirectComposition) e o Windows pintava de branco a parte cortada. Testado
+# no PC do usuário (07/12/2026): com os cantos do DWM e sem a borda fina, a ilha fica limpa e o clique continua na ilha
+# (a janela transparente do pywebview tirava o branco, mas deixava o clique atravessar a pílula, como na V8.1.2).
+DWMWA_WINDOW_CORNER_PREFERENCE = 33
+DWMWA_BORDER_COLOR = 34
+DWMWCP_ROUND = 2
+DWMWA_COLOR_NONE = 0xFFFFFFFE
+WIN11_BUILD = 22000
+
+
+def windows_build() -> int:
+    """Número da build do Windows (0 fora do Windows ou se não der para ler)."""
+    if sys.platform != "win32":
+        return 0
+    try:
+        return int(sys.getwindowsversion().build)
+    except Exception:  # noqa: BLE001 - sem a build, fica com o recorte antigo
+        return 0
+
+
+def use_dwm_corners(build: int | None = None) -> bool:
+    """Windows 11 em diante arredonda a janela pelo DWM; no 10 a ilha continua com o recorte."""
+    return (windows_build() if build is None else build) >= WIN11_BUILD
+
+
+def round_corners(hwnd) -> bool:
+    """V9.6.2: cantos arredondados do Windows 11 e sem a borda fina; tira o recorte antigo, se houver."""
+    import ctypes
+
+    try:
+        dwm = ctypes.WinDLL("dwmapi")
+        pref = ctypes.c_int(DWMWCP_ROUND)
+        ok = dwm.DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(pref), ctypes.sizeof(pref)) == 0
+        color = ctypes.c_uint(DWMWA_COLOR_NONE)
+        dwm.DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ctypes.byref(color), ctypes.sizeof(color))
+        _user32().SetWindowRgn(hwnd, None, True)  # sem recorte: era ele que pintava a borda branca
+        return ok
+    except Exception as exc:  # noqa: BLE001 - sem os cantos a ilha continua funcionando (só fica retangular)
+        log.info("cantos da ilha (DWM) falharam: %s", exc)
+        return False
+
+
 def shape_window(window, radius: int) -> bool:
-    """Recorta a janela da ilha em formato de pílula (SetWindowRgn). Devolve se conseguiu."""
+    """Dá à ilha o formato arredondado. Windows 11: cantos do DWM (V9.6.2). Windows 10: recorta em pílula
+    (SetWindowRgn). Devolve se conseguiu."""
     if sys.platform != "win32" or window is None:
         return False
     try:
@@ -361,6 +405,10 @@ def shape_window(window, radius: int) -> bool:
         if not hwnd:
             log.info("recorte da ilha: janela não encontrada")
             return False
+        if use_dwm_corners():
+            ok = round_corners(hwnd)
+            log.info("cantos da ilha pelo Windows 11: %s", "ok" if ok else "falhou")
+            return ok
         user32 = _user32()
         gdi32 = ctypes.WinDLL("gdi32")
         gdi32.CreateRoundRectRgn.restype = wintypes.HANDLE
