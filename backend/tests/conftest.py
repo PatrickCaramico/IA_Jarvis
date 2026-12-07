@@ -56,6 +56,8 @@ _WRITABLE = (
     ("spotify", "_TOKEN_PATH", "spotify_token.json"),
     ("google_calendar", "_TOKEN_PATH", "google_calendar_token.json"),
     ("primeiro_uso", "_PATH", "primeiro_uso.json"),  # V9.6.2: primeiro uso guiado
+    ("saude", "_PATH", "saude.json"),  # V9.6.2: Saúde do JARVIS (resumo diário)
+    ("saude", "LOGS", "logs"),  # V9.6.2: os testes nunca leem os registros de verdade (ligar, guardião, jarvis.log)
 )
 # V8.11: arquivos das Skills (módulo completo, em backend/skills/)
 _WRITABLE_SKILLS = (
@@ -121,6 +123,12 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(autostart, "_unregister_task", lambda: fake_task.clear() or True)
     monkeypatch.setattr(autostart, "shortcut_uses_onedrive_python", lambda: False)
     monkeypatch.setenv("LOCALAPPDATA", str(base / "LocalAppData"))
+    from modules import saude
+
+    # V9.6.2: nada de ler os eventos do Windows nem o explorer.exe de verdade (Saúde do JARVIS)
+    monkeypatch.setattr(saude, "windows_logons", lambda days=14: [])
+    monkeypatch.setattr(saude, "current_logon", lambda: None)
+    saude.reset_for_tests()
     device_access.reset_for_tests()  # V7.6: cache em memória dos aparelhos
     from modules import lock_key
     from skills import modo_gravar

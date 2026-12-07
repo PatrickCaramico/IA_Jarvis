@@ -15,6 +15,7 @@ import "./v9.css";
 import "./glass.css"; // V9.1: vidro em toda a interface
 import "./v94.css"; // V9.4: avatar holográfico, clima animado, ⏺ GRAVANDO e tecla de acesso
 import "./mission.css"; // V9.6.2: cartão MISSÃO
+import "./saude.css"; // V9.6.2: aba 🩺 SAÚDE da Central de Agentes
 import lazyComponent, { PieceBoundary } from "./utils/lazyComponent.jsx";
 import { initialAccessibility, initialBackground } from "./utils/theme.js";
 import { IS_JARVIS_APP, markDevice } from "./utils/device.js";

@@ -868,6 +868,30 @@ data ("hoje", "ontem", "em 05/12") e "reabre a última pesquisa" traz as fontes 
 - **No código:** `frontend/src/components/Onboarding.jsx`, `utils/primeiroUso.js`, `settings/MaintenanceSettings.jsx`,
   `backend/modules/primeiro_uso.py`, `routes/setup.py`, `scripts/ligar_jarvis.py` (abrir ao entrar).
 
+### Saúde do JARVIS (V9.6.2)
+
+Depois de uma semana de problemas para ligar com o Windows (26/11, a avalanche de religadas; 01 e 02/12, não ligou), os
+registros viraram um resumo de uma olhada: **Central de Agentes › aba 🩺 SAÚDE**, ao lado da ⚡ HABILIDADES.
+
+- **Aba:** botão em pílula como as outras; acesa, a borda e o texto ficam verde-menta (`#34d399`, a cor de "saúde").
+  Cabeçalho "🩺 SAÚDE DO JARVIS" em Orbitron menta (`#a7f3d0`), "últimos 7 dias · lido dos registros às 20:44" e um selo
+  em versalete: **TUDO EM ORDEM** (verde), **ATENÇÃO** (âmbar) ou **PROBLEMA** (vermelho claro).
+- **Quatro blocos** de vidro pintado (`--g-shine` + `--g-tint-strong`, aresta `--g-edge`, `--g-shadow`, sem
+  `backdrop-filter`: o fundo da central já é desfocado), em duas colunas (uma só abaixo de 640 px). Título em Orbitron
+  0,64rem na cor `--g-accent`, linha principal em Inter e a nota em cinza com "└", como no desenho:
+  **Ligou com o Windows** (✅ sozinho pelo atalho · ⚠️ pela reserva ou pela tarefa · ❌ não ligou, um por login, com a
+  dica do dia e do motivo ao passar o mouse; "5 de 7 sozinho"), **No ar** (barra ciano→menta que cresce pela escala,
+  "99,5% · 28 h no ar · 2 quedas · 4 religadas" e o motivo da última queda numa frase), **Pedidos** (mediana, o mais
+  lento de hoje e a barra das etapas médias: entender em ciano, IA em lilás `#a78bfa`, falar em menta) e **Última
+  subida** (login → pronto, mediana e o pior, memória e CPU do backend).
+- **Botões:** 🔊 PERGUNTAR AO JARVIS (manda "como você está?") e **VER REGISTROS**, que abre as últimas linhas de cada
+  registro em gavetas (`ligar.log` aberta) com letra mono.
+- **Voz:** sempre com os números reais e no tom de mordomo: "Tudo em ordem, senhor. Liguei sozinho nas últimas 7
+  entradas no Windows e não caí nenhuma vez." No "bom dia", uma linha só quando há algo a dizer.
+- **No código:** `frontend/src/components/HealthPanel.jsx`, `utils/healthPanel.js`, `saude.css`,
+  `backend/modules/saude.py`, `skills/saude_do_jarvis.py`, rota `/api/health/report`. Capturas em
+  `docs/capturas/v9.6.2-saude/`.
+
 ## 7. Histórico de versões
 
 Reconstruído a partir das pastas do projeto (`Fase testes`, `JARVIS` e `JARVIS_V3_Original`) e das

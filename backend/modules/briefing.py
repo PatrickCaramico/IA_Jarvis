@@ -628,6 +628,20 @@ def _closing(card_weather: dict | None, agenda_items: int, to_act: int, pending_
     return "Hoje, mantenha o foco no essencial."
 
 
+async def _health_note() -> str | None:
+    """V9.6.2: Saúde do JARVIS no "bom dia": uma linha só quando há algo a dizer (o Windows não o abriu sozinho
+    hoje, ou os pedidos ficaram 50% mais lentos que na semana anterior). Lê os registros numa thread, com prazo:
+    passou de 6 s ou falhou, o briefing segue sem a linha."""
+    from modules import saude
+
+    try:
+        report = await asyncio.wait_for(asyncio.to_thread(saude.report), timeout=6)
+        return saude.briefing_line(report)
+    except Exception:  # noqa: BLE001 - a linha é um extra: o briefing não depende dela
+        log.exception("Briefing: não consegui ler a saúde do JARVIS")
+        return None
+
+
 async def build_morning_briefing() -> dict:
     """V4.3: briefing em segmentos para o "bom dia".
 
@@ -742,10 +756,12 @@ async def build_morning_briefing() -> dict:
         weather=weather_seg["card"] if weather_seg else None,
     ))
     spoken = [*segments, insight] if insight else segments
-    speech = " ".join(p for p in [greeting, opening_speech, *(s["speech"] for s in spoken), closing] if p)
+    health_note = await _health_note()
+    speech = " ".join(p for p in [greeting, opening_speech, health_note, *(s["speech"] for s in spoken), closing] if p)
     used_tabs = {s["tab"] for s in spoken}
     return {
         "insight": insight,
+        "health_note": health_note,
         "mode": "morning",
         "title": "BRIEFING",
         "greeting": greeting,

@@ -833,6 +833,27 @@ O JARVIS abre o navegador com um **perfil próprio** (`data/chrome_jarvis`) e a 
   {"digitar": "#usuario", "texto": "meu.usuario"}, {"clicar": "button[type=submit]"}]}}}
 ```
 
+**Saúde do JARVIS (V9.6.2)** — ligou com o Windows? ficou de pé? está rápido?
+
+O JARVIS lê os registros que já existem (o `ligar.log`, em `logs/` e em `%LOCALAPPDATA%\JARVIS\`; os eventos de
+entrada do Windows; o `jarvis.log`; o `guardiao.log` e o `backend-erro.log`) e responde sempre com os números reais.
+Só lê: o único arquivo novo é o resumo diário em `data/saude.json` (minutos no ar e avisos já dados).
+
+| Diga | O que acontece | Skill |
+|---|---|---|
+| "Jarvis, como você está?" / "como vai você?" / "você está bem?" / "saúde do JARVIS" | Resumo: quantos dos últimos 7 logins ele ligou sozinho (e quantos pela reserva, pela tarefa ou não ligou), as quedas da semana e a mediana de resposta. Ex.: "Tudo em ordem, senhor. Liguei sozinho nas últimas 7 entradas no Windows e não caí nenhuma vez." Cartão **🩺 SAÚDE DO JARVIS**. Antes, "como você está?" tinha resposta pronta ("tudo em ordem") sem olhar nada. | `saude_do_jarvis` |
+| "Por que você demorou hoje?" / "você demorou pra ligar?" / "você ligou sozinho hoje?" | A última entrada no Windows: "O Windows levou 16 segundos para me chamar e eu levei 38 segundos para ficar pronto, senhor. Quem me ligou foi a tarefa agendada." Se não ligou, diz o motivo provável (atalho desativado, nenhum gatilho chamado…). | `saude_do_jarvis` |
+| "Você caiu essa semana?" / "quantas vezes você caiu?" | "Duas vezes, senhor; a última na quarta às 21h09, e o guardião me religou em 2 minutos." Religadas em sequência (até 10 min) contam como uma queda; diz também o motivo da queda ao ligar ("faltava a biblioteca…") e se o guardião desistiu. | `saude_do_jarvis` |
+| "Por que você demorou pra responder?" / "você está lento?" | A mediana da semana, o pedido mais lento de hoje e a etapa que pesou (entender, IA ou começar a falar), e se ficou mais lento que na semana anterior. | `saude_do_jarvis` |
+| Sozinho | Se ele não ligou com o Windows em **dois dias seguidos**, um aviso (uma vez por dia) na central e no celular, com o motivo provável. No "bom dia", uma linha só quando há algo a dizer: "Senhor, hoje o Windows não me abriu sozinho; liguei pela tarefa agendada, 54 segundos depois." ou quando a mediana dos pedidos da semana ficou 50% pior que a da anterior. Serviço `saude_do_jarvis` (sinal a cada 5 min, conferência a cada 30 min). | — |
+
+Na central: **Central de Agentes › aba 🩺 SAÚDE**, com quatro blocos — **Ligou com o Windows** (✅ sozinho pelo
+atalho, ⚠️ pela reserva ou pela tarefa, ❌ não ligou, um por login, e a nota da última falha), **No ar** (barra,
+horas no ar, quedas e religadas, motivo da última queda), **Pedidos** (mediana, o mais lento de hoje e as etapas
+médias: entender, IA, falar) e **Última subida** (login → pronto, mediana e o pior, memória e CPU do backend). O botão
+**VER REGISTROS** abre as últimas linhas que importam de cada registro. Rota: `GET /api/health/report`
+(`?registros=true` junta as linhas). O tempo de "ouvir" é medido no aparelho e ainda não entra na conta.
+
 **Tela do JARVIS: pesquisa num navegador à vista (V9.6.2)**
 
 Com dois monitores, um deles pode ser a tela do JARVIS: ele pesquisa num navegador de verdade, maximizado ali, enquanto

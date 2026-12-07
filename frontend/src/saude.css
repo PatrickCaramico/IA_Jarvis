@@ -1,0 +1,54 @@
+/* V9.6.2: aba 🩺 SAÚDE da Central de Agentes (components/HealthPanel.jsx). Vidro pintado com as variáveis --g-*
+   (glass.css), sem backdrop-filter próprio: o fundo da central já é desfocado. Animação só de transform/opacity. */
+.hp { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding-right: 2px; animation: agh-in 260ms ease-out; }
+.hp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.hp-top b { display: block; font: 700 0.85rem "Orbitron", sans-serif; letter-spacing: 0.08em; color: #a7f3d0; }
+.hp-top small { color: rgba(224, 251, 255, 0.6); font-size: 0.76rem; }
+.hp-level { padding: 3px 10px; border-radius: 999px; font: 700 0.6rem "Orbitron", sans-serif; letter-spacing: 0.12em; border: 1px solid currentColor; }
+.hp-level.is-ok { color: #86efac; background: rgba(34, 197, 94, 0.1); }
+.hp-level.is-warn { color: #fde68a; background: rgba(250, 204, 21, 0.1); }
+.hp-level.is-bad { color: #fca5a5; background: rgba(239, 68, 68, 0.14); }
+
+.hp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.hp-block {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px;
+  border-radius: var(--g-radius-sm, 11px); border: 1px solid var(--g-edge, rgba(200, 236, 255, 0.16));
+  background: var(--g-shine), var(--g-tint-strong, rgba(8, 20, 42, 0.62)); box-shadow: var(--g-shadow);
+}
+.hp-block h4 { margin: 0; font: 700 0.64rem "Orbitron", sans-serif; letter-spacing: 0.14em; color: var(--g-accent, #22d3ee); }
+.hp-line { margin: 0; font-size: 0.86rem; color: #f0fdff; overflow-wrap: anywhere; }
+.hp-note { margin: 0; font-size: 0.74rem; color: rgba(224, 251, 255, 0.62); overflow-wrap: anywhere; }
+.hp-note.is-warn { color: #fde68a; }
+.hp-note.is-bad { color: #fecaca; }
+
+.hp-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 1.05rem; line-height: 1; }
+.hp-marks span { cursor: help; }
+.hp-marks em { margin-left: 6px; font: 600 0.78rem system-ui, sans-serif; font-style: normal; color: #f0fdff; }
+
+.hp-bar { position: relative; height: 10px; border-radius: 999px; overflow: hidden; background: rgba(224, 251, 255, 0.1); }
+.hp-bar i { position: absolute; inset: 0; transform-origin: left center; background: linear-gradient(90deg, #22d3ee, #34d399); transition: transform 420ms ease-out; }
+
+.hp-stages { display: flex; gap: 2px; height: 16px; border-radius: 6px; overflow: hidden; font: 600 0.58rem system-ui, sans-serif; }
+.hp-stages span { display: grid; place-items: center; min-width: 0; overflow: hidden; white-space: nowrap; color: #021019; flex-basis: 0; }
+.hp-stages .is-entender { background: #67e8f9; }
+.hp-stages .is-ia { background: #a78bfa; }
+.hp-stages .is-falar { background: #34d399; }
+
+.hp-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.hp-actions button { border: 1px solid var(--g-edge-hi, rgba(200, 236, 255, 0.32)); background: var(--g-accent-soft, rgba(34, 211, 238, 0.18)); color: #e0fbff; border-radius: 8px; padding: 7px 12px; font: 700 0.66rem "Orbitron", sans-serif; letter-spacing: 0.1em; cursor: pointer; }
+.hp-actions button:disabled { opacity: 0.5; cursor: default; }
+.hp-actions button:focus-visible { outline: 2px solid #facc15; outline-offset: 2px; }
+
+.hp-logs { display: flex; flex-direction: column; gap: 6px; }
+.hp-logs details { border-radius: 10px; border: 1px solid var(--g-edge, rgba(200, 236, 255, 0.16)); background: rgba(2, 8, 19, 0.7); }
+.hp-logs summary { padding: 6px 10px; cursor: pointer; font: 600 0.72rem system-ui, sans-serif; color: #a5f3fc; }
+.hp-logs summary small { color: rgba(224, 251, 255, 0.5); }
+.hp-logs pre { margin: 0; padding: 6px 10px 10px; max-height: 220px; overflow: auto; font: 0.68rem/1.45 "Cascadia Mono", Consolas, monospace; color: rgba(224, 251, 255, 0.82); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.agh-tabs .agh-tab-saude.is-on { border-color: #34d399; color: #d1fae5; background: rgba(52, 211, 153, 0.14); }
+
+@media (max-width: 640px) {
+  .hp-grid { grid-template-columns: 1fr; }
+  .hp-actions button { flex: 1 1 140px; }
+}
+@media (prefers-reduced-motion: reduce) { .hp, .hp-bar i { animation: none; transition: none; } }

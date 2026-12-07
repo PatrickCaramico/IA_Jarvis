@@ -1,5 +1,8 @@
 """Rotas de saúde: biometria e relógios Bluetooth."""
 
+import asyncio
+import logging
+
 from fastapi import Query
 from pydantic import BaseModel
 from modules import health as health_module
@@ -8,6 +11,7 @@ from fastapi import APIRouter
 from core import runtime, speech
 
 router = APIRouter()
+log = logging.getLogger("jarvis.routes.health")
 
 
 class BiometricsUpdateRequest(BaseModel):
@@ -84,3 +88,19 @@ async def connect_ble_device(address: str = Query(...), name: str = Query("Smart
         )
     )
     return {"status": "connected", "telemetry": updated}
+
+
+@router.get("/api/health/report")
+async def jarvis_health_report(registros: bool = False) -> dict:
+    """V9.6.2: Saúde do JARVIS (aba 🩺 SAÚDE): ligou com o Windows, ficou de pé, está rápido. Só lê os registros.
+    registros=true junta as últimas linhas que importam de cada registro (botão VER REGISTROS)."""
+    from modules import saude
+
+    try:
+        report = await asyncio.wait_for(asyncio.to_thread(saude.report), timeout=20)
+        if registros:
+            report["registros"] = await asyncio.wait_for(asyncio.to_thread(saude.records), timeout=10)
+    except Exception:  # noqa: BLE001 - registro ilegível ou lento: a aba mostra a frase e o log guarda o detalhe
+        log.exception("Saúde do JARVIS: não consegui montar o relatório")
+        return {"erro": "Não consegui ler os registros agora. Tente de novo em instantes."}
+    return report
