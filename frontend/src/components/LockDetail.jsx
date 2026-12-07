@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useNowPlaying } from "./NowPlaying.jsx";
 import WeatherScene from "./WeatherScene.jsx";
 import { CLOSE_MS, OPEN_MS, arcPoint, flipFrom, rangePos, sunProgress } from "../utils/lockDetail.js";
+import { fanPhase } from "../utils/fanClock.js";
 
 // V5.9: mini janela de detalhes dos cartões da tela de bloqueio. Abre ao tocar no cartão; fecha no ✕,
 // no Esc ou tocando fora. Só mostra o que o cartão já pode mostrar com a central bloqueada (nada pessoal).
@@ -259,7 +260,8 @@ function MatchDetail({ match }) {
       <Row label="Quando" value={Number.isNaN(d.getTime()) ? null : d.toLocaleString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} />
       <Row label="Competição" value={match?.competition} />
       <Row label="Local" value={match?.venue} />
-      <Row label="Falta" value={match?.countdown} />
+      {/* V9.6.2: calculado agora, a partir do horário (o texto do backend envelhecia) */}
+      <Row label="Falta" value={match ? fanPhase(match, Date.now()).countdown || null : null} />
     </dl>
   );
 }

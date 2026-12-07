@@ -366,14 +366,15 @@ meia-noite e então entra o próximo jogo.
 | Painel do jogo (bloqueio) | Coluna da esquerda, na altura do reator (os outros cartões vão para a direita). Topo: selo do momento e competição. Escudos dos dois times, placar em Orbitron numa caixa escura. Rodapé: estádio, posição na tabela ("Brasileirão · 2º · 70 pts") e a fonte "ESPN · Google Notícias · sem IA" |
 | Antes do jogo | "HOJE · 19:30", contagem grande ("1h 35 para a bola rolar") e o jogo seguinte |
 | Durante | "AO VIVO · 67'" com ponto rosa piscando devagar; barra de tempo de 0' a 90' com marca no intervalo; gols e expulsões (⚽/🟥, minuto, autor e assistência; os do Palmeiras em branco, os do adversário esmaecidos); posse, finalizações, chutes no gol e escanteios em barras (verde = Palmeiras) |
-| Depois | "FIM DE JOGO", selo VITÓRIA (verde), EMPATE ou DERROTA (cinza) e o próximo jogo |
+| Depois | "ENCERRADO" (V9.6.2; antes "FIM DE JOGO"), selo VITÓRIA (verde), EMPATE ou DERROTA (cinza) e o próximo jogo. Umas 4 h depois do início o jogo encerrado sai e o próximo entra no lugar |
+| Dado velho (V9.6.2) | Contagem, "AO VIVO" e "ENCERRADO" calculados na central a partir do horário do jogo, a cada segundo. Sem atualização recente (3 min ao vivo, 15 min perto do jogo, 30 min no dia, 12 h nos outros dias), uma pílula âmbar em Orbitron, "ATUALIZADO HÁ 2 H", logo abaixo do placar (aparece também em telas menores) e a contagem fica mais apagada. Passou do horário sem placar da fonte: "AO VIVO · PLACAR A CONFIRMAR" e depois "ENCERRADO · PLACAR A CONFIRMAR", com "VS" no lugar do placar e sem selo de resultado: nunca um 0 x 0 guardado como se fosse o placar |
 | Telas menores | Só selo, escudos, placar e tempo; o resto some para não cobrir o reator |
 | Ao vivo | Placar com borda rosa (rosa só para "ao vivo", nunca para erro) |
 | Gol do Palmeiras | Tela cheia por 8 s: "GOOOOL!" em Orbitron, o autor com minuto e assistência, placar e uma explosão de traços verdes e brancos; voz "GOOOL DO PALMEIRAS! Maurício, aos 21 minutos. Palmeiras 3 a 0 Remo."; toque fecha |
 | Gol do adversário | Cartão discreto, cinza, 5 s: "GOL DO ADVERSÁRIO", o autor e "Vamos virar, Verdão!" quando está atrás (sem explosão) |
 | Intervalo | Cartão pequeno por 5 s e a voz "Intervalo: Palmeiras 2 a 0 Remo." |
 | Fim de jogo | Cartão por 9 s com o placar e o resultado; explosão só na vitória. Voz: "Fim de jogo: Palmeiras 3 a 1 Remo. Vitória do Verdão!" |
-| Escalação (V9.6.2) | Quando o ge.globo.com publica o time, uma vez por jogo: voz "Senhor, saiu a escalação do Palmeiras para hoje.", aviso no celular e o cartão genérico de skill na central: etiqueta "ESCALAÇÃO · PALMEIRAS", origem "x Coritiba · 21h30 · ge" e uma linha por setor (Esquema, Goleiro, Defesa, Meio-campo, Ataque, Reservas, Técnico), nome com o número da camisa. Reservas ainda não publicados: "ainda não divulgados". Site fora do ar ou mudado: nenhum aviso, e na pergunta "ainda não saiu" ou "não consegui ver agora", com calma |
+| Escalação (V9.6.2) | Quando o ge.globo.com confirma o time oficial (a provável não conta), uma vez por jogo: voz "Senhor, saiu a escalação do Palmeiras para hoje.", aviso no celular e o cartão genérico de skill na central: etiqueta "ESCALAÇÃO OFICIAL · PALMEIRAS", origem "x Coritiba · 21h30 · ge · confirmada" e uma linha por setor (Esquema, Goleiro, Defesa, Meio-campo, Ataque, Reservas, Técnico), nome com o número da camisa. Reservas ainda não publicados: "ainda não divulgados". Site fora do ar ou mudado: nenhum aviso, e na pergunta "ainda não saiu" ou "não consegui ver agora", com calma |
 | Bola rolando | "AVANTE PALESTRA!" uma vez por jogo |
 | Sem repetir | Cada fala vale uma vez por jogo: aviso de ativação, grito, intervalo e fim. Se o JARVIS abrir com o jogo rolando, o aviso já traz o placar e o grito ("Bola rolando: Palmeiras 2 a 0 Remo, aos 19 minutos. Modo Torcedor ativado. Avante Palestra!") e nada disso volta depois; gols que saíram antes de abrir não são comemorados |
 | Sem agenda | "Agenda indisponível"; nunca inventar jogo |
@@ -732,6 +733,8 @@ sempre do lado certo (mandante à esquerda; quando o Palmeiras joga fora, o escu
 direita). Vêm do próprio JARVIS, que guarda uma cópia, então aparecem até sem internet. Se faltar, entra
 a reserva: o escudo local do Palmeiras ou a inicial do adversário num círculo verde. Nunca um espaço vazio
 e nunca o escudo do Palmeiras no lugar do adversário.
+
+**V9.6.2 (06/12) — o jogo sempre na hora certa.** Às 20:38 de 06/12 o painel do bloqueio ainda dizia "HOJE · 16:00 · Em 1h 19min" para o Grêmio x Palmeiras, que tinha acabado 1 x 2: a central parou de buscar às 14:41 (uma chamada sem prazo travou o laço) e, passado o horário, mostrava o texto pronto do backend. Agora toda busca tem prazo, a contagem e as fases saem do horário do jogo na própria central, o placar estimado não aparece como real e o dado velho ganha a pílula âmbar "ATUALIZADO HÁ X". A escalação passou a ser só a oficial: o cartão virou "ESCALAÇÃO OFICIAL · PALMEIRAS" e, antes dela, a voz diz "A escalação oficial ainda não saiu, senhor."
 
 **V9.6.2 — o escudo do Palmeiras igual ao do adversário.** Antes o placar usava a imagem de fundo do Modo
 Torcedor (um retrato verde de 682×1024 com o escudo no meio), e a 44 px ela virava um retângulo verde com
