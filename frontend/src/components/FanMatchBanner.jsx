@@ -1,6 +1,8 @@
 import { useState } from "react";
 import useFanMatch, { matchLogoUrl, matchSides, matchTime } from "../hooks/useFanMatch.js";
+import useNow from "../hooks/useNow.js";
 import { API_URL, getJarvisToken } from "../utils/api.js";
+import { fanPhase, freshness } from "../utils/fanClock.js";
 
 function TeamShield({ src, alt }) {
   const [failedSrc, setFailedSrc] = useState(null);
@@ -14,13 +16,19 @@ function TeamShield({ src, alt }) {
 // Faixa do dia de jogo na central (Modo Torcedor). V4.4: placar real (ESPN), mandante certo,
 // horário de Brasília e de onde veio a informação.
 export default function FanMatchBanner({ api, onSend, refreshKey = 0 }) {
-  const { match, team } = useFanMatch(api, true, refreshKey);
+  const { match, team, receivedAt } = useFanMatch(api, true, refreshKey);
   const [dismissed, setDismissed] = useState(false);
+  const now = useNow(Boolean(match?.is_match_day));
 
   if (dismissed || !match || !match.is_match_day) return null;
 
-  const isLive = match.status === "live";
-  const isFinished = match.status === "finished";
+  // V9.6.2: fase e contagem calculadas aqui (utils/fanClock.js), não pelo texto pronto do backend; placar estimado
+  // (dado de antes do jogo) não aparece como real, e dado velho diz a idade.
+  const clock = fanPhase(match, now);
+  const fresh = freshness(match, now, receivedAt);
+  const isLive = clock.phase === "live";
+  const isFinished = clock.phase === "done";
+  const showScore = (isLive || isFinished) && !clock.estimated;
   const s = matchSides(match, team?.name || "Palmeiras");
   const sources = (match.sources || []).map((x) => (x === "espn" ? "ESPN" : x === "google_news" ? "Google Notícias" : x)).join(" · ");
 
@@ -29,17 +37,18 @@ export default function FanMatchBanner({ api, onSend, refreshKey = 0 }) {
       <div className="fmb-left">
         <TeamShield src={matchLogoUrl(match, s.homeLogoSide, { base: API_URL, token: getJarvisToken() })} alt={s.home} />
         <span className="fmb-ball" aria-hidden="true">⚽</span>
-        <strong className="fmb-tag">{isLive ? "BOLA ROLANDO" : isFinished ? "FIM DE JOGO" : "HOJE É DIA DE JOGO"}</strong>
+        <strong className="fmb-tag">{isLive ? "BOLA ROLANDO" : isFinished ? "ENCERRADO" : "HOJE É DIA DE JOGO"}</strong>
         <span className="fmb-match">
           {s.home}
-          {isLive || isFinished ? <b className="fmb-score">{s.homeScore} x {s.awayScore}</b> : <em> x </em>}
+          {showScore ? <b className="fmb-score">{s.homeScore} x {s.awayScore}</b> : <em> x </em>}
           {s.away}
         </span>
         <TeamShield src={matchLogoUrl(match, s.awayLogoSide, { base: API_URL, token: getJarvisToken() })} alt={s.away} />
         <span className="fmb-meta">
           {match.competition}
           {match.venue ? ` · ${match.venue}` : ""}
-          {isLive ? ` · ${match.minute || "ao vivo"}` : isFinished ? "" : ` · ${matchTime(match)} · ${match.countdown}`}
+          {(isLive || isFinished) && clock.estimated ? " · placar a confirmar" : isLive ? ` · ${match.minute || "ao vivo"}` : isFinished ? "" : ` · ${matchTime(match)} · ${clock.countdown}`}
+          {fresh.stale ? ` · ${fresh.text}` : ""}
         </span>
         {sources && <span className="fmb-src" title="Fonte dos dados (sem IA)">{sources}</span>}
       </div>

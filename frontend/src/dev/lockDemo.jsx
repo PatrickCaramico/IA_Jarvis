@@ -29,9 +29,17 @@ const sentinelOn = q.get("mode") !== "classic";
 const phase = q.get("phase") || "ready";
 const offline = () => Promise.reject(new Error("demo"));
 const fanOn = q.get("fan") === "1";
-// ?state=live (padrão) | half | pre | done
+// ?state=live (padrão) | half | pre | done | parado (V9.6.2: o print de 06/12, jogo das 16h com o dado das 14:41 às 20:38)
 const state = q.get("state") || (q.get("live") === "0" ? "pre" : "live");
-const demoMatch = {
+const stuck = state === "parado";
+const demoMatch = stuck ? {
+  id: "espn_demo", opponent: "Grêmio", competition: "Copa do Brasil", venue: "Arena BRB Mané Garrincha",
+  date: new Date(Date.now() - 278 * 60000).toISOString(), time_known: true, home_away: "away", status: "scheduled",
+  score: { home: 0, away: 0 }, minute: null, is_match_day: true, countdown: "Em 1h 19min", sources: ["espn", "google_news"],
+  updated_at: new Date(Date.now() - 357 * 60000).toISOString(), estimated: false,
+  logos: { ours: "https://a.espncdn.com/i/teamlogos/soccer/500/2029.png", theirs: "https://a.espncdn.com/i/teamlogos/soccer/500/6273.png" },
+  details: { events: [], stats: null, standing: null },
+} : {
   id: "espn_demo", opponent: "Remo", competition: "Brasileirão", venue: "Allianz Parque",
   date: new Date(Date.now() + (state === "pre" ? 95 * 60000 : -40 * 60000)).toISOString(), time_known: true, home_away: "home",
   status: state === "pre" ? "scheduled" : state === "done" ? "finished" : "live",

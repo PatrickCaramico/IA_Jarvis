@@ -11,11 +11,18 @@ A página do jogo sai da agenda do time no ge (/futebol/times/<time>/agenda-de-j
 cada jogo (".../jogo/DD-MM-AAAA/mandante-visitante.ghtml"). A escalação é o dado estruturado que a própria página
 embute no bloco `window.trv2` (transmission.match.squads: lineUp, bench, coach, formation), não o texto da página.
 
+Só a OFICIAL (V9.6.2): antes da escalação confirmada o ge já mostra a PROVÁVEL na mesma lista (em 06/12, às 14h, duas
+horas antes do jogo, a skill leu e falou a provável como se fosse a escalação). O que separa as duas é
+`match.squads.isConfirmed`: só com `true` a escalação é falada, mostrada e avisada; a provável conta como "a escalação
+oficial ainda não saiu". O Instagram do clube não serve de fonte: sem login a página não traz as postagens, e o
+robots.txt do Instagram proíbe coleta automática sem permissão escrita.
+
 Falhas: site fora do ar ou formato mudado = log com o motivo (log.exception), nenhum aviso falso e, na voz, uma frase
 calma ("ainda não saiu" ou "não consegui ver agora"). Toda chamada de rede tem prazo (HTTP_TIMEOUT_S).
 
 Frases que NÃO são desta skill: "escalação do Flamengo" (outro time: segue para a IA com pesquisa), "como está o
-jogo", "qual o placar" (Modo Torcedor/IA).
+jogo", "qual o placar" (Modo Torcedor/IA). V9.6.2: qualquer frase com "escalação" e o nome do time (ou "do jogo de
+hoje") fica aqui e nunca vai para a pesquisa da IA, que achava a escalação provável em site de notícias.
 """
 from __future__ import annotations
 
@@ -158,7 +165,9 @@ def lines_of(starters: list[dict], formation: str) -> list[tuple[str, list[dict]
 
 
 def parse_lineup(page_html: str, team_slug: str, team_name: str = "") -> Optional[dict[str, Any]]:
-    """Escalação do time na página do jogo do ge. None = ainda não saiu. GeError = formato desconhecido."""
+    """Escalação do time na página do jogo do ge. None = ainda não saiu. GeError = formato desconhecido.
+
+    V9.6.2: `official` diz se o ge confirmou (squads.isConfirmed = true); False = é a provável."""
     tr = _transmission(page_html)
     match = tr["match"]
     sides = {}
@@ -172,7 +181,8 @@ def parse_lineup(page_html: str, team_slug: str, team_name: str = "") -> Optiona
     if ours is None:
         raise GeError(f"nenhum dos dois times da página é {team_slug}")
     other = "awayTeam" if ours == "homeTeam" else "homeTeam"
-    squad = (match.get("squads") or {}).get(ours) or {}
+    squads = match.get("squads") or {}
+    squad = squads.get(ours) or {}
     starters = [_player(p) for p in (squad.get("lineUp") or []) if isinstance(p, dict)]
     starters = [p for p in starters if p["name"]]
     if len(starters) < 11:
@@ -182,7 +192,10 @@ def parse_lineup(page_html: str, team_slug: str, team_name: str = "") -> Optiona
     coach = squad.get("coach") or {}
     phase = match.get("phase") or {}
     champ = ((phase.get("championshipEdition") or {}).get("championship") or {}).get("name") or ""
+    if "isConfirmed" not in squads:
+        log.warning("Escalação: a página do ge não diz se a escalação é a oficial (isConfirmed sumiu?)")
     return {
+        "official": squads.get("isConfirmed") is True,  # sem a marca: não dá para dizer que é oficial
         "team": sides[ours].get("popularName") or team_name,
         "opponent": sides[other].get("popularName") or "",
         "home": ours == "homeTeam",
@@ -215,7 +228,8 @@ def card(lineup: dict) -> dict:
         rows.append({"label": "Técnico", "value": lineup["coach"]})
     hour = lineup.get("hour", "").replace(":00", "h").replace(":", "h")
     source = " · ".join(x for x in (f"x {lineup['opponent']}" if lineup.get("opponent") else "", hour, "ge") if x)
-    return {"type": "skill", "data": {"tag": f"ESCALAÇÃO · {lineup['team'].upper()}"[:40], "source": source,
+    source = f"{source} · confirmada"  # V9.6.2: o cartão só sai com a escalação oficial
+    return {"type": "skill", "data": {"tag": f"ESCALAÇÃO OFICIAL · {lineup['team'].upper()}"[:40], "source": source,
                                       "rows": rows, "url": lineup.get("url", "")}}
 
 
@@ -289,7 +303,9 @@ def game_url(team_id: str, day: date, opponent: str = "") -> Optional[str]:
 
 
 def check(team_id: str, day: date, opponent: str = "") -> dict[str, Any]:
-    """Confere o ge uma vez. status: "out" (com lineup) | "not_yet" | "no_page" | "error" (com o motivo no log)."""
+    """Confere o ge uma vez. status: "out" (com lineup oficial) | "not_yet" | "no_page" | "error" (motivo no log).
+
+    V9.6.2: a provável (isConfirmed = false) devolve "not_yet" com probable=True, e nunca o lineup."""
     team = _team(team_id)
     slug = team.get("ge_slug") or team_id
     try:
@@ -303,6 +319,9 @@ def check(team_id: str, day: date, opponent: str = "") -> dict[str, Any]:
         return {"status": "error"}
     if lineup is None:
         return {"status": "not_yet", "url": url}
+    if not lineup.get("official"):
+        log.info("Escalação: o ge só tem a provável do %s (%s); aguardando a oficial", team.get("name"), day.isoformat())
+        return {"status": "not_yet", "url": url, "probable": True}
     lineup["url"] = lineup.get("url") or url
     return {"status": "out", "lineup": lineup, "url": url}
 
@@ -325,9 +344,18 @@ def _today_match(team_id: str) -> Optional[dict]:
     from modules import sports_provider
 
     match = sports_provider.get_current_or_next_match(team_id)
-    if not match.get("is_match_day") or match.get("status") in {"postponed", "unknown"}:
-        return None
-    return match
+    if match.get("is_match_day") and match.get("status") not in {"postponed", "unknown"}:
+        return match
+    # V9.6.2: o jogo de hoje sai do cartão umas 4 h depois do início (entra o próximo), mas continua sendo o jogo do
+    # dia para a escalação ("qual foi a escalação de hoje?" à noite não pode ouvir "hoje não tem jogo").
+    today = sports_provider._now_sp().date()
+    for item in sports_provider.get_schedule(team_id):
+        try:
+            if datetime.fromisoformat(item["date"]).date() == today:
+                return {**item, "time_known": True, "is_match_day": True}
+        except (KeyError, ValueError):
+            continue
+    return None
 
 
 def _now() -> datetime:
@@ -411,24 +439,45 @@ _ASK_RE = re.compile(
 )
 
 
+# V9.6.2: frases soltas ("escalação do Palmeiras contra o Grêmio", "me passa a escalação oficial do Verdão pro jogo de
+# hoje", "pesquisa a escalação do Palmeiras"). Antes, o que fugia do _ASK_RE ia para a IA com pesquisa na internet, que
+# respondia com a escalação provável de site de notícias.
+_LINEUP_WORD_RE = re.compile(r"\bescala(?:cao|coes|do|dos)\b|\btime titular\b|\btitulares\b")
+_TEAM_AFTER_RE = re.compile(r"\b(?:escalacao|escalacoes|escalado|escalados|titular|titulares)\s+(?:oficial\s+)?(?:do|da|de)\s+([a-z]+)")
+_NOT_A_TEAM = {"jogo", "hoje", "time", "partida", "dia", "verdao", "palestra", "palmeiras", "porco"}
+_MATCH_WORD_RE = re.compile(r"\b(?:jogo|partida|hoje|oficial)\b")
+
+
 def parse_ask(norm: str, _message: str) -> Optional[dict]:
     m = _ASK_RE.search(norm)
-    if not m:
+    if m:
+        who = (m.group("time") or "").strip()
+        if who == "jogo":
+            who = ""
+        if not who or who in _ALIASES:
+            return {"clube": _ALIASES[who]} if who else {}
+        # V9.6.2: "palmeiras contra o gremio" não é nome de time: decide abaixo pela primeira palavra depois do "do"
+        # ("escalação do Flamengo" continua indo para a IA).
+    if not _LINEUP_WORD_RE.search(norm):
         return None
-    who = (m.group("time") or "").strip()
-    if who == "jogo":
-        who = ""
-    if who and who not in _ALIASES:
-        return None  # outro time ("escalação do Flamengo"): fica com a IA, que pesquisa
-    return {"clube": _ALIASES.get(who, "")} if who else {}
+    after = _TEAM_AFTER_RE.search(norm)
+    if after and after.group(1) not in _NOT_A_TEAM and after.group(1) not in _ALIASES:
+        return None  # "escalação do Flamengo contra o Palmeiras": o time pedido é outro
+    words = set(norm.split())
+    ours = next((_ALIASES[w] for w in ("palmeiras", "verdao", "palestra") if w in words), "")
+    if ours:
+        return {"clube": ours}
+    if "escalacao" in words and _MATCH_WORD_RE.search(norm):
+        return {}  # "escalação do jogo de hoje", "a escalação oficial já saiu?"
+    return None
 
 
 @skill(
     name="escalacao_time",
     title="ver a escalação",
-    description=("Mostra a escalação do time do Modo Torcedor (Palmeiras) no jogo de hoje, lida no ge.globo.com: "
-                 "titulares por setor, reservas e técnico. Use para 'qual a escalação do Palmeiras?'. "
-                 "Não serve para outros times."),
+    description=("Mostra a escalação OFICIAL do time do Modo Torcedor (Palmeiras) no jogo de hoje, lida no ge.globo.com: "
+                 "titulares por setor, reservas e técnico. Use para qualquer pergunta sobre a escalação do Palmeiras; "
+                 "nunca pesquise escalação provável na internet. Não serve para outros times."),
     permission=Permission.READ,
     timeout=25,
     parse=parse_ask,
@@ -457,8 +506,9 @@ async def escalacao_time(ctx: SkillContext, clube: str = "") -> SkillResult:
         return SkillResult(speech=spoken_lineup(lineup) + " A escalação completa está na tela, senhor.",
                            cards=[card(lineup)], data={"escalacao": lineup})
     if result["status"] == "not_yet":
+        # V9.6.2: com a provável no ge, a resposta é a mesma: só a oficial vale (nada de nome provável na voz).
         tail = " Eu aviso quando sair." if p.get("fan_mode_enabled") else " Costuma sair cerca de uma hora antes do jogo."
-        return SkillResult(speech=f"A escalação do {name} ainda não saiu, senhor.{tail}")
+        return SkillResult(speech=f"A escalação oficial ainda não saiu, senhor.{tail}")
     if result["status"] == "no_page":
         return SkillResult(speech="Ainda não achei a página do jogo de hoje no ge, senhor. Tente de novo daqui a pouco.")
     return SkillResult(speech="Não consegui ver a escalação no ge agora, senhor. Tente de novo daqui a pouco.")
