@@ -43,7 +43,7 @@ _PROFILE_PREFS = {
 
 # Estado da conversa com a tela (em memória; morre com o backend, como a própria janela)
 SESSION: dict = {"open": False, "last_use": 0.0, "pid": None, "query": "", "results": [], "result_tabs": {},
-                 "search_tab": None, "focus": [], "panel": None}
+                 "search_tab": None, "focus": [], "panel": None, "pending_show": 0.0}
 
 
 def _url(path: str) -> str:
@@ -62,7 +62,7 @@ def session_active() -> bool:
 
 def forget() -> None:
     SESSION.update(open=False, last_use=0.0, query="", results=[], result_tabs={}, search_tab=None, focus=[],
-                   panel=None)
+                   panel=None, pending_show=0.0)
 
 
 def focused_tab() -> Optional[dict]:
@@ -98,7 +98,10 @@ def tabs() -> list[dict]:
     return [t for t in data if t.get("type") == "page"]
 
 
-def open_tab(url: str) -> dict:
+def open_tab(url: str, background: bool = False) -> dict:
+    """Aba nova. background=True (V9.6.2): o senhor está usando a tela; a aba nasce atrás, sem trazer a janela."""
+    if background:
+        return _open_background(url)
     path = "/json/new?" + quote(url, safe=":/?&=#%+@,;~")
     try:
         r = requests.put(_url(path), timeout=HTTP_TIMEOUT_S)
@@ -108,6 +111,18 @@ def open_tab(url: str) -> dict:
         return r.json()
     except (requests.RequestException, ValueError) as exc:
         raise BrowserError("Não consegui abrir uma aba na tela do JARVIS, senhor.") from exc
+
+
+def _open_background(url: str) -> dict:
+    try:
+        ver = requests.get(_url("/json/version"), timeout=HTTP_TIMEOUT_S).json()
+        target = _send(ver["webSocketDebuggerUrl"], "Target.createTarget", {"url": url, "background": True})
+    except (requests.RequestException, ValueError, KeyError, OSError, TimeoutError) as exc:
+        raise BrowserError("Não consegui abrir uma aba na tela do JARVIS, senhor.") from exc
+    tab_id = target.get("targetId", "")
+    found = next((t for t in tabs() if t.get("id") == tab_id), None)
+    return found or {"id": tab_id, "type": "page", "url": url,
+                     "webSocketDebuggerUrl": f"ws://{HOST}:{PORT}/devtools/page/{tab_id}"}
 
 
 def activate(tab_id: str) -> None:
@@ -148,12 +163,18 @@ def evaluate(tab: dict, expression: str, timeout: float = 8.0):
     return cdp.evaluate(tab, expression, timeout=timeout)
 
 
-def wait_ready(tab: dict, limit: float = 10.0) -> bool:
-    """Espera a página terminar de carregar (com prazo). False = não carregou a tempo."""
+def wait_ready(tab: dict, limit: float = 10.0, away_from: str = "about:blank") -> bool:
+    """Espera a página carregar (com prazo). False = não carregou a tempo.
+
+    V9.6.2: só vale quando o endereço já saiu de `away_from` (a aba nova nasce em about:blank e a navegação de uma
+    aba reaproveitada começa com a página antiga ainda "complete"; antes, os dois casos pareciam prontos cedo demais)."""
+    from skills.tela_jarvis.leitura import JS_READY
+
     deadline = time.monotonic() + limit
     while time.monotonic() < deadline:
         try:
-            if evaluate(tab, "document.readyState", timeout=2) in ("complete", "interactive"):
+            state, _, href = str(evaluate(tab, JS_READY, timeout=2) or "").partition("|")
+            if state in ("complete", "interactive") and href and href != away_from:
                 return True
         except (BrowserError, TimeoutError, OSError):
             pass  # página trocando; tenta de novo até o prazo
@@ -189,14 +210,14 @@ def _prepare_profile() -> None:
         safe_io.write_json(prefs, _PROFILE_PREFS)
 
 
-def launch(url: str = "about:blank") -> None:
+def launch(url: str = "about:blank", minimized: bool = False) -> None:
     exe = cdp.find_browser()
     if not exe:
         raise BrowserError("Não achei o Chrome nem o Edge instalados, senhor.")
     _prepare_profile()
     args = [exe, f"--remote-debugging-port={PORT}", f"--user-data-dir={PROFILE_DIR}", "--no-first-run",
             "--no-default-browser-check", "--disable-sync", "--disable-extensions", "--disable-notifications",
-            "--deny-permission-prompts", "--new-window", url]
+            "--deny-permission-prompts", "--new-window", *(["--start-minimized"] if minimized else []), url]
     proc = subprocess.Popen(args, close_fds=True, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))  # noqa: S603
     SESSION["pid"] = proc.pid
     deadline = time.monotonic() + LAUNCH_TIMEOUT_S
@@ -207,13 +228,15 @@ def launch(url: str = "about:blank") -> None:
     raise BrowserError("O navegador do JARVIS abriu, mas não respondeu a tempo, senhor.")
 
 
-def ensure() -> bool:
-    """Liga o navegador do JARVIS se precisar. True = acabou de abrir (a janela ainda vai ser posicionada)."""
+def ensure(minimized: bool = False) -> bool:
+    """Liga o navegador do JARVIS se precisar. True = acabou de abrir (a janela ainda vai ser posicionada).
+
+    minimized=True (V9.6.2): o senhor está usando a tela do JARVIS; abre minimizado, sem roubar o foco."""
     if available():
         touch()
         return False
     SESSION.update(search_tab=None, result_tabs={}, focus=[])
-    launch()
+    launch(minimized=minimized)
     touch()
     return True
 

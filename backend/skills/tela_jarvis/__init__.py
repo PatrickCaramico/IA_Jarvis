@@ -29,12 +29,13 @@ import asyncio
 import json
 import logging
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional
 
 from config import settings
 from core import safe_io
-from core.skills import Permission, SkillContext, SkillResult, skill
+from core.skills import Permission, SkillContext, SkillResult, service, skill
 from skills.tela_jarvis import browser, leitura, tela
 
 log = logging.getLogger("jarvis.skills.tela_jarvis")
@@ -238,21 +239,25 @@ def _close_old_results() -> None:
     browser.SESSION["result_tabs"] = {}
 
 
-def _search_tab(url: str) -> dict:
-    """A aba da busca é sempre a mesma (reaproveitada); se o senhor fechou, abre outra."""
+def _search_tab(url: str, background: bool = False) -> tuple[dict, str]:
+    """A aba da busca é sempre a mesma (reaproveitada; ou a aba vazia de quando o navegador abre); se o senhor
+    fechou, abre outra. Devolve (aba, endereço de antes), para esperar a página NOVA carregar."""
+    open_tabs = browser.tabs()
     tab_id = browser.SESSION.get("search_tab")
-    if tab_id:
-        tab = next((t for t in browser.tabs() if t.get("id") == tab_id), None)
-        if tab:
-            browser.navigate(tab, url)
-            return tab
-    tab = browser.open_tab(url)
+    tab = next((t for t in open_tabs if t.get("id") == tab_id), None) if tab_id else None
+    tab = tab or next((t for t in open_tabs if t.get("url") in ("about:blank", "chrome://newtab/")), None)
+    if tab:
+        before = tab.get("url", "")
+        browser.navigate(tab, url)
+        browser.SESSION["search_tab"] = tab.get("id")
+        return tab, before if before != url else "about:blank"
+    tab = browser.open_tab(url, background=background)
     browser.SESSION["search_tab"] = tab.get("id")
-    return tab
+    return tab, "about:blank"
 
 
-def _results_from(tab: dict) -> tuple[list[dict], str]:
-    if not browser.wait_ready(tab, SEARCH_WAIT_S):
+def _results_from(tab: dict, away_from: str = "about:blank") -> tuple[list[dict], str]:
+    if not browser.wait_ready(tab, SEARCH_WAIT_S, away_from=away_from):
         return [], ""
     try:
         raw = json.loads(browser.evaluate(tab, leitura.JS_RESULTS) or "{}")
@@ -261,13 +266,13 @@ def _results_from(tab: dict) -> tuple[list[dict], str]:
     return leitura.clean_results(raw), str((raw or {}).get("u", ""))
 
 
-def _search(query: str) -> list[dict]:
-    tab = _search_tab(leitura.search_url(query, "google"))
-    results, where = _results_from(tab)
+def _search(query: str, background: bool = False) -> list[dict]:
+    tab, before = _search_tab(leitura.search_url(query, "google"), background)
+    results, where = _results_from(tab, before)
     if not results or leitura.blocked_page(where):
         log.info("Tela do JARVIS: Google sem resultados legíveis (%s); tentando o Bing", where[:80])
         browser.navigate(tab, leitura.search_url(query, "bing"))
-        results, _ = _results_from(tab)
+        results, _ = _results_from(tab, where or "about:blank")
     return results
 
 
@@ -300,23 +305,43 @@ def show_panel(tab_id: Optional[str], data: Optional[dict]) -> None:
             log.info("Tela do JARVIS: o painel não entrou em %s", tab.get("url", "")[:80])
 
 
+def show_now(chosen: int) -> str:
+    """Traz a tela do JARVIS: janela no monitor dele (maximizada) e a aba do resultado na frente."""
+    browser.SESSION["pending_show"] = 0.0
+    where = tela.place(browser.pids(), chosen)
+    tab = browser.focused_tab()
+    if tab:
+        browser.activate(tab["id"])
+    return where
+
+
 def run_research(query: str, chosen: int, progress: Callable[[str], None]) -> dict:
-    """A parte bloqueante da pesquisa (navegador, janela, leitura), numa thread."""
-    progress("ligando a tela")
-    browser.ensure()
+    """A parte bloqueante da pesquisa (navegador, janela, leitura), numa thread.
+
+    V9.6.2: se o senhor está mexendo no monitor do JARVIS (mouse, janela da frente ou tecla nos últimos segundos),
+    a pesquisa roda em segundo plano: navegador minimizado, abas criadas atrás, foco devolvido; no fim, a janela só
+    aparece quando o senhor pedir ("mostra a pesquisa") ou quando a tela ficar livre (serviço tela_jarvis_mostrar)."""
+    background = tela.screen_busy(chosen)
+    previous = tela.foreground() if background else None
+    progress("pesquisando em segundo plano" if background else "ligando a tela")
+    browser.ensure(minimized=background)
     try:
-        browser.SESSION["where"] = tela.place(browser.pids(), chosen)
+        if background:
+            tela.hide(browser.pids())
+            tela.give_focus_back(previous)
+        else:
+            browser.SESSION["where"] = tela.place(browser.pids(), chosen)
     except Exception:  # noqa: BLE001 - sem posicionar, a pesquisa segue onde a janela estiver
-        log.exception("Tela do JARVIS: não consegui levar a janela para o monitor escolhido")
+        log.exception("Tela do JARVIS: não consegui posicionar a janela")
     progress("buscando")
-    results = _search(query)
+    results = _search(query, background)
     browser.SESSION.update(query=query, results=results)
     if not results:
-        return {"results": [], "pages": []}
+        return {"results": [], "pages": [], "background": background}
     _close_old_results()
     opened: list[tuple[dict, dict]] = []
     for i, item in enumerate(results[:OPEN_RESULTS], 1):
-        tab = browser.open_tab(item["url"])
+        tab = browser.open_tab(item["url"], background=background)
         browser.SESSION["result_tabs"][i] = tab.get("id")
         opened.append((item, tab))
     progress(f"lendo {len(opened)} sites")
@@ -324,11 +349,16 @@ def run_research(query: str, chosen: int, progress: Callable[[str], None]) -> di
         pages = list(pool.map(lambda pair: _read(pair[0], pair[1], query), opened))
     good = [p for p in pages if p["trechos"]]
     if good:
-        browser.activate(good[0]["tab"])
+        if background:  # nada vem para a frente: só marca qual aba mostrar depois
+            browser.set_focus(good[0]["tab"])
+            browser.SESSION["pending_show"] = time.monotonic()
+            tela.give_focus_back(previous)
+        else:
+            browser.activate(good[0]["tab"])
         data = leitura.panel_data(query, good, failed=[p["host"] for p in pages if p["fora"]])
         browser.SESSION["panel"] = data
         show_panel(good[0]["tab"], data)
-    return {"results": results, "pages": pages}
+    return {"results": results, "pages": pages, "background": background}
 
 
 @skill(
@@ -396,18 +426,22 @@ async def pesquisa_na_tela(ctx: SkillContext, pergunta: str) -> SkillResult:
                                   "agora. Os trechos estão no painel ao lado da página.", cards=cards, data=data)
     browser.SESSION["panel"] = leitura.panel_data(query, good, answer, down)
     await asyncio.to_thread(show_panel, good[0]["tab"], browser.SESSION["panel"])
-    speech = answer + leitura.spoken_sources(hosts)
+    speech = ("Pesquisa pronta, senhor. " if found.get("background") else "") + answer + leitura.spoken_sources(hosts)
     if down:
         speech += " Um dos sites não abriu." if len(down) == 1 else f" {len(down)} sites não abriram."
     if ignored:
         speech += " Uma das páginas tentava me dar ordens; ignorei."
-    await ctx.broadcast(card("done", f"{len(good)} fontes"))
+    if found.get("background"):
+        speech += " Deixei o navegador fora do caminho; diga mostra a pesquisa, ou ele aparece quando a tela ficar livre."
+    await ctx.broadcast(card("done", "pesquisa pronta, em segundo plano" if found.get("background") else f"{len(good)} fontes"))
     return SkillResult(speech=speech, cards=cards, data=data)
 
 
 # ------------------------------------------------------------------ 3) seguir conversando com a tela
 _CLOSE_RX = re.compile(r"\b(?:fecha|feche|fechar)\s+(?:a\s+)?(?:sua\s+tela|tua\s+tela|tela do jarvis|tela de pesquisa|"
                        r"(?:o\s+)?(?:seu|teu)\s+navegador|navegador do jarvis)\b")
+_SHOW_RX = re.compile(r"\b(?:mostra|mostre|traz|traga|abre|abra)\s+(?:a\s+|o\s+)?(?:pesquisa|resultado da pesquisa|"
+                      r"sua\s+tela|tela do jarvis|navegador do jarvis|seu\s+navegador)\b")
 _NAV_PATTERNS = [
     (re.compile(r"\b(?:abre|abra|abrir|mostra|mostre|entra|entre)\s+(?:no\s+|na\s+|o\s+|a\s+)?(?P<n>" + _ORD_RX
                 + r")\s+(?:resultado|link|site|opcao)\b"), "abrir"),
@@ -430,6 +464,8 @@ def _parse_nav(norm: str, _original: str) -> Optional[dict]:
         return {"acao": "fechar"}
     if not browser.session_active():  # "volta", "rola"... só são da tela enquanto ela está em uso
         return None
+    if _SHOW_RX.search(norm):
+        return {"acao": "mostrar"}
     for rx, acao in _NAV_PATTERNS:
         m = rx.search(norm)
         if not m:
@@ -502,7 +538,7 @@ _FEM = {1: "primeira", 2: "segunda", 3: "terceira", 4: "quarta", 5: "quinta"}
     llm=False,
     parse=_parse_nav,
     params={"type": "object", "required": ["acao"], "properties": {
-        "acao": {"type": "string", "enum": ["abrir", "voltar", "avancar", "rolar", "topo", "aba", "fechar"]},
+        "acao": {"type": "string", "enum": ["abrir", "voltar", "avancar", "rolar", "topo", "aba", "fechar", "mostrar"]},
         "n": {"type": "integer", "minimum": 0, "maximum": 20},
         "direcao": {"type": "string", "enum": ["baixo", "cima"]}}},
     examples=["abre o segundo resultado", "volta", "rola para baixo", "mostra a outra aba", "fecha a tela do JARVIS"],
@@ -518,6 +554,9 @@ def tela_jarvis_navegar(ctx: SkillContext, acao: str, n: int = 1, direcao: str =
         closed = _need_open()
         if closed:
             return closed
+        if acao == "mostrar":
+            show_now(load_prefs()["monitor"])
+            return SkillResult(speech="Aqui está a pesquisa, senhor.")
         if acao == "abrir":
             return _open_result(n)
         if acao == "aba":
@@ -591,3 +630,36 @@ def tela_jarvis_comparar(ctx: SkillContext) -> SkillResult:
         return SkillResult(ok=False, speech="A inteligência artificial não devolveu resposta desta vez, senhor.")
     return SkillResult(speech=answer, cards=[_card("COMPARAÇÃO NA TELA", f"{a['host']} × {b['host']}",
                                                    [{"label": "", "value": answer}])])
+
+
+# ------------------------------------------------------------------ 5) mostrar quando a tela ficar livre
+SHOW_CHECK_S = 2.0
+SHOW_GIVE_UP_S = 15 * 60  # pesquisa em segundo plano esquecida: depois de 15 min, só mostra se o senhor pedir
+
+
+def maybe_show() -> bool:
+    """Um passo do serviço: há pesquisa pronta esperando e a tela do JARVIS ficou livre? Mostra. (bloqueante)"""
+    since = browser.SESSION.get("pending_show") or 0.0
+    if not since:
+        return False
+    if time.monotonic() - since > SHOW_GIVE_UP_S or not browser.session_active():
+        browser.SESSION["pending_show"] = 0.0
+        return False
+    chosen = load_prefs()["monitor"]
+    if tela.screen_busy(chosen):
+        return False
+    show_now(chosen)
+    return True
+
+
+@service("tela_jarvis_mostrar")
+async def mostrar_quando_livre() -> None:
+    while True:
+        await asyncio.sleep(SHOW_CHECK_S)
+        if not browser.SESSION.get("pending_show"):
+            continue  # nada esperando: não toca no Windows
+        try:
+            await asyncio.to_thread(maybe_show)
+        except Exception:  # noqa: BLE001 - o motor religa, mas o erro fica no log
+            log.exception("Tela do JARVIS: não consegui mostrar a pesquisa pronta")
+            browser.SESSION["pending_show"] = 0.0

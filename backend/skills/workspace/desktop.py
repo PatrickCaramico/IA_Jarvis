@@ -148,6 +148,28 @@ class WindowsDesktop:
         h = self.u.GetForegroundWindow()
         return int(h) if h else None
 
+    def cursor(self) -> Optional[tuple[int, int]]:
+        """V9.6.2: posição do mouse (coordenadas reais), para a tela do JARVIS saber se o senhor está nela."""
+        pt = self.wt.POINT()
+        with self._dpi():
+            if not self.u.GetCursorPos(self.ct.byref(pt)):
+                return None
+        return pt.x, pt.y
+
+    def idle_seconds(self) -> float:
+        """V9.6.2: segundos desde a última tecla ou mexida no mouse (GetLastInputInfo)."""
+        ct, wt = self.ct, self.wt
+
+        class LASTINPUTINFO(ct.Structure):
+            _fields_ = [("cbSize", wt.UINT), ("dwTime", wt.DWORD)]
+
+        info = LASTINPUTINFO()
+        info.cbSize = ct.sizeof(LASTINPUTINFO)
+        if not self.u.GetLastInputInfo(ct.byref(info)):
+            return 0.0
+        now = ct.windll.kernel32.GetTickCount() & 0xFFFFFFFF
+        return ((now - info.dwTime) & 0xFFFFFFFF) / 1000.0
+
     # ------------------------------------------------------------------ ações
     def _margins(self, hwnd) -> tuple[int, int, int, int]:
         """Bordas invisíveis do Windows 10/11 (~7 px): sem compensar, sobra um vão entre as janelas."""
@@ -167,6 +189,15 @@ class WindowsDesktop:
                 self.u.ShowWindow(hwnd, 9)  # SW_RESTORE
             ml, mt, mr, mb = self._margins(hwnd)
             self.u.SetWindowPos(hwnd, 0, x - ml, y - mt, w + ml + mr, h + mt + mb, 0x0004 | 0x0010 | 0x0040)
+
+    def raise_no_focus(self, hwnd: int) -> None:
+        """V9.6.2: põe a janela por cima das outras SEM ativá-la (o teclado continua onde o senhor estava).
+
+        "Sempre por cima" e volta ao normal, com SWP_NOACTIVATE: o Windows não deixa um programa em segundo plano
+        tomar a frente com SetForegroundWindow, e roubar o foco atrapalharia quem digita no outro monitor."""
+        flags = 0x0001 | 0x0002 | 0x0010  # NOSIZE | NOMOVE | NOACTIVATE
+        self.u.SetWindowPos(hwnd, -1, 0, 0, 0, 0, flags)  # HWND_TOPMOST
+        self.u.SetWindowPos(hwnd, -2, 0, 0, 0, 0, flags)  # HWND_NOTOPMOST
 
     def maximize(self, hwnd: int) -> None:
         self.u.ShowWindow(hwnd, 3)  # SW_MAXIMIZE

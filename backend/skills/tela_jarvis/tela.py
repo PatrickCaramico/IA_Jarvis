@@ -91,7 +91,68 @@ def spoken_monitor(mon: Monitor, monitors: list[Monitor]) -> str:
     return base + (f", da {side}" if side in ("direita", "esquerda") else "") + (" (o principal)" if mon.primary else "")
 
 
+IDLE_S = 8.0  # sem tecla nem mouse há mais que isso: a tela está livre, mesmo com o mouse parado nela
+
+
+def _inside(mon: Monitor, x: int, y: int) -> bool:
+    return mon.left <= x < mon.right and mon.top <= y < mon.bottom + 60  # +60: a barra de tarefas fica fora da área útil
+
+
+def user_on_screen(mon: Optional[Monitor], own: bool, cursor: Optional[tuple[int, int]], fg_monitor: Optional[int],
+                   idle_s: float, idle_limit: float = IDLE_S) -> bool:
+    """O senhor está mexendo na tela do JARVIS? (regra pura, testada)
+
+    Só conta quem mexeu há pouco (tecla ou mouse nos últimos segundos). Com um monitor só para o JARVIS, conta o mouse
+    nele ou a janela da frente nele; com um monitor só no PC (janela à parte), qualquer uso recente conta."""
+    if mon is None or idle_s >= idle_limit:
+        return False
+    if not own:
+        return True
+    if cursor is not None and _inside(mon, *cursor):
+        return True
+    return fg_monitor == mon.index
+
+
 # ------------------------------------------------------------------ Windows
+def screen_busy(chosen: int) -> bool:
+    """Lê o PC agora: o senhor está usando o monitor do JARVIS? Na dúvida (fora do Windows, erro), diz que não."""
+    dk = get_desktop()
+    if dk is None:
+        return False
+    try:
+        mon, own = pick_monitor(dk.monitors(), chosen)
+        fg = dk.foreground()
+        fg_mon = next((w.monitor for w in dk.windows() if w.hwnd == fg), None) if fg else None
+        return user_on_screen(mon, own, dk.cursor(), fg_mon, dk.idle_seconds())
+    except Exception:  # noqa: BLE001 - leitura do Windows falhou: segue como tela livre, com log
+        log.exception("Tela do JARVIS: não consegui ver se o senhor está usando o monitor")
+        return False
+
+
+def foreground() -> Optional[int]:
+    dk = get_desktop()
+    return dk.foreground() if dk else None
+
+
+def hide(pids: set[int]) -> None:
+    """Minimiza a janela do navegador do JARVIS sem ativá-la (pesquisa em segundo plano)."""
+    dk = get_desktop()
+    if dk is None or not pids:
+        return
+    for w in dk.windows():
+        if (w.extra or {}).get("pid") in pids and not w.minimized:
+            dk.minimize(w.hwnd)
+
+
+def give_focus_back(previous: Optional[int]) -> None:
+    """Se a janela do senhor perdeu o foco para o navegador que acabou de abrir, devolve."""
+    dk = get_desktop()
+    if dk is None or not previous:
+        return
+    if dk.foreground() != previous:
+        dk.focus(previous)
+
+
 def monitors() -> list[Monitor]:
     dk = get_desktop()
     return dk.monitors() if dk else []
@@ -115,8 +176,10 @@ def place(pids: set[int], chosen: int) -> str:
     if own:
         dk.move(win.hwnd, (mon.left, mon.top, mon.width, mon.height))
         dk.maximize(win.hwnd)
+        dk.raise_no_focus(win.hwnd)  # V9.6.2: por cima do que estiver nesse monitor, sem tirar o foco do senhor
         return "monitor"
     dk.move(win.hwnd, separate_rect(mon))
+    dk.raise_no_focus(win.hwnd)
     return "janela"
 
 

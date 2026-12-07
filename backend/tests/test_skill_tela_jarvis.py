@@ -31,13 +31,37 @@ class FakeDesk:
         self._monitors = monitors
         self.win = Window(hwnd=77, title="Nova guia - Google Chrome", process="chrome.exe", monitor=1,
                           rect=(100, 100, 900, 700), extra={"pid": 4242})
-        self.moves, self.maxed = [], []
+        self.moves, self.maxed, self.mined, self.focused, self.raised = [], [], [], [], []
+        self.cursor_at = (500, 500)  # mouse no monitor 1 (o principal)
+        self.idle = 60.0  # o senhor não mexe há um minuto: tela livre
+        self.fg = 5  # a janela da frente é a central, no monitor 1
+
+    def cursor(self):
+        return self.cursor_at
+
+    def idle_seconds(self):
+        return self.idle
+
+    def foreground(self):
+        return self.fg
+
+    def minimize(self, hwnd):
+        self.mined.append(hwnd)
+
+    def raise_no_focus(self, hwnd):
+        self.raised.append(hwnd)
+
+    def focus(self, hwnd):
+        self.focused.append(hwnd)
+        self.fg = hwnd
 
     def monitors(self):
         return list(self._monitors)
 
     def windows(self):
-        return [Window(hwnd=5, title="JARVIS - Google Chrome", process="chrome.exe", extra={"pid": 1}), self.win]
+        return [Window(hwnd=5, title="JARVIS - Google Chrome", process="chrome.exe", monitor=1, extra={"pid": 1}),
+                Window(hwnd=9, title="main.py - Visual Studio Code", process="Code.exe", monitor=2, extra={"pid": 2}),
+                self.win]
 
     def move(self, hwnd, rect):
         self.moves.append((hwnd, rect))
@@ -77,6 +101,7 @@ class FakeScreen:
         self.down = set()
         self.js, self.panels, self.activated, self.closed, self.navigated = [], [], [], [], []
         self.browser_closed = False
+        self.background_tabs = []
 
     def _page(self, url):
         host = leitura.host_of(url)
@@ -104,11 +129,13 @@ class FakeScreen:
 
         mp.setattr(browser, "close_browser", close_browser)
 
-    def launch(self, url="about:blank"):
+    def launch(self, url="about:blank", minimized=False):
         self.launches += 1
+        self.launched_minimized = minimized
         self.up = True
 
-    def open_tab(self, url):
+    def open_tab(self, url, background=False):
+        self.background_tabs.append(background)
         self.seq += 1
         tab = {"id": f"T{self.seq}", "type": "page", "url": url, "webSocketDebuggerUrl": f"ws://x/{self.seq}"}
         self.tabs.append(tab)
@@ -130,8 +157,8 @@ class FakeScreen:
     def evaluate(self, tab, expr, timeout=8.0):
         url = self._url_of(tab)
         self.js.append((tab["id"], expr))
-        if expr == "document.readyState":
-            return "complete"
+        if expr == leitura.JS_READY:
+            return "complete|" + url
         if expr == "location.href":
             return "chrome-error://chromewebdata/" if leitura.host_of(url) in self.down else url
         if expr == leitura.JS_RESULTS:
@@ -343,6 +370,18 @@ def test_instructions_in_page_text_are_detected():
     assert not any(leitura.looks_like_instruction(p) for p in good)
 
 
+def test_short_lines_become_blocks_and_site_frame_is_dropped():
+    text = ("Assine o Climatempo+ para navegar sem interrupções e aproveitar uma experiência mais completa.\n"
+            "Usamos cookies para personalizar a sua experiência.\n07\nSeg\n16°\n27°\n25.0mm\n"
+            "Sol com algumas nuvens. Chove rápido durante o dia e à noite em São Paulo amanhã.")
+    items = leitura.paragraphs(text)
+    assert not any("Assine" in p or "cookies" in p for p in items)
+    assert items == ["07 · 16° · 27° · 25.0mm · Sol com algumas nuvens. Chove rápido durante o dia e à noite em "
+                     "São Paulo amanhã."]
+    picked = leitura.pick_snippets(items, "previsão do tempo em São Paulo amanhã")
+    assert any("Chove" in p for p in picked)
+
+
 def test_snippets_pick_the_paragraphs_about_the_question():
     items = leitura.paragraphs("Menu\n" + "Cookies e privacidade do site, aceite para continuar navegando por aqui.\n"
                                + GOOD)
@@ -439,7 +478,7 @@ def test_ai_down_keeps_the_snippets_on_screen(screen, monkeypatch):
 
 
 def test_no_browser_installed(screen, monkeypatch):
-    def no_browser(url="about:blank"):
+    def no_browser(url="about:blank", minimized=False):
         raise browser.BrowserError("Não achei o Chrome nem o Edge instalados, senhor.")
 
     monkeypatch.setattr(browser, "launch", no_browser)
@@ -497,3 +536,56 @@ def test_summarize_reads_the_page_on_the_jarvis_screen(screen):
     res = ask("resume essa página")
     assert res.speech == screen.answer and res.cards[0]["data"]["source"] == "tecmundo.com.br"
     assert "apague" not in screen.prompts[-1] and leitura.PROMPT_RULES in screen.prompts[-1]
+
+
+# ------------------------------------------------------------------ V9.6.2: o senhor está usando a tela do JARVIS
+def test_busy_rule():
+    two = mons(2)
+    m2 = two[1]
+    assert tela.user_on_screen(m2, True, (2500, 300), 1, idle_s=1) is True  # mouse no monitor 2, mexeu agora
+    assert tela.user_on_screen(m2, True, (500, 300), 2, idle_s=1) is True  # a janela da frente está no monitor 2
+    assert tela.user_on_screen(m2, True, (500, 300), 1, idle_s=1) is False  # está mexendo, mas no monitor 1
+    assert tela.user_on_screen(m2, True, (2500, 300), 2, idle_s=30) is False  # mouse parado lá há 30 s: livre
+    assert tela.user_on_screen(two[0], False, None, None, idle_s=2) is True  # monitor só: qualquer uso recente
+    assert tela.user_on_screen(None, False, None, None, idle_s=0) is False
+
+
+def test_free_screen_shows_the_browser_live(screen):
+    screen.desk.idle = 1.0  # o senhor mexe agora, mas no monitor 1 (mouse e janela da frente lá)
+    res = ask("pesquisa o preço do iPhone 16 na tela")
+    assert res.ok and not res.speech.startswith("Pesquisa pronta")
+    assert screen.launched_minimized is False and not any(screen.background_tabs)
+    assert screen.desk.moves == [(77, (1920, 0, 1920, 1040))] and screen.desk.maxed == [77]
+    assert screen.activated[-1] == "T2" and not browser.SESSION["pending_show"]
+    assert screen.desk.raised == [77] and screen.desk.focused == []  # por cima, sem roubar o foco do senhor
+
+
+def test_busy_screen_researches_in_the_background(screen):
+    screen.desk.idle, screen.desk.cursor_at, screen.desk.fg = 0.5, (2500, 400), 9  # o senhor está no VS Code, no monitor 2
+    res = ask("pesquisa o preço do iPhone 16 na tela")
+    assert res.ok
+    assert res.speech.startswith("Pesquisa pronta, senhor. " + screen.answer)
+    assert "diga mostra a pesquisa" in res.speech
+    # sem roubar o foco: abriu minimizado, abas atrás, nada ativado, janela minimizada sem ativar, foco onde estava
+    assert screen.launched_minimized is True and all(screen.background_tabs) and screen.background_tabs
+    assert screen.activated == [] and screen.desk.moves == [] and screen.desk.maxed == []
+    assert screen.desk.mined == [77] and screen.desk.fg == 9
+    # o resultado já está pronto na aba certa, com o painel, esperando a tela ficar livre
+    assert browser.SESSION["pending_show"] and browser.SESSION["focus"][-1] == "T2" and screen.panels[-1][0] == "T2"
+    assert any(e.get("status") == "done" and "segundo plano" in e.get("text", "") for e in screen.events)
+    # enquanto o senhor continua no monitor 2, o serviço não mostra
+    assert tj.maybe_show() is False and screen.activated == []
+    # parou de mexer: a tela ficou livre e a pesquisa aparece
+    screen.desk.idle = 30.0
+    assert tj.maybe_show() is True
+    assert screen.desk.moves == [(77, (1920, 0, 1920, 1040))] and screen.desk.maxed == [77] and screen.activated == ["T2"]
+    assert not browser.SESSION["pending_show"] and tj.maybe_show() is False
+
+
+def test_show_the_background_research_on_request(screen):
+    screen.desk.idle, screen.desk.cursor_at = 0.5, (2500, 400)
+    ask("pesquisa o preço do iPhone 16 na tela")
+    assert match("mostra a pesquisa")[1] == {"acao": "mostrar"}
+    res = ask("mostra a pesquisa")
+    assert res.speech == "Aqui está a pesquisa, senhor." and screen.activated == ["T2"] and screen.desk.maxed == [77]
+    assert not browser.SESSION["pending_show"]

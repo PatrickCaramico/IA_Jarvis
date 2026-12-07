@@ -836,7 +836,10 @@ tentava me dar ordens; ignorei." Nas Configurações › Multimídia, o cartão 
 posição real (o escolhido com aresta e número em ciano), botões em vidro escuro (o escolhido em `rgba(6,182,212,.2)`
 com brilho) e **Identificar as telas**, que mostra por 4 s um número grande em cada monitor (azul-noite, aresta de
 4 px; o da tela do JARVIS em ciano, com "tela do JARVIS" embaixo). Com um monitor só, a tela vira uma janela à parte,
-na metade direita.
+na metade direita. Se o senhor estiver mexendo nesse monitor, o JARVIS não atrapalha: pesquisa em
+segundo plano (navegador minimizado, sem roubar o foco), o agente na central diz "pesquisa pronta, em segundo plano",
+a voz começa com "Pesquisa pronta, senhor." e o navegador só aparece quando o senhor pede ("mostra a pesquisa") ou
+quando a tela fica livre.
 
 **No código:** `backend/skills/tela_jarvis/` (skills, navegador, monitores, leitura e painel),
 `scripts/identificar_telas.py`, `frontend/src/components/settings/JarvisScreenSettings.jsx`, `jarvisScreen.css` e

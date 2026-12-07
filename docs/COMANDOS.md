@@ -845,9 +845,16 @@ fala a resposta. Com um monitor só, o navegador abre numa janela à parte, na m
 | "Vai para a terceira aba" / "mostra a outra aba" / "fecha a tela do JARVIS" | Troca de aba ou fecha o navegador do JARVIS. | `tela_jarvis_navegar` |
 | "Resume essa página" | Com a tela do JARVIS em uso, resume a página que está nela. | `resumir_pagina` |
 | "Compara com a outra aba" | A IA diz no que as duas páginas concordam e no que diferem. | `tela_jarvis_comparar` |
+| "Mostra a pesquisa" / "mostra a tela do JARVIS" | Traz a pesquisa que ficou pronta em segundo plano (veja abaixo). | `tela_jarvis_navegar` |
 | "Usa a tela da direita" / "usa o monitor 2" / "usa a outra tela" | Escolhe o monitor da tela do JARVIS (se ela estiver aberta, muda de lugar na hora). | `tela_jarvis` |
 | "Identifica as telas" / "qual é a sua tela?" | Mostra o número grande em cada monitor por 4 segundos (a tela do JARVIS em destaque) ou diz qual é. | `tela_jarvis` |
 | "Faz toda pesquisa na tela" / "para de pesquisar na tela" | Liga ou desliga: com ligado, "pesquisa…" sempre vai para a tela (pesquisa profunda, YouTube, anotações e arquivos continuam com as funções deles). | `tela_jarvis` |
+
+**Sem atrapalhar:** se o senhor estiver mexendo no monitor do JARVIS na hora do pedido (mouse ou janela da frente
+nele, com tecla ou mouse nos últimos 8 segundos; com um monitor só, qualquer uso recente), a pesquisa roda em segundo
+plano: o navegador abre minimizado, as abas nascem atrás e o foco fica na sua janela. No fim ele diz "Pesquisa pronta,
+senhor." com a resposta, e o navegador aparece quando o senhor disser "mostra a pesquisa" ou sozinho, assim que a tela
+ficar livre (até 15 minutos depois).
 
 Também em **Configurações › Multimídia › TELA DO JARVIS**: desenho dos monitores, escolha (automático = o que não é
 o principal), **Identificar as telas** e **Toda pesquisa na tela**.

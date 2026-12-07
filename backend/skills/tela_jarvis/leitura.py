@@ -43,6 +43,7 @@ JS_PAGE = (
     "return JSON.stringify({t:document.title,u:location.href,x:(p?p.innerText:'').slice(0,20000)})})()"
 )
 JS_HREF = "location.href"
+JS_READY = "document.readyState+'|'+location.href"  # V9.6.2: estado + endereço (aba nova nasce em about:blank)
 JS_BACK = "history.back(),true"
 JS_FORWARD = "history.forward(),true"
 JS_SCROLL = "window.scrollBy({top:%d*Math.round(innerHeight*0.8),behavior:'smooth'}),true"
@@ -128,15 +129,43 @@ def clean_results(raw, limit: int = MAX_RESULTS) -> list[dict]:
 
 
 # ------------------------------------------------------------------ texto da página -> trechos
+# Texto de moldura do site (assinatura, cookies, propaganda): não é informação sobre a pergunta
+_BOILERPLATE = re.compile(r"\b(?:assine|assinante|cookies?|publicidade|newsletter|inscreva|cadastre|fa[cç]a login|"
+                          r"todos os direitos|pol[ií]tica de privacidade|baixe o app|aceitar|sem interrup[cç][oõ]es)\b",
+                          re.I)
+
+
 def paragraphs(text: str, limit: int = 400) -> list[str]:
-    out = []
+    """Parágrafos do texto da página. Linhas curtas seguidas (tabelas de clima, placares, preços) viram um bloco só,
+    para não se perderem; linhas de moldura do site (assine, cookies, propaganda) ficam de fora."""
+    out: list[str] = []
+    buf: list[str] = []
+
+    def flush() -> None:
+        joined = " · ".join(buf)
+        if len(joined) >= MIN_PARAGRAPH and re.search(r"\d", joined):
+            out.append(joined)
+        buf.clear()
+
     for line in re.split(r"\n+", text or ""):
         line = re.sub(r"\s+", " ", line).strip()
+        if not line or _BOILERPLATE.search(line):
+            continue
         if len(line) >= MIN_PARAGRAPH:
+            if buf and len(" · ".join(buf)) < MIN_PARAGRAPH and re.search(r"\d", " ".join(buf)):
+                # números soltos antes do texto (temperatura, placar, preço) vão junto com ele
+                line = " · ".join(buf) + " · " + line
+                buf.clear()
+            flush()
             out.append(line)
+        elif re.search(r"\d", line):  # linha curta com número é dado; só com palavras é menu do site
+            buf.append(line)
+            if sum(len(b) for b in buf) >= 240:
+                flush()
         if len(out) >= limit:
             break
-    return out
+    flush()
+    return out[:limit]
 
 
 # Texto da página que fala COM o assistente em vez de informar: tentativa de dar ordens (prompt injection).
