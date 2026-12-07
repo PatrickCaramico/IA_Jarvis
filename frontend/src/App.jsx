@@ -28,6 +28,7 @@ import { subscribeNow } from "./hooks/useNow.js";
 import { soundManager } from "./utils/soundEffects.js";
 import { askWorld, worldIntent } from "./godseye/world.js";
 import { API_URL, BACKEND_ON_THIS_PC, api, clientId, getJarvisToken, hasMemoryToken, publicUrl, setJarvisToken, voiceHere } from "./utils/api.js";
+import { REFAZER_EVENTO, shouldShowWelcome } from "./utils/primeiroUso.js";
 import { enqueueHere, stopSpeech } from "./utils/speakHere.js";
 import { applyAccessibility, applyBackground, applyFanMode, applyTheme } from "./utils/theme.js";
 import { IS_DESKTOP_APP, IS_JARVIS_APP } from "./utils/device.js";
@@ -208,6 +209,21 @@ export default function App() {
   const clearMarket = useCallback((id) => setMarketStage((s) => (s && (!id || s.id === id) ? null : s)), []);
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
+  // V9.6.2: primeiro uso guiado. Confere com o PC ao conectar e ao liberar a central (com ela travada, a rota
+  // responde 403 e a tela não aparece); "Refazer o primeiro uso" (Configurações) abre pelo evento.
+  useEffect(() => {
+    if (!connected || !BACKEND_ON_THIS_PC || screen !== "main") return undefined;
+    let alive = true;
+    api("/api/setup/status")
+      .then((st) => { if (alive && shouldShowWelcome(st)) setShowOnboarding(true); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [connected, screen]);
+  useEffect(() => {
+    const open = () => setShowOnboarding(true);
+    window.addEventListener(REFAZER_EVENTO, open);
+    return () => window.removeEventListener(REFAZER_EVENTO, open);
+  }, []);
 
   // Preferências (Fase 1)
   const [aiName, setAiName] = useState("J.A.R.V.I.S.");
@@ -215,7 +231,9 @@ export default function App() {
   const [fanModeEnabled, setFanModeEnabled] = useState(false);
   const [fanTeam, setFanTeam] = useState("palmeiras");
   const [showSettings, setShowSettings] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(() => localStorage.getItem("jarvis.onboarding.done") !== "1");
+  // V9.6.2: o primeiro uso guiado aparece quando o PC diz que é uma instalação nova (/api/setup/status), não mais
+  // por uma marca deste navegador (quem já usava o JARVIS via a apresentação antiga em todo navegador novo)
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [services, setServices] = useState({});
   const [deviceTest, setDeviceTest] = useState(null);
   const [showNetworkQr, setShowNetworkQr] = useState(false);
@@ -3465,10 +3483,7 @@ export default function App() {
         <Onboarding
           aiName={aiName}
           api={api}
-          onDone={() => {
-            localStorage.setItem("jarvis.onboarding.done", "1");
-            setShowOnboarding(false);
-          }}
+          onDone={() => setShowOnboarding(false)}
         />
       )}
       {showBioScan && (

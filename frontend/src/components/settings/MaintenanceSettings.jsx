@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { APP_VERSION } from "../../utils/version.js";
 import { checkForUpdate, readUpdateResult, saveUpdateResult } from "../../utils/updateCheck.js";
+import { ABRIR_OPCOES, ABRIR_PADRAO, REFAZER_EVENTO } from "../../utils/primeiroUso.js";
 import { Note, SaveStatus, Section } from "./SettingsControls.jsx";
 
 const btn = "rounded border border-cyan-500/40 bg-black/30 px-3 py-1.5 text-xs text-cyan-100 hover:bg-cyan-500/20 disabled:opacity-40";
@@ -22,7 +23,9 @@ function StartupSettings({ api }) {
   const [busy, setBusy] = useState(false);
 
   const [awake, setAwake] = useState(null); // V8.12.3: { keep_awake, on_ac } (não deixa o PC dormir na tomada)
+  const [abrir, setAbrir] = useState(null); // V9.6.2: ao entrar no Windows, abrir nada / a central / o app com a ilha
   useEffect(() => {
+    api("/api/setup/abrir-ao-entrar").then(setAbrir).catch(() => setAbrir(null));
     api("/api/system/autostart").then(setAuto).catch(() => setAuto({ available: false, enabled: false }));
     api("/api/system/always-on").then(setAwake).catch(() => setAwake(null));
     api("/api/desk").then((d) => setOnOpen(d?.atualizacao?.ao_abrir !== false)).catch(() => setOnOpen(null));
@@ -65,6 +68,24 @@ function StartupSettings({ api }) {
     }
   };
 
+  const escolherAbrir = async (valor) => {
+    setMsg("");
+    try {
+      setAbrir(await api("/api/setup/abrir-ao-entrar", { method: "POST", body: JSON.stringify({ valor }) }));
+    } catch (err) {
+      setMsg(err.message);
+    }
+  };
+
+  const refazer = async () => {
+    try {
+      await api("/api/setup/refazer", { method: "POST", body: JSON.stringify({}) });
+      window.dispatchEvent(new CustomEvent(REFAZER_EVENTO));
+    } catch (err) {
+      setMsg(err.message);
+    }
+  };
+
   const row = "flex items-start gap-2 cursor-pointer text-xs text-cyan-200/90";
   const box = "mt-0.5 rounded border-cyan-500/40 bg-black text-emerald-500 focus:ring-0";
   return (
@@ -91,6 +112,22 @@ function StartupSettings({ api }) {
             {awake && awake.keep_awake && auto?.enabled && !awake.on_ac && <em className="block text-cyan-200/60">Agora na bateria: o PC pode dormir até voltar para a tomada.</em>}
           </span>
         </label>
+        {/* V9.6.2 (pedido do usuário): o que abre ao entrar no Windows, depois que o JARVIS liga */}
+        <div className={`text-xs text-cyan-200/90${!abrir || !auto?.enabled ? " opacity-50" : ""}`}>
+          <b>Ao entrar no Windows, abrir:</b>
+          <div className="mt-1 flex flex-col gap-1 pl-5">
+            {ABRIR_OPCOES.map(([id, nome, desc]) => (
+              <label key={id} className="flex items-start gap-2 cursor-pointer">
+                <input type="radio" name="abrir-ao-entrar" className="mt-0.5" checked={(abrir?.valor || ABRIR_PADRAO) === id}
+                  disabled={!abrir || !auto?.enabled} onChange={() => escolherAbrir(id)} />
+                <span><b>{nome}.</b> {desc}
+                  {id === "app" && abrir && !abrir.app_instalado && <em className="block text-cyan-200/60">O app ainda não está neste PC (Gerar-App-Windows.bat ou o instalador): até lá, abre a central.</em>}
+                </span>
+              </label>
+            ))}
+          </div>
+          {!auto?.enabled && <em className="block text-cyan-200/60">Vale quando o JARVIS liga junto com o Windows.</em>}
+        </div>
         <label className={`${row}${onOpen === null ? " opacity-50" : ""}`}>
           <input type="checkbox" className={box} checked={!!onOpen} disabled={onOpen === null}
             onChange={(e) => toggleOnOpen(e.target.checked)} />
@@ -99,6 +136,10 @@ function StartupSettings({ api }) {
             aqui), o JARVIS atualiza na hora, com a barra de progresso, e já abre na versão nova.
           </span>
         </label>
+      </div>
+      <div className="mt-3">
+        <button type="button" className={btn} onClick={refazer}>Refazer o primeiro uso</button>
+        <span className="ml-2 text-[11px] text-cyan-200/60">Nome e voz, rosto, IA, o que ligar e celular (V9.6.2).</span>
       </div>
       {msg && <p className="mt-2 text-xs text-cyan-100" role="status">{msg}</p>}
     </Section>

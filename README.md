@@ -75,6 +75,29 @@ o JARVIS continua rodando no seu PC, e nenhum dado ou chave passa por ele.
 
 Para gerar o APK localmente, também são necessários JDK 17, Android SDK 34 (Build Tools 34.0.0) e FFmpeg.
 
+## Instalação com o instalador (V9.6.2, recomendado para quem só quer usar)
+
+Um único `JARVIS-Instalador-<versão>.exe`, sem administrador e sem precisar ter Python, Git ou Node:
+
+1. Abra o instalador. Ele instala em `%LOCALAPPDATA%\JARVIS` (fora do OneDrive, o que também deixa a subida rápida
+   ao entrar no Windows), com um Python 3.12 próprio, as bibliotecas e a interface pronta.
+2. Se você já usa o JARVIS numa pasta (ex.: o clone no OneDrive), a tela **Trazer seus dados** acha a pasta e copia
+   rosto, perfis, PIN, preferências, memória, contas conectadas e chaves (a pasta antiga não é apagada).
+3. Marque **Ligar o JARVIS junto com o Windows** (os três gatilhos: atalho, reserva e tarefa agendada).
+4. No fim, o atalho **JARVIS** do Menu Iniciar abre o **app com a ilha** (`desktop/jarvis_desktop.py`); a central no
+   navegador fica em **JARVIS no navegador**. Para fixar na barra de tarefas: botão direito no ícone › Fixar.
+
+Na primeira vez, a central mostra o **primeiro uso guiado**, que substitui os `.bat` e o `.env`: nome e voz, rosto,
+a IA (escolha, cole a chave, link "onde consigo uma chave?" e o teste na hora), o que ligar (Spotify e Google Agenda
+pelo botão Conectar, Modo Torcedor, ligar com o Windows e **Ao entrar no Windows, abrir: nada / a central / o app com a
+ilha**, padrão o app) e o celular pelo QR. Cada passo pode ser pulado e refeito em **Configurações › Diagnóstico &
+Backup › Inicialização**. As chaves ficam no cofre do PC (`data/cofre.json`, cifradas com a DPAPI do Windows), nunca
+em texto puro nem na central.
+
+A instalação não tem Git: o ATUALIZAR e a atualização automática baixam o pacote do canal `main` do GitHub e trocam só
+o código (dados, chaves e ambiente ficam). Gerar o instalador e o teste em máquina limpa: `scripts/instalador/LEIA-ME.md`.
+Para desinstalar: Menu Iniciar › JARVIS › Desinstalar (ele pergunta se apaga também os seus dados; o padrão é guardar).
+
 ## Instalação a partir do clone
 
 No PowerShell:
