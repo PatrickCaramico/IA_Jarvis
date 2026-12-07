@@ -675,6 +675,29 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 |---|---|
 | "Preciso ligar pro dentista essa semana" / "tenho que pagar a conta de luz amanhã" / "não posso esquecer de comprar o presente até sexta" | "Quer que eu crie um lembrete para quinta às 09:00, senhor?" Só cria depois do "sim". Prazos: hoje (daqui a 2 h; "hoje à noite" às 19 h), amanhã e dias da semana às 9 h, "essa semana" na quinta (ou no dia seguinte, se já passou de quarta), "semana que vem" na segunda, "até sexta" um dia antes. No máximo uma oferta a cada 30 minutos; fora disso a frase segue para a conversa normal. Só com verbo de tarefa (ligar, pagar, marcar, comprar…): "preciso ir…" e desabafos não viram oferta. Skill `intencao_oferta` (`skills/intencao.py`). |
 
+**Perfil vivo: "O que eu sei de você" (V9.6.2)** — o JARVIS lembra do senhor, e o senhor vê e corrige
+
+| Diga | O que acontece |
+|---|---|
+| "O que você sabe de mim?" / "o que você sabe sobre mim" | Quantas coisas ele sabe, de quais categorias e três exemplos; o cartão **O QUE EU SEI DE VOCÊ** traz a lista. Sem nada guardado, ensina a anotar. Skill `o_que_sabe_de_mim`. |
+| "Anota que eu gosto de café sem açúcar" / "guarda que minha mãe se chama Ana" / "lembra que o aniversário da minha mãe é 12/03" / "anota que eu treino terça e quinta às 19h" | Guarda no perfil, na terceira pessoa ("Gosta de café sem açúcar"), com a categoria (gostos, rotina, pessoas, lugares, trabalho e estudo, preferências do JARVIS, outros), a frase e a data de origem e confiança total (o senhor disse). Repetir confirma. Aniversário com data vira aviso uns dias antes. Senha, documento e banco: nunca. Skill `anotar_sobre_mim`. |
+| "Esquece que eu gosto de café" / "esquece o que eu disse sobre o meu trabalho" | Apaga do perfil o que fala disso (e as anotações antigas parecidas). Não achou: diz que nada foi apagado. Skill `esquecer_sobre_mim`. |
+| "Não guarda mais isso" / "não guarda mais nada sobre o meu trabalho" | Apaga e bloqueia o assunto para sempre, inclusive para o aprendizado sozinho da IA. "Isso" = o último fato anotado. Liberar: em Configurações. Skill `nao_guardar_mais`. |
+| (conversa normal) | Depois de cada resposta da IA, o JARVIS tira da frase até 3 fatos duradouros sobre o senhor e guarda no perfil (confiança até 0,9; "confirmado" só quando o senhor confirma). Nunca guarda, pela conversa, saúde, religião, política ou finanças detalhadas: esses só entram com "anota que eu…". "Pare de aprender sobre mim" desliga (inclui as pendências). |
+| Tela | **Configurações › 🧠 O que sei de você**: a lista por categoria, com a busca (sem acento), a origem e a confiança de cada fato, e os botões **✓ ESTÁ CERTO**, **EDITAR**, **APAGAR** e **NÃO GUARDAR MAIS ISSO**; anotar à mão; a lista "não guardar mais" (com **LIBERAR**); as pendências e o interruptor das sugestões. Rotas `/api/perfil` (`routes/perfil.py`). |
+| Regras | Tudo local, em `data/perfil_vivo.json` (um por pessoa do PC; `modules/perfil_vivo.py`). Na primeira vez, o que o aprendizado sozinho (V6.7.3) tinha guardado em `memoria.json` passa para o perfil; o "lembre que o wifi da praia é…" continua na memória de sempre. A IA recebe um resumo curto (até 700 caracteres, o que tem a ver com a frase primeiro) sem tirar as regras de veracidade. Central bloqueada ou modo visitante: nada aparece (skills, rotas, contexto da IA e briefing). O perfil não vai para a nuvem. |
+
+**Memória proativa (V9.6.2)** — lembra, conecta e oferece, sempre com o "sim"
+
+| Diga / quando | O que acontece |
+|---|---|
+| Pendência esquecida | O senhor disse "preciso ligar pro dentista" (com ou sem prazo), isso não virou lembrete nem tarefa e o JARVIS não tinha oferecido na hora: de 2 dias a 3 semanas depois, "Senhor, na semana passada o senhor falou em ligar pro dentista, e não achei lembrete nem tarefa disso. Quer que eu crie um lembrete para amanhã às 09:00?". Só cria depois do "sim"; o "não" não volta a perguntar. |
+| Aniversário chegando | Aniversário de alguém do perfil daqui a 1 a 3 dias: "Quer um lembrete no dia, às 09:00, para mandar os parabéns?". |
+| No briefing da manhã | Na **Leitura JARVIS**: aniversário de alguém próximo (até 3 dias), o jogo do time perto (até 2 h) de um compromisso de hoje e a rotina do perfil batendo com a agenda ("Hoje há … às 19:30, no horário em que o senhor costuma: treina…"). |
+| "O que eu falei que ia fazer?" / "tenho alguma pendência esquecida?" | Lista as pendências que ainda não viraram lembrete nem tarefa (cartão **PENDÊNCIAS**). Skill `pendencias_esquecidas`. |
+| "Para de sugerir isso" (na hora ou depois) / "para de me sugerir coisas" / "pode voltar a sugerir" | Desliga para sempre aquele tipo de sugestão (pendências ou aniversários), ou todas; "pode voltar a sugerir" religa. Skills `parar_sugestoes` e `voltar_sugestoes`. |
+| Regras | No máximo uma sugestão por hora fora do briefing e cada coisa uma vez só. Nunca com a central bloqueada ou no modo visitante, em reunião (modo reunião), gravando uma rotina (modo gravar), com o jogo do time ao vivo, no modo silencioso, no horário de silêncio, com o JARVIS ocupado ou com outra pergunta esperando. Serviço `memoria_proativa` (`skills/memoria_proativa.py`), a cada 5 minutos. |
+
 **Missões do JARVIS (V9.6.2)** — um objetivo, vários passos
 
 | Diga | O que acontece |

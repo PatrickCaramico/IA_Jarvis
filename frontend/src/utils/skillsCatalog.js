@@ -35,6 +35,8 @@ export const GROUPS = {
   panorama_mercado: { label: "Mercado financeiro", icon: "📈", order: 26 }, // V9.6.2
   spotify_playlist: { label: "Playlist do Spotify", icon: "🎵", order: 27 }, // V9.6.2
   tela_jarvis: { label: "Tela do JARVIS", icon: "🖥️", order: 29 }, // V9.6.2
+  perfil: { label: "O que eu sei de você", icon: "🧠", order: 30 }, // V9.6.2: perfil vivo
+  memoria_proativa: { label: "Memória proativa", icon: "💭", order: 31 }, // V9.6.2
   inicializacao: { label: "Inicialização", icon: "🚀", order: 70 },
   microfone: { label: "Microfone", icon: "🎙", order: 65 },
   habilidades: { label: "Central", icon: "⚡", order: 80 },

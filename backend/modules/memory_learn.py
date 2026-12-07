@@ -8,7 +8,13 @@ Fica de fora: coisas passageiras ("hoje estou cansado"), dados sensíveis (senha
 detalhes de saúde) e qualquer coisa sobre outras pessoas que não seja a relação delas com o usuário.
 
 Comandos: "pare de aprender sobre mim" / "pode voltar a aprender sobre mim"
-(o que já aprendeu: "o que você sabe de mim?"; apagar: "esqueça ...", em modules/memory.py).
+(o que já aprendeu: "o que você sabe de mim?"; apagar: "esquece que eu ...", em skills/perfil.py).
+
+V9.6.2 (perfil vivo): os fatos vão para modules/perfil_vivo.py (antes, frases soltas em memoria.json), cada um com
+a categoria, a frase de origem, a data e a confiança. A IA nunca guarda assunto sensível (saúde, religião,
+política, finanças detalhadas): esses só entram se o senhor disser "anota que eu ...". O que o senhor mandou
+"não guardar mais" não volta. E a frase "preciso ligar pro dentista" vira uma pendência, para a memória proativa
+lembrar se ela não virar lembrete nem tarefa.
 """
 from __future__ import annotations
 
@@ -38,8 +44,11 @@ PROMPT = (
     "time do coração, hobbies). Escreva cada fato curto, em terceira pessoa, começando com verbo ou substantivo "
     "(ex.: \"Gosta de café sem açúcar\", \"Treina às 18h de segunda a sexta\", \"A esposa se chama Ana\"). "
     "NÃO inclua: coisas passageiras do momento (\"está cansado hoje\"), senhas, documentos, dados bancários, "
-    "detalhes de saúde, nem fatos que já estão na lista de memórias. Se não houver nada duradouro, devolva []. "
-    "Responda APENAS com um array JSON de textos, no máximo 3, sem nenhum texto fora dele.\n\n"
+    "saúde, religião, política, finanças, nem fatos que já estão na lista de memórias. Só o que o usuário disse "
+    "de si mesmo, sem deduzir. Se não houver nada duradouro, devolva []. "
+    "Responda APENAS com um array JSON, no máximo 3 itens, sem nenhum texto fora dele. Cada item é um objeto "
+    "{{\"fato\": texto, \"categoria\": gostos|rotina|pessoas|lugares|trabalho|jarvis|outros, \"confianca\": 0 a 1}} "
+    "(jarvis = como ele quer que o JARVIS se comporte).\n\n"
     "Memórias que você já tem:\n{known}\n\nFrase do usuário: \"{message}\""
 )
 
@@ -73,7 +82,8 @@ def is_duplicate(fact: str, known: list[str]) -> bool:
     return False
 
 
-def parse_facts(raw: str) -> list[str]:
+def parse_items(raw: str) -> list[dict]:
+    """V9.6.2: [{fato, categoria, confianca}] (aceita também a resposta antiga, um array de textos)."""
     text = (raw or "").strip()
     start, end = text.find("["), text.rfind("]")
     if start < 0 or end <= start:
@@ -84,12 +94,25 @@ def parse_facts(raw: str) -> list[str]:
         return []
     out = []
     for it in items if isinstance(items, list) else []:
+        cat, conf = None, 0.7
+        if isinstance(it, dict):
+            cat = it.get("categoria") if isinstance(it.get("categoria"), str) else None
+            try:
+                conf = float(it.get("confianca", 0.7))
+            except (TypeError, ValueError):
+                conf = 0.7
+            it = it.get("fato")
         if not isinstance(it, str):
             continue
         fact = re.sub(r"\s+", " ", it).strip().rstrip(".")
         if 5 <= len(fact) <= 140 and not _SENSITIVE.search(_norm(fact)):
-            out.append(fact[:1].upper() + fact[1:])
+            # a IA nunca tem a última palavra: o teto é 0,9 (1 = o senhor confirmou)
+            out.append({"fato": fact[:1].upper() + fact[1:], "categoria": cat, "confianca": max(0.3, min(conf, 0.9))})
     return out[:MAX_PER_TURN]
+
+
+def parse_facts(raw: str) -> list[str]:
+    return [i["fato"] for i in parse_items(raw)]
 
 
 def _ask_llm(prompt: str) -> str:
@@ -100,9 +123,17 @@ def _ask_llm(prompt: str) -> str:
 
 async def learn_from(message: str) -> list[str]:
     """Roda em segundo plano depois da resposta. Devolve os fatos novos guardados."""
-    if not enabled() or not worth_trying(message):
+    from modules import perfil_vivo
+
+    if not enabled():  # "pare de aprender sobre mim" vale também para as pendências
         return []
-    known = memory.facts(40)
+    try:  # V9.6.2: "preciso ligar pro dentista" vira pendência (a memória proativa lembra se não virar lembrete)
+        await asyncio.to_thread(perfil_vivo.capture_pending, message or "")
+    except Exception:  # noqa: BLE001 - a pendência é um extra; a resposta já foi dada
+        log.exception("Não consegui anotar a pendência da frase")
+    if not worth_trying(message):
+        return []
+    known = perfil_vivo.texts(60) + memory.facts(20)
     prompt = PROMPT.format(known="\n".join(f"- {k}" for k in known) or "(nenhuma)", message=message.strip()[:600])
     try:
         raw = await asyncio.to_thread(_ask_llm, prompt)
@@ -110,9 +141,13 @@ async def learn_from(message: str) -> list[str]:
         log.debug("Aprendizado da memória pulado: %s", exc)
         return []
     added = []
-    for fact in parse_facts(raw):
-        if not is_duplicate(fact, known + added):
-            memory.remember(fact, source="auto")
+    for item in parse_items(raw):
+        fact = item["fato"]
+        if is_duplicate(fact, known + added):
+            continue
+        _saved, status = await asyncio.to_thread(perfil_vivo.add, fact, category=item["categoria"],
+                                                 phrase=message.strip(), how="conversa", confidence=item["confianca"])
+        if status == "novo":
             added.append(fact)
     if added:
         log.info("Memória: aprendi %d fato(s) novo(s).", len(added))

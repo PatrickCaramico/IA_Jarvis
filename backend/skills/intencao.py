@@ -119,6 +119,12 @@ def intencao_oferta(ctx: SkillContext, acao: str, quando: str) -> SkillResult:
     at = suggest(quando)
     texto = acao[:1].upper() + acao[1:]
     _last_offer["at"] = time.time()
+    try:  # V9.6.2: a memória proativa sabe que esta já foi oferecida na hora (e não insiste depois)
+        from modules import perfil_vivo
+
+        perfil_vivo.record_pending(acao, ctx.message, quando, offered=True)
+    except Exception:  # noqa: BLE001 - a oferta segue mesmo sem anotar a pendência
+        log.exception("Não consegui anotar a pendência oferecida")
     confirm.offer("skill", {"name": "criar_lembrete_oferta", "args": {"texto": texto, "quando": at.isoformat(timespec="minutes")},
                             "message": ctx.message})
     return SkillResult(speech=f"Quer que eu crie um lembrete para {_speak_when(at)}, senhor?", pending=True)

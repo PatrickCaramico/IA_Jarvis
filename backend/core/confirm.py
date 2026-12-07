@@ -43,6 +43,14 @@ async def answer(norm: str) -> Optional[str]:
         session.pending_action = None
         routine.dismiss(data["key"], forever=True)
         return "Entendido, senhor. Não vou mais sugerir isso. Dá para reativar em Configurações, na aba Automação."
+    if NEVER_RE.search(norm) and kind == "skill" and data.get("proativo"):
+        # V9.6.2: "para de sugerir isso" numa sugestão da memória proativa vale para sempre (aquele tipo de sugestão)
+        from modules import perfil_vivo
+
+        session.pending_action = None
+        perfil_vivo.never(data["proativo"])
+        return ("Entendido, senhor. Não sugiro mais isso. Para voltar, diga pode voltar a sugerir, "
+                "ou use Configurações, O que eu sei de você.")
     if norm in NO:
         session.pending_action = None
         if kind == "mission":  # V9.6.2: "não" a um passo da Missão (pula o opcional ou para a missão)

@@ -7,6 +7,7 @@ O fluxo que fala e envia os cards fica em core/briefing_flow.py.
 import asyncio
 import json
 import logging
+import re
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
@@ -642,6 +643,25 @@ async def _health_note() -> str | None:
         return None
 
 
+def _personal_notes(now: datetime, agenda: list[dict], segments: list[dict]) -> list[dict]:
+    """V9.6.2: conexões do perfil vivo para a Leitura JARVIS (aniversário chegando, jogo no horário de um
+    compromisso, rotina x agenda). Só lê o perfil e o que o briefing já montou; com falha, fica de fora."""
+    from modules import perfil_vivo
+
+    match = None
+    jogo = next((s for s in segments if s.get("tab") == "jogo"), None)
+    if jogo:
+        card = jogo.get("card") or {}
+        hm = next((i.get("value") for i in card.get("items", []) if i.get("label") == "Horário"), "")
+        match = {"hm": hm if re.fullmatch(r"\d{2}:\d{2}", str(hm or "")) else "",
+                 "team": str(card.get("title") or "").split(" x ")[0]}
+    try:
+        return perfil_vivo.connections(now, agenda=agenda, match=match)
+    except Exception:  # noqa: BLE001 - sem o perfil, o briefing segue
+        log.exception("Briefing: não consegui ligar o perfil vivo ao dia")
+        return []
+
+
 async def build_morning_briefing() -> dict:
     """V4.3: briefing em segmentos para o "bom dia".
 
@@ -754,6 +774,7 @@ async def build_morning_briefing() -> dict:
         tasks=pending_list,
         email=email_seg["card"],
         weather=weather_seg["card"] if weather_seg else None,
+        pessoal=_personal_notes(now, agenda_seg["card"]["items"], segments),
     ))
     spoken = [*segments, insight] if insight else segments
     health_note = await _health_note()

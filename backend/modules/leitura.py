@@ -45,7 +45,8 @@ def _hm(item: dict) -> str:
 
 
 def observations(now: datetime, *, agenda: list[dict] | None = None, reminders: list[dict] | None = None,
-                 tasks: list[dict] | None = None, email: dict | None = None, weather: dict | None = None) -> list[dict]:
+                 tasks: list[dict] | None = None, email: dict | None = None, weather: dict | None = None,
+                 pessoal: list[dict] | None = None) -> list[dict]:
     """Observações do dia, na ordem de importância: [{icon, title, text}] (no máximo 3).
 
     - agenda: itens de HOJE do cartão da agenda ({time, title, location}).
@@ -53,6 +54,8 @@ def observations(now: datetime, *, agenda: list[dict] | None = None, reminders: 
     - tasks: tarefas pendentes ({texto}).
     - email: o cartão de e-mail ({connected, to_act, items: [{sender}]}).
     - weather: o cartão do clima ({rain_probability}).
+    - pessoal (V9.6.2): conexões do perfil vivo ({icon, title, text}: aniversário chegando, jogo no horário de um
+      compromisso, rotina x agenda), já prontas em modules/perfil_vivo.connections.
     """
     notes: list[dict] = []
     seen: set[str] = set()
@@ -95,6 +98,11 @@ def observations(now: datetime, *, agenda: list[dict] | None = None, reminders: 
         if len(titles) > 1:
             add(f"conflito-{hm}", "⚠", f"Conflito às {hm}", f"Há dois compromissos às {hm}: {titles[0]} e {titles[1]}.")
             break
+
+    # 3b) V9.6.2: o que o perfil vivo liga ao dia (aniversário de alguém próximo, jogo x compromisso, rotina x agenda)
+    for i, note in enumerate(pessoal or []):
+        if note.get("text"):
+            add(f"pessoal-{i}", note.get("icon") or "✦", note.get("title") or "Lembrete pessoal", note["text"])
 
     # 4) Chuva provável e um compromisso presencial ainda por vir
     rain = (weather or {}).get("rain_probability")

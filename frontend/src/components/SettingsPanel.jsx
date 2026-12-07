@@ -14,6 +14,7 @@ import PeopleSettings from "./settings/PeopleSettings.jsx";
 import AccessibilitySettings from "./settings/AccessibilitySettings.jsx";
 import SitesSettings from "./settings/SitesSettings.jsx";
 import JarvisScreenSettings from "./settings/JarvisScreenSettings.jsx"; // V9.6.2: tela do JARVIS
+import PerfilSettings from "./settings/PerfilSettings.jsx"; // V9.6.2: "O que eu sei de você" (perfil vivo)
 
 // V9.1: seções do menu lateral das configurações: [chave, rótulo, ícone]
 const SETTINGS_TABS = [
@@ -28,6 +29,7 @@ const SETTINGS_TABS = [
   ["agua", "Hidratação", "💧"],
   ["automacao", "Automação", "🤖"],
   ["pessoas", "Pessoas", "👥"],
+  ["perfil", "O que sei de você", "🧠"], // V9.6.2: perfil vivo
   ["torcedor", "Torcedor", "⚽"],
   ["acessibilidade", "Acessível", "♿"],
 ];
@@ -264,6 +266,7 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
         {tab === "agua" && prefs && <WaterSettings api={api} prefs={prefs} onPatch={patchPrefs} />}
         {tab === "automacao" && prefs && <AutomationSettings api={api} prefs={prefs} onPatch={patchPrefs} />}
         {tab === "pessoas" && <PeopleSettings api={api} />}
+        {tab === "perfil" && <PerfilSettings api={api} />}
         {tab === "acessibilidade" && prefs && <AccessibilitySettings prefs={prefs} onPatch={patchPrefs} />}
 
         {/* Aba Geral */}
