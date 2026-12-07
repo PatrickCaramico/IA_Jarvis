@@ -1,0 +1,8 @@
+{
+  "_comentario": "V9.6.2: o Python que vai dentro do instalador (pacote oficial do python.org publicado no NuGet: Python completo, sem instalador, com venv e pip). O sha256 é conferido a cada geração; ao trocar a versão, atualize os dois juntos.",
+  "python": {
+    "versao": "3.12.10",
+    "url": "https://www.nuget.org/api/v2/package/python/3.12.10",
+    "sha256": "0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8"
+  }
+}

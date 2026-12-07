@@ -46,6 +46,7 @@ from routes import desktop as desktop_routes  # noqa: E402
 from routes import photo as photo_routes  # noqa: E402
 from routes import security as security_routes  # noqa: E402
 from routes import skills as skills_routes  # noqa: E402
+from routes import setup as setup_routes  # noqa: E402  (V9.6.2: primeiro uso guiado)
 from version import VERSION  # noqa: E402
 
 
@@ -249,5 +250,5 @@ app.add_middleware(
 )
 
 
-for _module in (system, access_routes, profile, fan, water, search, productivity, info, integrations, health, mobile, profiles, security_routes, photo_routes, agent_chat_routes, world_routes, desk_routes, desktop_routes, skills_routes):
+for _module in (system, access_routes, profile, fan, water, search, productivity, info, integrations, health, mobile, profiles, security_routes, photo_routes, agent_chat_routes, world_routes, desk_routes, desktop_routes, skills_routes, setup_routes):
     app.include_router(_module.router)

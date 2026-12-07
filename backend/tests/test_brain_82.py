@@ -23,18 +23,21 @@ def keys(monkeypatch, tmp_path):
     return env
 
 
-def test_save_key_validates_and_writes_env_only(keys):
+def test_save_key_validates_and_keeps_key_off_the_env(keys):
+    """V9.6.2: a chave vai para o cofre (cifrada), não mais em texto puro no .env; a linha antiga sai do .env."""
+    from config import cofre
+
     with pytest.raises(ValueError, match="gsk_"):
         brain_keys.save_key("groq", "123")
     st = brain_keys.save_key("groq", f'  "{GROQ}" ')
     assert settings.GROQ_API_KEY == GROQ
-    assert f"GROQ_API_KEY={GROQ}" in keys.read_text()
+    assert GROQ not in keys.read_text() and cofre.ler("GROQ_API_KEY") == GROQ
     assert GROQ not in str(st)  # a chave nunca volta para a tela
     brain_keys.save_key("gemini", GEMINI)
     text = keys.read_text()
-    assert text.count("GEMINI_API_KEY=") == 1 and "antiga" not in text and "LLM_PROVIDER=gemini" in text
+    assert "GEMINI_API_KEY" not in text and "antiga" not in text and "LLM_PROVIDER=gemini" in text
     brain_keys.remove_key("groq")
-    assert "GROQ_API_KEY" not in keys.read_text() and settings.GROQ_API_KEY == ""
+    assert cofre.ler("GROQ_API_KEY") == "" and settings.GROQ_API_KEY == ""
 
 
 def test_auto_falls_back_when_groq_hits_limit(keys, monkeypatch):

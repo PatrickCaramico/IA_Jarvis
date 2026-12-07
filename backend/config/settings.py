@@ -12,6 +12,13 @@ load_dotenv(BASE_DIR / ".env")
 DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(exist_ok=True)
 
+# V9.6.2: as chaves guardadas no cofre (data/cofre.json, cifradas com a DPAPI do Windows) entram no ambiente antes
+# de qualquer leitura abaixo. Antes, toda chave ficava em texto puro no .env; a guardada no cofre vale mais.
+from config import cofre as _cofre  # noqa: E402
+
+_cofre._PATH = DATA_DIR / "cofre.json"
+_cofre.carregar()
+
 # Pasta para logs com rotação
 LOGS_DIR = BASE_DIR / "logs"
 LOGS_DIR.mkdir(exist_ok=True)

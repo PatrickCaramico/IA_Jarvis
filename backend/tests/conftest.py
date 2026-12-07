@@ -55,6 +55,7 @@ _WRITABLE = (
     # usuário e PAUSAVAM a música dele a cada rodada da suíte (e falhavam quando havia música tocando).
     ("spotify", "_TOKEN_PATH", "spotify_token.json"),
     ("google_calendar", "_TOKEN_PATH", "google_calendar_token.json"),
+    ("primeiro_uso", "_PATH", "primeiro_uso.json"),  # V9.6.2: primeiro uso guiado
 )
 # V8.11: arquivos das Skills (módulo completo, em backend/skills/)
 _WRITABLE_SKILLS = (
@@ -138,7 +139,20 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
 
     tela_browser.forget()  # V9.6.2: "volta", "rola"... não podem vazar de um teste da tela do JARVIS para outro
     monkeypatch.setattr(settings_module(), "ACCESS_TOKEN_FILE", base / "access_token.txt")
+    # V9.6.2: o cofre de chaves de verdade (data/cofre.json) fica fora; e o que um teste guardar no cofre (que também
+    # vai para os.environ) é desfeito no fim, para não vazar uma chave falsa para o próximo teste
+    import os
+
+    from config import cofre
+
+    monkeypatch.setattr(cofre, "_PATH", base / "cofre.json")
+    env_antes = {n: os.environ.get(n) for n in cofre.NOMES}
     yield
+    for nome, valor in env_antes.items():
+        if valor is None:
+            os.environ.pop(nome, None)
+        else:
+            os.environ[nome] = valor
     device_access.reset_for_tests()
 
 

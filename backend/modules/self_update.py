@@ -88,6 +88,11 @@ def pull() -> dict:
       - em vez de "git pull", faz fetch + merge só para frente (nunca mistura nem apaga commits locais).
     """
     if not shutil.which("git") or not (ROOT / ".git").exists():
+        # V9.6.2: a instalação do instalador (sem Git) atualiza pelo pacote do canal (modules/pacote_update.py)
+        from modules import pacote_update
+
+        if pacote_update.instalado(ROOT):
+            return pacote_update.pull()
         return {"ok": True, "changed": False, "before": "", "after": "",
                 "message": "Sem Git nesta pasta: só reinicio os sistemas."}
     before = ""
@@ -305,6 +310,12 @@ def check(force: bool = False) -> dict:
     current = _current_version()
     base = {"available": False, "count": 0, "current": current, "latest": current, "notes": [], "message": ""}
     if not shutil.which("git") or not (ROOT / ".git").exists():
+        from modules import pacote_update  # V9.6.2: instalação sem Git confere pelo pacote do canal
+
+        if pacote_update.instalado(ROOT):
+            result = pacote_update.check()
+            _last_check.update(at=now, result=result)
+            return result
         return {**base, "message": "Sem Git nesta pasta."}
     try:
         fetched = _git("fetch", "--quiet", "--prune", "origin")

@@ -89,3 +89,6 @@ desktop/build/
 desktop/_build_info.py
 # V9.5.9: ícone gerado pelo Gerar-App-Windows.bat
 desktop/jarvis.ico
+
+# V9.6.2: instalador (scripts/instalador/gerar_instalador.py)
+dist-instalador/
