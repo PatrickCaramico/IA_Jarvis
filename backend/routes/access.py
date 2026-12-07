@@ -190,6 +190,10 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
                 message = "Não reconheci você. Quer tentar de novo?"
 
         await runtime.manager.send_local({"type": "face_scan_end", "verified": result["verified"], "mode": mode})
+        # V9.6.2: o cartão "sobre você" ao lado do rosto, só quando quem a câmera viu é o DONO (comparado com a foto
+        # dele; o login com várias pessoas diz qual perfil foi). Vai em paralelo para não atrasar a saudação.
+        if result["verified"]:
+            runtime.track(_send_face_card(mode, result.get("profile_id") if refs else None))
         await speech.broadcast_access()
         # Libera busy ao final da fala de feedback
         if message:
@@ -774,3 +778,64 @@ async def lock_intro_music(req: Optional[IntroMusicRequest] = None) -> dict:
         return {"status": "skipped", "reason": "spotify_not_connected"}
     runtime.track_service(_play_intro_music(uri, (req or IntroMusicRequest()).wait_speech, song))
     return {"status": "scheduled", "song": "" if uri else song}
+
+
+# ---------------------------------------------------------------- V9.6.2: cartão pessoal da webcam
+async def _send_face_card(mode: str, profile_id: Optional[str]) -> None:
+    """Manda o cartão "sobre você" para a tela do PC (send_local: nunca para o celular nem a nuvem)."""
+    from modules import webcam_pessoal
+
+    try:
+        card = await webcam_pessoal.card_for(True, profile_id)
+    except Exception:  # noqa: BLE001 - o cartão é extra: a entrada nunca depende dele
+        log.exception("Cartão pessoal da verificação facial falhou")
+        return
+    if card:
+        await runtime.manager.send_local({"type": "face_card", "mode": mode, "card": card})
+
+
+class WebcamMeRequest(BaseModel):
+    image: str  # JPEG em base64 (um quadro reduzido da câmera da central)
+    with_card: bool = True
+
+
+_ME_CARD: dict[str, Any] = {"at": 0.0, "card": None}
+ME_CARD_TTL_S = 30.0  # a câmera pergunta a cada ~3 s; o cartão em si muda devagar
+
+
+@router.post("/api/webcam/me")
+async def webcam_me(req: WebcamMeRequest) -> dict:
+    """V9.6.2: a câmera da central manda um quadro de vez em quando; se o rosto for o do DONO, volta o cartão.
+
+    Não usa a webcam do PC (o quadro vem do navegador, que já está com a câmera), então não disputa o
+    `session.auth_lock`. O quadro fica só na memória. Rosto de outra pessoa: só {"owner": false}."""
+    from modules import webcam_pessoal
+
+    if not webcam_pessoal.owner_session():
+        return {"owner": False, "face": False, "card": None}
+    try:
+        jpeg = base64.b64decode(req.image.split(",", 1)[-1], validate=True)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail="Imagem da câmera inválida.") from exc
+    try:
+        found = await asyncio.wait_for(asyncio.to_thread(webcam_pessoal.match_owner, jpeg),
+                                       timeout=webcam_pessoal.MATCH_TIMEOUT_S)
+    except asyncio.TimeoutError:
+        log.warning("Cartão pessoal: a comparação do rosto passou do prazo")
+        return {"owner": False, "face": False, "card": None, "busy": True}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception:  # noqa: BLE001
+        log.exception("Cartão pessoal: falha ao comparar o rosto")
+        return {"owner": False, "face": False, "card": None, "error": True}
+    if not found.get("owner"):
+        return {"owner": False, "face": bool(found.get("face")), "card": None}
+    card = None
+    if req.with_card:
+        now = time.monotonic()
+        if _ME_CARD["card"] is not None and now - _ME_CARD["at"] < ME_CARD_TTL_S:
+            card = _ME_CARD["card"]
+        else:
+            card = await webcam_pessoal.card_for(True, None)
+            _ME_CARD.update(at=now, card=card)
+    return {"owner": True, "face": True, "box": found.get("box"), "card": card}

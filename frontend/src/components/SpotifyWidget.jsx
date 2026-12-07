@@ -4,6 +4,7 @@ import SpotifyPlaylist from "./SpotifyPlaylist.jsx";
 import usePolling from "../hooks/usePolling.js";
 import { hasTrack, standbyView } from "../utils/nowPlaying.js";
 import { MOODS, clampVolume, fmtTime } from "../utils/spotifyMoods.js";
+import { cameBack, connectionView, statusPollMs } from "../utils/spotifyConexao.js";
 import { CONNECTED_NOTE_MS, CONNECTED_TEXT, DEFAULT_PREFS, RECONNECT_TEXT, REPEAT_LABELS, errorView, isConnectedMessage, justConnected, nextRepeat, seekFromClick } from "../utils/spotifyWindow.js";
 
 // V9.1: janela do Spotify em VIDRO (glassmorphism), mais calma e futurista. Antes era um formulário com bordas
@@ -45,6 +46,7 @@ export default function SpotifyWidget({ api, onSend, mode = "normal", show = DEF
   const prevStatus = useRef(null);
   const [connectedNote, setConnectedNote] = useState(false);
   const [listKey, setListKey] = useState(0);
+  const [revived, setRevived] = useState(0); // V9.6.2: voltou sozinho (aparelho aberto / rede de volta)
 
   const loadStatus = useCallback(async () => {
     try {
@@ -54,6 +56,7 @@ export default function SpotifyWidget({ api, onSend, mode = "normal", show = DEF
         setListKey((k) => k + 1);
         setMessage("");
       }
+      if (cameBack(prevStatus.current, s)) setRevived((n) => n + 1);
       prevStatus.current = s;
       setStatus(s);
       setNeedsReconnect(Boolean(s.needs_reconnect));
@@ -74,6 +77,9 @@ export default function SpotifyWidget({ api, onSend, mode = "normal", show = DEF
   }, [loadStatus]);
 
   useEffect(() => { loadStatus(); }, [loadStatus]);
+  // V9.6.2: estado da conexão conferido de tempos em tempos; "sem aparelho" e "sem resposta" perguntam logo de
+  // novo e a janela volta sozinha quando o Spotify aparece (sem precisar clicar em nada)
+  usePolling(loadStatus, statusPollMs(status), { enabled: Boolean(status), immediate: false });
   // Voltou da janelinha de conectar (OAuth): confere de novo se a permissão nova chegou
   useEffect(() => {
     window.addEventListener("focus", loadStatus);
@@ -95,6 +101,7 @@ export default function SpotifyWidget({ api, onSend, mode = "normal", show = DEF
   usePolling(loadPlayer, mode === "mini" ? 0 : PLAYER_POLL_MS, { enabled: Boolean(status?.connected) });
 
   const refreshAll = () => { refresh(); loadPlayer(); };
+  useEffect(() => { if (revived) { refresh(); loadPlayer(); } }, [revived]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const showError = (error) => {
     const view = errorView(error);
@@ -168,6 +175,8 @@ export default function SpotifyWidget({ api, onSend, mode = "normal", show = DEF
   const view = withTrack ? null : standbyView(track || { state: status?.connected ? "idle" : "off" });
   const mini = mode === "mini";
   const expanded = mode === "expanded";
+  const conn = connectionView(status);
+  const connAlert = status?.connected && ["no_device", "offline", "reconnect"].includes(conn.state);
   const repeat = player?.repeat || "off";
   const coverOn = show.cover !== false && !mini;
 
@@ -271,7 +280,7 @@ export default function SpotifyWidget({ api, onSend, mode = "normal", show = DEF
           <span className="sg-dot" aria-hidden="true" />
           <span>{withTrack ? (playing ? "TOCANDO AGORA" : "PAUSADO") : "SPOTIFY"}</span>
           {player?.device && <span className="sg-device" title="Aparelho tocando">{player.device}</span>}
-          {status && <span className={`sg-pill${status.connected ? " is-on" : ""}`}>{status.connected ? "conectado" : "desconectado"}</span>}
+          {status && <span className={`sg-pill is-${conn.tone}${conn.tone === "ok" ? " is-on" : ""}`} title={conn.text}>{conn.pill}</span>}
         </header>
       )}
 
@@ -290,7 +299,14 @@ export default function SpotifyWidget({ api, onSend, mode = "normal", show = DEF
           {connectedNote && (
             <p className="sg-note is-ok" role="status">✓ {CONNECTED_TEXT}</p>
           )}
-          {needsReconnect && !mini && (
+          {connAlert && (
+            <div className={`sg-conn is-${conn.tone}`} role="status">
+              <p>{conn.text}</p>
+              {conn.action === "reconnect" && <button type="button" className="sg-cta" onClick={connect}>CONECTAR DE NOVO</button>}
+              {conn.action === "open" && onSend && !mini && <button type="button" className="sg-cta" onClick={() => { onSend("abre o spotify"); setTimeout(loadStatus, 6000); }}>ABRIR SPOTIFY</button>}
+            </div>
+          )}
+          {needsReconnect && !mini && conn.state !== "reconnect" && (
             <div className="sg-reconnect" role="status">
               <p>{RECONNECT_TEXT}</p>
               <button type="button" className="sg-cta" onClick={connect}>CONECTAR DE NOVO</button>

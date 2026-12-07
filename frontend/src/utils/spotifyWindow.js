@@ -176,6 +176,8 @@ export const RECONNECT_TEXT = "Para ver as playlists aqui, conecte o Spotify de 
 export function errorView(error) {
   const code = error?.code || "";
   if (code === "scope") return { text: RECONNECT_TEXT, action: "reconnect" };
+  // V9.6.2: o Spotify recusou renovar a autorização (acesso revogado): só conectando de novo
+  if (code === "reconnect") return { text: error?.message || "A conexão com o Spotify foi desfeita. Conecte de novo.", action: "reconnect" };
   if (code === "premium") return { text: "Tocar uma faixa escolhida exige Spotify Premium. Os controles do aparelho continuam valendo.", action: null };
   if (code === "no_device") return { text: "Abra o Spotify no PC ou no celular e toque de novo: ele precisa de um aparelho ativo.", action: "open" };
   if (code === "not_connected") return { text: "Conecte o Spotify para ver as playlists aqui.", action: "connect" };

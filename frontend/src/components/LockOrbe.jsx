@@ -5,6 +5,7 @@ import { similarityPct } from "./FaceScanOverlay.jsx";
 import { APP_VERSION } from "../utils/version.js";
 import "../lock-orbe.css";
 import { orbeLabel } from "../utils/lockOrbe.js";
+import WebcamMeCard from "./WebcamMeCard.jsx"; // V9.6.2
 
 // V7.12: tela de bloqueio estilo ORBE (igual ao vídeo do Patrick): grade azul, o orbe de linhas entrelaçadas no
 // centro, o estado em cima (EM ESPERA, OUVINDO, FALANDO…), o rosto aparece DENTRO do orbe durante a identificação
@@ -39,6 +40,7 @@ export default function LockOrbe({
   mic = null, clapNode = null, stampNode = null, phoneApp = false, onChangePhoto, styleToggle,
   avatarNode = null, freshCards = [], // V9.4: avatar holográfico no lugar do orbe; widgets recém-fixados
   keyGate = false, // V9.4: tecla de acesso ligada: o "ESPAÇO" some da dica
+  meCard = null, // V9.6.2: cartão "sobre você" depois que a câmera reconheceu o dono
 }) {
   const [hub, setHub] = useState(false);
   const lite = useMemo(() => {
@@ -86,6 +88,7 @@ export default function LockOrbe({
         <div className="lo-orb">
           {avatarNode && !liveScan?.frame && phase !== "verified" ? avatarNode : <TangleOrb state={orbState} tone={tone} lite={lite} />}
           <FaceCircle scan={liveScan?.frame ? liveScan : null} phase={phase} photoUrl={photoUrl} />
+          {phase === "verified" && meCard && <WebcamMeCard card={meCard} variant="orb" />}
         </div>
       )}
 

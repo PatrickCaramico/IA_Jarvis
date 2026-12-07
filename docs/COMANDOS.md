@@ -705,6 +705,18 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 
 Playlists feitas pelo próprio Spotify (Daily Mix, Descobertas da Semana) não abrem a lista de faixas para apps de fora: a janela avisa e a fila continua aparecendo.
 
+**Cartão "sobre você" na câmera e conexão do Spotify (V9.6.2, 06/12)** — ao abrir a câmera ("abre a câmera", a
+verificação facial do bloqueio ou a reverificação por palmas), se o rosto for o do dono, aparece ao lado do rosto um
+cartão com nome, saudação, próximo compromisso, tarefas, água, missões e XP, clima, próximo jogo e o Spotify. Só o
+dono (comparação 1:1 no PC); outra pessoa não vê nada e não é identificada; nada é gravado; o botão 👤 da câmera
+desliga. Rota: `POST /api/webcam/me` (central liberada). Spotify: renova o token sozinho (serviço `spotify_conexao`),
+tenta de novo em quedas de rede/429/5xx, escolhe um aparelho aberto quando nenhum está ativo (sem Premium não abre o
+app à toa) e `GET /api/integrations/spotify/status` traz `state` (connected, no_device, offline, reconnect, scope).
+
+| Serviço | Permissão | O que faz |
+| --- | --- | --- |
+| `spotify_conexao` | (serviço de fundo) | Renova o token do Spotify 5 min antes de expirar; avisa uma vez se a conexão foi desfeita |
+
 **Auto-análise (V9.2)**
 
 | Diga | O que acontece |

@@ -512,6 +512,7 @@ export default function LockScreen({
         caption={sentinelOn && phase !== "scanning" ? sentinel.interim || sentinel.caption || "" : ""}
         listening={listening}
         liveScan={liveFrame}
+        meCard={phase === "verified" ? liveScan?.me || null : null}
         pinBlock={pinBlock}
         mainLabel={phase === "verified" ? "Entrar" : phase === "failed" ? "Tentar novamente" : "Ativar e entrar"}
         onMain={handleBtnClick}

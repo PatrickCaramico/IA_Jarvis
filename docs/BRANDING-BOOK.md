@@ -797,6 +797,33 @@ coluna, tabelas largas rolam por dentro, textos longos quebram e nada cria rolag
 `FanMatchBanner.jsx`, `FanScoreWidget.jsx`, `FanLockPanel.jsx`, `backend/routes/fan.py` (`/api/fan/logo`)
 e `backend/modules/tools.py` (Meus Sites).
 
+### Cartão "sobre você" na câmera e conexão do Spotify (V9.6.2, 06/12)
+
+Quando a câmera abre (verificação facial no bloqueio, reverificação por palmas ou a câmera da central) e o rosto é o
+do **dono**, um cartão holográfico aparece ao lado do rosto. Vidro *pintado* (`--g-tint-strong` → `--g-tint`, aresta
+`--g-edge`, sombra `--g-shadow`; sem `backdrop-filter`, porque fica sobre um vídeo que muda a cada quadro), ligado ao
+rosto por um traço ciano de 18 px. No alto: o selo **◉ IDENTIFICADO · DONO** (9 px, ciano), o nome em maiúsculas
+(17 px) e a saudação pela hora; embaixo, até 8 linhas com ícone, rótulo em versalete e valor — próximo compromisso,
+tarefas, água e missões/XP (barra de 3 px que cresce só com `transform: scaleX`), clima, próximo jogo do Palmeiras e o
+que toca no Spotify. Entrada com escala 0,94 → 1 e uma varredura que passa uma vez; as linhas chegam em sequência
+(60 ms entre elas); "reduzir movimento" tira as animações. Rodapé "SÓ PARA VOCÊ · NADA É GRAVADO".
+
+Regras: só o rosto do dono (comparado 1:1 com a foto dele, no PC); outra pessoa na frente da câmera faz o cartão
+sumir na hora e nunca é identificada; com a central travada, no visitante ou com outro perfil ativo, nada aparece;
+fechou a câmera, o cartão vai junto. Na câmera da central fica no lado do rosto com mais espaço (botão **👤 SEU
+CARTÃO** desliga); no bloqueio, ao lado do círculo do rosto depois do "IDENTIDADE CONFIRMADA"; na reverificação,
+embaixo do vídeo (o painel fica 9 s em vez de 3).
+
+Na janela do Spotify, a pílula do cabeçalho diz o estado de verdade: **conectado** (verde, com o aparelho: "pronto no
+PC-SALA"), **sem aparelho** e **sem resposta** (âmbar), **conecte de novo** (vermelho calmo). Quando falta algo, uma
+faixa com a frase e o próximo passo (ABRIR SPOTIFY ou CONECTAR DE NOVO); "sem aparelho" e "sem resposta" conferem de
+novo a cada 15 s e a janela volta sozinha, sem clicar.
+
+**No código:** `backend/modules/webcam_pessoal.py`, `/api/webcam/me` e o evento `face_card` em
+`backend/routes/access.py`, `frontend/src/components/WebcamMeCard.jsx`, `frontend/src/webcam-me.css`,
+`frontend/src/utils/webcamMe.js`; Spotify: `backend/modules/spotify.py` (conexão), `backend/skills/spotify_conexao.py`
+(renova sozinho) e `frontend/src/utils/spotifyConexao.js`. Capturas em `docs/capturas/v9.6.2-webcam-spotify/`.
+
 ## 7. Histórico de versões
 
 Reconstruído a partir das pastas do projeto (`Fase testes`, `JARVIS` e `JARVIS_V3_Original`) e das

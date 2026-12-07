@@ -833,16 +833,20 @@ if ($null -eq $spotify) {
 if ($null -ne $spotify) {
     $handle = [IntPtr]$spotify.MainWindowHandle
     [JarvisWindow]::ShowWindowAsync($handle, 9) | Out-Null
-    if (-not [JarvisWindow]::SetForegroundWindow($handle)) { exit 1 }
+    [JarvisWindow]::SetForegroundWindow($handle) | Out-Null
     exit 0
 }
 Start-Process 'spotify:'
 """
+    # V9.6.2: em 03/12 o log mostrou "Falha ao abrir o aplicativo Spotify" com o Spotify JÁ aberto: o Windows não
+    # deixa um processo de fundo roubar o foco (SetForegroundWindow devolve falso) e o script saía com erro, embora a
+    # janela tivesse sido restaurada. Agora isso não é falha; e o PowerShell ganhou prazo (antes esperava sem limite).
     subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script],
         check=True,
         capture_output=True,
         text=True,
+        timeout=20,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),  # V9.5.8: sem janela (backend no pythonw)
     )
 

@@ -139,8 +139,27 @@ async def google_calendar_events() -> dict:
 async def spotify_status() -> dict:
     # V9.6.2: missing_scopes/needs_reconnect: a janela pede para conectar de novo quando falta permissão nova
     missing = await asyncio.to_thread(spotify.missing_scopes) if spotify.connected() else []
-    return {"configured": spotify.configured(), "connected": spotify.connected(),
-            "missing_scopes": missing, "needs_reconnect": bool(missing)}
+    out = {"configured": spotify.configured(), "connected": spotify.connected(),
+           "missing_scopes": missing, "needs_reconnect": bool(missing)}
+    # V9.6.2: estado claro da conexão (conectado / sem aparelho ativo / conecte de novo / sem resposta), com prazo:
+    # a janela mostra a frase e volta a perguntar sozinha. O nome do aparelho só vai com a central liberada.
+    from modules import access
+
+    try:
+        state = await asyncio.wait_for(asyncio.to_thread(spotify.connection_state), timeout=10)
+    except asyncio.TimeoutError:
+        log.warning("Spotify: conferir a conexão passou do prazo")
+        state = {"state": "offline", "text": spotify.OFFLINE_MSG}
+    except Exception:  # noqa: BLE001 - o status nunca derruba a janela
+        log.exception("Falha ao conferir a conexão do Spotify")
+        state = {"state": "offline", "text": spotify.OFFLINE_MSG}
+    if access.is_restricted():
+        state.pop("device", None)
+        if state.get("state") == "connected":
+            state["text"] = spotify.STATE_TEXT["connected"]
+    out.update(state=state.get("state"), state_text=state.get("text", ""), device=state.get("device"),
+               premium=state.get("premium"), needs_reconnect=bool(missing) or state.get("state") in ("reconnect", "scope"))
+    return out
 
 
 # ---------------------------------------------------------------- V9.6.2: janela do Spotify (playlist tocando)

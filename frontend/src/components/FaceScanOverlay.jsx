@@ -2,6 +2,7 @@
 // cantos táticos em volta do rosto, linha de varredura, barra de similaridade e estado.
 // A imagem é espelhada (como um espelho), e a caixa do rosto é espelhada junto.
 import { scanWaitText } from "../utils/faceScanStage.js";
+import WebcamMeCard from "./WebcamMeCard.jsx";
 
 export const PHASE_TEXT = {
   searching: "PROCURANDO ROSTO",
@@ -61,6 +62,8 @@ export default function FaceScanOverlay({ scan, variant = "panel", recheck = fal
           <div className="fs-meter-label">SIMILARIDADE {pct}%</div>
         </div>
       )}
+      {/* V9.6.2: cartão "sobre você" (só chega quando o PC reconheceu o dono) */}
+      {scan.me && <WebcamMeCard card={scan.me} variant={variant === "panel" ? "panel" : "orb"} />}
     </div>
   );
 }
