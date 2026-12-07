@@ -19,13 +19,24 @@ test("abre quando ele fala, escreve ou ouve; nunca na Área Limpa nem no briefin
   assert.equal(wantsPeek({ speaking: true, enabled: false }), false);
 });
 
-test("liga e desliga neste aparelho (padrão: ligada)", () => {
+test("V9.6.2: liga e desliga neste aparelho (padrão: DESLIGADA)", () => {
   const st = memory();
+  assert.equal(peekEnabled(st), false); // nada salvo: o balão não abre sozinho
+  assert.equal(setPeekEnabled(true, st), true);
   assert.equal(peekEnabled(st), true);
-  assert.equal(setPeekEnabled(false, st), false);
+  setPeekEnabled(false, st);
   assert.equal(peekEnabled(st), false);
-  setPeekEnabled(true, st);
-  assert.equal(peekEnabled(st), true);
+  st.setItem("jarvis.chatPeek", "off"); // valor antigo (quem tinha desligado) continua desligado
+  assert.equal(peekEnabled(st), false);
+});
+
+test("V9.6.2: a opção mora nas Configurações, não mais no Canal Ativo", () => {
+  const hud = readFileSync(new URL("../src/components/HudLayout.jsx", import.meta.url), "utf8");
+  assert.doesNotMatch(hud, /TRANSCRIÇÃO \{peekOn/); // o botão "◉ TRANSCRIÇÃO LIGADA" saiu do painel
+  assert.match(hud, /PREF_EVENT/); // a central acompanha a mudança feita nas Configurações
+  const a11y = readFileSync(new URL("../src/components/settings/AccessibilitySettings.jsx", import.meta.url), "utf8");
+  assert.match(a11y, /TRANSCRIÇÃO NA TELA/);
+  assert.match(a11y, /setPeekEnabled/);
 });
 
 test("mostra só as últimas falas, sem divisórias nem conversa antiga", () => {

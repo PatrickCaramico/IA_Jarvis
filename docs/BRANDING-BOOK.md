@@ -1,4 +1,4 @@
-# Branding Book do JARVIS (v3.2, atualizado na V9.6.2 em 04/12/2026: fechamento do dia em foco e fileira, e desbloquear não começa mais o briefing; antes, em 02/12/2026; antes, na V6.5.21 em 12/11/2026: fala não é mais confundida com palmas no bloqueio; microfone do bloqueio lembra se ficou ligado; o JARVIS se religa sozinho se cair; botão FUNDO na central e chat que recolhe sozinho; voz sem cortar o começo da frase; botão LIMPAR do chat; Área Limpa como smart display; entende melhor a voz e estilo Alexa; faixa do microfone acima dos botões do rodapé; botão BLOQUEAR e rodapé longe do selo do Netlify; escolher o navegador ao abrir sites; carimbo à esquerda e CELULAR à direita no bloqueio, Spotify com vinil e capa; atualização do app pelo instalador do Android; botão ÁUDIO e mini janela de respostas no bloqueio, sites em janela média; "modo bloqueio" por voz e atualização do app que conclui no celular; janela de pesquisa que fecha sozinha; painel CONTROLES ampliado, fixar comandos na tela inicial do celular e pesquisa enxuta no celular; entrada com frases variadas, pular/cancelar calam a voz no celular; ATUALIZAR APP também traz a central nova; briefing com voz e cards no mesmo ritmo; resumo da tarde ("boa tarde"), janela de notícias e notícias no celular; aviso de rede no app (Wi-Fi ou dados móveis); ouvido offline ("Jarvis" sem o navegador) e acesso de longe pelo PIN; temas de notícias no briefing (Marvel); voz mais natural, uma saudação só e barra de progresso; lista de compras, rotinas, digital, compartilhar e fora de casa; mini janelas de detalhes no bloqueio; fundo Universo, anel dourado, bloqueio completo e briefing no celular; voz no aparelho que pediu e atalhos do celular; agenda dos próximos dias e contagem regressiva; celular com voz, foto e aparelhos conectados; entrada sem repetição, janela do perfil e QR que abre o app; entrada direta para quem já usa, reconexão sozinha e central enxuta no celular)
+# Branding Book do JARVIS (v3.2, atualizado na V9.6.2 em 07/12/2026: cartão de consulta com a resposta primeiro, transcrição desligada por padrão e coluna direita organizável; antes, em 04/12/2026: fechamento do dia em foco e fileira, e desbloquear não começa mais o briefing; antes, em 02/12/2026; antes, na V6.5.21 em 12/11/2026: fala não é mais confundida com palmas no bloqueio; microfone do bloqueio lembra se ficou ligado; o JARVIS se religa sozinho se cair; botão FUNDO na central e chat que recolhe sozinho; voz sem cortar o começo da frase; botão LIMPAR do chat; Área Limpa como smart display; entende melhor a voz e estilo Alexa; faixa do microfone acima dos botões do rodapé; botão BLOQUEAR e rodapé longe do selo do Netlify; escolher o navegador ao abrir sites; carimbo à esquerda e CELULAR à direita no bloqueio, Spotify com vinil e capa; atualização do app pelo instalador do Android; botão ÁUDIO e mini janela de respostas no bloqueio, sites em janela média; "modo bloqueio" por voz e atualização do app que conclui no celular; janela de pesquisa que fecha sozinha; painel CONTROLES ampliado, fixar comandos na tela inicial do celular e pesquisa enxuta no celular; entrada com frases variadas, pular/cancelar calam a voz no celular; ATUALIZAR APP também traz a central nova; briefing com voz e cards no mesmo ritmo; resumo da tarde ("boa tarde"), janela de notícias e notícias no celular; aviso de rede no app (Wi-Fi ou dados móveis); ouvido offline ("Jarvis" sem o navegador) e acesso de longe pelo PIN; temas de notícias no briefing (Marvel); voz mais natural, uma saudação só e barra de progresso; lista de compras, rotinas, digital, compartilhar e fora de casa; mini janelas de detalhes no bloqueio; fundo Universo, anel dourado, bloqueio completo e briefing no celular; voz no aparelho que pediu e atalhos do celular; agenda dos próximos dias e contagem regressiva; celular com voz, foto e aparelhos conectados; entrada sem repetição, janela do perfil e QR que abre o app; entrada direta para quem já usa, reconexão sozinha e central enxuta no celular)
 
 Versão aprovada do Branding Book proposto no plano da 4.2. Há também uma versão ilustrada e animada: abra `docs/branding-book.html` no navegador. Tudo aqui já está aplicado no projeto;
 no fim de cada seção há onde isso vive no código.
@@ -465,6 +465,30 @@ O âmbar do foco é o mesmo Âmbar Sentinela: "olhe aqui". Cada pessoa tem as pr
 erradas"…) some depois de 10 s e a tela volta ao estado pronto. No Spotify, depois de conectar, a janela mostra
 "✓ Spotify conectado. Pode continuar." em Verde Spotify (#1ed760) por 5 s, e a janelinha do login vira uma página
 escura com ✓ verde (ou ! âmbar no erro, sem detalhe técnico) que fecha sozinha.
+
+**V9.6.2 (07/12) — cartão de consulta com a resposta primeiro.** Antes, toda pesquisa abria o mesmo cartão: categoria
+"CONSULTA & CONHECIMENTO", "Resposta estruturada pelo núcleo do JARVIS", um bloco "01 · 1 tópicos sintetizados · 2 FONTES ·
+VERIFICADO" e só depois a resposta, pequena; sem fonte real, ainda inventava "Google Pesquisa" e "Fontes Verificadas".
+Agora: uma linha discreta em cima ("Pesquisa na web · 14:01", ponto ciano), a pergunta em Rajdhani 1,05rem e a **resposta
+em 1,22rem**, em vidro `--g-menu` + `--g-shine` com aresta `--g-edge-hi`. O formato segue a resposta
+(`utils/answerCard.js`): número ou data vira destaque em Orbitron 2,2–3,4rem; passo a passo vira lista numerada (círculos
+ciano); três ou mais tópicos viram lista; comparação vira tabela com cabeçalho em `--g-accent`; pessoa ou lugar ganha foto
+de 112×132 px (Wikipédia); placar real mantém barras (`scaleX`). Fontes só reais, em chips pílula com o ícone do site e o
+domínio; "✦ Aprofundar" em texto azul sem moldura; a contagem é só "20s" (tocar fixa) e uma linha de 2 px no alto que
+encolhe com `transform`. Esc ou toque fora fecham. No celular é uma folha que sobe de baixo (cantos de 20 px).
+
+**V9.6.2 (07/12) — transcrição desligada por padrão.** O balão "JARVIS · TRANSCRIÇÃO" abria sozinho a cada resposta, por
+cima da central, repetindo o histórico. Agora só abre se o senhor ligar em Configurações › Acessível ("TRANSCRIÇÃO NA
+TELA", vale para o aparelho); "⤢ Ampliar" na conversa continua abrindo a conversa grande quando quiser.
+
+**V9.6.2 (07/12) — coluna direita organizável.** Títulos curtos em Rajdhani 0,86rem e letra normal (Clima, Missões,
+Conversa, Lista de compras; antes "SENSORES · CLIMA", "JARVIS · CANAL ATIVO" em Orbitron caixa alta); etiquetas em Inter
+0,72rem apagadas; ⧉ só ao passar o mouse; 10 px entre blocos. "Organizar" (pílula no alto) mostra em cada bloco uma faixa
+com ▲ ▼ e Recolher/Mostrar; recolhido vira uma barra fina de vidro que abre com um toque; tudo salvo no aparelho, com
+"Restaurar". Se não couber, a coluna rola em vez de cortar o último bloco. Conversa: sem o "◉ TRANSCRIÇÃO LIGADA"; "⤢
+Ampliar" e "🗑 Limpar" pequenos; o que o senhor disse em balão à direita (ciano a 10%); "CONVERSAS ANTERIORES" em Inter
+0,66rem (estava enorme); campo "Escreva para o JARVIS…" com borda clara e botão ↑ ciano quando há texto. Celular (375 px):
+a conversa logo abaixo do orbe, depois os blocos na ordem escolhida e, por fim, telemetria e tarefas.
 
 **V9.6.2 — Spotify como no app.** A janela do Spotify deixou a moldura genérica das janelas flutuantes (sempre
 400 px, voltava para o canto e mostrava tudo) e ganhou moldura própria de vidro **pintado** (`--g-tint-strong` +

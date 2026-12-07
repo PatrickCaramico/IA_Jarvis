@@ -2,24 +2,33 @@
 // vidro maior, por cima da central, e fecha sozinha alguns segundos depois. Antes, a fala só aparecia no Canal Ativo,
 // que ficou pequeno na coluna direita (ou nem aparecia, com a coluna recolhida). Puro, testado em tests/chatPeek.test.js.
 
-export const KEY = "jarvis.chatPeek"; // "off" = não abrir sozinho (vale para este aparelho)
+// V9.6.2: a transcrição na tela agora vem DESLIGADA. O balão abria sozinho a cada resposta, por cima da central,
+// repetindo o que já estava no histórico do Canal Ativo. Quem quiser liga em Configurações › Acessível
+// ("TRANSCRIÇÃO NA TELA"). Antes, sem nada salvo, ela ficava ligada ("off" era o único valor guardado).
+export const KEY = "jarvis.chatPeek"; // "on" = abrir sozinho quando ele fala (vale para este aparelho)
+export const PREF_EVENT = "jarvis-chat-peek-pref"; // avisa a central quando a opção muda nas Configurações
 export const CLOSE_AFTER_MS = 7000; // depois que ele termina de falar
 export const EXIT_MS = 260; // duração da animação de saída (igual ao CSS .cpk-out)
 
 export function peekEnabled(storage = globalThis.localStorage) {
   try {
-    return storage?.getItem(KEY) !== "off";
+    return storage?.getItem(KEY) === "on";
   } catch {
-    return true;
+    return false;
   }
 }
 
 export function setPeekEnabled(on, storage = globalThis.localStorage) {
   try {
-    if (on) storage?.removeItem(KEY);
-    else storage?.setItem(KEY, "off");
+    if (on) storage?.setItem(KEY, "on");
+    else storage?.removeItem(KEY);
   } catch {
     /* aba anônima: vale só nesta sessão */
+  }
+  try {
+    globalThis.dispatchEvent?.(new CustomEvent(PREF_EVENT, { detail: Boolean(on) }));
+  } catch {
+    /* fora do navegador (testes) */
   }
   return Boolean(on);
 }

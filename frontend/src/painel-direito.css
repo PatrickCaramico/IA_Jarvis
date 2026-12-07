@@ -1,0 +1,162 @@
+/* ==========================================================
+   V9.6.2: coluna direita da central (HudLayout.jsx + utils/hudPanels.js)
+   - um só ritmo: 10 px entre blocos, 12 px de respiro dentro, título curto em letra normal
+   - menos caixa alta competindo: só o título de cada bloco tem peso; o resto fica em texto comum e apagado
+   - blocos em "slots": ordem pelo --po (salva no aparelho), recolhido vira uma barra fina
+   - conversa sem a transcrição: histórico, dois atalhos pequenos e o campo de pedido claro
+   Vidro: as superfícies já usam --g-* (glass.css); nada de backdrop-filter novo aqui (é tela fixa).
+   ========================================================== */
+
+/* ---- coluna e slots ---- */
+.hl-right { gap: 10px; }
+.hl-right > .hl-slot { order: var(--po, 0); min-width: 0; display: flex; flex-direction: column; flex: none; }
+.hl-right > .hl-slot > * { flex: 1 1 auto; min-width: 0; }
+.hl-right > .hl-slot-conversa:not(.is-collapsed) { flex: 1 1 auto; min-height: 170px; }
+.hl-right > .hl-slot-conversa:not(.is-collapsed) > .hl-channel { flex: 1; min-height: 0; }
+/* no PC a conversa tem altura boa (como na V9.5.5) e, se não couber tudo, a coluna rola em vez de cortar
+   o último bloco pela metade; recolher os blocos que o senhor não usa devolve o espaço para ela */
+@media (min-width: 761px) {
+  .hl-right { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .hl-right::-webkit-scrollbar { display: none; }
+  .hl-right > .hl-slot-conversa:not(.is-collapsed) { min-height: clamp(220px, 26vh, 360px); }
+  .hl-right > .hl-slot-conversa:not(.is-collapsed) > .hl-channel { min-height: 0; }
+}
+.hl-right > .hl-right-bar { order: -1; }
+
+/* barra do alto: Organizar · Restaurar · Recolher */
+.hl-right-bar { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-bottom: -4px; padding: 0 2px; }
+.hl-right-btn {
+  padding: 3px 9px; border-radius: 999px; border: 1px solid transparent; background: transparent;
+  font-family: "Rajdhani", "Inter", sans-serif; font-size: 0.76rem; font-weight: 600; letter-spacing: 0.04em;
+  color: rgba(165, 225, 250, 0.55); cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+.hl-right-btn:hover { color: #e6faff; background: rgba(255, 255, 255, 0.06); }
+.hl-right-btn.is-on { color: var(--g-accent, #22d3ee); border-color: rgba(34, 211, 238, 0.4); background: var(--g-accent-soft, rgba(34, 211, 238, 0.18)); }
+
+/* modo organizar: faixa por cima de cada bloco */
+.hl-slot.is-organizing { outline: 1px dashed rgba(34, 211, 238, 0.35); outline-offset: 3px; border-radius: var(--g-radius, 16px); }
+.hl-slot-bar {
+  display: flex; align-items: center; gap: 4px; margin-bottom: 6px; padding: 4px 4px 4px 10px;
+  border-radius: 999px; background: rgba(6, 18, 38, 0.86); border: 1px solid var(--g-edge, rgba(200, 236, 255, 0.16));
+  font-size: 0.78rem; color: #e6faff;
+}
+.hl-slot-name { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-weight: 600; }
+.hl-slot-name i { font-style: normal; opacity: 0.8; }
+.hl-slot-bar button {
+  min-width: 30px; height: 26px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--g-edge, rgba(200, 236, 255, 0.16));
+  background: rgba(255, 255, 255, 0.04); color: rgba(214, 240, 255, 0.85); font-size: 0.72rem; cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.hl-slot-bar button:hover:not(:disabled) { background: rgba(34, 211, 238, 0.14); border-color: rgba(34, 211, 238, 0.45); }
+.hl-slot-bar button:disabled { opacity: 0.3; cursor: default; }
+.hl-slot-bar .hl-slot-fold { min-width: 76px; }
+
+/* bloco recolhido: barra fina, abre com um toque */
+.hl-slot-mini {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px;
+  border-radius: var(--g-radius-sm, 11px); border: 1px solid var(--g-edge, rgba(200, 236, 255, 0.16));
+  background: var(--g-shine), var(--g-tint, rgba(10, 26, 52, 0.42));
+  color: rgba(214, 240, 255, 0.82); font-size: 0.82rem; font-weight: 500; cursor: pointer; text-align: left;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+.hl-slot-mini:hover { color: #fff; border-color: var(--g-edge-hi, rgba(200, 236, 255, 0.32)); }
+.hl-slot-mini i { font-style: normal; width: 18px; text-align: center; opacity: 0.8; }
+.hl-slot-mini span { flex: 1; }
+.hl-slot-mini b { font-weight: 400; opacity: 0.6; }
+
+/* ---- cabeçalhos: título curto, sem caixa alta gritando ---- */
+.hl-right .hl-panel { padding: 11px 12px 12px; }
+.hl-right .hl-panel-head {
+  font-family: "Rajdhani", "Inter", sans-serif; font-size: 0.86rem; font-weight: 600;
+  letter-spacing: 0.03em; color: #eaf8ff; min-height: 20px;
+}
+.hl-right .hl-panel-head > span > span:first-child { opacity: 0.35; } /* ⠿ arrastar, sem chamar atenção */
+.hl-right .hl-panel-head em {
+  font-family: "Inter", sans-serif; font-size: 0.72rem; font-weight: 500; letter-spacing: 0;
+  color: rgba(165, 225, 250, 0.6);
+}
+.hl-right .hl-panel-head button { opacity: 0; transition: opacity 150ms ease; } /* ⧉ só aparece ao passar o mouse */
+.hl-right .hl-panel:hover .hl-panel-head button,
+.hl-right .hl-panel-head button:focus-visible { opacity: 1; }
+.hl-right .hl-panel-body { margin-top: 8px; }
+/* música: o cabeçalho do cartão do Spotify no mesmo tom dos outros */
+.hl-right .np-hud .np-head { font-family: "Rajdhani", "Inter", sans-serif; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; color: rgba(165, 225, 250, 0.75); }
+
+/* clima: texto normal, alinhado à direita */
+.hl-right .hl-weather-data { text-transform: none; font-size: 0.8rem; gap: 2px; color: rgba(214, 240, 255, 0.72); }
+.hl-right .hl-weather-desc { color: #eaf8ff; font-weight: 500; }
+
+/* ---- conversa ---- */
+.hl-chan-bar { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin: -2px 0 4px; }
+.hl-chan-btn,
+.hl-chan-bar .hl-chat-clear-btn {
+  padding: 3px 9px; border-radius: 999px; border: 1px solid transparent; background: transparent;
+  font-family: "Inter", sans-serif; font-size: 0.72rem; letter-spacing: 0; color: rgba(165, 225, 250, 0.6); cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+.hl-chan-btn:hover { color: #e6faff; background: rgba(255, 255, 255, 0.06); }
+.hl-chan-bar .hl-chat-clear { margin: 0; }
+.hl-chan-bar .hl-chat-clear-btn:hover { color: #fecaca; border-color: rgba(248, 113, 113, 0.45); }
+
+.hl-right .hl-channel .hl-messages { margin-top: 2px; padding-right: 6px; display: flex; flex-direction: column; gap: 10px; }
+.hl-right .hl-channel .hl-msg { margin: 0; line-height: 1.5; }
+.hl-right .hl-channel .hl-msg b {
+  display: block; margin-bottom: 2px; font-family: "Inter", sans-serif; font-size: 0.66rem; font-weight: 600;
+  letter-spacing: 0.06em; color: rgba(125, 211, 252, 0.7);
+}
+/* o que o senhor disse: balão à direita, menor */
+.hl-right .hl-channel .hl-msg.user {
+  align-self: flex-end; max-width: 88%; padding: 6px 11px; border-radius: 14px 14px 4px 14px;
+  background: rgba(34, 211, 238, 0.1); border: 1px solid rgba(34, 211, 238, 0.22); color: #e6faff;
+}
+.hl-right .hl-channel .hl-msg.user b { display: none; } /* o balão já diz quem falou */
+.hl-right .hl-channel .hl-msg.user.live b { display: inline; }
+/* "CONVERSAS ANTERIORES ▲": era pego pela letra grande do chat (1,08rem) e virava um título enorme */
+.hl-right .hl-channel .hl-msg.hl-msg-divider {
+  align-self: stretch; margin: 2px 0 !important; padding-top: 8px; font-family: "Inter", sans-serif;
+  font-size: 0.66rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase;
+  color: rgba(165, 225, 250, 0.45); border-top: 1px solid rgba(200, 236, 255, 0.1);
+}
+
+/* campo de pedido: pílula clara, com o enviar à direita */
+.hl-right .hl-command { margin-top: 10px; }
+.hl-right .hl-command .jarvis-command-bar {
+  border: 1px solid var(--g-edge-hi, rgba(200, 236, 255, 0.32)) !important;
+  background: rgba(2, 10, 24, 0.55) !important; padding: 6px 6px 6px 12px !important; gap: 6px !important;
+  transition: border-color 150ms ease;
+}
+.hl-right .hl-command .jarvis-command-bar:focus-within { border-color: rgba(34, 211, 238, 0.7) !important; }
+.hl-right .hl-command .jarvis-command-bar input { font-size: 0.92rem !important; color: #f2fbff; }
+.hl-command .jarvis-command-bar .cb-send,
+.jarvis-command-bar .cb-send {
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%;
+  border: 0; background: var(--g-accent, #22d3ee); color: #04121f; font-size: 0.95rem; font-weight: 700; cursor: pointer;
+  animation: cb-send-in 160ms ease-out both;
+}
+.jarvis-command-bar .cb-send:disabled { opacity: 0.4; cursor: default; }
+@keyframes cb-send-in { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: none; } }
+
+/* Área Limpa com conversa: só a conversa flutua (os outros slots e a barra somem) */
+.hl-zen-chat .hl-right > .hl-slot:not(.hl-slot-conversa),
+.hl-zen-chat .hl-right > .hl-right-bar { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .jarvis-command-bar .cb-send { animation: none; }
+}
+
+/* ---- celular (375 px): uma coluna; a conversa logo abaixo do orbe e os outros na ordem escolhida ---- */
+@media (max-width: 760px) {
+  .hl-root .hl-right > .hl-slot { order: calc(5 + var(--po, 0)); }
+  .hl-root .hl-right > .hl-slot-conversa { order: 3; }
+  .hl-root .hl-col.hl-left > * { order: 20; } /* telemetria e tarefas depois dos blocos do dia a dia */
+  .hl-root .hl-right > .hl-right-bar {
+    display: flex !important; order: 4; justify-content: flex-end; margin: 0;
+  }
+  .hl-root .hl-right > .hl-right-bar .hl-right-hide { display: none; }
+  .hl-right-btn { padding: 6px 12px; font-size: 0.82rem; }
+  .hl-slot-bar button { min-width: 36px; height: 32px; }
+  .hl-slot-mini { padding: 11px 14px; }
+  .hl-right .hl-panel-head button { opacity: 1; }
+  .hl-right .hl-channel .hl-msg.user { max-width: 92%; }
+}

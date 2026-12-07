@@ -92,10 +92,17 @@ export default function CommandBar({ onSend, disabled, listening, onToggleMic })
         value={value}
         onKeyDown={onKeyDown}
         onChange={(e) => { setValue(e.target.value); setPick(0); }}
-        placeholder={listening ? "Ouvindo…" : "Digite um comando (ou @agente) para o JARVIS"}
+        // V9.6.2: frase curta (a antiga, "Digite um comando (ou @agente) para o JARVIS", aparecia cortada no painel)
+        placeholder={listening ? "Ouvindo…" : "Escreva para o JARVIS…"}
+        title="Escreva um pedido e aperte Enter. Comece com @ para chamar um agente."
+        aria-label="Pedido para o JARVIS"
         disabled={disabled || listening}
         className="min-w-0 flex-1 bg-transparent px-2 text-base text-arc-100 placeholder:text-arc-300/50 focus:outline-none disabled:opacity-50"
       />
+      {/* V9.6.2: botão de enviar visível quando há texto (antes só o Enter enviava) */}
+      {value.trim() && !listening && (
+        <button type="submit" className="cb-send" disabled={disabled} aria-label="Enviar" title="Enviar (Enter)">↑</button>
+      )}
     </form>
   );
 }

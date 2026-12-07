@@ -30,7 +30,9 @@ import JarvisLogo from "./JarvisLogo.jsx";
 import NewsWindow from "./NewsWindow.jsx";
 import ZenGlance from "./ZenGlance.jsx";
 import ChatPeek from "./ChatPeek.jsx";
-import { peekEnabled, setPeekEnabled } from "../utils/chatPeek.js";
+import { PREF_EVENT, peekEnabled } from "../utils/chatPeek.js";
+import { BLOCKS, blockState, isDefault, loadLayout, moveBlock, saveLayout, toggleBlock } from "../utils/hudPanels.js";
+import "../painel-direito.css"; // V9.6.2: coluna direita mais limpa, recolhível e reordenável
 import { applyBackground } from "../utils/theme.js";
 import MarketStage, { MarketChart } from "./MarketStage.jsx"; // V9.6.2: palco do mercado em volta do orbe
 
@@ -264,7 +266,7 @@ function ChatClear({ api }) {
     <div className="hl-chat-clear">
       {!asking ? (
         <button type="button" className="hl-chat-clear-btn" onClick={() => setAsking(true)} title="Apagar a conversa">
-          🗑 LIMPAR
+          🗑 Limpar
         </button>
       ) : (
         <div className="hl-chat-clear-ask" role="group" aria-label="Apagar a conversa">
@@ -512,6 +514,33 @@ function Panel({ id, title, tag, className = "", onMoveToSecondary, children }) 
   );
 }
 
+// V9.6.2: cada bloco da coluna direita mora num "slot": a ordem vem do CSS (--po) e, recolhido, vira uma barra
+// fina que abre com um toque. No modo ORGANIZAR aparece a faixa com ▲ ▼ e Recolher/Mostrar.
+function Slot({ id, layout, organizing, onLayout, children }) {
+  const meta = BLOCKS.find((b) => b.id === id);
+  const st = blockState(layout, id);
+  return (
+    <div className={`hl-slot hl-slot-${id}${st.collapsed ? " is-collapsed" : ""}${organizing ? " is-organizing" : ""}`}
+      style={{ "--po": st.pos }} data-slot={id}>
+      {organizing && (
+        <div className="hl-slot-bar" role="group" aria-label={`Organizar ${meta.label}`}>
+          <span className="hl-slot-name"><i aria-hidden="true">{meta.icon}</i>{meta.label}</span>
+          <button type="button" onClick={() => onLayout(moveBlock(layout, id, -1))} disabled={st.first} aria-label={`Subir ${meta.label}`} title="Subir">▲</button>
+          <button type="button" onClick={() => onLayout(moveBlock(layout, id, 1))} disabled={st.last} aria-label={`Descer ${meta.label}`} title="Descer">▼</button>
+          <button type="button" className="hl-slot-fold" onClick={() => onLayout(toggleBlock(layout, id))} aria-pressed={st.collapsed}>
+            {st.collapsed ? "Mostrar" : "Recolher"}
+          </button>
+        </div>
+      )}
+      {st.collapsed ? (
+        <button type="button" className="hl-slot-mini" onClick={() => onLayout(toggleBlock(layout, id))} aria-expanded="false" title={`Mostrar ${meta.label}`}>
+          <i aria-hidden="true">{meta.icon}</i><span>{meta.label}</span><b aria-hidden="true">▾</b>
+        </button>
+      ) : children}
+    </div>
+  );
+}
+
 function WeatherPanel({ api, onMoveToSecondary }) {
   const [weather, setWeather] = useState(null);
   const [error, setError] = useState(false);
@@ -535,17 +564,18 @@ function WeatherPanel({ api, onMoveToSecondary }) {
   }, [api]);
 
   return (
-    <Panel id="clima" title="SENSORES · CLIMA" tag={weather?.place ?? (error ? "OFFLINE" : "...")} onMoveToSecondary={onMoveToSecondary}>
+    // V9.6.2: título curto e linhas em letra normal (antes: "SENSORES · CLIMA", "SENSAÇÃO", "MÁX", "CHUVA" em caixa alta)
+    <Panel id="clima" title="Clima" tag={weather?.place ?? (error ? "sem conexão" : "…")} onMoveToSecondary={onMoveToSecondary}>
       {weather ? (
         <div className="hl-weather">
           <div className="hl-gauge">
             <strong>{weather.temperature}°</strong>
           </div>
           <div className="hl-weather-data">
-            <span>{weather.description}</span>
-            <span>SENSAÇÃO {weather.apparent_temperature}°</span>
-            <span>MÁX {weather.maximum}° · MÍN {weather.minimum}°</span>
-            <span>CHUVA {weather.rain_probability ?? "--"}%</span>
+            <span className="hl-weather-desc">{String(weather.description || "").replace(/^./, (c) => c.toUpperCase())}</span>
+            {weather.apparent_temperature != null && <span>Sensação {weather.apparent_temperature}°</span>}
+            <span>Máx {weather.maximum}° · Mín {weather.minimum}°</span>
+            <span>Chuva {weather.rain_probability ?? "--"}%</span>
           </div>
         </div>
       ) : (
@@ -1045,6 +1075,9 @@ export default function HudLayout({
     const t = setTimeout(() => setUpdNote(""), 6000);
     return () => clearTimeout(t);
   }, [updNote]);
+  const [panels, setPanels] = useState(loadLayout); // V9.6.2: ordem e blocos recolhidos (salvos neste aparelho)
+  const [organizing, setOrganizing] = useState(false);
+  const onLayout = (next) => setPanels(saveLayout(next));
   const [rightActivity, setRightActivity] = useState(0);
   const touchRight = () => {
     setRightActivity((n) => n + 1);
@@ -1058,12 +1091,18 @@ export default function HudLayout({
     if (listening || (lastFromUser && lastMsgId)) setRightOpen(true);
   }, [lastMsgId, lastFromUser, listening, briefing]);
   useEffect(() => {
-    if (!rightOpen || listening || busy) return undefined;
+    if (!rightOpen || listening || busy || organizing) return undefined; // V9.6.2: organizando, não recolhe
     const t = setTimeout(() => setRightOpen(false), RIGHT_IDLE_MS);
     return () => clearTimeout(t);
-  }, [rightOpen, rightActivity, lastMsgId, listening, busy, interim]);
+  }, [rightOpen, rightActivity, lastMsgId, listening, busy, interim, organizing]);
   const listRef = useRef(null);
   const [peekOn, setPeekOn] = useState(peekEnabled); // V9.4.5: transcrição ao vivo
+  // V9.6.2: a opção saiu do Canal Ativo e mora em Configurações › Acessível; aqui só acompanha a mudança
+  useEffect(() => {
+    const onPref = (e) => setPeekOn(Boolean(e.detail));
+    window.addEventListener(PREF_EVENT, onPref);
+    return () => window.removeEventListener(PREF_EVENT, onPref);
+  }, []);
   const talking = jarvisState === "speaking";
   const voiceTag = listening ? "OUVINDO" : talking ? "FALANDO" : jarvisState === "processing" ? "PROCESSANDO" : "SILÊNCIO";
   const micOk = services.microphone === true;
@@ -1404,39 +1443,50 @@ export default function HudLayout({
 
       {/* ===== Coluna direita ===== */}
       <aside className="hl-col hl-right" onPointerDown={touchRight} onKeyDown={touchRight} onWheel={touchRight}>
-        <div className="flex items-center justify-end px-1 mb-[-4px]">
-          <button
-            type="button"
-            onClick={() => setRightOpen(false)}
-            className="text-[10px] font-['Orbitron'] text-cyan-400/50 hover:text-cyan-200 transition px-1"
-            title="Recolher painel lateral"
-          >
-            RECOLHER ▶
+        {/* V9.6.2: ORGANIZAR (▲ ▼ e recolher cada bloco) ao lado do RECOLHER da coluna */}
+        <div className="hl-right-bar">
+          <button type="button" className={`hl-right-btn${organizing ? " is-on" : ""}`} onClick={() => setOrganizing((v) => !v)}
+            aria-pressed={organizing} title="Mudar a ordem e recolher os blocos desta coluna">
+            {organizing ? "✓ Pronto" : "Organizar"}
+          </button>
+          {organizing && !isDefault(panels) && (
+            <button type="button" className="hl-right-btn" onClick={() => onLayout(null)} title="Voltar à ordem original, com tudo aberto">
+              Restaurar
+            </button>
+          )}
+          <button type="button" className="hl-right-btn hl-right-hide" onClick={() => setRightOpen(false)} title="Recolher painel lateral">
+            Recolher ▶
           </button>
         </div>
-        <WeatherPanel api={api} onMoveToSecondary={handleMoveToSecondary} />
-        <NowPlaying api={api} variant="hud" controls always onOpen={onOpenSpotify} /> {/* V8.12: sempre visível */}
+        <Slot id="clima" layout={panels} organizing={organizing} onLayout={onLayout}>
+          <WeatherPanel api={api} onMoveToSecondary={handleMoveToSecondary} />
+        </Slot>
+        <Slot id="musica" layout={panels} organizing={organizing} onLayout={onLayout}>
+          <NowPlaying api={api} variant="hud" controls always onOpen={onOpenSpotify} /> {/* V8.12: sempre visível */}
+        </Slot>
         {/* V8.12.5: nível, XP, ofensiva e missões do dia, como no Modo Desk */}
-        <Panel id="missoes" title="PROGRESSO · MISSÕES" tag={missionsTag(progress.missions)} className="hl-missions" onMoveToSecondary={handleMoveToSecondary}>
-          <HudMissions api={api} level={progress.level} missions={progress.missions} onMissions={progress.onMissions} />
-        </Panel>
-        <Panel id="chat" title="JARVIS · CANAL ATIVO" tag={busy ? "OCUPADO" : "PRONTO"} className="hl-channel" onMoveToSecondary={handleMoveToSecondary}>
+        <Slot id="missoes" layout={panels} organizing={organizing} onLayout={onLayout}>
+          <Panel id="missoes" title="Missões" tag={missionsTag(progress.missions)} className="hl-missions" onMoveToSecondary={handleMoveToSecondary}>
+            <HudMissions api={api} level={progress.level} missions={progress.missions} onMissions={progress.onMissions} />
+          </Panel>
+        </Slot>
+        <Slot id="conversa" layout={panels} organizing={organizing} onLayout={onLayout}>
+        <Panel id="chat" title="Conversa" tag={busy ? "pensando…" : null} className="hl-channel" onMoveToSecondary={handleMoveToSecondary}>
           <ChatTools api={api} onCommand={onCommand} />
-          {/* V9.4.5: liga e desliga a transcrição ao vivo (a janela de vidro que abre quando ele fala) */}
-          <button type="button" className={`hl-peek-toggle${peekOn ? " is-on" : ""}`} aria-pressed={peekOn}
-            onClick={() => setPeekOn(setPeekEnabled(!peekOn))}
-            title={peekOn ? "A conversa abre numa janela maior quando o JARVIS fala. Toque para desligar." : "Toque para a conversa abrir numa janela maior quando o JARVIS falar."}>
-            ◉ TRANSCRIÇÃO {peekOn ? "LIGADA" : "DESLIGADA"}
-          </button>
-          {/* V9.5.5: a conversa numa janela grande, para ler com calma (fica aberta até fechar) */}
-          <button type="button" className="hl-peek-toggle hl-peek-big" onClick={() => window.dispatchEvent(new CustomEvent("jarvis-chat-peek-open"))}
-            title="Abrir a conversa numa janela grande">
-            ⤢ AMPLIAR
-          </button>
-          {log.length > 0 && <ChatClear api={api} />}
+          {/* V9.6.2: o "◉ TRANSCRIÇÃO LIGADA" saiu daqui (a opção mora em Configurações › Acessível, desligada
+              por padrão). Ficam só dois atalhos pequenos: ler a conversa numa janela grande e apagar. */}
+          {log.length > 0 && (
+            <div className="hl-chan-bar">
+              <button type="button" className="hl-chan-btn" onClick={() => window.dispatchEvent(new CustomEvent("jarvis-chat-peek-open"))}
+                title="Abrir a conversa numa janela grande">
+                ⤢ Ampliar
+              </button>
+              <ChatClear api={api} />
+            </div>
+          )}
           <div className="hl-messages" ref={listRef} aria-live="polite" aria-label="Conversa">
             {log.length === 0 && !listening && (
-              <p className="hl-msg hl-muted">Digite abaixo ou aperte a barra de espaço para falar.</p>
+              <p className="hl-msg hl-muted">Escreva abaixo ou aperte a barra de espaço para falar.</p>
             )}
             {log.map((m) => m.role === "divider" ? (
               <p key={m.id} className="hl-msg hl-msg-divider" role="separator">{m.text}</p>
@@ -1472,10 +1522,13 @@ export default function HudLayout({
           </div>
           <div className="hl-command">{commandSlot}</div>
         </Panel>
+        </Slot>
         {/* V6.0: lista de compras (voz: "Jarvis, coloca leite na lista") */}
-        <Panel id="compras" title="LISTA DE COMPRAS" tag="🛒" className="hl-shop" onMoveToSecondary={handleMoveToSecondary}>
-          <ShoppingList api={api} />
-        </Panel>
+        <Slot id="compras" layout={panels} organizing={organizing} onLayout={onLayout}>
+          <Panel id="compras" title="Lista de compras" tag="🛒" className="hl-shop" onMoveToSecondary={handleMoveToSecondary}>
+            <ShoppingList api={api} />
+          </Panel>
+        </Slot>
       </aside>
 
       {/* ===== Barra inferior ===== */}
