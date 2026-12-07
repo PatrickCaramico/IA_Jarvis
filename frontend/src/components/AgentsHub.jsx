@@ -4,8 +4,11 @@ import useEscape from "../hooks/useEscape.js";
 import { CHAT_AGENTS } from "../utils/agentMention.js";
 import FinancePanel from "./FinancePanel.jsx";
 import SkillsPanel from "./SkillsPanel.jsx";
+import HealthPanel from "./HealthPanel.jsx";
 
 const SKILLS_TAB = "habilidades"; // V8.11: aba das Skills (não é um agente de conversa)
+const HEALTH_TAB = "saude"; // V9.6.2: aba 🩺 SAÚDE (ligou com o Windows? ficou de pé? está rápido?)
+const PANEL_TABS = [SKILLS_TAB, HEALTH_TAB];
 
 // V6.8.3: Central de Agentes. V7.9: UMA ABA POR AGENTE, cada uma com a própria conversa (salva no PC, últimas 30
 // mensagens) — fala direto com o agente, sem passar pelo JARVIS principal. Ações simples acontecem na hora; as
@@ -106,7 +109,7 @@ export default function AgentsHub({ api, onClose, onOpenHolo, onSend, initialAge
   }, [api]);
   useEffect(() => {
     setError("");
-    if (tab !== SKILLS_TAB) load(tab);
+    if (!PANEL_TABS.includes(tab)) load(tab);
   }, [tab, load]);
 
   // uma resposta de agente pedida pelo campo de conversa (@) ou por voz atualiza a aba aberta
@@ -166,9 +169,12 @@ export default function AgentsHub({ api, onClose, onOpenHolo, onSend, initialAge
           <button type="button" role="tab" aria-selected={tab === SKILLS_TAB} className={`agh-tab-skills${tab === SKILLS_TAB ? " is-on" : ""}`} onClick={() => setTab(SKILLS_TAB)}>
             <span aria-hidden="true">⚡</span>Habilidades
           </button>
+          <button type="button" role="tab" aria-selected={tab === HEALTH_TAB} className={`agh-tab-saude${tab === HEALTH_TAB ? " is-on" : ""}`} onClick={() => setTab(HEALTH_TAB)}>
+            <span aria-hidden="true">🩺</span>Saúde
+          </button>
         </nav>
 
-        {tab === SKILLS_TAB ? <SkillsPanel api={api} onSend={onSend} /> : (
+        {tab === SKILLS_TAB ? <SkillsPanel api={api} onSend={onSend} /> : tab === HEALTH_TAB ? <HealthPanel api={api} onSend={onSend} /> : (
         <div className={`agh-grid${tab === "financas" ? " is-fin" : ""}`} key={tab}>
           <section className="agh-col">
             <article className="agh-card">

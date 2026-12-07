@@ -10,6 +10,7 @@ export const GROUPS = {
   clipboard_ai: { label: "Área de transferência", icon: "📋", order: 5 },
   dia_a_dia: { label: "Dia a dia", icon: "☀️", order: 6 },
   datas: { label: "Datas", icon: "🗓️", order: 7 }, // V8.13
+  saude_do_jarvis: { label: "Saúde do JARVIS", icon: "🩺", order: 7.5 }, // V9.6.2
   sorteio: { label: "Sorteios", icon: "🎲", order: 8 }, // V8.13
   musica_de_entrada: { label: "Música de entrada", icon: "🎸", order: 9 }, // V8.13
   memoria_busca: { label: "Memória", icon: "🧠", order: 10 }, // V9.0

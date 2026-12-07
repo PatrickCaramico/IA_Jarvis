@@ -62,8 +62,10 @@ _DATE_Q = ("que dia e hoje", "que dia eh hoje", "qual e a data de hoje", "qual a
 
 # Conversa rápida: se a mensagem for SÓ isso, responde local.
 _NICE = ("muito prazer", "prazer em conhecer", "prazer")
-_HOW = ("tudo bem", "tudo bom", "tudo certo", "tudo joia", "como voce esta", "como voce ta", "como vai voce",
-        "como vai", "como esta", "e com voce", "e voce", "como anda", "beleza")
+# V9.6.2: "como você está?" saiu daqui: antes respondia "tudo em ordem" sem olhar nada; agora vai para a skill
+# saude_do_jarvis, que responde com os números reais (ligou com o Windows, quedas, rapidez).
+_HOW = ("tudo bem", "tudo bom", "tudo certo", "tudo joia", "como vai", "como esta", "e com voce", "e voce", "como anda",
+        "beleza")
 _TIME_GREETS = ("boa tarde", "boa noite")
 _HELLO = ("e ai", "oi", "ola", "opa", "ei", "hey", "hello", "fala", "salve")
 _NOISE = ("por favor", "entao", "ai")
