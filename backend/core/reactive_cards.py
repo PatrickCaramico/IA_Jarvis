@@ -13,6 +13,36 @@ from services import quotes
 log = logging.getLogger("jarvis.reactive_cards")
 
 
+# V9.6.2: frases que falam da própria tela ("a escalação completa está na tela, senhor") não são resposta:
+# no cartão viravam um tópico solto. Também saem as aberturas de cortesia ("Muito bem, senhor.").
+_UI_TALK = re.compile(r"\b(na tela|no painel|no cart[aã]o|aqui ao lado)\b", re.I)
+_OPENER = re.compile(r"^(muito bem|com certeza|sim|claro|perfeito|certo|pois n[aã]o)\b[^.\n]*[.\n]+", re.I)
+
+
+def answer_fields(reply_text: str, limit: int = 700) -> tuple[str, str, list[str]]:
+    """Resposta para o cartão de consulta: (resposta inteira, primeira frase, frases).
+
+    Sem markdown, sem a abertura de cortesia e sem as frases que falam da tela; a resposta é cortada
+    numa frase inteira perto de `limit` letras.
+    """
+    text = re.sub(r"[*#_`]+", "", str(reply_text or "")).strip()
+    text = _OPENER.sub("", text).strip() or text
+    sentences = [
+        s.strip(" ,;-") for s in re.split(r"(?<=[.!?])\s+|\n+", text)
+        if len(s.strip()) > 8 and not _UI_TALK.search(s)
+    ]
+    answer = ""
+    for s in sentences:
+        nxt = (answer + " " + s).strip()
+        if answer and len(nxt) > limit:
+            break
+        answer = nxt
+    if not answer:
+        answer = text[:limit].rstrip() + ("…" if len(text) > limit else "")
+    summary = sentences[0].rstrip(".") if sentences else answer
+    return answer, summary, [s.rstrip(".") for s in sentences]
+
+
 async def detect_reactive_cards(message: str, reply_text: str) -> list[dict]:
     """Detecta intenção da conversa e gera cards reativos com dados reais da fonte conectada (Fase B)."""
     norm = quick_replies._norm(message + " " + reply_text)
@@ -358,43 +388,10 @@ async def detect_reactive_cards(message: str, reply_text: str) -> list[dict]:
                 real_sources = grounding.get("sources", [])
                 if not real_sources and has_browser_data:
                     real_sources = browser_data.get("sources", [])
-                if not real_sources:
-                    if is_how_to and any(
-                        w in norm
-                        for w in (
-                            "brigadeiro",
-                            "receita",
-                            "bolo",
-                            "doce",
-                            "comida",
-                            "prato",
-                        )
-                    ):
-                        real_sources = [
-                            {
-                                "name": "TudoGostoso",
-                                "headline": "Receita clássica e modo de preparo",
-                                "url": "https://www.tudogostoso.com.br",
-                            },
-                            {
-                                "name": "Panelinha",
-                                "headline": "Técnicas e proporções culinárias",
-                                "url": "https://www.panelinha.com.br",
-                            },
-                        ]
-                    else:
-                        real_sources = [
-                            {
-                                "name": "Google Pesquisa",
-                                "headline": "Destaques e cobertura completa na web",
-                                "url": "https://www.google.com",
-                            },
-                            {
-                                "name": "Fontes Verificadas",
-                                "headline": "Base de conhecimento e referências",
-                                "url": "https://pt.wikipedia.org",
-                            },
-                        ]
+                # V9.6.2: sem fonte real, o cartão vai sem fontes. Antes ele inventava "Google Pesquisa" e
+                # "Fontes Verificadas" (links para a página inicial do Google e da Wikipédia) e ainda dizia
+                # "2 FONTES · VERIFICADO": o JARVIS nunca diz que conferiu o que não conferiu.
+                real_sources = [s for s in real_sources if isinstance(s, dict) and s.get("url")]
 
                 queries = grounding.get("queries", [])
                 clean_title = (browser_data.get("query") if has_browser_data else "") or message
@@ -424,28 +421,11 @@ async def detect_reactive_cards(message: str, reply_text: str) -> list[dict]:
                 else:
                     clean_title = clean_title[:1].upper() + clean_title[1:]
 
-                clean_reply = re.sub(
-                    r"^(muito bem|com certeza|sim|claro|perfeito)[^.\n]*[.\n]+",
-                    "",
-                    reply_text,
-                    flags=re.I,
-                ).strip()
-                sentences = [
-                    s.strip(" ,;.-") for s in re.split(r"(?<=[.!?])\s+|\n+", clean_reply) if len(s.strip()) > 8
-                ]
-                summary_text = (
-                    sentences[0] if sentences else (clean_reply[:240] + ("..." if len(clean_reply) > 240 else ""))
-                )
-
+                answer_text, summary_text, sentences = answer_fields(reply_text)
                 if has_browser_data and browser_data.get("snippets"):
                     bullets = browser_data.get("snippets", [])[:4]
-                elif len(sentences) > 1:
-                    bullets = sentences[1:5]
                 else:
-                    bullets = [
-                        "Síntese estruturada pelo JARVIS.",
-                        "Consulte mais desdobramentos ou aprofunde a pesquisa a qualquer momento.",
-                    ]
+                    bullets = sentences[1:5]  # V9.6.2: sem a frase de enfeite "Síntese estruturada pelo JARVIS."
 
                 if is_how_to:
                     is_food = any(
@@ -479,18 +459,6 @@ async def detect_reactive_cards(message: str, reply_text: str) -> list[dict]:
                     badge_label = "INFORMAÇÃO"
                     ref_text = "Resposta estruturada pelo núcleo do JARVIS"
 
-                # Métricas táticas resumidas
-                metrics = [
-                    {
-                        "rank": "01",
-                        "name": clean_title,
-                        "tag": "PASSO A PASSO" if is_how_to else "SÍNTESE",
-                        "value": f"{len(bullets)} ETAPAS" if is_how_to else f"{len(real_sources)} FONTES",
-                        "count": f"{len(bullets)} tópicos sintetizados",
-                        "status": "CONCLUÍDO" if is_how_to else "VERIFICADO",
-                    }
-                ]
-
                 cards.append(
                     {
                         "type": "deep_search",
@@ -499,8 +467,13 @@ async def detect_reactive_cards(message: str, reply_text: str) -> list[dict]:
                             "category": category_label,
                             "reference": ref_text,
                             "badge": badge_label,
-                            "metrics": metrics,
+                            # V9.6.2: o bloco "01 · SÍNTESE · 2 FONTES · VERIFICADO" saiu (era igual em toda
+                            # pergunta). A central escolhe o formato pela resposta inteira (answer).
+                            "metrics": [],
                             "summary": summary_text,
+                            "answer": answer_text,
+                            "query": message,
+                            "kind": "steps" if is_how_to else "",  # passo a passo vira lista numerada
                             "bullets": bullets,
                             "sources": real_sources,
                             "time": now_time,

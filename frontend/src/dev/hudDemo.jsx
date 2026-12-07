@@ -224,6 +224,13 @@ class DemoSocket {
           }
         });
       }
+      // V9.6.2: ?consulta=fato|lista|tabela|pessoa|texto = cartão de consulta (o formato muda com a resposta)
+      if (q.get("consulta")) {
+        import("./consultaDemo.js").then(({ CONSULTA_DEMO }) => {
+          const ex = CONSULTA_DEMO[q.get("consulta")] || CONSULTA_DEMO.texto;
+          setTimeout(() => send({ type: "response", text: ex.text, cards: [{ type: "deep_search", data: ex.data }] }), 1500);
+        });
+      }
       // V8.13: ?stream=1 mostra uma resposta chegando em pedaços (streaming), parada no meio
       if (q.get("stream") === "1") {
         const full = "Back in Black saiu em 1980 e virou a trilha do Homem de Ferro em 2008, senhor. O riff de abertura";

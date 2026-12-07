@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { Note, Section, SelectRow, Toggle } from "./SettingsControls.jsx";
+import { peekEnabled, setPeekEnabled } from "../../utils/chatPeek.js";
 
 // V4.5: Acessibilidade. Cada mudança é salva na hora e vale em todas as telas (inclusive no bloqueio).
 export default function AccessibilitySettings({ prefs, onPatch }) {
+  const [peek, setPeek] = useState(peekEnabled); // V9.6.2: vale para este aparelho (fica no navegador)
   return (
     <div className="space-y-3">
       <Section title="LEITURA">
@@ -16,6 +19,13 @@ export default function AccessibilitySettings({ prefs, onPatch }) {
           hint="Painéis bem mais escuros, bordas brancas e nenhum texto apagado. A planta azul fica mais escura."
           checked={prefs.a11y_high_contrast}
           onChange={(v) => onPatch({ a11y_high_contrast: v })}
+        />
+        {/* V9.6.2: o balão "JARVIS · TRANSCRIÇÃO" saiu do Canal Ativo e vem desligado; quem precisa liga aqui */}
+        <Toggle
+          label="TRANSCRIÇÃO NA TELA"
+          hint="Mostra num balão o que o senhor disse e a resposta enquanto o JARVIS fala. A conversa continua sempre no Canal Ativo. Vale para este aparelho."
+          checked={peek}
+          onChange={(v) => setPeek(setPeekEnabled(v))}
         />
       </Section>
 
