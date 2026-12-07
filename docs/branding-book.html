@@ -461,7 +461,7 @@ td:first-child { font-weight: 600; white-space: nowrap; }
       <div class="folio"><span>capa</span></div>
     </div>
     <div class="page">
-      <span class="stamp">✓ ATUALIZADO NA V9.6.2 · 04/12/2026</span>
+      <span class="stamp">✓ ATUALIZADO NA V9.6.2 · 07/12/2026</span>
       <h1 id="t-capa">JARVIS<span>BRANDING BOOK · V3.2</span></h1>
       <p class="lead">Um mordomo digital competente, discreto e leal, com humor seco na medida certa. Este livro reúne como o JARVIS fala, como ele se parece e como ele se comporta na tela.</p>
       <ol class="contents" aria-label="Sumário">
@@ -1020,6 +1020,22 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <li><b>Leitura JARVIS:</b> ✦ em azul-gelo (<span class="mono">125, 211, 252</span>), de 1 a 3 observações em linhas de vidro, cada uma com ícone; rodapé <span class="mono">ANÁLISE BASEADA NOS DADOS DISPONÍVEIS</span>. Só o que os dados mostram, nunca um palpite.</li>
         <li><b>Orbe:</b> o anel cresce 14% atrás do foco e cada fio achata e estica no seu ritmo (4,4 s a 10 s), sobre uma grade ciano fixa. Modo econômico e "reduzir movimento": as ondas param.</li>
         <li><b>Celular:</b> foco na largura toda e fileira de cartões de ~150 px que desliza igual (2 à vista a 375 px).</li>
+      </ul>
+      <h3>Cartão de consulta (V9.6.2 · 07/12)</h3>
+      <p>A resposta vem primeiro. Antes, toda pesquisa abria o mesmo cartão com "CONSULTA &amp; CONHECIMENTO", "Resposta estruturada pelo núcleo do JARVIS" e um bloco "01 · 2 FONTES · VERIFICADO" maior que a própria resposta (e, sem fonte real, inventava "Google Pesquisa" e "Fontes Verificadas").</p>
+      <ul class="rules">
+        <li><b>Hierarquia:</b> linha discreta ("Pesquisa na web · 14:01"), a pergunta em Rajdhani 1,05rem e a resposta em 1,22rem; vidro <span class="mono">--g-menu</span> + <span class="mono">--g-shine</span>, aresta <span class="mono">--g-edge-hi</span>.</li>
+        <li><b>Formato pela resposta</b> (<span class="mono">utils/answerCard.js</span>): número/data em destaque (Orbitron até 3,4rem), passo a passo numerado, lista, tabela de comparação, foto de pessoa ou lugar (Wikipédia), placar com barras em <span class="mono">scaleX</span>.</li>
+        <li><b>Fontes:</b> só reais, em chips pílula com o ícone e o domínio do site. "✦ Aprofundar" em texto, sem moldura; contagem "20s" (tocar fixa) e linha de 2 px que encolhe com <span class="mono">transform</span>.</li>
+        <li><b>Celular:</b> folha que sobe de baixo, cantos de 20 px.</li>
+      </ul>
+      <h3>Transcrição e coluna direita (V9.6.2 · 07/12)</h3>
+      <ul class="rules">
+        <li><b>Transcrição:</b> o balão "JARVIS · TRANSCRIÇÃO" vem desligado; liga em Configurações › Acessível ("TRANSCRIÇÃO NA TELA"). A conversa fica sempre no painel.</li>
+        <li><b>Títulos:</b> curtos, em Rajdhani 0,86rem e letra normal (Clima, Missões, Conversa, Lista de compras); etiquetas em Inter apagada; ⧉ só ao passar o mouse; 10 px entre blocos.</li>
+        <li><b>Organizar:</b> ▲ ▼ e Recolher/Mostrar em cada bloco; recolhido vira uma barra fina de vidro; salvo no aparelho, com "Restaurar".</li>
+        <li><b>Conversa:</b> balão à direita para o que o senhor disse, "Ampliar" e "Limpar" pequenos, campo "Escreva para o JARVIS…" com botão ↑ ciano.</li>
+        <li><b>Celular (375 px):</b> conversa logo abaixo do orbe, depois os blocos na ordem escolhida.</li>
       </ul>
       <h3>Como o briefing fala</h3>
       <ul class="rules">
@@ -1691,13 +1707,14 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <dt>9.6.2 · 02/12</dt><dd>Briefing mais limpo: a pauta em chips sai de cima do rosto e vai para baixo do orbe, cada chip chega na sua vez e o do assunto falado acende com uma barra no ritmo da voz. No "boa noite", o fechamento do dia ganha o Balanço do dia (o que está em dia, o que pede atenção, a sugestão do JARVIS e atalhos de voz para o que falta).</dd>
         <dt>9.6.2 · 02/12</dt><dd>As Missões do JARVIS: o senhor dá um objetivo ("me deixa pronto para trabalhar", "noite de jogo", "pesquisa X e manda pro celular") e ele planeja os passos com as próprias Skills, mostra o progresso no cartão MISSÃO (passos numerados, selos 🔵 🟡 🔴, ✓ ⏳ ✕, PAUSAR e CANCELAR), pede o "sim" só no que é sensível e fecha com um relatório curto do que deu certo e do que faltou.</dd>
         <dt>9.6.2 · 03/12</dt><dd>O "bom dia" no modelo do vídeo: o assunto falado vira o cartão em foco no centro do anel, os anteriores descem para uma fileira que desliza para o lado, a notícia mostra a imagem da página da matéria e o briefing fecha com a Leitura JARVIS (de 1 a 3 observações tiradas dos dados do dia). Os fios do orbe ondulam durante o briefing. Spotify como no app: janela configurável (Mini, Normal, Expandida; arrastar, redimensionar, fixar, esconder e escolher o que aparece) e a playlist que está tocando, com a fila, as playlists do usuário, aleatório, repetir e barra de progresso clicável; por voz, "mostra a playlist", "toca a próxima da lista" e "toca X dessa playlist". O aviso da tela de bloqueio some em 10 s, e depois de conectar o Spotify a janela confirma "✓ Spotify conectado. Pode continuar."</dd>
+        <dt>9.6.2 · 07/12</dt><dd>Cartão de consulta com a resposta primeiro e formato pela resposta (destaque, lista, tabela, foto), fontes só reais em chips; transcrição desligada por padrão (opção em Acessível); coluna direita com títulos curtos, blocos recolhíveis e reordenáveis e conversa mais limpa.</dd>
         <dt>9.6.2 · 04/12</dt><dd>Desbloquear a central não começa mais o briefing (só quando o senhor pede ou numa rotina marcada); a 1ª entrada do dia só lembra, numa frase, que o resumo está à disposição. O fechamento do "boa noite" virou foco e fileira: a sugestão do JARVIS no centro, com os atalhos, e um cartão por assunto com o selo EM DIA ou ATENÇÃO, sem repetir o balanço. A música pausada com atraso volta no fim do briefing.</dd>
       </dl>
       <div class="credit">
         <svg width="34" height="34" aria-hidden="true" style="color:var(--core)"><use href="#nucleo" /></svg>
         <p>Escrito e desenvolvido por <b>Patrick Souza</b></p>
       </div>
-      <p class="colophon">Branding Book v3.2 · atualizado em 04/12/2026<br>Aplicado na central do JARVIS v9.6.2<br>Fontes do histórico: pastas Fase testes, JARVIS e JARVIS_V3_Original</p>
+      <p class="colophon">Branding Book v3.2 · atualizado em 07/12/2026<br>Aplicado na central do JARVIS v9.6.2<br>Fontes do histórico: pastas Fase testes, JARVIS e JARVIS_V3_Original</p>
       <div class="folio"><span>Histórico</span><span>p. 41</span></div>
     </div>
   </section>
