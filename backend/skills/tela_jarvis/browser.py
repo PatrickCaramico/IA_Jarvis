@@ -42,8 +42,8 @@ _PROFILE_PREFS = {
 }
 
 # Estado da conversa com a tela (em memória; morre com o backend, como a própria janela)
-SESSION: dict = {"open": False, "last_use": 0.0, "pid": None, "query": "", "results": [], "result_tabs": {},
-                 "search_tab": None, "focus": [], "panel": None, "pending_show": 0.0, "close_at": 0.0}
+SESSION: dict = {"open": False, "last_use": 0.0, "pid": None, "query": "", "results": [], "panel": None, "pending_show": 0.0, "close_at": 0.0,
+                 "tab": None, "sources": [], "current": 0}
 
 
 def _url(path: str) -> str:
@@ -65,25 +65,16 @@ def session_active() -> bool:
 
 
 def forget() -> None:
-    SESSION.update(open=False, last_use=0.0, query="", results=[], result_tabs={}, search_tab=None, focus=[],
-                   panel=None, pending_show=0.0, close_at=0.0)
+    SESSION.update(open=False, last_use=0.0, query="", results=[], panel=None, pending_show=0.0, close_at=0.0, tab=None, sources=[], current=0)
 
 
 def focused_tab() -> Optional[dict]:
-    """A aba que o JARVIS mostrou por último (a que "essa página" quer dizer)."""
+    """A aba única da tela do JARVIS (a que "essa página" quer dizer). V9.6.2: a pesquisa usa uma aba só."""
     try:
-        open_tabs = {t["id"]: t for t in tabs()}
+        open_tabs = tabs()
     except BrowserError:
         return None
-    for tab_id in reversed(SESSION["focus"]):
-        if tab_id in open_tabs:
-            return open_tabs[tab_id]
-    return next(iter(open_tabs.values()), None)
-
-
-def set_focus(tab_id: str) -> None:
-    focus = [t for t in SESSION["focus"] if t != tab_id] + [tab_id]
-    SESSION["focus"] = focus[-12:]
+    return next((t for t in open_tabs if t.get("id") == SESSION.get("tab")), None) or next(iter(open_tabs), None)
 
 
 # ------------------------------------------------------------------ HTTP do CDP
@@ -127,11 +118,6 @@ def _open_background(url: str) -> dict:
     found = next((t for t in tabs() if t.get("id") == tab_id), None)
     return found or {"id": tab_id, "type": "page", "url": url,
                      "webSocketDebuggerUrl": f"ws://{HOST}:{PORT}/devtools/page/{tab_id}"}
-
-
-def activate(tab_id: str) -> None:
-    requests.get(_url(f"/json/activate/{quote(tab_id)}"), timeout=HTTP_TIMEOUT_S)
-    set_focus(tab_id)
 
 
 def close_tab(tab_id: str) -> None:
@@ -210,7 +196,7 @@ def close_browser(keep_results: bool = False) -> None:
 
 def after_close(keep_results: bool) -> None:
     if keep_results:
-        SESSION.update(open=False, result_tabs={}, search_tab=None, focus=[], pending_show=0.0, close_at=0.0)
+        SESSION.update(open=False, pending_show=0.0, close_at=0.0, tab=None)
     else:
         forget()
 
@@ -249,7 +235,7 @@ def ensure(minimized: bool = False) -> bool:
     if available():
         touch()
         return False
-    SESSION.update(search_tab=None, result_tabs={}, focus=[])
+    SESSION["tab"] = None
     launch(minimized=minimized)
     touch()
     return True

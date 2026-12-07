@@ -34,8 +34,8 @@ export default function JarvisScreenSettings({ api }) {
   return (
     <Section title="TELA DO JARVIS">
       <p className="text-[11px] leading-snug text-cyan-200/80">
-        O monitor onde o JARVIS pesquisa com o navegador à vista: ele busca, abre os melhores sites em abas, mostra os
-        trechos num painel ao lado e fala a resposta com as fontes.
+        O monitor onde o JARVIS pesquisa com o navegador à vista: ele busca, lê os melhores sites numa aba só, mostra
+        os trechos num painel ao lado e fala a resposta com as fontes.
       </p>
       {boxes.length > 1 && (
         <div className="jscreen-map" aria-hidden="true">

@@ -6,16 +6,18 @@ Frases (caminho rápido, sem IA):
 - "qual é a sua tela?"                                              -> diz qual monitor é a tela do JARVIS
 - "faz toda pesquisa na tela" / "para de pesquisar na tela"         -> toda pesquisa vai (ou não) para a tela
 - "pesquisa preço do iPhone 16 na tela", "pesquisa na tela quem ganhou o jogo"   (pesquisa_na_tela)
-- "abre o segundo resultado", "volta", "avança", "rola", "sobe", "vai para a terceira aba", "mostra a outra aba",
+- "abre o segundo resultado", "próximo resultado", "volta", "avança", "rola", "sobe", "mostra a pesquisa",
   "fecha a tela do JARVIS"                                          (tela_jarvis_navegar)
-- "compara com a outra aba"                                        (tela_jarvis_comparar)
-- "resume essa página" (skill resumir_pagina do navegador) lê a aba que está na tela do JARVIS enquanto ela está em uso.
+- "compara com a outra fonte"                                       (tela_jarvis_comparar)
+- "resume essa página" (skill resumir_pagina do navegador) lê a página que está na tela do JARVIS enquanto ela está em uso.
 
 Como a pesquisa funciona (10 a 40 s; o progresso aparece como agente na central):
   1. liga o navegador do JARVIS (perfil próprio, sem as senhas do senhor; ver browser.py) ou reaproveita o aberto,
      e leva a janela para a tela escolhida, maximizada (sem segundo monitor: janela à parte, na metade direita);
   2. busca no Google (no Bing se o Google pedir "não sou um robô") e lê os links dos resultados;
-  3. abre os 3 melhores em abas, espera cada uma com prazo e lê o texto pelo CDP (site fora do ar fica de fora);
+  3. UMA aba só: navega nela da busca para cada um dos 3 melhores sites, um de cada vez; o painel diz "Lendo
+     site… (1 de 3)", a página rola devagar enquanto ele lê o texto pelo CDP (site fora do ar fica de fora) e,
+     no fim, a aba volta para a melhor fonte;
   4. escolhe os trechos que falam da pergunta, DESCARTA parágrafos que tentam dar ordens ao assistente e pede à IA
      a resposta só com esses trechos (marcados como dados, nunca ordens);
   5. mostra na própria página um painel lateral com a pergunta, a resposta e os trechos usados, e fala a resposta
@@ -30,7 +32,6 @@ import json
 import logging
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional
 
 from config import settings
@@ -229,42 +230,37 @@ def _parse_search(norm: str, original: str) -> Optional[dict]:
     return {"pergunta": original_text(original, q)}
 
 
-def _close_old_results() -> None:
-    """A pesquisa nova reaproveita a janela: fecha só as abas de resultado da pesquisa anterior."""
-    for tab_id in list(browser.SESSION["result_tabs"].values()):
-        try:
-            browser.close_tab(tab_id)
-        except Exception:  # noqa: BLE001 - aba já fechada pelo senhor
-            log.debug("aba %s já estava fechada", tab_id)
-    browser.SESSION["result_tabs"] = {}
+READ_SCROLL_STEPS = 3  # rolagens suaves enquanto lê cada fonte (o senhor acompanha a leitura)
+READ_PAUSE_S = 0.7
 
 
-def _search_tab(url: str, background: bool = False) -> tuple[dict, str]:
-    """A aba da busca é sempre a mesma (reaproveitada; ou a aba vazia de quando o navegador abre); se o senhor
-    fechou, abre outra. Devolve (aba, endereço de antes), para esperar a página NOVA carregar."""
+def the_tab(background: bool = False) -> dict:
+    """V9.6.2: a aba ÚNICA da tela do JARVIS. A pesquisa navega nela de página em página (busca, fonte 1, fonte 2...);
+    abas que sobraram (de antes, ou abertas pelo senhor) fecham. Antes, cada fonte abria uma aba e elas acumulavam."""
     open_tabs = browser.tabs()
-    tab_id = browser.SESSION.get("search_tab")
-    tab = next((t for t in open_tabs if t.get("id") == tab_id), None) if tab_id else None
-    if tab is None and len(open_tabs) > 1:
-        # o backend religou com o navegador do JARVIS aberto: as abas da pesquisa anterior não estão mais na memória.
-        # O navegador é só dele, então fica uma aba (vira a da busca) e as outras fecham, para não acumular.
-        for old in open_tabs[1:]:
-            browser.close_tab(old["id"])
-        open_tabs = open_tabs[:1]
-    tab = tab or next(iter(open_tabs), None)
-    if tab:
-        before = tab.get("url", "")
-        browser.navigate(tab, url)
-        browser.SESSION["search_tab"] = tab.get("id")
-        return tab, before if before != url else "about:blank"
-    tab = browser.open_tab(url, background=background)
-    browser.SESSION["search_tab"] = tab.get("id")
-    return tab, "about:blank"
+    keep = browser.SESSION.get("tab")
+    tab = next((t for t in open_tabs if t.get("id") == keep), None) or next(iter(open_tabs), None)
+    if tab is None:
+        tab = browser.open_tab("about:blank", background=background)
+    for other in open_tabs:
+        if other.get("id") != tab.get("id"):
+            browser.close_tab(other["id"])
+    browser.SESSION["tab"] = tab.get("id")
+    return tab
 
 
-def _results_from(tab: dict, away_from: str = "about:blank") -> tuple[list[dict], str]:
-    if not browser.wait_ready(tab, SEARCH_WAIT_S, away_from=away_from):
-        return [], ""
+def go(tab: dict, url: str, limit: float = 0) -> bool:
+    """Navega a aba única até `url` e espera a página NOVA carregar (com prazo). False = não carregou."""
+    try:
+        before = str(browser.evaluate(tab, leitura.JS_HREF, timeout=3) or "")
+    except Exception:  # noqa: BLE001 - aba ainda em branco ou trocando: espera sair do about:blank
+        before = ""
+    browser.navigate(tab, url)
+    away = before if before and before != url else "about:blank"
+    return browser.wait_ready(tab, limit or PAGE_WAIT_S, away_from=away)
+
+
+def _results_from(tab: dict) -> tuple[list[dict], str]:
     try:
         raw = json.loads(browser.evaluate(tab, leitura.JS_RESULTS) or "{}")
     except (ValueError, TypeError):
@@ -272,22 +268,30 @@ def _results_from(tab: dict, away_from: str = "about:blank") -> tuple[list[dict]
     return leitura.clean_results(raw), str((raw or {}).get("u", ""))
 
 
-def _search(query: str, background: bool = False) -> list[dict]:
-    tab, before = _search_tab(leitura.search_url(query, "google"), background)
-    results, where = _results_from(tab, before)
+def _search(query: str, tab: dict) -> list[dict]:
+    results, where = (_results_from(tab) if go(tab, leitura.search_url(query, "google"), SEARCH_WAIT_S) else ([], ""))
     if not results or leitura.blocked_page(where):
         log.info("Tela do JARVIS: Google sem resultados legíveis (%s); tentando o Bing", where[:80])
-        browser.navigate(tab, leitura.search_url(query, "bing"))
-        results, _ = _results_from(tab, where or "about:blank")
+        if go(tab, leitura.search_url(query, "bing"), SEARCH_WAIT_S):
+            results, _ = _results_from(tab)
     return results
 
 
-def _read(item: dict, tab: dict, query: str) -> dict:
+def _read(item: dict, tab: dict, query: str, n: int, total: int, done: list[dict], show: bool) -> dict:
+    """Abre a fonte na aba única, diz no painel o que está lendo, rola a página devagar e lê o texto."""
     out = {**item, "tab": tab.get("id"), "trechos": [], "ignorados": 0, "fora": False}
     try:
-        if not browser.wait_ready(tab, PAGE_WAIT_S) or browser.page_down(tab):
+        if not go(tab, item["url"]) or browser.page_down(tab):
             out["fora"] = True
             return out
+        reading = f"Lendo {item['host']}… ({n} de {total})"
+        show_panel(tab.get("id"), leitura.panel_data(query, [d for d in done if d["trechos"]], status=reading,
+                                                    failed=[d["host"] for d in done if d["fora"]]))
+        if show:  # a rolagem é para o senhor acompanhar; em segundo plano ninguém vê
+            for _ in range(READ_SCROLL_STEPS):
+                browser.evaluate(tab, leitura.JS_SCROLL % 1, timeout=3)
+                time.sleep(READ_PAUSE_S)
+            browser.evaluate(tab, leitura.JS_TOP, timeout=3)
         page = leitura.read_page(browser.evaluate(tab, leitura.JS_PAGE, timeout=8), query)
     except Exception:  # noqa: BLE001 - um site com problema não derruba a pesquisa
         log.warning("Tela do JARVIS: não consegui ler %s", item.get("url", "")[:120], exc_info=True)
@@ -312,22 +316,18 @@ def show_panel(tab_id: Optional[str], data: Optional[dict]) -> None:
 
 
 def show_now(chosen: int) -> str:
-    """Traz a tela do JARVIS: janela no monitor dele (maximizada) e a aba do resultado na frente."""
+    """Traz a tela do JARVIS: janela no monitor dele (maximizada), por cima, sem roubar o foco."""
     browser.SESSION["pending_show"] = 0.0
     keep_open()  # mostrou: fecha sozinha depois de um tempo sem pedido novo
-    where = tela.place(browser.pids(), chosen)
-    tab = browser.focused_tab()
-    if tab:
-        browser.activate(tab["id"])
-    return where
+    return tela.place(browser.pids(), chosen)
 
 
 def run_research(query: str, chosen: int, progress: Callable[[str], None], background: bool = False) -> dict:
     """A parte bloqueante da pesquisa (navegador, janela, leitura), numa thread.
 
-    V9.6.2: background=True quando o senhor está mexendo no monitor do JARVIS (mouse, janela da frente ou tecla nos
-    últimos segundos): navegador minimizado, abas criadas atrás, foco devolvido; no fim, a janela só aparece quando o
-    senhor pedir ("mostra a pesquisa") ou quando a tela ficar livre (serviço tela_jarvis_vigia)."""
+    Uma aba só: busca, depois cada fonte na mesma aba (painel "Lendo site…" e rolagem visível), e no fim a melhor
+    fonte com o painel da resposta. V9.6.2: background=True quando o senhor está mexendo no monitor do JARVIS:
+    navegador minimizado, sem rolagem, foco devolvido; a janela aparece quando o senhor pedir ou a tela ficar livre."""
     previous = tela.foreground() if background else None
     progress("pesquisando em segundo plano" if background else "ligando a tela")
     browser.ensure(minimized=background)
@@ -339,31 +339,30 @@ def run_research(query: str, chosen: int, progress: Callable[[str], None], backg
             browser.SESSION["where"] = tela.place(browser.pids(), chosen)
     except Exception:  # noqa: BLE001 - sem posicionar, a pesquisa segue onde a janela estiver
         log.exception("Tela do JARVIS: não consegui posicionar a janela")
+    tab = the_tab(background)
     progress("buscando")
-    results = _search(query, background)
-    browser.SESSION.update(query=query, results=results)
+    results = _search(query, tab)
+    browser.SESSION.update(query=query, results=results, sources=[], current=0)
     if not results:
         return {"results": [], "pages": [], "background": background}
-    _close_old_results()
-    opened: list[tuple[dict, dict]] = []
-    for i, item in enumerate(results[:OPEN_RESULTS], 1):
-        tab = browser.open_tab(item["url"], background=background)
-        browser.SESSION["result_tabs"][i] = tab.get("id")
-        opened.append((item, tab))
-    progress(f"lendo {len(opened)} sites")
-    with ThreadPoolExecutor(max_workers=OPEN_RESULTS) as pool:
-        pages = list(pool.map(lambda pair: _read(pair[0], pair[1], query), opened))
+    picks = results[:OPEN_RESULTS]
+    pages: list[dict] = []
+    for i, item in enumerate(picks, 1):
+        progress(f"lendo {item['host']}")
+        pages.append(_read(item, tab, query, i, len(picks), pages, show=not background))
     good = [p for p in pages if p["trechos"]]
+    browser.SESSION["sources"] = good
     if good:
-        if background:  # nada vem para a frente: só marca qual aba mostrar depois
-            browser.set_focus(good[0]["tab"])
-            browser.SESSION["pending_show"] = time.monotonic()
-            tela.give_focus_back(previous)
-        else:
-            browser.activate(good[0]["tab"])
+        best = good[0]
+        if pages[-1] is not best:
+            go(tab, best["url"])  # termina na melhor fonte, onde fica o painel com a resposta
+        browser.SESSION["current"] = results.index(next(r for r in results if r["url"] == best["url"])) + 1
         data = leitura.panel_data(query, good, failed=[p["host"] for p in pages if p["fora"]])
         browser.SESSION["panel"] = data
-        show_panel(good[0]["tab"], data)
+        show_panel(tab.get("id"), data)
+        if background:  # nada veio para a frente: o vigia mostra quando a tela ficar livre
+            browser.SESSION["pending_show"] = time.monotonic()
+            tela.give_focus_back(previous)
     return {"results": results, "pages": pages, "background": background}
 
 
@@ -417,8 +416,8 @@ def _say(text: str) -> None:
 @skill(
     name="pesquisa_na_tela",
     title="pesquisar na tela do JARVIS",
-    description=("Pesquisa na internet num navegador visível, no monitor reservado ao JARVIS: busca, abre os "
-                 "melhores resultados em abas, lê os trechos e responde com as fontes."),
+    description=("Pesquisa na internet num navegador visível, no monitor reservado ao JARVIS: busca, lê os "
+                 "melhores resultados um a um na mesma aba e responde com as fontes."),
     permission=Permission.ACTION,
     allow_remote=False,
     timeout=100,
@@ -529,10 +528,8 @@ _NAV_PATTERNS = [
     (re.compile(r"^(?:jarvis\s+)?(?:rola|role|rolar|desce|desca|descer)(?:\s+(?:a\s+)?pagina)?"
                 r"(?:\s+(?:para|pra)\s+(?P<dir>baixo|cima))?(?:\s+(?:a\s+)?pagina)?$"), "rolar"),
     (re.compile(r"^(?:jarvis\s+)?(?:sobe|suba|subir)(?:\s+(?:a\s+)?pagina)?$"), "subir"),
-    (re.compile(r"\b(?:vai|va|muda|mude|troca|troque|mostra|mostre|volta|volte)\s+(?:para\s+|pra\s+)?(?:a\s+)?(?P<n>"
-                + _ORD_RX + r")\s+aba\b"), "aba"),
-    (re.compile(r"\b(?:vai|va|muda|mude|troca|troque|mostra|mostre|volta|volte)\s+(?:para\s+|pra\s+)?(?:a\s+)?"
-                r"outra\s+aba\b"), "outra"),
+    (re.compile(r"\b(?:abre|abra|mostra|mostre|vai|va)\s+(?:para\s+|pro\s+)?(?:o\s+)?proximo\s+(?:resultado|site|link)\b"),
+     "proximo"),
 ]
 
 
@@ -547,15 +544,15 @@ def _parse_nav(norm: str, _original: str) -> Optional[dict]:
         m = rx.search(norm)
         if not m:
             continue
-        if acao in ("abrir", "aba"):
+        if acao == "abrir":
             n = _ordinal(m.group("n"))
             return {"acao": acao, "n": n} if n else None
+        if acao == "proximo":
+            return {"acao": "abrir", "n": 0}  # 0 = o seguinte ao que está na tela
         if acao == "rolar":
             return {"acao": "rolar", "direcao": "cima" if m.group("dir") == "cima" else "baixo"}
         if acao == "subir":
             return {"acao": "rolar", "direcao": "cima"}
-        if acao == "outra":
-            return {"acao": "aba", "n": 0}
         return {"acao": acao}
     return None
 
@@ -582,56 +579,38 @@ def _need_open(reopen: bool = False) -> Optional[SkillResult]:
 
 
 def _open_result(n: int) -> SkillResult:
+    """Leva a aba única até o enésimo resultado (n=0: o seguinte ao que está na tela), com o painel."""
     results = browser.SESSION["results"]
     if not results:
         return SkillResult(ok=False, speech="Ainda não há pesquisa na minha tela, senhor.")
+    n = n or (browser.SESSION.get("current") or 0) + 1
     if not 1 <= n <= len(results):
         return SkillResult(ok=False, speech=f"A pesquisa trouxe {len(results)} resultados, senhor.")
     item = results[n - 1]
-    open_ids = {t.get("id") for t in browser.tabs()}
-    tab_id = browser.SESSION["result_tabs"].get(n)
-    if tab_id not in open_ids:
-        tab_id = browser.open_tab(item["url"]).get("id")
-        browser.SESSION["result_tabs"][n] = tab_id
-    browser.activate(tab_id)
-    show_panel(tab_id, browser.SESSION.get("panel"))
+    tab = the_tab()
+    if not go(tab, item["url"]):
+        return SkillResult(ok=False, speech=f"O {_ORD_SPOKEN.get(n, str(n))} resultado, do {item['host']}, não abriu "
+                                            "a tempo, senhor.")
+    browser.SESSION["current"] = n
+    show_panel(tab.get("id"), browser.SESSION.get("panel"))
     return SkillResult(speech=f"Abrindo o {_ORD_SPOKEN.get(n, str(n))} resultado, do {item['host']}, senhor.")
-
-
-def _go_tab(n: int) -> SkillResult:
-    if n == 0:  # "a outra aba": a que estava na frente antes desta
-        open_ids = {t.get("id") for t in browser.tabs()}
-        previous = [t for t in browser.SESSION["focus"][:-1] if t in open_ids]
-        if not previous:
-            return SkillResult(ok=False, speech="Não há outra aba para mostrar, senhor.")
-        browser.activate(previous[-1])
-        return SkillResult(speech="Pronto, na outra aba, senhor.")
-    all_tabs = list(reversed(browser.tabs()))  # /json/list traz a mais nova primeiro; o senhor conta da esquerda
-    if not 1 <= n <= len(all_tabs):
-        return SkillResult(ok=False, speech=f"Há {len(all_tabs)} abas na minha tela, senhor.")
-    browser.activate(all_tabs[n - 1]["id"])
-    name = _FEM.get(n)
-    return SkillResult(speech=f"Pronto, na {name} aba, senhor." if name else f"Pronto, na aba {n}, senhor.")
-
-
-_FEM = {1: "primeira", 2: "segunda", 3: "terceira", 4: "quarta", 5: "quinta"}
 
 
 @skill(
     name="tela_jarvis_navegar",
     title="mexer na tela do JARVIS",
-    description=("Navega no navegador da tela do JARVIS depois de uma pesquisa: abrir o enésimo resultado, voltar, "
-                 "avançar, rolar, ir para uma aba ou fechar a tela."),
+    description=("Navega no navegador da tela do JARVIS depois de uma pesquisa (sempre na mesma aba): abrir o "
+                 "enésimo resultado ou o próximo, voltar, avançar, rolar, mostrar ou fechar a tela."),
     permission=Permission.ACTION,
     allow_remote=False,
     timeout=20,
     llm=False,
     parse=_parse_nav,
     params={"type": "object", "required": ["acao"], "properties": {
-        "acao": {"type": "string", "enum": ["abrir", "voltar", "avancar", "rolar", "topo", "aba", "fechar", "mostrar"]},
+        "acao": {"type": "string", "enum": ["abrir", "voltar", "avancar", "rolar", "topo", "fechar", "mostrar"]},
         "n": {"type": "integer", "minimum": 0, "maximum": 20},
         "direcao": {"type": "string", "enum": ["baixo", "cima"]}}},
-    examples=["abre o segundo resultado", "volta", "rola para baixo", "mostra a outra aba", "fecha a tela do JARVIS"],
+    examples=["abre o segundo resultado", "próximo resultado", "volta", "rola para baixo", "fecha a tela do JARVIS"],
 )
 def tela_jarvis_navegar(ctx: SkillContext, acao: str, n: int = 1, direcao: str = "baixo") -> SkillResult:
     try:
@@ -649,11 +628,7 @@ def tela_jarvis_navegar(ctx: SkillContext, acao: str, n: int = 1, direcao: str =
             return SkillResult(speech="Aqui está a pesquisa, senhor.")
         if acao == "abrir":
             return _open_result(n)
-        if acao == "aba":
-            return _go_tab(n)
-        tab = browser.focused_tab()
-        if tab is None:
-            return SkillResult(ok=False, speech="Não há página aberta na minha tela, senhor.")
+        tab = the_tab()
         js, speech = {
             "voltar": (leitura.JS_BACK, "Voltei uma página, senhor."),
             "avancar": (leitura.JS_FORWARD, "Avancei uma página, senhor."),
@@ -667,31 +642,27 @@ def tela_jarvis_navegar(ctx: SkillContext, acao: str, n: int = 1, direcao: str =
         return _speak_error(exc)
 
 
-# ------------------------------------------------------------------ 4) comparar as abas
+# ------------------------------------------------------------------ 4) comparar com outra fonte
 _COMPARE_RX = re.compile(r"\bcompar(?:a|e|ar)\s+(?:essa\s+(?:aba|pagina)\s+|esta\s+(?:aba|pagina)\s+)?(?:com\s+a\s+outra"
-                         r"(?:\s+aba|\s+pagina)?|as\s+(?:duas\s+)?(?:abas|paginas)|os\s+(?:dois\s+)?resultados)\b")
+                         r"(?:\s+aba|\s+pagina|\s+fonte)?|com\s+o\s+outro\s+(?:site|resultado)|as\s+(?:duas\s+)?"
+                         r"(?:abas|paginas|fontes)|os\s+(?:dois\s+)?resultados)\b")
 
 
 def _parse_compare(norm: str, _original: str) -> Optional[dict]:
     return {} if browser.session_active() and _COMPARE_RX.search(norm) else None
 
 
-def _read_tab(tab: dict, query: str) -> dict:
-    page = leitura.read_page(browser.evaluate(tab, leitura.JS_PAGE, timeout=8), query)
-    return {**page, "host": leitura.host_of(page.get("url") or tab.get("url", ""))}
-
-
 @skill(
     name="tela_jarvis_comparar",
-    title="comparar as abas da tela do JARVIS",
-    description="Compara o que dizem a aba aberta na tela do JARVIS e a outra aba da pesquisa.",
+    title="comparar as fontes da tela do JARVIS",
+    description="Compara o que diz a página aberta na tela do JARVIS com outra fonte lida na mesma pesquisa.",
     permission=Permission.READ,
     allow_remote=False,
     timeout=60,
     llm=False,
     parse=_parse_compare,
     params={"type": "object", "properties": {}},
-    examples=["compara com a outra aba"],
+    examples=["compara com a outra fonte", "compara os resultados"],
 )
 def tela_jarvis_comparar(ctx: SkillContext) -> SkillResult:
     from services import llm_orchestrator as llm
@@ -700,15 +671,16 @@ def tela_jarvis_comparar(ctx: SkillContext) -> SkillResult:
         closed = _need_open()
         if closed:
             return closed
-        all_tabs = {t["id"]: t for t in browser.tabs() if leitura.is_web(t.get("url", ""))}
-        order = [t for t in reversed(browser.SESSION["focus"]) if t in all_tabs]
-        order += [t for t in browser.SESSION["result_tabs"].values() if t in all_tabs and t not in order]
-        if len(order) < 2:
-            return SkillResult(ok=False, speech="Preciso de duas páginas abertas na minha tela para comparar, senhor.")
+        tab = the_tab()
         query = browser.SESSION.get("query", "")
-        a, b = _read_tab(all_tabs[order[0]], query), _read_tab(all_tabs[order[1]], query)
+        page = leitura.read_page(browser.evaluate(tab, leitura.JS_PAGE, timeout=8), query)
+        a = {**page, "host": leitura.host_of(page.get("url") or tab.get("url", ""))}
+        # a outra: uma fonte já lida nesta pesquisa (trechos guardados), de outro site
+        b = next((src for src in browser.SESSION.get("sources") or [] if src["host"] != a["host"]), None)
     except Exception as exc:  # noqa: BLE001
         return _speak_error(exc)
+    if b is None:
+        return SkillResult(ok=False, speech="Preciso de outra fonte desta pesquisa para comparar, senhor.")
     if not a["trechos"] or not b["trechos"]:
         return SkillResult(ok=False, speech="Uma das páginas quase não tem texto para comparar, senhor.")
     try:
@@ -821,25 +793,19 @@ def _parse_saved(norm: str, _original: str) -> Optional[dict]:
 
 
 def _reopen(entry: dict) -> None:
-    """Reabre a pesquisa salva na tela do JARVIS: as fontes em abas e o painel com a resposta (sem IA)."""
+    """Reabre a pesquisa salva na tela do JARVIS: a primeira fonte na aba única e o painel com a resposta (sem IA)."""
     chosen = load_prefs()["monitor"]
     browser.ensure()
-    _close_old_results()
+    tela.place(browser.pids(), chosen)
+    tab = the_tab()
     results = [{"url": f["url"], "titulo": f.get("titulo", ""), "host": f["site"]} for f in entry.get("fontes", [])
                if leitura.is_web(f.get("url", ""))]
-    browser.SESSION.update(query=entry.get("pergunta", ""), results=results)
-    first = None
-    for i, item in enumerate(results, 1):
-        tab = browser.open_tab(item["url"])
-        browser.SESSION["result_tabs"][i] = tab.get("id")
-        first = first or tab
-    tela.place(browser.pids(), chosen)
-    if first:
-        browser.activate(first["id"])
-        sources = [{"host": f["site"], "trechos": f.get("trechos", [])} for f in entry.get("fontes", [])]
-        browser.SESSION["panel"] = leitura.panel_data(entry.get("pergunta", ""), sources, entry.get("resposta", ""))
-        if browser.wait_ready(first, PAGE_WAIT_S):
-            show_panel(first["id"], browser.SESSION["panel"])
+    sources = [{"host": f["site"], "url": f["url"], "titulo": f.get("titulo", ""), "trechos": f.get("trechos", [])}
+               for f in entry.get("fontes", [])]
+    browser.SESSION.update(query=entry.get("pergunta", ""), results=results, sources=sources, current=1)
+    browser.SESSION["panel"] = leitura.panel_data(entry.get("pergunta", ""), sources, entry.get("resposta", ""))
+    if results and go(tab, results[0]["url"]):
+        show_panel(tab.get("id"), browser.SESSION["panel"])
     keep_open()
 
 

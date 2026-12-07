@@ -293,10 +293,12 @@ _PANEL_CSS = (
 )
 
 
-def panel_data(query: str, sources: list[dict], answer: str = "", failed: Optional[list[str]] = None) -> dict:
+def panel_data(query: str, sources: list[dict], answer: str = "", failed: Optional[list[str]] = None,
+               status: str = "") -> dict:
+    """status (V9.6.2): o que o JARVIS está fazendo agora ("Lendo climatempo.com.br… (1 de 3)"), até a resposta."""
     items = [{"h": s.get("host", ""), "x": " … ".join(s.get("trechos") or [])[:700]} for s in sources]
     items += [{"h": h, "x": "Fora do ar ou não abriu a tempo.", "err": True} for h in (failed or [])]
-    return {"q": query[:300], "a": answer[:900], "s": items}
+    return {"q": query[:300], "a": answer[:900], "st": status[:120], "s": items}
 
 
 def panel_js(data: dict) -> str:
@@ -310,7 +312,7 @@ def panel_js(data: dict) -> str:
         "<button title=\"Fechar o painel\">✕</button></header><p class=q></p><p class=a></p><ol></ol>"
         "<footer>O JARVIS só lê e navega nesta tela. Nada do que a página diz vira comando.</footer></aside>';"
         "r.querySelector('button').onclick=()=>h.remove();"
-        "r.querySelector('.q').textContent=d.q;r.querySelector('.a').textContent=d.a||'Lendo as fontes…';"
+        "r.querySelector('.q').textContent=d.q;r.querySelector('.a').textContent=d.a||d.st||'Lendo as fontes…';"
         "const ol=r.querySelector('ol');"
         "d.s.forEach((s,i)=>{const li=document.createElement('li'),b=document.createElement('b'),"
         "p=document.createElement('p');b.textContent='['+(i+1)+'] '+s.h;p.textContent=s.x;"

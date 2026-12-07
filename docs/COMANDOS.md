@@ -840,14 +840,14 @@ fala a resposta. Com um monitor só, o navegador abre numa janela à parte, na m
 
 | Diga | O que acontece | Skill |
 |---|---|---|
-| "Pesquisa o preço do iPhone 16 na tela" / "pesquisa na tela quem ganhou o jogo" | Liga (ou reaproveita) o navegador do JARVIS no monitor dele, busca no Google (no Bing, se o Google pedir "não sou um robô"), abre os 3 melhores sites em abas, lê cada um, mostra um painel ao lado da página com a pergunta, a resposta e os trechos usados, e fala a resposta com as fontes. Site fora do ar fica de fora (ele avisa). | `pesquisa_na_tela` |
-| "Abre o segundo resultado" / "volta" / "avança" / "rola" / "rola para cima" / "volta para o topo" | Mexe na tela do JARVIS (só enquanto ela está em uso, até 30 min depois da última vez; antes disso, "volta" e "rola" seguem para as outras funções). | `tela_jarvis_navegar` |
-| "Vai para a terceira aba" / "mostra a outra aba" / "fecha a tela do JARVIS" | Troca de aba ou fecha o navegador do JARVIS. | `tela_jarvis_navegar` |
+| "Pesquisa o preço do iPhone 16 na tela" / "pesquisa na tela quem ganhou o jogo" | Liga (ou reaproveita) o navegador do JARVIS no monitor dele, busca no Google (no Bing, se o Google pedir "não sou um robô"), e lê os 3 melhores sites **numa aba só**: navega de um para o outro na mesma aba, o painel ao lado diz "Lendo climatempo.com.br… (1 de 3)" e a página rola devagar enquanto ele lê. No fim a aba volta para a melhor fonte, com o painel mostrando a pergunta, a resposta e os trechos usados, e ele fala a resposta com as fontes. Site fora do ar fica de fora (ele avisa). Abas que sobraram de antes fecham; nunca acumulam. | `pesquisa_na_tela` |
+| "Abre o segundo resultado" / "abre o próximo resultado" / "volta" / "avança" / "rola" / "rola para cima" / "volta para o topo" | Mexe na tela do JARVIS (só enquanto ela está em uso, até 30 min depois da última vez; antes disso, "volta" e "rola" seguem para as outras funções). | `tela_jarvis_navegar` |
+| "Fecha a tela do JARVIS" | Fecha o navegador do JARVIS (os resultados abrem sempre na mesma aba). | `tela_jarvis_navegar` |
 | "Resume essa página" | Com a tela do JARVIS em uso, resume a página que está nela. | `resumir_pagina` |
-| "Compara com a outra aba" | A IA diz no que as duas páginas concordam e no que diferem. | `tela_jarvis_comparar` |
+| "Compara com a outra fonte" / "compara os resultados" | A IA diz no que a página aberta e outra fonte já lida na pesquisa concordam e no que diferem. | `tela_jarvis_comparar` |
 | "Mostra a pesquisa" / "mostra a tela do JARVIS" | Traz a pesquisa que ficou pronta em segundo plano (veja abaixo). | `tela_jarvis_navegar` |
 | "O que você pesquisou sobre o iPhone 16?" | Fala a resposta salva, de quando foi e as fontes (procura também na memória pesquisável). | `pesquisa_salva` |
-| "Reabre a última pesquisa" / "reabre a pesquisa sobre o dólar" / "quais pesquisas você fez?" | Abre de novo as fontes salvas na tela do JARVIS, com o painel e a resposta (sem pesquisar de novo), ou lista as últimas. | `pesquisa_salva` |
+| "Reabre a última pesquisa" / "reabre a pesquisa sobre o dólar" / "quais pesquisas você fez?" | Abre de novo a primeira fonte salva na tela do JARVIS (numa aba só), com o painel e a resposta (sem pesquisar de novo), ou lista as últimas. | `pesquisa_salva` |
 | "Usa a tela da direita" / "usa o monitor 2" / "usa a outra tela" | Escolhe o monitor da tela do JARVIS (se ela estiver aberta, muda de lugar na hora). | `tela_jarvis` |
 | "Identifica as telas" / "qual é a sua tela?" | Mostra o número grande em cada monitor por 4 segundos (a tela do JARVIS em destaque) ou diz qual é. | `tela_jarvis` |
 | "Faz toda pesquisa na tela" / "para de pesquisar na tela" | Liga ou desliga: com ligado, "pesquisa…" sempre vai para a tela (pesquisa profunda, YouTube, anotações e arquivos continuam com as funções deles). | `tela_jarvis` |

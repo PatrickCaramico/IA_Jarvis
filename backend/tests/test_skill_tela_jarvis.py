@@ -99,9 +99,10 @@ class FakeScreen:
                       "tecmundo.com.br": {"t": "TecMundo", "x": GOOD},
                       "zoom.com.br": {"t": "Zoom", "x": GOOD}}
         self.down = set()
-        self.js, self.panels, self.activated, self.closed, self.navigated = [], [], [], [], []
+        self.js, self.panels, self.closed, self.navigated = [], [], [], []
         self.browser_closed = False
         self.background_tabs = []
+        self.max_tabs = 0  # V9.6.2: quantas abas chegaram a ficar abertas juntas (a pesquisa usa uma só)
 
     def _page(self, url):
         host = leitura.host_of(url)
@@ -116,12 +117,6 @@ class FakeScreen:
         mp.setattr(browser, "navigate", self.navigate)
         mp.setattr(browser, "evaluate", self.evaluate)
         mp.setattr(browser, "pids", lambda: {4242})
-
-        def activate(tab_id):
-            self.activated.append(tab_id)
-            browser.set_focus(tab_id)
-
-        mp.setattr(browser, "activate", activate)
 
         def close_browser(keep_results=False):
             self.browser_closed, self.up, self.tabs = True, False, []
@@ -139,6 +134,7 @@ class FakeScreen:
         self.seq += 1
         tab = {"id": f"T{self.seq}", "type": "page", "url": url, "webSocketDebuggerUrl": f"ws://x/{self.seq}"}
         self.tabs.append(tab)
+        self.max_tabs = max(self.max_tabs, len(self.tabs))
         return dict(tab)
 
     def close_tab(self, tab_id):
@@ -183,6 +179,7 @@ class FakeScreen:
 def screen(real_skills, monkeypatch):
     fake = FakeScreen()
     fake.install(monkeypatch)
+    monkeypatch.setattr(tj, "READ_PAUSE_S", 0)  # a rolagem de leitura sem esperar de verdade
     desk = FakeDesk(mons(2))
     monkeypatch.setattr(tela, "get_desktop", lambda: desk)
     fake.desk = desk
@@ -276,8 +273,10 @@ def test_follow_up_phrases_only_while_the_screen_is_in_use(real_skills):
         ("desce a página", "tela_jarvis_navegar", {"acao": "rolar", "direcao": "baixo"}),
         ("sobe", "tela_jarvis_navegar", {"acao": "rolar", "direcao": "cima"}),
         ("volta para o topo", "tela_jarvis_navegar", {"acao": "topo"}),
-        ("vai para a terceira aba", "tela_jarvis_navegar", {"acao": "aba", "n": 3}),
-        ("mostra a outra aba", "tela_jarvis_navegar", {"acao": "aba", "n": 0}),
+        ("próximo resultado", None, None),
+        ("abre o próximo resultado", "tela_jarvis_navegar", {"acao": "abrir", "n": 0}),
+        ("vai para a terceira aba", None, None),  # V9.6.2: uma aba só; não há "outra aba" para ir
+        ("compara com a outra fonte", "tela_jarvis_comparar", {}),
         ("compara com a outra aba", "tela_jarvis_comparar", {}),
         ("compara essa página com a outra", "tela_jarvis_comparar", {}),
         ("resume essa página", "resumir_pagina", {}),
@@ -406,17 +405,25 @@ def test_research_happy_path(screen):
     assert screen.launches == 1
     # a janela foi para o monitor 2, maximizada
     assert screen.desk.moves == [(77, (1920, 0, 1920, 1040))] and screen.desk.maxed == [77]
-    # busca + 3 resultados em abas (o YouTube e o g1 repetido ficam de fora)
-    urls = [t["url"] for t in screen.tabs]
+    # UMA aba só: a busca e os 3 sites, um depois do outro, na mesma aba (o YouTube e o g1 repetido ficam de fora);
+    # no fim ela volta para a melhor fonte
+    assert screen.max_tabs == 1 and [t["id"] for t in screen.tabs] == ["T1"]
+    urls = screen.navigated
     assert urls[0].startswith("https://www.google.com/search?") and "iPhone+16" in urls[0]
     assert urls[1:] == ["https://www.apple.com/br/iphone-16/", "https://g1.globo.com/tecnologia/iphone-16-preco.ghtml",
-                        "https://www.tecmundo.com.br/iphone-16"]
+                        "https://www.tecmundo.com.br/iphone-16", "https://www.apple.com/br/iphone-16/"]
+    # o painel diz o que está lendo, e a página rola devagar enquanto ele lê
+    status = [expr for _t, expr in screen.panels]
+    for n, host in enumerate(["apple.com", "g1.globo.com", "tecmundo.com.br"], 1):
+        assert any(f"Lendo {host}… ({n} de 3)" in expr for expr in status), host
+    scrolls = [expr for _t, expr in screen.js if expr == leitura.JS_SCROLL % 1]
+    assert len(scrolls) == 3 * tj.READ_SCROLL_STEPS
     # a IA recebeu os trechos marcados como dados, com a regra
     prompt = screen.prompts[-1]
     assert leitura.PROMPT_RULES in prompt and "R$ 7.799" in prompt and "Menu Entrar" not in prompt
     assert "<<<FONTE 1: apple.com" in prompt
-    # o painel lateral entrou no primeiro resultado (com a resposta no fim) e a aba foi para a frente
-    assert screen.activated[-1] == "T2" and screen.panels[-1][0] == "T2" and screen.answer in screen.panels[-1][1]
+    # o painel lateral ficou na melhor fonte, com a resposta no fim
+    assert screen.panels[-1][0] == "T1" and screen.answer in screen.panels[-1][1]
     card = res.cards[0]["data"]
     assert card["tag"] == "PESQUISA NA TELA" and card["rows"][0]["label"] == "[1] apple.com"
     assert [f["site"] for f in res.data["fontes"]] == ["apple.com", "g1.globo.com", "tecmundo.com.br"]
@@ -428,8 +435,18 @@ def test_second_search_reuses_the_browser(screen):
     ask("pesquisa o preço do iPhone 16 na tela")
     ask("pesquisa na tela iPhone 16 Pro")
     assert screen.launches == 1  # o navegador ficou aberto
-    assert set(screen.closed) == {"T2", "T3", "T4"}  # só as abas de resultado da pesquisa anterior
-    assert screen.tabs[0]["id"] == "T1" and "Pro" in screen.navigated[-1]  # a aba da busca foi reaproveitada
+    assert screen.max_tabs == 1 and screen.closed == []  # a mesma aba serviu às duas pesquisas
+    assert [t["id"] for t in screen.tabs] == ["T1"] and any("Pro" in u for u in screen.navigated)
+
+
+def test_leftover_tabs_are_closed(screen):
+    """V9.6.2: abas que sobraram (de antes ou abertas pelo senhor) fecham; nunca acumulam."""
+    screen.up = True
+    for url in ("https://a.com", "https://b.com", "https://c.com"):
+        screen.open_tab(url)
+    assert ask("pesquisa o preço do iPhone 16 na tela").ok
+    assert len(screen.tabs) == 1 and sorted(screen.closed) == ["T1", "T2"]
+    assert ask("fecha a tela do jarvis").ok and screen.tabs == []  # 0 abas depois de fechar
 
 
 def test_page_down_is_skipped(screen):
@@ -498,17 +515,18 @@ def test_single_monitor_opens_a_separate_window(screen):
 def test_follow_up_navigation(screen):
     ask("pesquisa o preço do iPhone 16 na tela")
     res = ask("abre o segundo resultado")
-    assert res.speech == "Abrindo o segundo resultado, do g1.globo.com, senhor." and screen.activated[-1] == "T3"
-    assert screen.panels[-1][0] == "T3"  # o painel acompanha
+    assert res.speech == "Abrindo o segundo resultado, do g1.globo.com, senhor."
+    assert screen.tabs[0]["url"] == "https://g1.globo.com/tecnologia/iphone-16-preco.ghtml"
+    assert screen.panels[-1][0] == "T1"  # o painel acompanha, na mesma aba
+    assert ask("abre o próximo resultado").speech == "Abrindo o terceiro resultado, do tecmundo.com.br, senhor."
     assert ask("abre o quarto resultado").speech == "Abrindo o quarto resultado, do zoom.com.br, senhor."
-    assert screen.tabs[-1]["url"] == "https://www.zoom.com.br/iphone-16" and screen.activated[-1] == "T5"
-    assert ask("volta").speech == "Voltei uma página, senhor." and screen.js[-1] == ("T5", leitura.JS_BACK)
+    assert screen.tabs[0]["url"] == "https://www.zoom.com.br/iphone-16" and screen.max_tabs == 1
+    assert ask("volta").speech == "Voltei uma página, senhor." and screen.js[-1] == ("T1", leitura.JS_BACK)
     assert ask("rola para baixo").speech == "Desci a página, senhor." and screen.js[-1][1] == leitura.JS_SCROLL % 1
     assert ask("sobe").speech == "Subi a página, senhor."
-    assert ask("mostra a outra aba").speech == "Pronto, na outra aba, senhor." and screen.activated[-1] == "T3"
-    assert ask("vai para a primeira aba").speech == "Pronto, na primeira aba, senhor." and screen.activated[-1] == "T1"
     assert ask("abre o quinto resultado").ok is False  # a busca trouxe só 4 sites legíveis
     assert ask("fecha a tela do jarvis").speech == "Fechei a minha tela, senhor." and screen.browser_closed
+    assert screen.tabs == [] and screen.max_tabs == 1
     assert match("volta") is None or match("volta")[0].name != "tela_jarvis_navegar"
 
 
@@ -520,11 +538,11 @@ def test_follow_up_when_the_user_closed_the_window(screen):
     assert ask("fecha a tela do jarvis").speech == "A minha tela já está fechada, senhor."
 
 
-def test_compare_tabs(screen):
+def test_compare_with_another_source(screen):
     ask("pesquisa o preço do iPhone 16 na tela")
     ask("abre o segundo resultado")
     screen.answer = "As duas páginas concordam no preço de R$ 7.799."
-    res = ask("compara com a outra aba")
+    res = ask("compara com a outra fonte")
     assert res.speech == screen.answer
     prompt = screen.prompts[-1]
     assert "<<<PÁGINA 1: g1.globo.com" in prompt and "<<<PÁGINA 2: apple.com" in prompt and leitura.PROMPT_RULES in prompt
@@ -558,7 +576,8 @@ def test_free_screen_shows_the_browser_live(screen):
     assert res.ok and screen.said == ["Vou usar a tela da direita para pesquisar, senhor."]
     assert screen.launched_minimized is False and not any(screen.background_tabs)
     assert screen.desk.moves == [(77, (1920, 0, 1920, 1040))] and screen.desk.maxed == [77]
-    assert screen.activated[-1] == "T2" and not browser.SESSION["pending_show"]
+    assert screen.max_tabs == 1 and not browser.SESSION["pending_show"]
+    assert any(expr == leitura.JS_SCROLL % 1 for _t, expr in screen.js)  # rolou à vista
     assert screen.desk.raised == [77] and screen.desk.focused == []  # por cima, sem roubar o foco do senhor
 
 
@@ -569,19 +588,20 @@ def test_busy_screen_researches_in_the_background(screen):
     assert res.speech.startswith("Pesquisa concluída, senhor. " + screen.answer)
     assert screen.said == ["O senhor está usando a minha tela; vou pesquisar em segundo plano."]
     assert "diga mostra a pesquisa" in res.speech
-    # sem roubar o foco: abriu minimizado, abas atrás, nada ativado, janela minimizada sem ativar, foco onde estava
-    assert screen.launched_minimized is True and all(screen.background_tabs) and screen.background_tabs
-    assert screen.activated == [] and screen.desk.moves == [] and screen.desk.maxed == []
+    # sem roubar o foco: abriu minimizado, a aba nasceu atrás, sem rolagem, janela minimizada sem ativar, foco onde estava
+    assert screen.launched_minimized is True and screen.background_tabs == [True] and screen.max_tabs == 1
+    assert not any(expr == leitura.JS_SCROLL % 1 for _t, expr in screen.js)
+    assert screen.desk.moves == [] and screen.desk.maxed == []
     assert screen.desk.mined == [77] and screen.desk.fg == 9
     # o resultado já está pronto na aba certa, com o painel, esperando a tela ficar livre
-    assert browser.SESSION["pending_show"] and browser.SESSION["focus"][-1] == "T2" and screen.panels[-1][0] == "T2"
+    assert browser.SESSION["pending_show"] and browser.SESSION["tab"] == "T1" and screen.panels[-1][0] == "T1"
     assert any(e.get("status") == "done" and "segundo plano" in e.get("text", "") for e in screen.events)
     # enquanto o senhor continua no monitor 2, o serviço não mostra
-    assert tj.maybe_show() is False and screen.activated == []
+    assert tj.maybe_show() is False and screen.desk.maxed == []
     # parou de mexer: a tela ficou livre e a pesquisa aparece
     screen.desk.idle = 30.0
     assert tj.maybe_show() is True
-    assert screen.desk.moves == [(77, (1920, 0, 1920, 1040))] and screen.desk.maxed == [77] and screen.activated == ["T2"]
+    assert screen.desk.moves == [(77, (1920, 0, 1920, 1040))] and screen.desk.maxed == [77]
     assert not browser.SESSION["pending_show"] and tj.maybe_show() is False
 
 
@@ -590,7 +610,7 @@ def test_show_the_background_research_on_request(screen):
     ask("pesquisa o preço do iPhone 16 na tela")
     assert match("mostra a pesquisa")[1] == {"acao": "mostrar"}
     res = ask("mostra a pesquisa")
-    assert res.speech == "Aqui está a pesquisa, senhor." and screen.activated == ["T2"] and screen.desk.maxed == [77]
+    assert res.speech == "Aqui está a pesquisa, senhor." and screen.desk.maxed == [77]
     assert not browser.SESSION["pending_show"]
 
 
@@ -682,7 +702,8 @@ def test_what_did_you_research_and_reopen(screen):
     res = ask("reabre a última pesquisa")
     assert res.speech == "Reabri a pesquisa sobre preço do Pro Max na minha tela, senhor."
     assert screen.up and screen.desk.maxed[-1] == 77 and len(screen.prompts) == prompts
-    assert screen.answer in screen.panels[-1][1]
+    assert screen.answer in screen.panels[-1][1] and len(screen.tabs) == 1
+    assert screen.tabs[0]["url"] == "https://www.apple.com/br/iphone-16/"
     assert ask("quais pesquisas você fez?").speech == ("As últimas pesquisas foram: preço do Pro Max; "
                                                         "o preço do iPhone 16.")
 

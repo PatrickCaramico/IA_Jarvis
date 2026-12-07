@@ -825,8 +825,9 @@ novo a cada 15 s e a janela volta sozinha, sem clicar.
 (renova sozinho) e `frontend/src/utils/spotifyConexao.js`. Capturas em `docs/capturas/v9.6.2-webcam-spotify/`.
 
 **V9.6.2 — tela do JARVIS: a pesquisa à vista.** O senhor usa dois monitores, e um pode ser do JARVIS: "pesquisa X
-na tela" abre o navegador dele (perfil próprio, sem as senhas do senhor) maximizado ali; o senhor vê a busca, os 3
-melhores sites abrindo em abas e, na página da frente, um **painel lateral** de vidro azul-noite (`rgba(4,14,26,.92)`,
+na tela" abre o navegador dele (perfil próprio, sem as senhas do senhor) maximizado ali; o senhor vê a busca e os 3
+melhores sites passando **numa aba só**, um de cada vez, com a página rolando devagar enquanto ele lê e o painel
+dizendo "Lendo climatempo.com.br… (1 de 3)"; no fim a aba fica na melhor fonte com um **painel lateral** de vidro azul-noite (`rgba(4,14,26,.92)`,
 aresta ciano a 45%, brilho `0 0 24px` ciano, cantos de 14 px): cabeçalho "JARVIS · PESQUISA" em Orbitron
 `#5fe0ff`, a pergunta em branco, a resposta e os trechos usados, numerados como na fala ("[1] g1.globo.com"); site
 que não abriu aparece em âmbar ("Fora do ar ou não abriu a tempo."). O rodapé lembra a regra: "O JARVIS só lê e
