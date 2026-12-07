@@ -139,7 +139,9 @@ class WindowsDesktop:
                 hmon = int(u.MonitorFromWindow(hwnd, 2) or 0)  # MONITOR_DEFAULTTONEAREST
                 out.append(Window(hwnd=int(hwnd), title=title, process=name, exe=exe, monitor=handles.get(hmon, 1),
                                   rect=(rect.left, rect.top, rect.right, rect.bottom),
-                                  maximized=bool(u.IsZoomed(hwnd)), minimized=bool(u.IsIconic(hwnd))))
+                                  maximized=bool(u.IsZoomed(hwnd)), minimized=bool(u.IsIconic(hwnd)),
+                                  # V9.6.2: o processo dono, para a tela do JARVIS achar a janela do navegador dela
+                                  extra={"pid": int(pid.value)}))
             return out
 
     def foreground(self) -> Optional[int]:

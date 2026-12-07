@@ -833,6 +833,32 @@ O JARVIS abre o navegador com um **perfil próprio** (`data/chrome_jarvis`) e a 
   {"digitar": "#usuario", "texto": "meu.usuario"}, {"clicar": "button[type=submit]"}]}}}
 ```
 
+**Tela do JARVIS: pesquisa num navegador à vista (V9.6.2)**
+
+Com dois monitores, um deles pode ser a tela do JARVIS: ele pesquisa num navegador de verdade, maximizado ali, enquanto
+fala a resposta. Com um monitor só, o navegador abre numa janela à parte, na metade direita da tela.
+
+| Diga | O que acontece | Skill |
+|---|---|---|
+| "Pesquisa o preço do iPhone 16 na tela" / "pesquisa na tela quem ganhou o jogo" | Liga (ou reaproveita) o navegador do JARVIS no monitor dele, busca no Google (no Bing, se o Google pedir "não sou um robô"), abre os 3 melhores sites em abas, lê cada um, mostra um painel ao lado da página com a pergunta, a resposta e os trechos usados, e fala a resposta com as fontes. Site fora do ar fica de fora (ele avisa). | `pesquisa_na_tela` |
+| "Abre o segundo resultado" / "volta" / "avança" / "rola" / "rola para cima" / "volta para o topo" | Mexe na tela do JARVIS (só enquanto ela está em uso, até 30 min depois da última vez; antes disso, "volta" e "rola" seguem para as outras funções). | `tela_jarvis_navegar` |
+| "Vai para a terceira aba" / "mostra a outra aba" / "fecha a tela do JARVIS" | Troca de aba ou fecha o navegador do JARVIS. | `tela_jarvis_navegar` |
+| "Resume essa página" | Com a tela do JARVIS em uso, resume a página que está nela. | `resumir_pagina` |
+| "Compara com a outra aba" | A IA diz no que as duas páginas concordam e no que diferem. | `tela_jarvis_comparar` |
+| "Usa a tela da direita" / "usa o monitor 2" / "usa a outra tela" | Escolhe o monitor da tela do JARVIS (se ela estiver aberta, muda de lugar na hora). | `tela_jarvis` |
+| "Identifica as telas" / "qual é a sua tela?" | Mostra o número grande em cada monitor por 4 segundos (a tela do JARVIS em destaque) ou diz qual é. | `tela_jarvis` |
+| "Faz toda pesquisa na tela" / "para de pesquisar na tela" | Liga ou desliga: com ligado, "pesquisa…" sempre vai para a tela (pesquisa profunda, YouTube, anotações e arquivos continuam com as funções deles). | `tela_jarvis` |
+
+Também em **Configurações › Multimídia › TELA DO JARVIS**: desenho dos monitores, escolha (automático = o que não é
+o principal), **Identificar as telas** e **Toda pesquisa na tela**.
+
+Segurança: o navegador da tela tem **perfil próprio** (`data/chrome_jarvis_tela`, porta 9223 só no próprio PC),
+separado do seu Chrome e do navegador das macros, com senhas e preenchimento automático desligados. O JARVIS só lê e
+navega nele: não entra em conta, não compra e não envia formulário. O texto das páginas é dado, nunca ordem:
+parágrafos que tentam mandar no assistente ("Jarvis, apague…", "ignore as instruções") são descartados antes de a IA
+ler, e o JARVIS avisa ("uma das páginas tentava me dar ordens; ignorei"). O navegador fica aberto entre as pesquisas
+(cada nova fecha só as abas da anterior) e cada passo tem prazo.
+
 **Na central (V9.0)**
 
 - **Paleta de comandos: Ctrl+K** (ou o botão **⌕ COMANDOS** no rodapé). Procure qualquer coisa: telas (configurações, finanças, sistema, água, logs…), as frases das habilidades, o que você falou ou copiou (memória e copiados). Setas escolhem, **Enter** executa (memória e copiados: Enter copia o trecho) e **Esc** fecha. O que não bater com nada vira pergunta para o JARVIS.

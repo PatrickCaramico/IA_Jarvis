@@ -73,6 +73,8 @@ _WRITABLE_SKILLS = (
     ("skills.escalacao", "_PATH", "escalacao.json"),  # V9.6.2
     ("core.missions.state", "_PATH", "missoes_jarvis.json"),  # V9.6.2: Missões do JARVIS (motor no core)
     ("skills.panorama_mercado", "_PATH", "mercado.json"),  # V9.6.2
+    ("skills.tela_jarvis", "_PATH", "tela_jarvis.json"),  # V9.6.2: tela do JARVIS (monitor, toda pesquisa)
+    ("skills.tela_jarvis.browser", "PROFILE_DIR", "chrome_jarvis_tela"),  # V9.6.2: perfil do navegador dela
 )
 
 
@@ -131,6 +133,9 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(news_preview, "ENABLED", False)
     news_preview.reset_for_tests()
     modo_gravar.reset_for_tests()  # V9.4: cópia em memória das rotinas gravadas
+    from skills.tela_jarvis import browser as tela_browser
+
+    tela_browser.forget()  # V9.6.2: "volta", "rola"... não podem vazar de um teste da tela do JARVIS para outro
     monkeypatch.setattr(settings_module(), "ACCESS_TOKEN_FILE", base / "access_token.txt")
     yield
     device_access.reset_for_tests()

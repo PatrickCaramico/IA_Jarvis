@@ -380,21 +380,31 @@ _JS_TEXT = "JSON.stringify({t: document.title, x: (document.body ? document.body
 def resumir_pagina(ctx: SkillContext) -> SkillResult:
     from services import llm_orchestrator as llm
 
+    from skills.tela_jarvis import browser as tela_browser
+    from skills.tela_jarvis import leitura
+
     try:
-        if not cdp.available():
-            return SkillResult(ok=False, speech="O navegador do JARVIS não está aberto, senhor." + _closed_hint())
-        page_tabs = cdp.web_tabs()
-        if not page_tabs:
-            return SkillResult(ok=False, speech="Não há página aberta para resumir, senhor.")
-        raw = cdp.evaluate(page_tabs[0], _JS_TEXT)
+        # V9.6.2: enquanto a tela do JARVIS está em uso, "essa página" é a que está nela (outro navegador, porta 9223)
+        tab = tela_browser.focused_tab() if tela_browser.session_active() else None
+        read = tela_browser.evaluate if tab is not None else cdp.evaluate
+        if tab is None:
+            if not cdp.available():
+                return SkillResult(ok=False, speech="O navegador do JARVIS não está aberto, senhor." + _closed_hint())
+            page_tabs = cdp.web_tabs()
+            if not page_tabs:
+                return SkillResult(ok=False, speech="Não há página aberta para resumir, senhor.")
+            tab = page_tabs[0]
+        raw = read(tab, _JS_TEXT)
         page = json.loads(raw or "{}")
     except Exception as exc:  # noqa: BLE001
         return _speak_error(exc)
-    text = re.sub(r"\n{3,}", "\n\n", str(page.get("x", ""))).strip()
+    # V9.6.2: parágrafos que tentam dar ordens ao assistente saem antes de a IA ler (texto de página é dado)
+    kept, _dropped = leitura.drop_instructions(re.split(r"\n+", str(page.get("x", ""))))
+    text = "\n".join(kept).strip()
     if len(text) < 80:
         return SkillResult(ok=False, speech="Essa página quase não tem texto para resumir, senhor.")
     prompt = ("Resuma em português, em 2 a 4 frases curtas para serem faladas, sem markdown, o conteúdo da página abaixo. "
-              "Use só o que está no texto.\n\nTÍTULO: " + str(page.get("t", ""))[:200] + "\n\nTEXTO:\n" + text)
+              + leitura.PROMPT_RULES + "\n\nTÍTULO: " + str(page.get("t", ""))[:200] + "\n\nTEXTO:\n" + text)
     try:
         answer = llm.ask_text(prompt, max_tokens=500).strip()
     except Exception as exc:  # noqa: BLE001
@@ -403,4 +413,4 @@ def resumir_pagina(ctx: SkillContext) -> SkillResult:
     if not answer:
         return SkillResult(ok=False, speech="A inteligência artificial não devolveu resposta desta vez, senhor. Tente de novo.")
     return SkillResult(speech=answer, cards=[{"type": "skill", "data": {
-        "tag": "RESUMO DA PÁGINA", "source": host_of(page_tabs[0].get("url", "")), "rows": [{"label": "", "value": answer[:900]}]}}])
+        "tag": "RESUMO DA PÁGINA", "source": host_of(tab.get("url", "")), "rows": [{"label": "", "value": answer[:900]}]}}])

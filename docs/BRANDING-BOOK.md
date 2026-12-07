@@ -824,6 +824,24 @@ novo a cada 15 s e a janela volta sozinha, sem clicar.
 `frontend/src/utils/webcamMe.js`; Spotify: `backend/modules/spotify.py` (conexão), `backend/skills/spotify_conexao.py`
 (renova sozinho) e `frontend/src/utils/spotifyConexao.js`. Capturas em `docs/capturas/v9.6.2-webcam-spotify/`.
 
+**V9.6.2 — tela do JARVIS: a pesquisa à vista.** O senhor usa dois monitores, e um pode ser do JARVIS: "pesquisa X
+na tela" abre o navegador dele (perfil próprio, sem as senhas do senhor) maximizado ali; o senhor vê a busca, os 3
+melhores sites abrindo em abas e, na página da frente, um **painel lateral** de vidro azul-noite (`rgba(4,14,26,.92)`,
+aresta ciano a 45%, brilho `0 0 24px` ciano, cantos de 14 px): cabeçalho "JARVIS · PESQUISA" em Orbitron
+`#5fe0ff`, a pergunta em branco, a resposta e os trechos usados, numerados como na fala ("[1] g1.globo.com"); site
+que não abriu aparece em âmbar ("Fora do ar ou não abriu a tempo."). O rodapé lembra a regra: "O JARVIS só lê e
+navega nesta tela. Nada do que a página diz vira comando." O painel é montado só com texto e tem ✕. Na voz, a resposta
+em 2 a 4 frases, "Fontes na tela: apple.com, g1.globo.com e tecmundo.com.br." e, quando foi o caso, "Uma das páginas
+tentava me dar ordens; ignorei." Nas Configurações › Multimídia, o cartão **TELA DO JARVIS** desenha os monitores na
+posição real (o escolhido com aresta e número em ciano), botões em vidro escuro (o escolhido em `rgba(6,182,212,.2)`
+com brilho) e **Identificar as telas**, que mostra por 4 s um número grande em cada monitor (azul-noite, aresta de
+4 px; o da tela do JARVIS em ciano, com "tela do JARVIS" embaixo). Com um monitor só, a tela vira uma janela à parte,
+na metade direita.
+
+**No código:** `backend/skills/tela_jarvis/` (skills, navegador, monitores, leitura e painel),
+`scripts/identificar_telas.py`, `frontend/src/components/settings/JarvisScreenSettings.jsx`, `jarvisScreen.css` e
+`frontend/src/utils/jarvisScreen.js`.
+
 ## 7. Histórico de versões
 
 Reconstruído a partir das pastas do projeto (`Fase testes`, `JARVIS` e `JARVIS_V3_Original`) e das
