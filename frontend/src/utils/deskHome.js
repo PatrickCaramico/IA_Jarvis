@@ -89,3 +89,19 @@ export function lastReply(log) {
   }
   return null;
 }
+
+// V9.6.2: botão de atualizar no próprio Início (também no painel da ilha, que antes não tinha como atualizar).
+// phase: "idle" (não conferiu) | "checking" | "latest" | "available" | "updating" | "restarting" | "slow" | "error"
+export function updateRow({ phase = "idle", count = 0, latest = "", message = "" } = {}) {
+  const changes = count ? ` · ${count} ${count === 1 ? "mudança" : "mudanças"}` : "";
+  switch (phase) {
+    case "checking": return { text: "Conferindo se tem versão nova…", button: "Conferindo…", busy: true };
+    case "latest": return { text: "✓ Você está na versão mais nova.", button: "🔄 Verificar", busy: false };
+    case "available": return { text: `Versão nova${latest ? ` ${latest}` : ""}${changes}.`, button: "⬆ Atualizar agora", busy: false, main: true };
+    case "updating": return { text: "Baixando a versão nova…", button: "Atualizando…", busy: true };
+    case "restarting": return { text: "Reiniciando o JARVIS. A tela recarrega sozinha.", button: "Reiniciando…", busy: true };
+    case "slow": return { text: "Está demorando mais que o normal. Se não voltar, abra o Iniciar-JARVIS.bat no PC.", button: "🔄 Verificar", busy: false };
+    case "error": return { text: message || "Não consegui conferir agora. Tente de novo.", button: "🔄 Tentar de novo", busy: false, error: true };
+    default: return { text: "Confira se tem versão nova do JARVIS.", button: "🔄 Verificar", busy: false };
+  }
+}

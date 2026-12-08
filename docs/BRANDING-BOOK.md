@@ -967,6 +967,10 @@ do menu escondido na rolagem. E o próprio Início mostrava a conversa vazia no 
   de três pílulas (👂 "Jarvis" · 🎙 Botão · 🔴 Sempre; a escolhida acesa na cor de destaque, o mesmo modo de
   Configurações › Voz) e **PROTEÇÃO** numa linha ("🛡 Rosto + PIN" e 🔒 Bloquear). O cartão grande de proteção virou
   esse item compacto.
+- **Atualizar ali mesmo:** embaixo, **ATUALIZAÇÃO · V9.6.1** com a frase do estado ("Versão nova · 3 mudanças.",
+  "✓ Você está na versão mais nova.", "Reiniciando o JARVIS. A tela recarrega sozinha.") e o botão (⬆ Atualizar agora,
+  aceso na cor de destaque, ou 🔄 Verificar). No painel da ilha, que antes não tinha como atualizar, ele pede ao PC,
+  espera o JARVIS novo subir e recarrega sozinho.
 - **Fileira HOJE:** quatro cartões (clima com ícone, temperatura e máx./mín.; o próximo compromisso; as tarefas
   pendentes com a primeira; os hábitos com barra verde → destaque). Entram em sequência (40 ms entre eles) e sobem 2 px
   no toque; cada um abre a sua seção.

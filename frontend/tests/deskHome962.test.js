@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  CHAT_SUGGESTIONS, MIC_CHIP, SHORTCUT_SECTIONS, daySummary, homeDate, initialSection, lastReply, micChip, pendingTasks, weatherBrief,
+  CHAT_SUGGESTIONS, MIC_CHIP, SHORTCUT_SECTIONS, daySummary, homeDate, initialSection, lastReply, micChip, pendingTasks, updateRow, weatherBrief,
 } from "../src/utils/deskHome.js";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -77,4 +77,18 @@ test("V9.6.2: o Início e o painel usam o resumo do dia, sem backdrop-filter nas
   assert.ok(/var\(--g-/.test(block), "superfícies novas usam o vidro --g-*");
   // animações só com transform/opacity
   for (const m of block.matchAll(/@keyframes [\w-]+ \{([^@]*?)\}\s*\n/g)) assert.ok(!/(width|height|top|left|margin)\s*:/.test(m[1]), m[0]);
+});
+
+test("V9.6.2: botão de atualizar no Início: confere, atualiza e reinicia", () => {
+  assert.deepEqual(updateRow({ phase: "available", count: 3 }), { text: "Versão nova · 3 mudanças.", button: "⬆ Atualizar agora", busy: false, main: true });
+  assert.equal(updateRow({ phase: "available", count: 1, latest: "9.7.0" }).text, "Versão nova 9.7.0 · 1 mudança.");
+  assert.equal(updateRow({ phase: "latest" }).text, "✓ Você está na versão mais nova.");
+  assert.equal(updateRow({ phase: "checking" }).busy, true);
+  assert.equal(updateRow({ phase: "updating" }).busy, true);
+  assert.equal(updateRow({ phase: "restarting" }).busy, true);
+  assert.equal(updateRow({ phase: "error", message: "Sem git." }).text, "Sem git.");
+  assert.equal(updateRow({ phase: "error" }).error, true);
+  assert.equal(updateRow().button, "🔄 Verificar");
+  const app = read("../src/components/DeskApp.jsx");
+  assert.ok(app.includes("<UpdateRow") && app.includes('"/api/system/update"') && app.includes("boot_id"), "Início com o botão de atualizar");
 });

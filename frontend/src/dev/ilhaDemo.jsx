@@ -42,6 +42,9 @@ const DATA = {
   ] },
   "/api/weather": { place: "São Paulo", temperature: 24, description: "parcialmente nublado", maximum: 27, minimum: 18, rain_probability: 40, code: 2 },
   "/api/system": { cpu_percent: 23, ram_percent: 64, disk_free_gb: 412.6, processes: 231 },
+  "/api/system/update/status": { available: q.get("upd") !== "0", count: 3, current: "9.6.1", latest: "9.6.1", notes: [] },
+  "/api/system/update": { status: "restarting", boot_id: "demo", changed: true },
+  "/api/health": { status: "ok", boot_id: "demo" },
   "/api/chat": { response: "Em São Paulo, 24 graus e parcialmente nublado, senhor." },
 };
 

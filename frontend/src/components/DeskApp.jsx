@@ -4,7 +4,7 @@ import { LOCK_BGS, readBg, saveBg } from "./DeskLockBg.jsx";
 import NowPlaying, { useNowPlaying } from "./NowPlaying.jsx";
 import { useConversationLog } from "./HudLayout.jsx";
 import { DESK_COLORS, FUNCTIONS, greeting, hexToRgb, isLight, stateText } from "../utils/desk.js";
-import { CHAT_SUGGESTIONS, MIC_CHIP, daySummary, homeDate, initialSection, lastReply, micChip, pendingTasks, weatherBrief } from "../utils/deskHome.js";
+import { CHAT_SUGGESTIONS, MIC_CHIP, daySummary, homeDate, initialSection, lastReply, micChip, pendingTasks, updateRow, weatherBrief } from "../utils/deskHome.js";
 import { micModePatch } from "../utils/micMode.js";
 import { IS_DESKTOP_APP } from "../utils/device.js";
 import { checkForUpdate, saveUpdateResult } from "../utils/updateCheck.js";
@@ -137,6 +137,72 @@ function ChatBox({ log, send, thinking = false, streamText = "", onStop = null, 
 // dia (agenda, clima, tarefas) sem rolar, o que no painel da ilha (~1000x600) deixava a tela quase vazia. Agora: a
 // saudação com a data e a frase do dia, o microfone e a proteção em um toque, a fileira HOJE (clima, próximo
 // compromisso, tarefas, hábitos) e a conversa com os próximos compromissos ao lado.
+// V9.6.2: ATUALIZAÇÃO no Início: confere e atualiza ali mesmo. Na janela grande usa o fluxo dela (onUpdate, com a tela
+// de progresso); no painel da ilha (sem onUpdate) pede ao PC, espera o JARVIS novo subir e recarrega a página.
+function UpdateRow({ api, info, onUpdate }) {
+  const [st, setSt] = useState(() => (info ? { phase: "available", count: info.count, latest: info.latest } : { phase: "idle" }));
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => { if (info) setSt({ phase: "available", count: info.count, latest: info.latest }); }, [info]);
+  useEffect(() => { // sem forçar o git fetch: usa o que o PC já sabe
+    if (info) return;
+    api("/api/system/update/status", { timeout: 15_000 })
+      .then((d) => alive.current && typeof d?.available === "boolean" && setSt((s) => (s.phase === "idle" ? (d.available ? { phase: "available", count: d.count, latest: d.latest } : { phase: "latest" }) : s)))
+      .catch(() => {});
+  }, [api, info]);
+  const check = async () => {
+    setSt({ phase: "checking" });
+    try {
+      const r = await checkForUpdate(api);
+      saveUpdateResult(r);
+      window.dispatchEvent(new CustomEvent("jarvis-update-check", { detail: r }));
+      if (alive.current) setSt(r.updateAvailable ? { phase: "available", count: r.count, latest: r.latestVersion } : { phase: "latest" });
+    } catch (err) {
+      if (alive.current) setSt({ phase: "error", message: err.message });
+    }
+  };
+  const run = async () => {
+    if (onUpdate) return onUpdate();
+    setSt((s) => ({ ...s, phase: "updating" }));
+    let res;
+    try {
+      res = await api("/api/system/update", { method: "POST", body: JSON.stringify({ confirm: true }), timeout: 150_000 });
+    } catch (err) {
+      setSt({ phase: "error", message: `Não consegui atualizar: ${err.message}` });
+      return undefined;
+    }
+    if (res?.status !== "restarting") {
+      setSt({ phase: "error", message: res?.message || "Não consegui atualizar." });
+      return undefined;
+    }
+    setSt({ phase: "restarting" });
+    const started = Date.now();
+    const poll = setInterval(async () => {
+      if (!alive.current) return clearInterval(poll);
+      const h = await api("/api/health", { timeout: 3000 }).catch(() => null);
+      if (h?.boot_id && h.boot_id !== res.boot_id) {
+        clearInterval(poll);
+        window.location.reload(); // pega também a interface nova
+      } else if (Date.now() - started > 4 * 60 * 1000) {
+        clearInterval(poll);
+        setSt({ phase: "slow" });
+      }
+      return undefined;
+    }, 1500);
+    return undefined;
+  };
+  const row = updateRow({ ...st, latest: st.latest && st.latest !== APP_VERSION ? st.latest : "" }); // mesma versão: só o nº de mudanças
+  return (
+    <>
+      <small>ATUALIZAÇÃO · V{APP_VERSION}</small>
+      <div className="dk-quick-row">
+        <span className={`dk-quick-note${row.error ? " dk-err" : ""}`} role="status">{row.text}</span>
+        <button type="button" className={`dk-btn${row.main ? " is-main" : ""}`} disabled={row.busy} onClick={st.phase === "available" ? run : check}>{row.button}</button>
+      </div>
+    </>
+  );
+}
+
 function Home({ api, ctx, avatar, tema, setSection }) {
   const [tasks] = useLoad(api, "/api/tasks");
   const [habits] = useLoad(api, "/api/desk/habits");
@@ -195,6 +261,7 @@ function Home({ api, ctx, avatar, tema, setSection }) {
             <span title="O bloqueio reconhece o seu rosto (e o PIN como alternativa).">🛡 Rosto + PIN</span>
             <button type="button" className="dk-btn" onClick={ctx.onLock} title="Bloquear agora">🔒 Bloquear</button>
           </div>
+          <UpdateRow api={api} info={ctx.updateInfo} onUpdate={ctx.onUpdate} />
         </div>
       </Card>
       <div className="dk-today" aria-label="Hoje">
@@ -1119,7 +1186,7 @@ export default function DeskApp(props) {
   const accent = cfg?.cor || "#22d3ee";
   const style = useMemo(() => ({ "--dk-accent": accent, "--dk-accent-rgb": hexToRgb(accent), "--dk-on-accent": isLight(accent) ? "#06121f" : "#fff" }), [accent]);
   const orbState = hearing ? "listening" : groqVoice.busy ? "processing" : jarvisState;
-  const ctx = { log, send, streamText, onStop, onToggleMic: mic, listening: hearing, interim: heard, userName, aiName, orbState, level, missions, setMissions: onMissions, updateInfo, onLock, embedded };
+  const ctx = { log, send, streamText, onStop, onToggleMic: mic, listening: hearing, interim: heard, userName, aiName, orbState, level, missions, setMissions: onMissions, updateInfo, onUpdate, onLock, embedded };
   const go = (id) => {
     setSection(id);
     setMenu(false);
