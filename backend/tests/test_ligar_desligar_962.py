@@ -340,3 +340,13 @@ def test_app_abre_no_bloqueio_e_nao_segura_o_desligamento(monkeypatch):
     assert bridge.on_main_closing() is False  # X da janela: só esconde (a ilha continua)
     monkeypatch.setattr(app, "windows_desligando", lambda: True)
     assert bridge.on_main_closing() is True and bridge._quitting is True  # PC desligando: fecha de verdade
+
+def test_marca_com_data_um_pouco_a_frente_do_relogio_vale(tmp_path):
+    """V9.6.2: no Windows a data do arquivo recém-gravado pode sair à frente do time.time() (o CI falhou assim)."""
+    flag = tmp_path / "desligando.flag"
+    flag.write_text("1 desligar", encoding="ascii")
+    agora = time.time()
+    os.utime(flag, (agora + 0.5, agora + 0.5))  # 0,5 s "no futuro"
+    assert ligar_jarvis.pc_desligando(agora, flag, boot=agora - 3600, sistema=False) is True
+    os.utime(flag, (agora + 30, agora + 30))  # muito à frente: não é desta hora
+    assert ligar_jarvis.pc_desligando(agora, flag, boot=agora - 3600, sistema=False) is False
