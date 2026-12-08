@@ -37,7 +37,7 @@ def test_voice_switch(real_skills, monkeypatch):
     assert "volto a ouvir" in reply.speech and prefs.get_all()["mic_push_to_talk"] is False
     asyncio.run(router.try_fast_path("microfone só no botão"))
     assert prefs.get_all()["mic_push_to_talk"] is True
-    assert sent[-1] == {"type": "prefs_updated", "mic_push_to_talk": True}  # a central troca na hora
+    assert sent[-1] == {"type": "prefs_updated", "mic_push_to_talk": True, "mic_mode": "botao"}  # a central troca na hora (V9.6.2: e o modo)
     assert registry.match("liga o microfone", "liga o microfone") is None
 
 

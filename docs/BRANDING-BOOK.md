@@ -1,4 +1,4 @@
-# Branding Book do JARVIS (v3.2, atualizado na V9.6.2 em 08/12/2026: o PC liga com o app na tela de bloqueio e o JARVIS avisa "sistema ligado" e "sistema desligando"; antes, em 07/12/2026: tela "O que eu sei de você" e memória proativa; cartão de consulta com a resposta primeiro, transcrição desligada por padrão e coluna direita organizável; antes, em 04/12/2026: fechamento do dia em foco e fileira, e desbloquear não começa mais o briefing; antes, em 02/12/2026; antes, na V6.5.21 em 12/11/2026: fala não é mais confundida com palmas no bloqueio; microfone do bloqueio lembra se ficou ligado; o JARVIS se religa sozinho se cair; botão FUNDO na central e chat que recolhe sozinho; voz sem cortar o começo da frase; botão LIMPAR do chat; Área Limpa como smart display; entende melhor a voz e estilo Alexa; faixa do microfone acima dos botões do rodapé; botão BLOQUEAR e rodapé longe do selo do Netlify; escolher o navegador ao abrir sites; carimbo à esquerda e CELULAR à direita no bloqueio, Spotify com vinil e capa; atualização do app pelo instalador do Android; botão ÁUDIO e mini janela de respostas no bloqueio, sites em janela média; "modo bloqueio" por voz e atualização do app que conclui no celular; janela de pesquisa que fecha sozinha; painel CONTROLES ampliado, fixar comandos na tela inicial do celular e pesquisa enxuta no celular; entrada com frases variadas, pular/cancelar calam a voz no celular; ATUALIZAR APP também traz a central nova; briefing com voz e cards no mesmo ritmo; resumo da tarde ("boa tarde"), janela de notícias e notícias no celular; aviso de rede no app (Wi-Fi ou dados móveis); ouvido offline ("Jarvis" sem o navegador) e acesso de longe pelo PIN; temas de notícias no briefing (Marvel); voz mais natural, uma saudação só e barra de progresso; lista de compras, rotinas, digital, compartilhar e fora de casa; mini janelas de detalhes no bloqueio; fundo Universo, anel dourado, bloqueio completo e briefing no celular; voz no aparelho que pediu e atalhos do celular; agenda dos próximos dias e contagem regressiva; celular com voz, foto e aparelhos conectados; entrada sem repetição, janela do perfil e QR que abre o app; entrada direta para quem já usa, reconexão sozinha e central enxuta no celular)
+# Branding Book do JARVIS (v3.2, atualizado na V9.6.2 em 08/12/2026: palavra de ativação "Jarvis" (o microfone só acorda quando chamado, também com a central bloqueada); antes, no mesmo dia: o PC liga com o app na tela de bloqueio e o JARVIS avisa "sistema ligado" e "sistema desligando"; antes, em 07/12/2026: tela "O que eu sei de você" e memória proativa; cartão de consulta com a resposta primeiro, transcrição desligada por padrão e coluna direita organizável; antes, em 04/12/2026: fechamento do dia em foco e fileira, e desbloquear não começa mais o briefing; antes, em 02/12/2026; antes, na V6.5.21 em 12/11/2026: fala não é mais confundida com palmas no bloqueio; microfone do bloqueio lembra se ficou ligado; o JARVIS se religa sozinho se cair; botão FUNDO na central e chat que recolhe sozinho; voz sem cortar o começo da frase; botão LIMPAR do chat; Área Limpa como smart display; entende melhor a voz e estilo Alexa; faixa do microfone acima dos botões do rodapé; botão BLOQUEAR e rodapé longe do selo do Netlify; escolher o navegador ao abrir sites; carimbo à esquerda e CELULAR à direita no bloqueio, Spotify com vinil e capa; atualização do app pelo instalador do Android; botão ÁUDIO e mini janela de respostas no bloqueio, sites em janela média; "modo bloqueio" por voz e atualização do app que conclui no celular; janela de pesquisa que fecha sozinha; painel CONTROLES ampliado, fixar comandos na tela inicial do celular e pesquisa enxuta no celular; entrada com frases variadas, pular/cancelar calam a voz no celular; ATUALIZAR APP também traz a central nova; briefing com voz e cards no mesmo ritmo; resumo da tarde ("boa tarde"), janela de notícias e notícias no celular; aviso de rede no app (Wi-Fi ou dados móveis); ouvido offline ("Jarvis" sem o navegador) e acesso de longe pelo PIN; temas de notícias no briefing (Marvel); voz mais natural, uma saudação só e barra de progresso; lista de compras, rotinas, digital, compartilhar e fora de casa; mini janelas de detalhes no bloqueio; fundo Universo, anel dourado, bloqueio completo e briefing no celular; voz no aparelho que pediu e atalhos do celular; agenda dos próximos dias e contagem regressiva; celular com voz, foto e aparelhos conectados; entrada sem repetição, janela do perfil e QR que abre o app; entrada direta para quem já usa, reconexão sozinha e central enxuta no celular)
 
 Versão aprovada do Branding Book proposto no plano da 4.2. Há também uma versão ilustrada e animada: abra `docs/branding-book.html` no navegador. Tudo aqui já está aplicado no projeto;
 no fim de cada seção há onde isso vive no código.
@@ -928,6 +928,32 @@ sozinho (V6.7.3) guardava frases soltas, sem categoria nem origem, e nada na tel
 - **Privacidade:** com a central bloqueada ou no modo visitante, nada disso aparece (nem na IA nem no briefing).
 - **No código:** `backend/modules/perfil_vivo.py`, `skills/perfil.py`, `skills/memoria_proativa.py`,
   `routes/perfil.py`, `frontend/src/components/settings/PerfilSettings.jsx`, `utils/perfilVivo.js`.
+
+### Palavra de ativação "Jarvis" (V9.6.2, 08/12)
+
+O microfone "acorda" quando o senhor chama, como a Alexa, e responde antes mesmo de desbloquear. Antes, o padrão era
+"microfone só no botão": com a central bloqueada e sem tocar em nada, ninguém ouvia.
+
+- **Configurações › Bloqueio › Modo Sentinela › 🎙 Microfone:** três modos numa lista: **Só quando eu chamar
+  "Jarvis" (recomendado, o novo padrão)**, **Só quando eu apertar o 🎙** e **Sempre ligado**. Embaixo, a nota do modo
+  (10 px, ciano 60%). No modo "Jarvis": **Sensibilidade do "Jarvis"** (baixa, média, alta), três caixas **Não acionar
+  em reunião / em jogo / gravando** (desligadas) e o botão de vidro **Testar: diga "Jarvis"** (12 s), que mostra
+  "Pode falar: diga “Jarvis”…" e depois "Ouvi “Jarvis” (certeza 91%)." ou o próximo passo.
+- **Voz:** ao ouvir só "Jarvis" (ou "Jarvis, tá aí?", "ei Jarvis"), um bipe curto e uma frase que varia, nunca a mesma
+  duas vezes seguidas: "Às ordens, senhor.", "Estou aqui, senhor.", "Pois não, senhor?", "Sim, senhor?". "Jarvis, que
+  horas são?" executa direto, sem pedir de novo.
+- **Tela:** enquanto o microfone do pedido está aberto, o orbe, o rótulo ("Ouvindo") e a ilha do app ("Ouvindo…")
+  ficam no estado *listening*; 8 s sem ninguém falar e tudo volta para "em espera" sozinho (o prazo só conta depois
+  que ele termina de falar "Às ordens").
+- **Bloqueado:** só o que é público (hora, clima, música, manchetes, skills públicas). Pedido pessoal pela voz: "Preciso
+  que o senhor desbloqueie primeiro. Quer que eu confira seu rosto?"; no "sim", "Olhe para a câmera, senhor.", a
+  verificação de sempre e, liberando, o pedido é executado. No "não", "Tudo bem, senhor. Fico aguardando.". Rosto
+  que não é o dono: nada é executado. "Jarvis, desbloqueia" escaneia direto.
+- **Não atrapalhar:** não ouve enquanto ele fala; com música ou vídeo tocando, exige mais certeza na palavra;
+  "Jarvis, para de ouvir" volta para o 🎙 (vale bloqueado).
+- **Privacidade:** a escuta é local (Vosk), só a gramática pequena roda o tempo todo, nada é gravado nem sai do PC.
+- **No código:** `backend/modules/palavra_jarvis.py`, `scripts/voice_listener.py` (modo "palavra"),
+  `skills/microfone.py` (`parar_de_ouvir`), `frontend/src/components/settings/MicModeSection.jsx`, `utils/micMode.js`.
 
 ## 7. Histórico de versões
 

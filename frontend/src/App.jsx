@@ -122,7 +122,7 @@ const BioScanModal = lazyComponent(() => import("./components/BioScanModal.jsx")
 const DeepSearchModal = lazyComponent(() => import("./components/DeepSearchModal.jsx"));
 const SearchModePromptModal = lazyComponent(() => import("./components/SearchModePromptModal.jsx"));
 
-const STATE_LABEL = { idle: "Em espera", processing: "Processando", speaking: "Falando" };
+const STATE_LABEL = { idle: "Em espera", processing: "Processando", speaking: "Falando", listening: "Ouvindo" }; // V9.6.2: "Jarvis" ouvido pelo ouvido do PC
 // V8.13.1: aviso "Bloqueando em N s" antes do bloqueio por ausência (antes 30 s; mexer o mouse ainda cancela)
 const RELOCK_WARNING_S = 10;
 
@@ -1025,6 +1025,8 @@ export default function App() {
       case "prefs_updated":
         // V8.11: "microfone só no botão" mudou por voz: a central troca na hora
         if (typeof msg.mic_push_to_talk === "boolean") setAppPrefs((p) => ({ ...p, mic_push_to_talk: msg.mic_push_to_talk }));
+        // V9.6.2: "só me ouça quando eu chamar Jarvis" / "Jarvis, para de ouvir"
+        if (typeof msg.mic_mode === "string") setAppPrefs((p) => ({ ...p, mic_mode: msg.mic_mode }));
         // V9.4: "deixa o clima sempre na tela de bloqueio" / "coloca meu avatar": o bloqueio muda na hora, com animação
         if (Array.isArray(msg.lock_cards)) setAppPrefs((p) => ({ ...p, lock_cards: msg.lock_cards }));
         if (typeof msg.lock_avatar_enabled === "boolean") setAppPrefs((p) => ({ ...p, lock_avatar_enabled: msg.lock_avatar_enabled }));
