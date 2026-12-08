@@ -457,7 +457,8 @@ def _ligar():
 
 def test_preferencia_abrir_salva_e_lida(tmp_path, monkeypatch):
     st = primeiro_uso.abrir_ao_entrar()
-    assert st["valor"] == "app" and set(st["opcoes"]) == {"nada", "central", "app"}  # padrão: o app com a ilha
+    # V9.6.2: o padrão virou o app na tela de bloqueio (pedido do usuário)
+    assert st["valor"] == "bloqueio" and set(st["opcoes"]) == {"nada", "central", "app", "bloqueio"}
     assert primeiro_uso.salvar_abrir_ao_entrar("central")["valor"] == "central"
     assert prefs.get_all()["abrir_ao_entrar"] == "central"
     with pytest.raises(ValueError):
@@ -467,8 +468,8 @@ def test_preferencia_abrir_salva_e_lida(tmp_path, monkeypatch):
     arq.write_text(json.dumps({"abrir_ao_entrar": "nada"}), encoding="utf-8")
     assert ligar.preferencia_abrir(arq) == "nada"
     arq.write_text(json.dumps({"abrir_ao_entrar": "rm -rf"}), encoding="utf-8")
-    assert ligar.preferencia_abrir(arq) == "app"
-    assert ligar.preferencia_abrir(tmp_path / "nao-existe.json") == "app"
+    assert ligar.preferencia_abrir(arq) == "bloqueio"
+    assert ligar.preferencia_abrir(tmp_path / "nao-existe.json") == "bloqueio"
 
 
 def test_rota_abrir_ao_entrar():
@@ -476,7 +477,7 @@ def test_rota_abrir_ao_entrar():
 
     access.reset_for_tests(access.UNLOCKED)
     c = TestClient(main.app)
-    assert c.get("/api/setup/abrir-ao-entrar").json()["valor"] == "app"
+    assert c.get("/api/setup/abrir-ao-entrar").json()["valor"] == "bloqueio"  # V9.6.2
     assert c.post("/api/setup/abrir-ao-entrar", json={"valor": "nada"}).json()["valor"] == "nada"
     assert c.post("/api/setup/abrir-ao-entrar", json={"valor": "x"}).status_code == 400
     access.reset_for_tests(access.LOCKED)
@@ -525,8 +526,9 @@ def test_nao_abre_com_a_inicializacao_desativada_nem_sem_o_jarvis(tmp_path, monk
     assert abertos == []
 
 
-def test_ligar_ao_entrar_chama_a_abertura_so_no_logon(monkeypatch):
+def test_ligar_ao_entrar_chama_a_abertura_so_no_logon(monkeypatch, tmp_path):
     ligar = _ligar()
+    monkeypatch.setattr(ligar, "ENTRADA_MARCA", tmp_path / "entrada_windows.json")  # V9.6.2: fora do logs/ real
     chamadas = []
     monkeypatch.setattr(ligar, "abrir_ao_entrar", lambda chave, **k: chamadas.append(chave) or "app")
     monkeypatch.setattr(ligar, "start_hidden", lambda **kw: True)

@@ -10,6 +10,10 @@
 O JARVIS de sempre continua por trás (mesmos dados, voz e celular): o app é só a "casa" dele no Windows.
 V8.1.1: instalado pelo Gerar-App-Windows.bat como um atalho "JARVIS" que abre este arquivo com o pythonw.exe
 oficial (assinado). Antes era um JARVIS.exe do PyInstaller, que o McAfee acusava como vírus (falso positivo).
+V9.6.2 (pedido do usuário): "--bloqueio" (ao entrar no Windows, scripts/ligar_jarvis.py) abre também a janela grande,
+que mostra a tela de bloqueio (o backend sobe bloqueado). E o X da janela, que só esconde, não pode mais segurar o
+desligamento do Windows: com o PC desligando, a janela fecha de verdade. A fala "Sistema desligando, senhor" é do
+backend (backend/modules/ligar_desligar.py), com ou sem o app aberto.
 """
 from __future__ import annotations
 
@@ -430,6 +434,23 @@ def shape_window(window, radius: int) -> bool:
         return False
 
 
+def windows_desligando() -> bool:
+    """V9.6.2: o Windows está desligando ou reiniciando (GetSystemMetrics(SM_SHUTTINGDOWN))?"""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        return bool(ctypes.windll.user32.GetSystemMetrics(0x2000))
+    except Exception:  # noqa: BLE001 - sem como perguntar: segue o comportamento de sempre
+        return False
+
+
+def abrir_no_bloqueio(argv: list[str]) -> bool:
+    """V9.6.2: aberto ao entrar no Windows com a escolha "o app na tela de bloqueio"."""
+    return "--bloqueio" in argv
+
+
 def hotkey_spec(name: str) -> tuple[int, int]:
     """(modificadores, tecla) para o RegisterHotKey."""
     vk = VK.get(name, VK["PageDown"])
@@ -486,6 +507,11 @@ class Bridge:
     def on_main_closing(self):
         """X da janela: com a ilha ligada, só esconde (a ilha continua no topo). Devolver False cancela o fechamento."""
         if self._quitting or not self._island:
+            return True
+        if windows_desligando():
+            # V9.6.2: o Windows fecha as janelas ao desligar; cancelar aqui fazia o app "impedir o desligamento"
+            log.info("o Windows está desligando: fechando o app")
+            self._quitting = True
             return True
         threading.Thread(target=self.hide_main, daemon=True).start()
         return False
@@ -1062,6 +1088,13 @@ def show_running_app() -> bool:
         return False
 
 
+def _maximizar(window) -> None:
+    try:
+        window.maximize()
+    except Exception as exc:  # noqa: BLE001 - pywebview antigo: fica no tamanho padrão
+        log.info("não consegui maximizar a janela: %s", exc)
+
+
 def main() -> None:
     # V8.6.3: o fundo padrão do navegador embutido (WebView2) é BRANCO e aparecia nas pontas da pílula e em volta do
     # Pac-Man. Preto combina com tudo do app (e é o que fica por baixo das partes recortadas).
@@ -1098,11 +1131,17 @@ def main() -> None:
         bridge._panel = cfg["painel"]
     bridge._autohide = cfg.get("ocultar", True) is not False
     island_on = cfg.get("ligada", True)
+    bloqueio = abrir_no_bloqueio(sys.argv[1:])  # V9.6.2: ao entrar no Windows, a janela grande já na tela de bloqueio
+    bridge._main_shown = bloqueio or not island_on
     # V8.1.3: com a ilha ligada, a janela do JARVIS começa escondida e só aparece quando você clica na ilha
     bridge._main = webview.create_window("JARVIS", f"{FRONT}/?desk=1&app=windows", width=1280, height=820, min_size=(900, 600),
-                                        background_color="#0b0d12", js_api=bridge, text_select=True, hidden=island_on)
+                                        background_color="#0b0d12", js_api=bridge, text_select=True,
+                                        hidden=island_on and not bloqueio)
     bridge._main.events.closing += bridge.on_main_closing
     bridge._main.events.shown += lambda: set_window_icon("JARVIS")  # V9.5.9: ícone do JARVIS, não o do Python
+    if bloqueio:
+        log.info("aberto ao entrar no Windows: janela grande na tela de bloqueio")
+        bridge._main.events.shown += lambda: _maximizar(bridge._main)
     if island_on:  # começa escondida: congela as animações assim que a página carrega
         bridge._main.events.loaded += lambda: bridge._main_hidden_mark(not bridge._main_shown)
     if island_on:

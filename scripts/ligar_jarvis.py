@@ -21,6 +21,15 @@ V9.6.2 (pedido do usuário): ao entrar no Windows, depois que o JARVIS liga, abr
 janela de app do Edge/Chrome (sem barra de endereço) ou o app com a ilha (desktop/jarvis_desktop.py, que abre só a
 ilha). Não é um gatilho novo: só quem ligou o JARVIS ao entrar abre, uma vez por entrada (trava em
 %LOCALAPPDATA%\\JARVIS), e o próprio app tem trava de instância única.
+
+V9.6.2 (pedido do usuário: "quando eu ligar o PC, o app já abre no modo bloqueio e avisa que o sistema ligou"):
+  - nova escolha "bloqueio" (o padrão): o app abre com a janela grande já na tela de bloqueio (desktop/jarvis_desktop.py
+    --bloqueio), além da ilha;
+  - ao entrar no Windows, deixa a marca logs/entrada_windows.json ({"at", "chave", "via"}) antes de ligar o backend:
+    é por ela que o backend sabe que o PC acabou de ligar (bloqueia e fala "Sistema ligado, senhor"). Religadas
+    comuns (guardião, atualização, Iniciar manual, botão LIGAR do site) não passam por "--logon" e não deixam marca;
+  - pc_desligando(): o guardião e o ouvido não religam o JARVIS enquanto o Windows desliga (o backend grava
+    logs/desligando.flag ao receber o aviso do Windows; o próprio Windows também avisa, por SM_SHUTTINGDOWN).
 """
 from __future__ import annotations
 
@@ -193,17 +202,18 @@ SETTINGS = ROOT / "data" / "jarvis_settings.json"
 APP_PYW = ROOT / "desktop" / ".venv" / "Scripts" / "pythonw.exe"
 APP_SCRIPT = ROOT / "desktop" / "jarvis_desktop.py"
 CENTRAL_URL = "https://projeto-jarvis-ia.netlify.app/app/"
-ABRIR = ("nada", "central", "app")
+ABRIR = ("nada", "central", "app", "bloqueio")
+ABRIR_PADRAO = "bloqueio"  # V9.6.2: o app já na tela de bloqueio
 OPEN_WAIT_S = 180
 
 
 def preferencia_abrir(path: Path = SETTINGS) -> str:
-    """O que abrir ao entrar ("app" se não houver escolha ou o arquivo não der para ler)."""
+    """O que abrir ao entrar ("bloqueio" se não houver escolha ou o arquivo não der para ler)."""
     try:
         valor = json.loads(path.read_text(encoding="utf-8")).get("abrir_ao_entrar")
     except (OSError, ValueError, AttributeError):
-        return "app"
-    return valor if valor in ABRIR else "app"
+        return ABRIR_PADRAO
+    return valor if valor in ABRIR else ABRIR_PADRAO
 
 
 def navegador_app(env: Optional[dict] = None) -> Optional[Path]:
@@ -221,8 +231,9 @@ def comando_abrir(pref: str, app_pyw: Path = APP_PYW, navegador: Optional[Path] 
     """O comando (lista fixa, sem shell) para a escolha. Sem o app instalado, cai na central; sem navegador, None."""
     if pref == "nada":
         return None
-    if pref == "app" and app_pyw.is_file():
-        return [str(app_pyw), str(APP_SCRIPT)]
+    if pref in ("app", "bloqueio") and app_pyw.is_file():
+        # V9.6.2: "bloqueio" abre também a janela grande (a central sobe bloqueada; o backend garante)
+        return [str(app_pyw), str(APP_SCRIPT)] + (["--bloqueio"] if pref == "bloqueio" else [])
     if navegador:
         return [str(navegador), f"--app={CENTRAL_URL}"]
     return None
@@ -281,13 +292,85 @@ def abrir_ao_entrar(chave: str, pref: Optional[str] = None, up=None, popen=None,
         return "sem-programa"
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     (popen or subprocess.Popen)(cmd, cwd=str(ROOT), creationflags=flags, close_fds=True)  # noqa: S603 - lista fixa
-    log.info("Ao entrar no Windows: abri %s.", "o app com a ilha" if cmd[0].endswith("pythonw.exe") else "a central")
+    if not cmd[0].endswith("pythonw.exe"):
+        oque = "a central"
+    else:
+        oque = "o app na tela de bloqueio" if "--bloqueio" in cmd else "o app com a ilha"
+    log.info("Ao entrar no Windows: abri %s.", oque)
     return pref
 
 
 def chave_entrada(boot: Optional[float], logon: Optional[float]) -> str:
     """Identifica esta entrada no Windows (hora em que o explorer nasceu; senão, a do PC ligado)."""
     return str(int(logon or boot or time.time() // 3600))
+
+
+# --------------------------------------------------------------------------- V9.6.2: ligar e desligar o PC
+ENTRADA_MARCA = ROOT / "logs" / "entrada_windows.json"  # lida pelo backend (modules/ligar_desligar.py)
+DESLIGANDO_FLAG = ROOT / "logs" / "desligando.flag"  # gravada pelo backend quando o Windows avisa que vai desligar
+DESLIGANDO_VALE_S = 600
+
+
+def marcar_entrada(chave: str, via: str = "", path: Optional[Path] = None, now: Optional[float] = None) -> bool:
+    """Marca que o PC acabou de entrar no Windows. Uma vez por entrada: com a mesma chave, quem chega depois não
+    troca nada (nem o "via"). Devolve se gravou."""
+    path = path or ENTRADA_MARCA
+    try:
+        atual = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(atual, dict) and str(atual.get("chave")) == str(chave):
+            return False
+    except (OSError, ValueError):
+        pass  # sem marca (ou ilegível): grava uma nova
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"at": now if now is not None else time.time(), "chave": str(chave),
+                                   "via": via or "atalho"}), encoding="utf-8")
+        os.replace(tmp, path)
+        return True
+    except OSError as exc:
+        log.warning("Não consegui marcar a entrada no Windows (%s): sem o aviso de sistema ligado.", exc)
+        return False
+
+
+def _windows_desligando() -> bool:
+    """O próprio Windows diz que está desligando (GetSystemMetrics(SM_SHUTTINGDOWN))."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+
+        return bool(ctypes.windll.user32.GetSystemMetrics(0x2000))
+    except Exception:  # noqa: BLE001 - sem como perguntar: fica valendo a marca do backend
+        return False
+
+
+def _hora_que_ligou() -> Optional[float]:
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+
+        ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+        return time.time() - ctypes.windll.kernel32.GetTickCount64() / 1000
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def pc_desligando(now: Optional[float] = None, flag: Optional[Path] = None, boot: Optional[float] = None,
+                  sistema: Optional[bool] = None) -> bool:
+    """O PC está desligando? Nessa hora o guardião e o ouvido não religam o JARVIS. A marca do backend não vale se
+    é de uma ligada anterior do PC ou tem mais de 10 min (desligamento cancelado sem ninguém apagar)."""
+    if sistema if sistema is not None else _windows_desligando():
+        return True
+    try:
+        mtime = (flag or DESLIGANDO_FLAG).stat().st_mtime
+    except OSError:
+        return False
+    boot = boot if boot is not None else _hora_que_ligou()
+    if boot and mtime < boot:
+        return False
+    return 0 <= (now or time.time()) - mtime < DESLIGANDO_VALE_S
 
 
 def main(argv: list[str]) -> int:
@@ -313,6 +396,7 @@ def main(argv: list[str]) -> int:
             log.info("%s: o JARVIS já estava ligado ou ligando.", label)
             return 0
         log.warning("%s: ninguém ligou o JARVIS ao entrar no Windows; ligando por aqui.", label)
+        marcar_entrada(chave_entrada(boot, logon), via)  # V9.6.2: o backend avisa "sistema ligado" (pela reserva)
         if not start_hidden():
             return 1
         abrir_ao_entrar(chave_entrada(boot, logon))  # V9.6.2: quem ligou abre a escolha do usuário
@@ -321,6 +405,8 @@ def main(argv: list[str]) -> int:
     if mode == "atualizar":  # V9.5.3: botão ⟳ ATUALIZAR E LIGAR da central
         log.info("Atualizando e ligando o JARVIS (botão da central).")
         return 0 if start_hidden(mode="atualizar") else 1
+    if "--logon" in argv:
+        marcar_entrada(chave_entrada(boot, logon))  # V9.6.2: antes de ligar, para o backend ler ao subir
     if backend_up():
         log.info("O JARVIS já estava ligado.")
     else:

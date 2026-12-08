@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { APP_VERSION } from "../../utils/version.js";
 import { checkForUpdate, readUpdateResult, saveUpdateResult } from "../../utils/updateCheck.js";
-import { ABRIR_OPCOES, ABRIR_PADRAO, REFAZER_EVENTO } from "../../utils/primeiroUso.js";
+import { ABRIR_OPCOES, ABRIR_PADRAO, REFAZER_EVENTO, avisoLigado, usaApp } from "../../utils/primeiroUso.js";
 import { Note, SaveStatus, Section } from "./SettingsControls.jsx";
 
 const btn = "rounded border border-cyan-500/40 bg-black/30 px-3 py-1.5 text-xs text-cyan-100 hover:bg-cyan-500/20 disabled:opacity-40";
@@ -77,6 +77,19 @@ function StartupSettings({ api }) {
     }
   };
 
+  // V9.6.2: "Sistema ligado, senhor" ao entrar no Windows e "Sistema desligando, senhor" ao desligar
+  const toggleAvisar = async (avisar) => {
+    setMsg("");
+    setAbrir((a) => (a ? { ...a, avisar } : a));
+    try {
+      await api("/api/prefs", { method: "PATCH", body: JSON.stringify({ avisar_ligar_desligar: avisar }) });
+      setMsg(avisar ? "Pronto: o JARVIS avisa por voz quando o PC liga e quando desliga." : "O JARVIS não fala mais ao ligar e ao desligar o PC.");
+    } catch (err) {
+      setAbrir((a) => (a ? { ...a, avisar: !avisar } : a));
+      setMsg(err.message);
+    }
+  };
+
   const refazer = async () => {
     try {
       await api("/api/setup/refazer", { method: "POST", body: JSON.stringify({}) });
@@ -121,13 +134,22 @@ function StartupSettings({ api }) {
                 <input type="radio" name="abrir-ao-entrar" className="mt-0.5" checked={(abrir?.valor || ABRIR_PADRAO) === id}
                   disabled={!abrir || !auto?.enabled} onChange={() => escolherAbrir(id)} />
                 <span><b>{nome}.</b> {desc}
-                  {id === "app" && abrir && !abrir.app_instalado && <em className="block text-cyan-200/60">O app ainda não está neste PC (Gerar-App-Windows.bat ou o instalador): até lá, abre a central.</em>}
+                  {usaApp(id) && abrir && !abrir.app_instalado && <em className="block text-cyan-200/60">O app ainda não está neste PC (Gerar-App-Windows.bat ou o instalador): até lá, abre a central.</em>}
                 </span>
               </label>
             ))}
           </div>
           {!auto?.enabled && <em className="block text-cyan-200/60">Vale quando o JARVIS liga junto com o Windows.</em>}
         </div>
+        <label className={`${row}${!abrir ? " opacity-50" : ""}`}>
+          <input type="checkbox" className={box} checked={avisoLigado(abrir)} disabled={!abrir}
+            onChange={(e) => toggleAvisar(e.target.checked)} />
+          <span>
+            <b>Avisar por voz ao ligar e ao desligar.</b> Ao entrar no Windows, o JARVIS diz que o sistema ligou (com a
+            central bloqueada); ao desligar ou reiniciar o PC, diz "Sistema desligando, senhor" antes de sair, sem
+            atrasar o desligamento mais que uns 4 segundos.
+          </span>
+        </label>
         <label className={`${row}${onOpen === null ? " opacity-50" : ""}`}>
           <input type="checkbox" className={box} checked={!!onOpen} disabled={onOpen === null}
             onChange={(e) => toggleOnOpen(e.target.checked)} />

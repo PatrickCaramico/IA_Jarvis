@@ -20,6 +20,10 @@ estava subindo e ligava mais um guardião: 116 Iniciar em 50 min, até faltar me
   - as religadas ficam gravadas em logs/guardiao.religadas e valem para qualquer guardião (no máximo 3 em 10 min e 4
     por hora); passou disso, o guardião desiste, avisa (logs/guardiao.desistiu, que o backend mostra ao subir) e só
     volta a religar depois que o JARVIS responder de novo.
+V9.6.2: não religa enquanto o PC está desligando ou reiniciando. O backend cai junto com o Windows, e o guardião
+(que ainda não foi encerrado) via "o JARVIS parou de responder" e abria outro Iniciar no meio do desligamento. Agora
+confere ligar_jarvis.pc_desligando() (a marca logs/desligando.flag, gravada pelo backend quando o Windows avisa, e o
+próprio Windows, por SM_SHUTTINGDOWN).
 """
 from __future__ import annotations
 
@@ -72,10 +76,12 @@ class Guardian:
         recent = [t for t in self.revives if now - t < WINDOW_S]
         return len(self.revives) >= MAX_PER_HOUR or len(recent) >= MAX_IN_WINDOW
 
-    def should_revive(self, up: bool, now: float, starting_age: Optional[float]) -> bool:
+    def should_revive(self, up: bool, now: float, starting_age: Optional[float], shutting_down: bool = False) -> bool:
         if up:
             self.seen_up, self.down_since, self.gave_up = True, None, False
             return False
+        if shutting_down:
+            return False  # V9.6.2: o PC está desligando: o JARVIS caiu junto, de propósito
         if self.gave_up:
             return False  # V9.6.1: desistiu; só volta depois que o JARVIS responder (ou alguém ligar na mão)
         if not self.seen_up:
@@ -180,7 +186,7 @@ def _starting_age(now: float) -> Optional[float]:
 
 
 def main() -> int:
-    from ligar_jarvis import backend_up, start_hidden
+    from ligar_jarvis import backend_up, pc_desligando, start_hidden
 
     LOGS.mkdir(exist_ok=True)
     logging.basicConfig(filename=LOGS / "guardiao.log", level=logging.INFO, encoding="utf-8",
@@ -195,6 +201,7 @@ def main() -> int:
     except OSError:
         pass
     guardian = Guardian(history=HISTORY_PATH)
+    avisou_desligando = False
     log.info("Guardião ligado.")
     while True:
         now = time.time()
@@ -203,7 +210,11 @@ def main() -> int:
         except OSError:
             pass
         up = backend_up()
-        if guardian.should_revive(up, now, _starting_age(now)):
+        desligando = not up and pc_desligando(now)  # V9.6.2
+        if desligando and not avisou_desligando:
+            log.info("O PC está desligando: não religo o JARVIS.")
+        avisou_desligando = desligando
+        if guardian.should_revive(up, now, _starting_age(now), shutting_down=desligando):
             log.warning("O JARVIS parou de responder há %d s; ligando de novo.", DOWN_FOR_S)
             try:
                 start_hidden()
