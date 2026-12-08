@@ -476,6 +476,7 @@ class Bridge:
         self._pos = 0.5  # V8.4.1: onde fica a ilha (0..1 na largura da tela)
         self._panel = "medio"  # V8.5.0: tamanho do painel aberto
         self._chaser = None  # V8.6.0: janela do modo Pac-Man
+        self._live = False  # V9.6.2: True quando o laço do pywebview está rodando (main)
         self._main_shown = False  # V8.7.0
         self._autohide = True  # V8.7.0: a ilha fica escondida no topo e desce quando o mouse chega lá
         self._hidden = False
@@ -517,14 +518,23 @@ class Bridge:
         return False
 
     def quit(self) -> None:
-        """⏻ SAIR na ilha: fecha o app de vez (o JARVIS continua rodando no PC)."""
+        """⏻ SAIR na ilha: fecha o app de vez (o JARVIS continua rodando no PC).
+
+        V9.6.2: fecha também a janelinha escondida do Pac-Man. Antes ela ficava aberta, o pywebview não terminava e o
+        processo seguia vivo, sem janela nenhuma, segurando a trava de instância única: dali em diante, dois cliques
+        no atalho caíam em "o app já estava aberto" e nada aparecia (08/12, 08:11 e 11:21)."""
+        log.info("saindo do app (⏻)")
         self._quitting = True
-        for w in (self._island, self._main):
+        for w in (self._chaser, self._island, self._main):
             try:
                 if w:
                     w.destroy()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001 - segue fechando as outras; a rede de segurança abaixo garante a saída
+                log.info("não consegui fechar uma janela ao sair: %s", exc)
+        if self._live:  # só no app de verdade (nos testes não há laço do pywebview para encerrar)
+            t = threading.Timer(QUIT_GRACE_S, force_exit)
+            t.daemon = True  # saiu normalmente antes do prazo: o processo acaba e o timer vai junto
+            t.start()
 
     def log(self, msg: str) -> None:
         """A página da ilha registra problemas aqui (%APPDATA%\\JARVIS\\app.log)."""
@@ -1041,6 +1051,17 @@ def listen_hotkey(bridge: Bridge, name: str) -> None:
             bridge.talk()
 
 
+QUIT_GRACE_S = 5.0  # V9.6.2: depois do ⏻, se o app ainda não saiu (alguma janela presa), sai à força
+
+
+def force_exit() -> None:
+    """V9.6.2: o ⏻ fechou as janelas mas o processo não terminou: encerra de vez para soltar a trava de instância
+    única (senão o próximo clique no atalho não abre nada)."""
+    log.info("o app não terminou depois de sair: encerrando o processo")
+    logging.shutdown()
+    os._exit(0)
+
+
 MUTEX_NAME = r"Local\JARVIS.AppIlha"
 _mutex = None  # fica guardado enquanto o app roda (o Windows solta a trava quando o processo sai)
 
@@ -1078,8 +1099,9 @@ def show_running_app() -> bool:
 
         u = _user32()
         u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-        hwnd = u.FindWindowW(None, "JARVIS")
+        hwnd = u.FindWindowW(None, "JARVIS") or u.FindWindowW(None, ISLAND_TITLE)  # V9.6.2: sem a janela grande, a ilha
         if not hwnd:
+            log.info("o app aberto não tem janela para mostrar")  # V9.6.2: antes saía calado
             return False
         u.ShowWindow(hwnd, 9)  # SW_RESTORE (também mostra a janela escondida)
         return focus_window(int(hwnd))
@@ -1160,6 +1182,7 @@ def main() -> None:
     threading.Thread(target=listen_hotkey, args=(bridge, cfg.get("atalho", "PageDown")), daemon=True).start()
     threading.Thread(target=watch_self_update, args=(bridge,), daemon=True).start()  # V8.5.0
     os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
+    bridge._live = True  # V9.6.2: o ⏻ pode encerrar o processo se ele não terminar sozinho
     webview.start(private_mode=False, user_agent=USER_AGENT, storage_path=str(Path(os.getenv("APPDATA", ".")) / "JARVIS" / "webview"))
 
 
