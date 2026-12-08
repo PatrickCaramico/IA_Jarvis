@@ -248,6 +248,10 @@ focus.set_focus_announcer(announce)
 focus.set_ws_broadcaster(runtime.manager.broadcast)
 # frases fixas tocam do cache de voz, sem esperar nova síntese (otimização 4.2)
 tts_module.register_phrases([*FILLERS, LOCKED_ALERT, *sentinel.AWAKE_REPLIES])
+# V9.6.2: a resposta ao "Jarvis" sai na hora (cache), sem esperar a síntese
+from modules import palavra_jarvis as _palavra  # noqa: E402
+
+tts_module.register_phrases([*_palavra.GREETINGS, _palavra.LOCKED_PERSONAL_REPLY, _palavra.FACE_LOOK_REPLY])
 
 
 async def filler_loop(stop: asyncio.Event) -> None:

@@ -124,6 +124,13 @@ class PrefsRequest(BaseModel):
     # Modo Sentinela
     sentinel_enabled: bool | None = None
     hands_free_enabled: bool | None = None  # "Jarvis, ..." com a central aberta
+    # V9.6.2: o "microfone só no botão" das Configurações não estava aqui (o PATCH ignorava a chave em silêncio)
+    mic_push_to_talk: bool | None = None
+    mic_mode: str | None = None  # V9.6.2: "botao" | "palavra" | "sempre"
+    wake_sensitivity: str | None = None  # V9.6.2
+    wake_pause_meeting: bool | None = None  # V9.6.2
+    wake_pause_game: bool | None = None  # V9.6.2
+    wake_pause_recording: bool | None = None  # V9.6.2
     follow_up_enabled: bool | None = None   # conversa contínua
     sentinel_wake_words: list[str] | None = None
     sentinel_show_clock: bool | None = None
@@ -254,6 +261,9 @@ async def update_prefs(req: PrefsRequest) -> dict:
     error = prefs.validate_patch(patch)
     if error:
         raise HTTPException(status_code=400, detail=error)
+    from modules import palavra_jarvis
+
+    palavra_jarvis.sync_patch(patch)  # V9.6.2: mic_mode e mic_push_to_talk sempre combinando
     previous = prefs.get_all()
     updated = prefs.update(patch)
     if "fan_mode_enabled" in patch and bool(patch["fan_mode_enabled"]) != bool(previous.get("fan_mode_enabled")):

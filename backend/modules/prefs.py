@@ -94,6 +94,13 @@ _DEFAULTS: dict[str, Any] = {
     # fone Bluetooth vira "modo chamada" (música abafada/distorcida) e os outros sons abaixam. Ligado, nada fica
     # ouvindo sozinho: central, bloqueio, palmas, ouvido offline e Ouvinte de Palmas soltam o microfone.
     "mic_push_to_talk": True,
+    # V9.6.2: modo do microfone: "botao" | "palavra" (só quando chamar "Jarvis"; o ouvido offline escuta só a
+    # palavra, localmente) | "sempre". Vazio = segue o mic_push_to_talk antigo (modules/palavra_jarvis.mode).
+    "mic_mode": "",
+    "wake_sensitivity": "media",          # V9.6.2: "baixa" | "media" | "alta" (quão fácil o "Jarvis" aciona)
+    "wake_pause_meeting": False,          # V9.6.2: não aciona em reunião (Teams, Zoom, modo reunião)
+    "wake_pause_game": False,             # V9.6.2: não aciona com jogo em tela cheia
+    "wake_pause_recording": False,        # V9.6.2: não aciona gravando (OBS, modo gravar)
     "follow_up_enabled": True,            # conversa contínua: depois de responder, ouve a próxima pergunta
     "sentinel_wake_words": ["jarvis", "ei jarvis", "ta acordado"],
     "sentinel_show_clock": True,          # relógio e data discretos na tela bloqueada
@@ -134,6 +141,7 @@ PUBLIC_KEYS = {
     "audio_output_device", "voice_input_device",  # V6.5.8: botão de áudio do bloqueio
     "lock_mic_on",  # V6.5.20
     "mic_push_to_talk",  # V8.11: o ouvido offline e o Ouvinte de Palmas leem sem a chave
+    "mic_mode", "wake_sensitivity", "wake_pause_meeting", "wake_pause_game", "wake_pause_recording",  # V9.6.2
 }
 
 LOCK_CARD_KEYS = ("clock", "weather", "spotify", "fan_match", "water")
@@ -164,6 +172,11 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
     for key in bools:
         if key in patch and not isinstance(patch[key], bool):
             return f"{key} deve ser um booleano."
+    from modules import palavra_jarvis  # V9.6.2: modo do microfone e palavra "Jarvis"
+
+    wake_error = palavra_jarvis.validate(patch)
+    if wake_error:
+        return wake_error
     if "clap_sensitivity" in patch:
         v = patch["clap_sensitivity"]
         if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 10:

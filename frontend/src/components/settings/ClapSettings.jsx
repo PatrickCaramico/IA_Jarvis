@@ -29,7 +29,7 @@ export default function ClapSettings({ prefs, onPatch }) {
         <Toggle
           label="Bater 2 palmas para ativar"
           hint={prefs.mic_push_to_talk !== false
-            ? "Desligado enquanto “Microfone só quando eu apertar o botão” estiver ligado (aba Bloqueio › Modo Sentinela): as palmas precisam do microfone aberto o tempo todo."
+            ? "Só funciona com o modo do microfone “Sempre ligado” (aba Bloqueio › Modo Sentinela): as palmas precisam do microfone aberto o tempo todo."
             : "Na tela de bloqueio, 2 palmas iniciam o escaneamento facial. A palma nunca libera o JARVIS sozinha."}
           checked={prefs.clap_wake_enabled && prefs.mic_push_to_talk === false}
           disabled={prefs.mic_push_to_talk !== false}

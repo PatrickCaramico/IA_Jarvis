@@ -201,6 +201,9 @@ _PUBLIC_EXACT = {
     ("POST", "/api/guest/enter"),
     ("POST", "/api/guest/exit"),
     ("POST", "/api/chat"),            # quando restrito, só responde pedidos públicos (modules/sentinel.py)
+    ("GET", "/api/voice/wake/state"),  # V9.6.2: palavra "Jarvis": o ouvido lê modo e pausa (nada pessoal)
+    ("POST", "/api/voice/wake"),       # V9.6.2: "Às ordens, senhor." também com a central bloqueada
+    ("POST", "/api/voice/wake/end"),
     ("POST", "/api/cancel"),
     ("POST", "/api/speak"),
     ("GET", "/api/weather"),

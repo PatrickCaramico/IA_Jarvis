@@ -63,6 +63,12 @@ async def handle_restricted_turn(message: str) -> dict:
     """
     # V9.5.1: ainda falando a resposta anterior: corta e atende (como com a central aberta). Antes devolvia 409 e o
     # pedido do bloqueio sumia em silêncio ("abre o clima" logo depois de outra resposta não fazia nada).
+    # V9.6.2: "sim"/"não" à pergunta "Quer que eu confira seu rosto?" (pedido pessoal feito pela voz no bloqueio)
+    from modules import palavra_jarvis
+
+    face_turn = await palavra_jarvis.restricted_reply(message, quick_replies._norm(message))
+    if face_turn is not None:
+        return face_turn
     if session.busy and speech.only_speaking():
         await speech.interrupt()
     if session.busy:
@@ -85,6 +91,8 @@ async def handle_restricted_turn(message: str) -> dict:
         if wake_words is not None and ai_name and ai_name not in wake_words:
             wake_words = [*wake_words, ai_name]
         result = await sentinel.classify_and_answer(message, state, wake_words)
+        # V9.6.2: pedido pessoal pela voz (palavra "Jarvis"): pergunta se confere o rosto em vez de ligar a câmera
+        result = palavra_jarvis.adapt_locked_result(message, result)
     except Exception:  # noqa: BLE001
         session.busy = False
         log.exception("Falha ao responder no modo bloqueado")
@@ -105,7 +113,14 @@ async def handle_restricted_turn(message: str) -> dict:
             "access": state,
         }
     )
-    runtime.track(speech.speak(reply))
+    if result.get("action") == "face_now":  # V9.6.2: "Jarvis, desbloqueia" pela voz: escaneia já
+        async def scan_now() -> None:
+            await speech.speak(reply)
+            await palavra_jarvis.check_face_and_resume(None)
+
+        runtime.track(scan_now())
+    else:
+        runtime.track(speech.speak(reply))
     return {
         "status": "ok",
         "response": reply,
