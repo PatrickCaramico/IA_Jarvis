@@ -84,6 +84,7 @@ import ReactorStudio from "./components/ReactorStudio.jsx";
 import { applyScanStage } from "./utils/faceScanStage.js";
 import { recheckCloseMs } from "./utils/webcamMe.js"; // V9.6.2
 import { wakeListeningUntil } from "./utils/micMode.js"; // V9.6.2: "Jarvis" ouvido pelo ouvido do PC
+import { canReloadCentral, watchNewBuild } from "./utils/newBuild.js"; // V9.6.2: central pega a versão nova sozinha
 
 // Carregados sob demanda (otimização 4.2: pacote inicial menor)
 // V7: telas e janelas que nem sempre aparecem também saem do pacote inicial
@@ -2752,6 +2753,30 @@ export default function App() {
   useEffect(() => {
     document.title = tabTitle({ name: aiName, screen, state: jarvisState, listening, connected });
   }, [aiName, screen, jarvisState, listening, connected]);
+
+  // V9.6.2: a central pega a interface nova sozinha (antes só o Modo Desk e a ilha; ela ficava com a versão antiga
+  // até alguém apertar F5). Recarrega só quando não atrapalha (utils/newBuild.js: canReloadCentral).
+  const reloadCalmRef = useRef({});
+  reloadCalmRef.current = {
+    state: jarvisState,
+    listening,
+    windowOpen: Boolean(pdfWin || photoWin || holo || showSettings || agentsOpen || paletteOpen || ideasOpen || notesOpen),
+  };
+  useEffect(() => {
+    let lastInput = Date.now();
+    const touched = () => { lastInput = Date.now(); };
+    const events = ["pointerdown", "keydown", "wheel", "touchstart"];
+    events.forEach((e) => window.addEventListener(e, touched, { passive: true }));
+    const stopWatch = watchNewBuild(() => {
+      const el = document.activeElement;
+      const typing = Boolean(el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && el.value);
+      return canReloadCentral({ ...reloadCalmRef.current, hidden: document.hidden, typing, idleMs: Date.now() - lastInput });
+    });
+    return () => {
+      stopWatch();
+      events.forEach((e) => window.removeEventListener(e, touched));
+    };
+  }, []);
 
   // V4.2.2: ao voltar para a tela de bloqueio, o microfone recomeçava sempre silenciado.
   // V6.5.20: agora lembra a última escolha (P ou clique): ligado fica ligado nos próximos bloqueios.
