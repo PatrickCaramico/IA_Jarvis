@@ -10,13 +10,24 @@ export const PASSOS = [
   { id: "celular", titulo: "Celular" },
 ];
 
-// Ao entrar no Windows, abrir (pedido do usuário; o padrão é o app com a ilha)
+// Ao entrar no Windows, abrir (pedido do usuário). V9.6.2: o padrão virou o app já na tela de bloqueio
 export const ABRIR_OPCOES = [
+  ["bloqueio", "O app na tela de bloqueio", "A janela do JARVIS abre bloqueada, pronta para o seu rosto, e a ilha fica no topo."],
   ["app", "O app com a ilha", "Só a ilha no topo da tela; a janela grande abre quando você clica nela."],
   ["central", "A central", "Numa janela própria do Edge ou do Chrome, sem barra de endereço."],
   ["nada", "Nada", "O JARVIS liga em segundo plano e fica quieto até você chamar."],
 ];
-export const ABRIR_PADRAO = "app";
+export const ABRIR_PADRAO = "bloqueio";
+
+// V9.6.2: as duas opções abrem o app; sem ele instalado, abre a central (que também mostra o bloqueio)
+export function usaApp(id) {
+  return id === "app" || id === "bloqueio";
+}
+
+// V9.6.2: o interruptor "Avisar por voz ao ligar e ao desligar" (ligado se o PC não disser o contrário)
+export function avisoLigado(st) {
+  return !st || st.avisar !== false;
+}
 
 // O mesmo começo de chave que o PC confere (backend/modules/brain_keys.py)
 const PREFIXOS = { groq: "gsk_", gemini: "AIza", openai: "sk-", anthropic: "sk-ant-" };

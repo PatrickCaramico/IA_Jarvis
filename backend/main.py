@@ -93,6 +93,10 @@ async def lifespan(app: FastAPI):
     from modules import always_on
 
     runtime.track_service(always_on.always_on_loop())  # V8.12.3: liga com o Windows, PC acordado e guardião
+    from modules import ligar_desligar
+
+    # V9.6.2: "Sistema ligado, senhor" (só ao entrar no Windows, com a central bloqueada) e a despedida ao desligar
+    runtime.track_service(ligar_desligar.servico())
 
     async def back_to_normal_priority() -> None:  # V8.7.2: depois de ligado, o JARVIS volta à prioridade normal
         await asyncio.sleep(60)

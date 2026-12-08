@@ -59,6 +59,9 @@ _WRITABLE = (
     ("saude", "_PATH", "saude.json"),  # V9.6.2: Saúde do JARVIS (resumo diário)
     ("saude", "LOGS", "logs"),  # V9.6.2: os testes nunca leem os registros de verdade (ligar, guardião, jarvis.log)
     ("perfil_vivo", "_PATH", "perfil_vivo.json"),  # V9.6.2: perfil vivo e memória proativa
+    ("ligar_desligar", "_PATH", "ligar_desligar.json"),  # V9.6.2: aviso de sistema ligado / desligando
+    ("ligar_desligar", "AUDIO_DIR", "voz_ligar_desligar"),
+    ("ligar_desligar", "LOGS", "logs"),  # marca da entrada no Windows e do desligamento
 )
 # V8.11: arquivos das Skills (módulo completo, em backend/skills/)
 _WRITABLE_SKILLS = (
@@ -164,6 +167,20 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     ligar = sys.modules.get("ligar_jarvis")
     if ligar is not None and hasattr(ligar, "abrir_ao_entrar"):
         monkeypatch.setattr(ligar, "abrir_ao_entrar", lambda *a, **k: "teste")
+    if ligar is not None and hasattr(ligar, "ENTRADA_MARCA"):
+        # V9.6.2: a marca da entrada no Windows e a do desligamento ficam na pasta temporária
+        monkeypatch.setattr(ligar, "ENTRADA_MARCA", base / "logs" / "entrada_windows.json")
+        monkeypatch.setattr(ligar, "DESLIGANDO_FLAG", base / "logs" / "desligando.flag")
+    from modules import ligar_desligar
+
+    ligar_desligar.reset_for_tests()
+    # V9.6.2: testes que sobem o lifespan nunca criam a janela de aviso de desligamento de verdade
+    monkeypatch.setattr(ligar_desligar, "_janela_de_aviso", lambda despedida: None)
+
+    async def _sem_servico() -> None:  # nem fala, nem gera a voz da despedida pela internet nos testes do lifespan
+        return None
+
+    monkeypatch.setattr(ligar_desligar, "servico", _sem_servico)
     env_antes = {n: os.environ.get(n) for n in cofre.NOMES}
     yield
     for nome, valor in env_antes.items():

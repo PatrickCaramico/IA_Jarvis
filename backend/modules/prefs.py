@@ -48,7 +48,10 @@ _DEFAULTS: dict[str, Any] = {
     "skills_disabled": [],                # V8.11: Skills desligadas pelo usuário (nomes)
     "always_on": True,                    # V8.12.3: sempre ligado (liga com o Windows e religa o guardião)
     "keep_awake": True,                   # V8.12.3: na tomada, o PC não suspende por inatividade (a tela apaga)
-    "abrir_ao_entrar": "app",             # V9.6.2: ao entrar no Windows, abrir "nada" | "central" | "app" (a ilha)
+    "abrir_ao_entrar": "bloqueio",        # V9.6.2: ao entrar no Windows, abrir "nada" | "central" | "app" (a ilha) |
+                                          # "bloqueio" (o app na tela de bloqueio; padrão desde o pedido do usuário)
+    "abrir_bloqueio_migrado": False,      # V9.6.2: o antigo padrão "app" já passou para "bloqueio" (uma vez só)
+    "avisar_ligar_desligar": True,        # V9.6.2: "Sistema ligado, senhor" ao entrar e "Sistema desligando" ao desligar
     "news_notify_enabled": True,          # V6.5: manchetes novas dos temas viram aviso no celular
     "audio_output_device": "",            # V6.5.8: caixa de som da voz no PC ("" = padrão do Windows)
     "voice_input_device": "",             # V6.5.8: microfone do ouvido offline ("" = padrão do Windows)
@@ -156,6 +159,7 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
         "camera_guard_enabled", "camera_guard_auto_lock", "camera_guard_lock_windows", "usb_alert_enabled",
         "auto_optimize_enabled",  # V9.3
         "lock_avatar_enabled",  # V9.4
+        "avisar_ligar_desligar",  # V9.6.2
     )
     for key in bools:
         if key in patch and not isinstance(patch[key], bool):

@@ -35,8 +35,10 @@ PASSOS = (
 )
 ESTADOS = ("feito", "pulado", "pendente")
 # V9.6.2 (pedido do usuário): o que abre ao entrar no Windows, depois que o JARVIS liga (scripts/ligar_jarvis.py)
-ABRIR_OPCOES = {"nada": "Nada (o JARVIS liga em segundo plano)", "central": "A central, numa janela sem barra",
-                "app": "O app com a ilha (recomendado)"}
+# V9.6.2: "bloqueio" (o app já na tela de bloqueio, com a ilha) virou o padrão, a pedido do usuário
+ABRIR_OPCOES = {"bloqueio": "O app na tela de bloqueio (recomendado)", "app": "O app só com a ilha",
+                "central": "A central, numa janela sem barra", "nada": "Nada (o JARVIS liga em segundo plano)"}
+ABRIR_PADRAO = "bloqueio"
 APP_PYW = settings.BASE_DIR / "desktop" / ".venv" / "Scripts" / "pythonw.exe"
 TESTE_TIMEOUT_S = 10
 
@@ -158,9 +160,11 @@ def abrir_ao_entrar() -> dict:
     """V9.6.2: a opção "Ao entrar no Windows, abrir" e se o app com a ilha está instalado neste PC."""
     from modules import prefs
 
-    valor = str(prefs.get_all().get("abrir_ao_entrar") or "app")
-    return {"valor": valor if valor in ABRIR_OPCOES else "app", "opcoes": ABRIR_OPCOES,
-            "app_instalado": APP_PYW.is_file()}
+    p = prefs.get_all()
+    valor = str(p.get("abrir_ao_entrar") or ABRIR_PADRAO)
+    return {"valor": valor if valor in ABRIR_OPCOES else ABRIR_PADRAO, "opcoes": ABRIR_OPCOES,
+            "app_instalado": APP_PYW.is_file(),
+            "avisar": p.get("avisar_ligar_desligar", True) is not False}  # V9.6.2: voz ao ligar e ao desligar
 
 
 def salvar_abrir_ao_entrar(valor: str) -> dict:

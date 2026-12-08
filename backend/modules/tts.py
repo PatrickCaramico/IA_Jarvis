@@ -437,6 +437,21 @@ async def _synthesize_remote(text: str, path: str, volume: str) -> None:
             await asyncio.sleep(RETRY_DELAYS[attempt])
 
 
+async def render_file(text: str, path: str, volume: str = "+0%") -> str:
+    """V9.6.2: grava a fala num arquivo para tocar depois (a despedida do desligamento, quando a rede pode já ter
+    caído). Volume fixo (não o da noite) e, sem a voz da Microsoft, a do Windows. Devolve "voz" ou "reserva"."""
+    try:
+        await _synthesize_remote(text, path, volume)
+        return "voz"
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - cai na voz do Windows; se ela também falhar, quem chamou fica sabendo
+        if not await asyncio.to_thread(synthesize_offline, text, path):
+            raise
+        log.warning("Voz da Microsoft indisponível ao preparar um áudio (%s); usei a voz do Windows.", str(exc)[:80])
+        return "reserva"
+
+
 async def generate_and_play_speech(
     text: str,
     on_playback_start: Optional[Callable[[], Awaitable[None]]] = None,

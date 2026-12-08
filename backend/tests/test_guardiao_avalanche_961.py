@@ -92,6 +92,7 @@ DRIVER = textwrap.dedent('''
             f.write("x\\n")
         return True
     fake.start_hidden = start_hidden
+    fake.pc_desligando = lambda now=None: False  # V9.6.2: o PC não está desligando
     sys.modules["ligar_jarvis"] = fake
     import guardiao as g
     g.LOGS = tmp

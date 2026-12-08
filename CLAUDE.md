@@ -59,7 +59,10 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   estiver desativado), e o `ligar_jarvis.py` anota tudo também em `%LOCALAPPDATA%\JARVIS\ligar.log`, fora do OneDrive.
   V9.6.2: os gatilhos abrem o `pythonw.exe` do Python instalado (fora do OneDrive; em 02/12 o Windows não abriu os que
   apontavam para o do venv) e há um terceiro, a tarefa agendada "JARVIS - ligar ao entrar no Windows" (`--via tarefa`).
-  Nos testes, o `conftest` troca a tarefa e o registro por falsos e manda o `LOCALAPPDATA` para a pasta temporária. Mudou o `.bat`? Mantenha CRLF (há teste) e não use `echo texto%var%> arquivo` (vira `2>`).
+  Nos testes, o `conftest` troca a tarefa e o registro por falsos e manda o `LOCALAPPDATA` para a pasta temporária. Mudou o `.bat`? Mantenha CRLF (há teste) e não use `echo texto%var%> arquivo` (vira `2>`). V9.6.2 (ligar/desligar o PC): só o
+  `ligar_jarvis.py --logon` deixa `logs/entrada_windows.json`; o backend (`modules/ligar_desligar.py`) lê, bloqueia a
+  central e fala uma vez por entrada. Ao desligar, uma janela invisível do backend recebe `WM_QUERYENDSESSION`, grava
+  `logs/desligando.flag` (guardião e ouvido não religam: `ligar_jarvis.pc_desligando()`) e toca o áudio já pronto.
 - `core/safe_io.py`: gravação segura; **`read_json`/`write_json`** (cache por data/tamanho, atômico, guarda cópia
   de arquivo corrompido).
 

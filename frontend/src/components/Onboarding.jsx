@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { API_URL } from "../utils/api.js";
 import { VOICE_SAMPLE, VOICE_STYLES } from "../utils/voiceStyles.js";
-import { ABRIR_OPCOES, PASSOS, firstPending, keyHint, progress, summary } from "../utils/primeiroUso.js";
+import { ABRIR_OPCOES, ABRIR_PADRAO, PASSOS, firstPending, keyHint, progress, summary, usaApp } from "../utils/primeiroUso.js";
 
 // V9.6.2: primeiro uso guiado. Antes era uma apresentação de 3 telas que não gravava nada (nome "Patrick" fixo);
 // agora cada passo grava de verdade no PC (/api/setup/*), pode ser pulado e refeito em Configurações › Inicialização.
@@ -176,7 +176,7 @@ function Passo3({ api, st, onSaved }) {
 function Passo4({ api, st, reload }) {
   const [msg, setMsg] = useState("");
   const [auto, setAuto] = useState(null);
-  const [abrir, setAbrir] = useState(st?.abrir_ao_entrar?.valor || "app");
+  const [abrir, setAbrir] = useState(st?.abrir_ao_entrar?.valor || ABRIR_PADRAO);
   const [app, setApp] = useState({ servico: "", id: "", segredo: "" });
   useEffect(() => { api("/api/system/autostart").then(setAuto).catch(() => setAuto(null)); }, [api]);
   const integ = st?.integracoes || {};
@@ -250,7 +250,7 @@ function Passo4({ api, st, reload }) {
             <label key={id} className="flex items-start gap-2 py-0.5">
               <input type="radio" name="pu-abrir" checked={abrir === id} disabled={!auto?.enabled} onChange={() => escolherAbrir(id)} />
               <span><b>{nome}</b> <span className="opacity-70">{desc}</span>
-                {id === "app" && st?.abrir_ao_entrar && !st.abrir_ao_entrar.app_instalado && <em className="block text-amber-200/80">O app ainda não está neste PC: até lá, abre a central.</em>}
+                {usaApp(id) && st?.abrir_ao_entrar && !st.abrir_ao_entrar.app_instalado && <em className="block text-amber-200/80">O app ainda não está neste PC: até lá, abre a central.</em>}
               </span>
             </label>
           ))}

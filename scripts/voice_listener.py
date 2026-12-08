@@ -299,6 +299,18 @@ def revive_backend() -> None:
     subprocess.Popen(command, cwd=str(ROOT), creationflags=flags, close_fds=True)  # noqa: S603
 
 
+def pc_shutting_down() -> bool:
+    """V9.6.2: o PC está desligando (scripts/ligar_jarvis.py: marca do backend e o próprio Windows)? Aí não religa."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from ligar_jarvis import pc_desligando
+
+        return pc_desligando()
+    except Exception:  # noqa: BLE001 - sem como saber: segue a regra de antes
+        log.debug("Não consegui saber se o PC está desligando", exc_info=True)
+        return False
+
+
 def guardian_alive() -> bool:
     try:
         return time.time() - (ROOT / "logs" / "guardiao.beat").stat().st_mtime < 60
@@ -362,7 +374,8 @@ class Gate:
             else:
                 self.down_since = self.down_since or now
                 # V8.11: com o guardião vivo (scripts/guardiao.py), é ele quem religa (os dois juntos brigavam)
-                if should_revive(self.down_since, now, self.last_revive, self.seen_up) and not guardian_alive():
+                if should_revive(self.down_since, now, self.last_revive, self.seen_up) and not guardian_alive() \
+                        and not pc_shutting_down():
                     self.last_revive = now
                     try:
                         revive_backend()

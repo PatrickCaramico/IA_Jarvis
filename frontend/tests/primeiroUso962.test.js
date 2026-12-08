@@ -38,11 +38,12 @@ test("a chave nunca aparece inteira", () => {
   assert.equal(maskKey("123"), "•••");
 });
 
-test("ao entrar no Windows: nada, a central ou o app com a ilha (padrão: o app)", () => {
-  assert.deepEqual(ABRIR_OPCOES.map(([id]) => id), ["app", "central", "nada"]);
-  assert.equal(ABRIR_PADRAO, "app");
+test("ao entrar no Windows: o app no bloqueio, o app com a ilha, a central ou nada (V9.6.2: padrão = bloqueio)", () => {
+  assert.deepEqual(ABRIR_OPCOES.map(([id]) => id), ["bloqueio", "app", "central", "nada"]);
+  assert.equal(ABRIR_PADRAO, "bloqueio");
   assert.equal(abrirLabel("central"), "A central");
-  assert.equal(abrirLabel("qualquer"), "O app com a ilha");
+  assert.equal(abrirLabel("app"), "O app com a ilha");
+  assert.equal(abrirLabel("qualquer"), "O app na tela de bloqueio");
 });
 
 test("resumo do fim: o que foi feito e o que ficou para depois", () => {
