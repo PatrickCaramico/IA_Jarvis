@@ -144,6 +144,7 @@ def state() -> dict:
         "pagina": _doc["pagina"],
         "lendo": reading(),
         "com_texto": sum(1 for p in _doc["paginas"] if p),
+        "livro_id": _doc.get("livro_id"),  # V9.6.2: já está na biblioteca
     }
 
 
@@ -178,9 +179,56 @@ async def open_pdf(name: str, data: bytes) -> dict:
     await stop()
     _forget_summary()
     _doc.clear()
-    _doc.update({"nome": short_name(name), "paginas": pages, "pagina": 1, "parte": 0})
+    # V9.6.2 (biblioteca): os bytes ficam na memória para "guarda na biblioteca"; já guardado = livro_id
+    from modules import biblioteca_pdf
+
+    saved = await asyncio.to_thread(biblioteca_pdf.get_book, biblioteca_pdf.book_id_for(data))
+    _doc.update({"nome": saved["nome"] if saved else short_name(name), "paginas": pages, "pagina": 1, "parte": 0,
+                 "dados": data, "livro_id": saved["id"] if saved else None})
     log.info("PDF aberto: %s (%d páginas, %d com texto)", _doc["nome"], len(pages), sum(1 for p in pages if p))
     return state()
+
+
+async def open_saved(book_id: str, page: int = 1) -> dict:
+    """V9.6.2: abre um livro da biblioteca (sem ler o PDF de novo: o texto já está no índice). Levanta PdfError."""
+    from modules import biblioteca_pdf
+
+    book = await asyncio.to_thread(biblioteca_pdf.get_book, book_id)
+    path = await asyncio.to_thread(biblioteca_pdf.book_file, book_id)
+    if not book or not path:
+        raise PdfError("Esse livro não está mais na biblioteca, senhor.")
+    if _doc.get("livro_id") != book_id:
+        pages = await asyncio.to_thread(biblioteca_pdf.book_pages, book_id)
+        data = await asyncio.to_thread(path.read_bytes)
+        await stop()
+        _forget_summary()
+        _doc.clear()
+        _doc.update({"nome": book["nome"], "paginas": pages, "pagina": 1, "parte": 0, "dados": data, "livro_id": book_id})
+    if 1 <= page <= len(_doc["paginas"]) and not reading():
+        _doc["pagina"], _doc["parte"] = page, 0
+    return state()
+
+
+async def save_to_library() -> tuple[dict, bool]:
+    """V9.6.2: guarda o PDF aberto na biblioteca. (livro, novo?). Levanta PdfError / LibraryError."""
+    from modules import biblioteca_pdf
+
+    if not is_open() or not _doc.get("dados"):
+        raise PdfError("Nenhum PDF aberto para guardar, senhor.")
+    book, new = await asyncio.to_thread(biblioteca_pdf.add_book, _doc["nome"], _doc["dados"], list(_doc["paginas"]))
+    _doc["livro_id"] = book["id"]
+    await runtime.manager.broadcast({"type": "biblioteca_mudou", "livro_id": book["id"]})
+    return book, new
+
+
+def location() -> Optional[dict]:
+    """V9.6.2: onde o senhor está no PDF aberto ({livro_id, nome, pagina, trecho}), para o "marca isso"."""
+    if not is_open():
+        return None
+    page = max(1, min(len(_doc["paginas"]), _doc["pagina"]))
+    parts = split_parts(page_text(page))
+    quote = parts[min(_doc.get("parte", 0), len(parts) - 1)] if parts and reading() else ""
+    return {"livro_id": _doc.get("livro_id"), "nome": _doc["nome"], "pagina": page, "trecho": quote}
 
 
 async def close_pdf() -> None:
@@ -336,10 +384,17 @@ async def _read_loop() -> None:
         # V9.6.2: no fim, o resumo com os principais assuntos (preparado durante a leitura); a tela mostra os assuntos
         await _event("resumindo")
         result = await summary()
+        # V9.6.2 (biblioteca): ainda não guardado -> oferece guardar ("sim" guarda; depois dá para perguntar sobre ele)
+        offer = ""
+        if not _doc.get("livro_id") and _doc.get("dados"):
+            from core import confirm
+
+            confirm.offer("skill", {"name": "guardar_pdf", "args": {}})
+            offer = " Quer que eu guarde na biblioteca para consultar depois?"
         if result and result["resumo"]:
-            await _speak(f"Terminei o documento, senhor. Em resumo: {result['resumo']} Os principais assuntos estão na tela.")
+            await _speak(f"Terminei o documento, senhor. Em resumo: {result['resumo']} Os principais assuntos estão na tela.{offer}")
         else:
-            await _speak("Terminei o documento, senhor.")
+            await _speak(f"Terminei o documento, senhor.{offer}")
     except asyncio.CancelledError:
         status = "parado"
         raise

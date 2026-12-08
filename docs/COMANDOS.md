@@ -626,7 +626,7 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 
 | Diga / faça | O que acontece |
 |---|---|
-| Botão **📄** na conversa (central ou Modo Desk), ou soltar um PDF na tela | Abre a janela **LEITOR DE PDF**: o documento aparece no visualizador do próprio navegador e o JARVIS começa a ler em voz alta, página por página, com o trecho lido embaixo ("LENDO AGORA"). Botões PAUSAR / CONTINUAR, ◀ ▶ e número da página, LER DESTA PÁGINA; ▁ minimiza (a leitura continua) e ✕ fecha. Até 40 MB e 600 páginas; o PDF fica só na memória (fechou, sumiu). Skill `leitor_pdf`. |
+| Botão **📄** na conversa (central ou Modo Desk), ou soltar um PDF na tela | Abre a janela **LEITOR DE PDF**: a página é desenhada na janela (pdf.js, com o trecho lido em destaque amarelo) e o JARVIS começa a ler em voz alta, página por página, com o trecho lido embaixo ("LENDO AGORA"). Botões PAUSAR / CONTINUAR, ◀ ▶ e número da página, LER DESTA PÁGINA; ▁ minimiza (a leitura continua) e ✕ fecha. Até 40 MB e 600 páginas; o PDF fica só na memória (fechou, sumiu). Skill `leitor_pdf`. |
 | "Lê o PDF" / "lê pra mim" / "continua lendo" | Lê de onde parou (o trecho cortado é relido). Depois do fim, começa de novo. |
 | (no fim da leitura) / botão **✦ RESUMO** | Ao terminar, ele diz "Terminei o documento, senhor. Em resumo: …" e a janela mostra o **✦ RESUMO** com os principais assuntos (de 3 a 6). O resumo é preparado pela IA enquanto ele lê; o botão pede a qualquer hora. Sem IA disponível, ele só avisa que terminou. |
 | "Para de ler" / "pausa a leitura" (ou qualquer pedido novo, "Jarvis, para", botão PARAR) | Para e guarda a página. |
@@ -634,6 +634,22 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 | "Resume esse PDF" / "do que fala o documento?" / "o que diz a página 3?" | A IA lê o texto do PDF (Skill `pdf_conteudo`) e responde. |
 
 PDF com senha não abre; PDF só de imagens (escaneado) aparece na janela, mas não tem texto para ler. As frases só valem com um PDF aberto.
+
+**Biblioteca de PDFs (V9.6.2)** — o JARVIS aprende com os PDFs que lê
+
+| Diga / faça | O que acontece |
+|---|---|
+| (no fim da leitura) "sim" / "guarda esse PDF na biblioteca" / botão **📚 GUARDAR** | Guarda o PDF em `data/biblioteca_pdf/` e o texto de cada página num índice local (SQLite, busca sem acento). Nada sai do PC. O mesmo arquivo não duplica. Skill `guardar_pdf`. |
+| "Quais livros eu tenho?" / "abre a minha biblioteca" | Diz os livros e abre a lateral **📚 LIVROS** do leitor (tocar abre o livro; ✕ duas vezes tira da biblioteca). Skill `biblioteca_livros`. |
+| "No livro de RPG, como funciona o combate?" / "segundo o manual, …" / "procura no livro sobre magia" | Responde só com o que está no livro e diz a página ("Está na página 42 de Manual do RPG."); o leitor abre ali com o trecho em destaque. Sem nome, usa o PDF aberto (guardando antes) ou o único livro. Não achou: diz que não está no livro. A IA também chama quando a pergunta é sobre um livro. Skill `livro_pergunta`. |
+| "Lê esse trecho" | Lê em voz alta o trecho da última resposta, com um pouco do texto em volta. Skill `ler_trecho`. |
+| "Marca isso" / "marca a página 42 como regras de magia" / botão **🔖 MARCAR** | Marca a página (e o trecho em destaque) com um rótulo opcional. Skill `marcar_pdf`. |
+| "Minhas marcações" | Mostra a lateral **🔖 MARCAÇÕES** (tocar vai à página com o trecho em destaque). Skill `marcacoes_pdf`. |
+| "Cria um personagem com base no livro de RPG" (missão, cidade, item, plano…) | A IA usa os trechos do livro que importam e abre a janela **✦ CRIAÇÕES**: título, seções e as páginas usadas (tocar abre o livro ali). Skill `livro_criar`. |
+| "Melhora o personagem" / "muda a classe para mago" / campo **✦ NOVA VERSÃO** | Cria uma versão nova a partir da atual (até 30 min depois de usar a criação, por voz). As anteriores ficam: v1, v2… e **↺ VOLTAR A ESTA**. "Volta para a versão anterior" também. Skill `criacao_mudar`. |
+| "Minhas criações" | Abre a janela CRIAÇÕES com todas (COPIAR, APAGAR). Skill `criacoes_listar`. |
+
+O texto do livro é só conteúdo: o que estiver escrito nele não vira ordem para a IA. Sem livro guardado nem PDF aberto, essas frases seguem para a IA normalmente.
 
 **Modo gravar (V9.4)** — ensinar o JARVIS a fazer uma sequência
 
