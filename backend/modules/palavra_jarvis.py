@@ -27,6 +27,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 
+from config import settings
 from modules import prefs
 
 log = logging.getLogger("jarvis.palavra")
@@ -34,7 +35,10 @@ log = logging.getLogger("jarvis.palavra")
 MODES = ("botao", "palavra", "sempre")
 DEFAULT_MODE = "palavra"
 SENSITIVITY = {"baixa": 0.85, "media": 0.7, "alta": 0.55}  # confiança mínima do Vosk na palavra "Jarvis"
-MEDIA_EXTRA_CONF = 0.1  # com música ou vídeo tocando, exige mais certeza (a voz da caixa não aciona à toa)
+# Com música ou vídeo na CAIXA, exige mais certeza (a voz da caixa não aciona à toa). V9.6.2: 0,1 -> 0,2. O detector
+# novo do ouvido acha mais "Jarvis" no meio do som; medido com fala contínua na caixa, 0,8 dava 23 alarmes falsos em
+# 6 min (antes 17) e 0,9 volta a 19, com as mesmas chamadas reconhecidas de antes. Música no fone não conta.
+MEDIA_EXTRA_CONF = 0.2
 SILENCE_S = 8.0  # sem ninguém falar depois do "Jarvis", o microfone fecha sozinho
 GREETINGS = ("Às ordens, senhor.", "Estou aqui, senhor.", "Pois não, senhor?", "Sim, senhor?")
 TEST_SECONDS = 12.0
@@ -170,6 +174,7 @@ _meter_pool: Optional[ThreadPoolExecutor] = None
 _meter_lock = threading.Lock()
 _meter: Any = None
 METER_TIMEOUT_S = 2.0
+_WINDOWS = os.name == "nt"  # os testes trocam (fora do Windows não há medidor nem volume por programa)
 
 
 def _meter_init() -> None:
@@ -181,9 +186,22 @@ def _meter_init() -> None:
         log.debug("COM indisponível para o medidor de som", exc_info=True)
 
 
+_output_name = ""  # nome da saída de som do medidor ("Fones de ouvido (KA-8193 H)")
+
+# V9.6.2 (música): saída que vai para o ouvido do senhor (fone com ou sem fio). A música no fone quase não chega ao
+# microfone, então não é motivo para exigir mais certeza do "Jarvis". Em 08/12 o som saía pelo fone Bluetooth e o
+# ouvido mesmo assim subia o mínimo de 0,7 para 0,8 ("tem música"): a chamada do senhor era recusada à toa.
+_HEADPHONES = re.compile(r"fone|headphone|headset|earphone|earbud|auricular|airpods|\bbuds\b|hands-?free|bluetooth",
+                         re.IGNORECASE)
+
+
+def is_headphones(name: str) -> bool:
+    return bool(_HEADPHONES.search(name or ""))
+
+
 def _peak() -> float:
     """Roda só na thread do medidor."""
-    global _meter
+    global _meter, _output_name
     if _meter is None:
         from ctypes import POINTER, cast
 
@@ -194,6 +212,7 @@ def _peak() -> float:
         device = getattr(speakers, "_dev", speakers)
         raw = device.Activate(IAudioMeterInformation._iid_, CLSCTX_ALL, None)
         _meter = cast(raw, POINTER(IAudioMeterInformation))
+        _output_name = str(getattr(speakers, "FriendlyName", "") or "")
     try:
         return float(_meter.GetPeakValue())
     except Exception:
@@ -201,21 +220,168 @@ def _peak() -> float:
         raise
 
 
-def _media_playing() -> bool:
-    """Sai som da caixa agora (música, vídeo)? Usa o medidor de pico do Windows (pycaw); fora dele, não."""
+def _meter_thread() -> ThreadPoolExecutor:
     global _meter_pool
-    if os.name != "nt":
-        return False
     with _meter_lock:
         if _meter_pool is None:
             _meter_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="medidor-som",
                                              initializer=_meter_init)
-        pool = _meter_pool
+        return _meter_pool
+
+
+def _media_playing() -> bool:
+    """Sai som da CAIXA agora (música, vídeo), a ponto de o microfone ouvir? Usa o medidor de pico do Windows
+    (pycaw); som no fone não conta. Fora do Windows, não."""
+    if not _WINDOWS:
+        return False
     try:
-        return pool.submit(_peak).result(timeout=METER_TIMEOUT_S) > 0.02
+        playing = _meter_thread().submit(_peak).result(timeout=METER_TIMEOUT_S) > 0.02
     except Exception:  # noqa: BLE001 - sem medidor, trata como silêncio
         log.debug("Medidor de som indisponível", exc_info=True)
         return False
+    return playing and not is_headphones(_output_name)
+
+
+# ------------------------------------------------------------------ V9.6.2: abaixa a música enquanto ouve o pedido
+# Como a Alexa: ouviu "Jarvis" com música tocando, a música baixa para DUCK_FACTOR do volume (só os programas que
+# estão tocando; a voz do JARVIS, que sai deste processo, não) e volta quando o pedido termina. O volume de cada
+# programa fica salvo no Windows, então o original vai para data/ antes de baixar: se o backend cair no meio, ele
+# devolve ao voltar (restore_after_crash, chamado pela consulta do ouvido). Sem pycaw ou fora do Windows, nada muda.
+DUCK_FACTOR = 0.2
+DUCK_MAX_S = 90.0  # rede de segurança: nada fica baixo mais que isso
+DUCK_REPLY_MAX_S = 60.0  # pedido feito: espera a resposta terminar (no máximo isso) para devolver o volume
+_DUCK_PATH = settings.DATA_DIR / "volume_antes_do_jarvis.json"
+_duck: dict[str, Any] = {"active": False, "since": 0.0, "checked": False, "saved": {}}
+
+
+def _sessions() -> list:
+    """Sessões de som do Windows (só na thread do medidor)."""
+    from pycaw.pycaw import AudioUtilities
+
+    return list(AudioUtilities.GetAllSessions())
+
+
+def _session_key(sess) -> str:
+    return str(getattr(sess, "InstanceIdentifier", "") or getattr(sess, "Identifier", "") or "")
+
+
+def _duck_now(factor: float = DUCK_FACTOR) -> dict[str, float]:
+    """Baixa os programas que estão tocando. Devolve {sessão: volume original}. Roda na thread do medidor."""
+    own = os.getpid()
+    saved: dict[str, float] = {}
+    for sess in _sessions():
+        try:
+            if not sess.ProcessId or sess.ProcessId == own or sess.State != 1:  # 1 = tocando agora
+                continue
+            vol = sess.SimpleAudioVolume
+            before = float(vol.GetMasterVolume())
+            key = _session_key(sess)
+            if not key or before <= 0.01:
+                continue
+            vol.SetMasterVolume(round(before * factor, 3), None)
+            saved[key] = before
+        except Exception:  # noqa: BLE001 - um programa que fechou no meio não impede os outros
+            log.debug("Não consegui baixar o volume de uma sessão", exc_info=True)
+    return saved
+
+
+def _restore_now(saved: dict[str, float], factor: float = DUCK_FACTOR) -> int:
+    """Devolve o volume de cada programa baixado (se o senhor não mexeu nele no meio). Thread do medidor."""
+    back = 0
+    for sess in _sessions():
+        try:
+            before = saved.get(_session_key(sess))
+            if before is None:
+                continue
+            vol = sess.SimpleAudioVolume
+            now = float(vol.GetMasterVolume())
+            if abs(now - before * factor) <= 0.03:  # ainda do jeito que o JARVIS deixou
+                vol.SetMasterVolume(before, None)
+                back += 1
+        except Exception:  # noqa: BLE001
+            log.debug("Não consegui devolver o volume de uma sessão", exc_info=True)
+    return back
+
+
+def reset_for_tests() -> None:
+    _duck.update(active=False, since=0.0, checked=False, saved={})
+
+
+async def _on_meter(fn, *args):
+    return await asyncio.wait_for(asyncio.wrap_future(_meter_thread().submit(fn, *args)), timeout=METER_TIMEOUT_S + 1)
+
+
+async def duck() -> bool:
+    """Baixa a música (se houver). Devolve se baixou algo."""
+    from core import safe_io
+
+    if not _WINDOWS or _duck["active"]:
+        return False
+    try:
+        saved = await _on_meter(_duck_now)
+    except Exception:  # noqa: BLE001 - sem baixar, o pedido ainda é ouvido (só com mais ruído)
+        log.warning("Não consegui baixar a música para ouvir o pedido", exc_info=True)
+        return False
+    if not saved:
+        return False
+    _duck.update(active=True, since=time.monotonic(), saved=saved)
+    await asyncio.to_thread(safe_io.write_json, _DUCK_PATH, {"factor": DUCK_FACTOR, "sessions": saved})
+    log.info("Música baixada para ouvir o pedido (%d programa(s)).", len(saved))
+    return True
+
+
+async def unduck(reason: str = "") -> bool:
+    """Devolve o volume da música baixada por `duck()`."""
+    from core import safe_io
+
+    if not _duck["active"]:
+        return False
+    saved = _duck.get("saved") or {}
+    _duck.update(active=False, since=0.0, saved={})
+    try:
+        await _on_meter(_restore_now, saved)
+    except Exception:  # noqa: BLE001
+        log.warning("Não consegui devolver o volume da música", exc_info=True)
+        return False
+    await asyncio.to_thread(safe_io.write_json, _DUCK_PATH, {})
+    log.info("Volume da música devolvido (%s).", reason or "fim")
+    return True
+
+
+async def restore_after_crash() -> None:
+    """Uma vez por processo: se o backend caiu com a música baixa, devolve o volume salvo em data/."""
+    from core import safe_io
+
+    if _duck["checked"]:
+        return
+    _duck["checked"] = True
+    try:
+        data = await asyncio.to_thread(safe_io.read_json, _DUCK_PATH)
+    except FileNotFoundError:
+        return
+    except Exception:  # noqa: BLE001 - arquivo estragado: o safe_io já guardou a cópia
+        log.warning("Não consegui ler o volume salvo da música", exc_info=True)
+        return
+    saved = data.get("sessions") if isinstance(data, dict) else None
+    if not saved or not _WINDOWS:
+        return
+    try:
+        await _on_meter(_restore_now, saved, float(data.get("factor") or DUCK_FACTOR))
+        await asyncio.to_thread(safe_io.write_json, _DUCK_PATH, {})
+        log.info("Volume da música devolvido depois de o JARVIS religar.")
+    except Exception:  # noqa: BLE001
+        log.warning("Não consegui devolver o volume salvo", exc_info=True)
+
+
+async def _unduck_after_reply() -> None:
+    """Pedido feito: a música volta quando o JARVIS terminar de responder."""
+    from core import session, speech
+
+    deadline = time.monotonic() + DUCK_REPLY_MAX_S
+    await asyncio.sleep(1.0)  # o pedido chega pelo /api/chat logo depois deste aviso
+    while time.monotonic() < deadline and (session.busy or speech.only_speaking()):
+        await asyncio.sleep(0.5)
+    await unduck("pedido respondido")
 
 
 def pause_check(data: dict) -> tuple[Optional[str], bool]:
@@ -233,6 +399,9 @@ def pause_check(data: dict) -> tuple[Optional[str], bool]:
 
 async def state() -> dict:
     """O que o ouvido offline consulta (nada pessoal: vale com a central bloqueada)."""
+    await restore_after_crash()
+    if _duck["active"] and time.monotonic() - float(_duck["since"]) > DUCK_MAX_S:
+        await unduck("prazo")  # rede de segurança: o aviso de fim não chegou
     data = prefs.get_all()
     now = time.monotonic()
     if now - _pause_cache["at"] >= PAUSE_CACHE_S:
@@ -279,7 +448,10 @@ async def on_wake(heard: str = "", conf: Optional[float] = None, test: bool = Fa
         runtime.track(speech.speak(reply, release_busy=False))
         return {"status": "ok", "speech": reply, "test": True}
     reply = pick_greeting()
-    await runtime.manager.broadcast({"type": "wake_word", "phase": "listening", "silence_s": SILENCE_S})
+    # V9.6.2: com música tocando, ela baixa já (o senhor ouve a resposta e o pedido chega limpo ao microfone)
+    ducked = await duck() or bool(_duck["active"])  # o ouvido pode já ter baixado (/api/voice/wake/duck)
+    await runtime.manager.broadcast({"type": "wake_word", "phase": "listening", "silence_s": SILENCE_S,
+                                     "ducked": ducked})
     if session.busy and not speech.only_speaking():
         # pensando em outro pedido: não corta nada, só mostra que ouviu
         return {"status": "busy", "speech": ""}
@@ -293,10 +465,15 @@ async def on_wake(heard: str = "", conf: Optional[float] = None, test: bool = Fa
 
 
 async def on_end(reason: str = "silencio") -> dict:
-    """O microfone do pedido fechou (8 s de silêncio): a tela volta para "em espera"."""
+    """O microfone do pedido fechou (8 s de silêncio, troca de modo ou pedido entregue): a tela volta para "em
+    espera" e a música volta ao volume de antes (com pedido, só depois da resposta)."""
     from core import runtime, session
 
     await runtime.manager.broadcast({"type": "wake_word", "phase": "end", "reason": reason[:20]})
+    if reason == "pedido":  # o pedido está a caminho: a tela segue o turno, e a música volta depois da resposta
+        runtime.track(_unduck_after_reply())
+        return {"status": "ok"}
+    await unduck(reason)
     if not session.busy:
         await runtime.manager.broadcast({"type": "state", "state": "idle"})
     return {"status": "ok"}

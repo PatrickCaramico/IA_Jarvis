@@ -81,6 +81,7 @@ import ReactorOrb from "./components/ReactorOrb.jsx";
 import ReactorStudio from "./components/ReactorStudio.jsx";
 import { applyScanStage } from "./utils/faceScanStage.js";
 import { recheckCloseMs } from "./utils/webcamMe.js"; // V9.6.2
+import { wakeListeningUntil } from "./utils/micMode.js"; // V9.6.2: "Jarvis" ouvido pelo ouvido do PC
 
 // Carregados sob demanda (otimização 4.2: pacote inicial menor)
 // V7: telas e janelas que nem sempre aparecem também saem do pacote inicial
@@ -186,6 +187,7 @@ export default function App() {
   const [saving, setSaving] = useState(false);
 
   const [jarvisState, setJarvisState] = useState("idle"); // idle | processing | speaking
+  const [wakeUntil, setWakeUntil] = useState(0); // V9.6.2: o ouvido do PC ouviu "Jarvis" (até quando mostrar)
   const pendingRef = useRef([]); // V9.0: fila de pedidos feitos enquanto ele pensava
   const [paletteOpen, setPaletteOpen] = useState(false); // V9.0: paleta de comandos (Ctrl+K)
   const [doing, setDoing] = useState(""); // V9.1.2: "pensando com a inteligência artificial", "esperando…"
@@ -487,6 +489,11 @@ export default function App() {
   const [holo, setHolo] = useState(null);
   const [quickCard, setQuickCard] = useState(null); // V7.14: cartão animado das perguntas rápidas
   // V8.0: MODO DESK (o JARVIS como app de assistente). Lembrado por aparelho; o JARVIS.exe abre com ?desk=1.
+  useEffect(() => { // V9.6.2: o "Ouvindo… pode falar" some sozinho no fim do prazo (se o aviso de fim se perder)
+    if (!wakeUntil) return undefined;
+    const t = setTimeout(() => setWakeUntil(0), Math.max(0, wakeUntil - Date.now()));
+    return () => clearTimeout(t);
+  }, [wakeUntil]);
   const [deskMode, setDeskMode] = useState(() => {
     try {
       return new URLSearchParams(window.location.search).get("desk") === "1" || localStorage.getItem("jarvis.desk") === "1";
@@ -790,6 +797,9 @@ export default function App() {
         setResponse("");
         setResponseCards([]);
         setError("");
+        break;
+      case "wake_word": // V9.6.2: antes ninguém tratava; o Modo Desk ficava parado como se não tivesse ouvido
+        setWakeUntil(wakeListeningUntil(msg) || 0);
         break;
       case "state":
         setJarvisState(msg.state);
@@ -3575,8 +3585,8 @@ export default function App() {
           aiName={aiName === "J.A.R.V.I.S." ? "JARVIS" : aiName}
           userName={name}
           jarvisState={jarvisState}
-          listening={listening}
-          interim={interim}
+          listening={listening || (wakeUntil > 0 && (jarvisState === "idle" || jarvisState === "listening"))}
+          interim={listening ? interim : wakeUntil > 0 ? "Pode falar, senhor…" : interim}
           userText={userText}
           response={response}
           responseCards={responseCards}

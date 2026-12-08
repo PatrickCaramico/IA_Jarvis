@@ -62,6 +62,7 @@ _WRITABLE = (
     ("ligar_desligar", "_PATH", "ligar_desligar.json"),  # V9.6.2: aviso de sistema ligado / desligando
     ("ligar_desligar", "AUDIO_DIR", "voz_ligar_desligar"),
     ("ligar_desligar", "LOGS", "logs"),  # marca da entrada no Windows e do desligamento
+    ("palavra_jarvis", "_DUCK_PATH", "volume_antes_do_jarvis.json"),  # V9.6.2: música baixada no "Jarvis"
 )
 # V8.11: arquivos das Skills (módulo completo, em backend/skills/)
 _WRITABLE_SKILLS = (
@@ -133,6 +134,11 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(saude, "windows_logons", lambda days=14: [])
     monkeypatch.setattr(saude, "current_logon", lambda: None)
     saude.reset_for_tests()
+    from modules import palavra_jarvis
+
+    # V9.6.2: nenhum teste baixa (ou devolve) o volume de um programa de verdade (o Spotify do senhor)
+    monkeypatch.setattr(palavra_jarvis, "_sessions", lambda: [])
+    palavra_jarvis.reset_for_tests()
     device_access.reset_for_tests()  # V7.6: cache em memória dos aparelhos
     from modules import lock_key
     from skills import modo_gravar

@@ -120,7 +120,7 @@ def test_wake_greets_short_and_varied_and_shows_listening(quiet):
     asyncio.run(_drain(quiet["tracked"]))
     assert len(quiet["said"]) == 2 and quiet["said"][0] != quiet["said"][1]  # não repete a mesma frase
     assert all(s in palavra_jarvis.GREETINGS and len(s.split()) <= 4 for s in quiet["said"])
-    assert {"type": "wake_word", "phase": "listening", "silence_s": 8.0} in quiet["sent"]
+    assert {"type": "wake_word", "phase": "listening", "silence_s": 8.0, "ducked": False} in quiet["sent"]
     assert {"type": "state", "state": "listening"} in quiet["sent"]  # orbe e ilha: "Ouvindo…"
     asyncio.run(palavra_jarvis.on_end("silencio"))
     assert quiet["sent"][-1] == {"type": "state", "state": "idle"}

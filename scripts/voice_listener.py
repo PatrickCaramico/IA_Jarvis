@@ -216,6 +216,84 @@ class Utterance:
         self.chunks, self.size = [], 0
 
 
+class WakeSpotter:
+    """V9.6.2 (palavra com música): acha o "Jarvis" sem depender do fim da frase.
+
+    Antes a gramática só decidia quando o Vosk fechava a frase, e isso pedia silêncio: com música a frase nunca
+    fechava, passava de 12 s e era jogada fora SEM ser conferida (o "Jarvis" no meio da música sumia). E no silêncio o
+    Vosk fecha uma frase vazia a cada 5 s; quando o corte caía no começo do "Jarvis", a palavra era perdida.
+
+    Agora: (1) a frase é cortada no máximo a cada `max_s` e o reconhecedor novo recebe de novo o último `preroll_s`
+    de áudio (sobreposição: nenhum "Jarvis" fica partido entre dois cortes); (2) quando o parcial já mostra a palavra
+    completa (terminou há `settle_s`), decide na hora, sem esperar a frase acabar; (3) a mesma palavra vista nas duas
+    pontas da sobreposição conta uma vez só. `new_rec` cria o reconhecedor da gramática (SetWords ligado)."""
+
+    def __init__(self, new_rec, rate: int = SAMPLE_RATE, max_s: float = 4.0, preroll_s: float = 1.0,
+                 settle_s: float = 0.5) -> None:
+        self._new_rec = new_rec
+        self.rate = rate
+        self.max_bytes = int(max_s * rate * 2)
+        self.preroll_bytes = int(preroll_s * rate * 2)
+        self.settle_s = settle_s
+        self.last_hit_end = -1.0  # fim (absoluto, em segundos) do último "Jarvis" aceito
+        self.weak: list[float] = []  # confianças de um "Jarvis" fraco demais (o --test mostra)
+        self.reset(0.0)
+
+    def reset(self, start: float, preroll: bytes = b"") -> None:
+        """Reconhecedor novo a partir de `start` (segundos absolutos), já com o `preroll` ouvido."""
+        self.rec = self._new_rec()
+        if hasattr(self.rec, "SetPartialWords"):
+            self.rec.SetPartialWords(True)
+        self.start = start - len(preroll) / 2 / self.rate
+        self.buf = bytearray()
+        if preroll:
+            self.buf += preroll
+            self.rec.AcceptWaveform(bytes(preroll))  # fim de frase aqui é raro e não importa: a decisão vem depois
+
+    def restart(self) -> None:
+        """Recomeça do ponto atual, sem sobreposição (o áudio de agora em diante é outra coisa)."""
+        self.reset(self.start + self.elapsed)
+
+    @property
+    def elapsed(self) -> float:
+        return len(self.buf) / 2 / self.rate
+
+    def feed(self, chunk: bytes, min_conf: float) -> Optional[dict]:
+        """Ouve um pedaço. Devolve o "Jarvis" aceito ({"at", "conf", "words", "pcm"}; `at` = fim da palavra em
+        segundos desde o começo de `pcm`) ou None."""
+        self.buf += chunk
+        if self.rec.AcceptWaveform(chunk):
+            return self._decide(json.loads(self.rec.Result()).get("result", []), min_conf)
+        if len(self.buf) >= self.max_bytes:  # música ou conversa sem fim: confere o que ouviu e recomeça
+            return self._decide(json.loads(self.rec.FinalResult()).get("result", []), min_conf)
+        partial = json.loads(self.rec.PartialResult()).get("partial_result", [])
+        if any(_norm(str(w.get("word", ""))) in WAKE_WORDS and float(w.get("end", 0.0)) <= self.elapsed - self.settle_s
+               and self._new_word(w) for w in partial):
+            return self._decide(json.loads(self.rec.FinalResult()).get("result", []), min_conf)
+        return None
+
+    def _new_word(self, word: dict) -> bool:
+        """A palavra não é a mesma do último "Jarvis" aceito (vista de novo na sobreposição)?"""
+        return self.start + float(word.get("end", 0.0)) > self.last_hit_end + 0.3
+
+    def _decide(self, words: list[dict], min_conf: float) -> Optional[dict]:
+        pcm, start = bytes(self.buf), self.start
+        fresh = [w for w in words or [] if self._new_word(w)]
+        at = wake_hit(fresh, min_conf)
+        if at is None:
+            self.weak = [round(float(w.get("conf", 0.0)), 2) for w in fresh
+                         if _norm(str(w.get("word", ""))) in WAKE_WORDS]
+            # recomeça com a sobreposição (o começo de um "Jarvis" cortado agora é ouvido de novo)
+            self.reset(start + len(pcm) / 2 / self.rate, pcm[-self.preroll_bytes:] if self.preroll_bytes else b"")
+            return None
+        self.last_hit_end = start + at
+        conf = max((float(w.get("conf", 1.0)) for w in fresh if _norm(str(w.get("word", ""))) in WAKE_WORDS
+                    and float(w.get("conf", 1.0)) >= min_conf), default=1.0)
+        # quem chamou cuida do resto da frase (o pedido): o próximo reconhecedor começa do zero, sem sobreposição
+        self.reset(start + len(pcm) / 2 / self.rate)
+        return {"at": at, "conf": conf, "words": fresh, "pcm": pcm}
+
+
 def should_listen(health: Optional[dict], status: Optional[dict], enabled: bool) -> bool:
     """O ouvido só atende com o backend no ar, a preferência ligada, o JARVIS calado
     e NENHUMA aba da central aberta no PC (celulares não contam)."""
@@ -338,6 +416,11 @@ def notify_wake(heard: str, conf: Optional[float] = None) -> bool:
 
 def notify_wake_end(reason: str = "silencio") -> bool:
     return 200 <= _post("/api/voice/wake/end", {"reason": reason}, 5) < 300
+
+
+def notify_duck() -> bool:
+    """V9.6.2: ouviu "Jarvis" com música na caixa: o backend baixa a música já, antes do resto da frase."""
+    return 200 <= _post("/api/voice/wake/duck", {}, 5) < 300
 
 
 def _in_thread(fn, *args) -> None:
@@ -469,6 +552,7 @@ class Gate:
         self.wake_barge_in = False
         self.min_conf = WAKE_MIN_CONF
         self.silence = WAKE_SILENCE_SECONDS
+        self.media = False  # V9.6.2: música saindo pela caixa (o backend baixa ao ouvir "Jarvis")
         self.device = None  # V6.5.8: microfone escolhido ("" = padrão); None = ainda não leu
         self.seen_up = False
         self.down_since: Optional[float] = None
@@ -531,6 +615,7 @@ class Gate:
             if isinstance(wake, dict):
                 self.min_conf = float(wake.get("min_conf") or WAKE_MIN_CONF)
                 self.silence = float(wake.get("silence_s") or WAKE_SILENCE_SECONDS)
+                self.media = bool(wake.get("media"))
             self.open = should_listen(health, status, enabled)
             self.barge_in = (not self.open) and can_barge_in(health, status, enabled)
             # V9.6.2: modo "palavra": a central aberta no PC não fecha o ouvido (o navegador não está ouvindo)
@@ -704,7 +789,7 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
         return rec
 
     wake_rec, stop_rec = new_wake(), new_stop_recognizer()
-    utterance = Utterance()
+    spotter = WakeSpotter(new_wake)  # V9.6.2: acha o "Jarvis" também no meio da música (ver WakeSpotter)
     window: Optional[WakeWindow] = None
     phrase: Optional[dict] = None  # a frase do "Jarvis" que o modelo completo ainda está ouvindo
     window_wake: Optional[float] = None  # "Jarvis" dito de novo dentro da janela (fim da palavra, em segundos)
@@ -738,6 +823,8 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
             print(f"ATIVAÇÃO (confiança {conf:.2f}): {res.get('text', '')}")
         if command:
             deliver(command)
+            if not test and gate.media:  # V9.6.2: devolve a música baixada no "Jarvis" quando a resposta terminar
+                _in_thread(notify_wake_end, "pedido")
             return
         beep()
         window, full_rec, wake_rec, window_wake = WakeWindow(now, gate.silence), new_full(), new_wake(), None
@@ -775,7 +862,7 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
                 continue
             if closed:
                 wake_rec, stop_rec, full_rec = new_wake(), new_stop_recognizer(), (new_full() if window else None)
-                utterance.clear()
+                spotter.restart()
                 phrase, window_wake = None, None
                 closed = False
 
@@ -803,6 +890,8 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
                     if command:
                         window, full_rec = None, None
                         deliver(command)
+                        if not test:  # V9.6.2: a música baixada no "Jarvis" volta depois da resposta
+                            _in_thread(notify_wake_end, "pedido")
                         continue
                 elif json.loads(full_rec.PartialResult()).get("partial"):
                     window.voice(now)
@@ -812,27 +901,18 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
                     if not test:
                         _in_thread(notify_wake_end, "silencio")
                     wake_rec = new_wake()
-                    utterance.clear()
+                    spotter.restart()
                 continue
 
-            if not utterance.add(chunk):  # música ou conversa sem fim: recomeça sem transcrever nada
-                wake_rec = new_wake()
-                utterance.clear()
+            hit = spotter.feed(chunk, gate.min_conf)
+            if hit is None:
+                if test and spotter.weak:
+                    print(f"(fraco demais: confiança {spotter.weak}, mínimo {gate.min_conf})")
+                    spotter.weak = []
                 continue
-            if not wake_rec.AcceptWaveform(chunk):
-                continue
-            result = json.loads(wake_rec.Result())
-            pcm = utterance.data()
-            wake_rec = new_wake()  # os horários da próxima frase começam do zero, junto com o áudio guardado
-            utterance.clear()
-            words = result.get("result", [])
-            at = wake_hit(words, gate.min_conf)
-            if at is None:
-                if test and wake_end(words) is not None:
-                    confs = [round(float(w.get("conf", 0)), 2) for w in words if _norm(str(w.get("word", ""))) in WAKE_WORDS]
-                    print(f"(fraco demais: confiança {confs}, mínimo {gate.min_conf})")
-                continue
-            conf = max((float(w.get("conf", 1.0)) for w in words if _norm(str(w.get("word", ""))) in WAKE_WORDS), default=1.0)
+            pcm, at, conf, words = hit["pcm"], hit["at"], hit["conf"], hit["words"]
+            if not test and gate.media:  # V9.6.2: a música baixa já; o resto da frase chega limpo
+                _in_thread(notify_duck)
             # Só agora o modelo completo trabalha: ouve a frase guardada e CONTINUA ouvindo até ela acabar. A gramática
             # costuma fechar a frase na pausa depois de "Jarvis," ("Ei Jarvis, como está o tempo?" virava só "como").
             rec = new_full()
