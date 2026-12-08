@@ -41,6 +41,7 @@ import { parseAgentMention } from "./utils/agentMention.js";
 import { applyPerf } from "./utils/perfMode.js";
 import { isImageFile, prepPhoto } from "./utils/photoPrep.js";
 import PdfReader from "./components/PdfReader.jsx";
+import CriacoesWindow from "./components/CriacoesWindow.jsx";
 import { isPdfFile, pdfFileProblem } from "./utils/pdfReader.js";
 
 applyPerf(); // V7.2: modo leve escolhido neste aparelho
@@ -436,8 +437,21 @@ export default function App() {
       setNotice(problem);
       return;
     }
-    setPdfWin({ file, at: Date.now() });
+    setPdfWin({ source: { file }, at: Date.now() });
   }, []);
+  // V9.6.2: BIBLIOTECA. Abre um livro guardado (na página e com o trecho em destaque); se ele já está aberto, só vai
+  // até lá. Sem livro: a lista da biblioteca. CRIAÇÕES: o que ele criou com base num livro (janela própria).
+  const pdfWinRef = useRef(null);
+  pdfWinRef.current = pdfWin;
+  const openBook = useCallback((livroId, pagina = 1, trecho = "") => {
+    if (!livroId) return;
+    if (pdfWinRef.current?.livroId === livroId) {
+      window.dispatchEvent(new CustomEvent("jarvis-pdf-ir", { detail: { livro_id: livroId, pagina, trecho } }));
+      return;
+    }
+    setPdfWin({ source: { livroId, pagina, trecho }, livroId, at: Date.now() });
+  }, []);
+  const [crcWin, setCrcWin] = useState(null);
   useEffect(() => {
     const onFile = (e) => openPdfFile(e.detail);
     window.addEventListener("jarvis-pdf-file", onFile);
@@ -824,6 +838,20 @@ export default function App() {
       case "pdf_leitura": // V9.6.2: a leitura do PDF avançou (a janela do leitor acompanha)
       case "pdf_resumo": // V9.6.2: resumo com os principais assuntos
         window.dispatchEvent(new CustomEvent("jarvis-pdf-leitura", { detail: msg }));
+        break;
+      case "pdf_abrir": // V9.6.2: "no livro, como…?" -> abre o livro na página da resposta, com o trecho em destaque
+        openBook(msg.livro_id, msg.pagina || 1, msg.trecho || "");
+        break;
+      case "biblioteca_abrir": // V9.6.2: "quais livros eu tenho?" / "minhas marcações"
+        if (pdfWinRef.current) window.dispatchEvent(new CustomEvent("jarvis-biblioteca", { detail: msg }));
+        else setPdfWin({ source: { lista: true, aba: msg.aba || "livros" }, at: Date.now() });
+        break;
+      case "biblioteca_mudou": // V9.6.2: livro guardado/apagado ou marcação nova (a lateral do leitor recarrega)
+        window.dispatchEvent(new CustomEvent("jarvis-biblioteca", { detail: msg }));
+        break;
+      case "pdf_criacao": // V9.6.2: criação nova/mudada com base num livro -> janela CRIAÇÕES
+        setCrcWin((cur) => cur || { initial: msg.criacao, at: Date.now() });
+        window.dispatchEvent(new CustomEvent("jarvis-criacao", { detail: msg }));
         break;
       case "wake_word": // V9.6.2: antes ninguém tratava; o Modo Desk ficava parado como se não tivesse ouvido
         setWakeUntil(wakeListeningUntil(msg) || 0);
@@ -2760,7 +2788,7 @@ export default function App() {
   reloadCalmRef.current = {
     state: jarvisState,
     listening,
-    windowOpen: Boolean(pdfWin || photoWin || holo || showSettings || agentsOpen || paletteOpen || ideasOpen || notesOpen),
+    windowOpen: Boolean(pdfWin || crcWin || photoWin || holo || showSettings || agentsOpen || paletteOpen || ideasOpen || notesOpen),
   };
   useEffect(() => {
     let lastInput = Date.now();
@@ -3657,7 +3685,11 @@ export default function App() {
         />
       )}
       {pdfWin && (
-        <PdfReader key={pdfWin.at} api={api} file={pdfWin.file} onClose={() => setPdfWin(null)} />
+        <PdfReader key={pdfWin.at} api={api} source={pdfWin.source} onClose={() => setPdfWin(null)} onOpenBook={openBook}
+          onBook={(id) => setPdfWin((w) => (w && w.livroId !== id ? { ...w, livroId: id } : w))} />
+      )}
+      {crcWin && (
+        <CriacoesWindow key={crcWin.at} api={api} initial={crcWin.initial} onClose={() => setCrcWin(null)} onOpenBook={openBook} />
       )}
       {security && screen === "main" && (
         <SecurityReport key={security.at} api={api} initial={security.initial} onClose={() => setSecurity(null)} />

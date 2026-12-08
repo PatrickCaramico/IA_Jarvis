@@ -5,9 +5,14 @@ interface atual e esta monta a nova sem segurar nada. Registro em logs/build.log
 
 V8.3.1: antes de montar no PC (que no PC do Patrick leva mais de 10 minutos), tenta de novo a interface PRONTA do
 site por até 10 minutos: logo depois de uma versão nova o site ainda está montando, e o .bat só esperava 20 s.
+
+V9.6.2: antes de montar, instala as bibliotecas da interface quando o package-lock.json mudou (a biblioteca de PDFs
+trouxe o pdfjs-dist). Antes só o .bat instalava, e só quando faltava o vite: a montagem falharia sem o pdfjs-dist
+e a interface nova não chegaria. A marca fica em node_modules/.jarvis-deps.sha.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -21,6 +26,47 @@ LOGS = ROOT / "logs"
 LOCK = LOGS / "build.running"
 MAX_AGE = 20 * 60
 PREBUILT_WAIT = 10 * 60
+INSTALL_TIMEOUT = 15 * 60
+
+
+def deps_fingerprint() -> str:
+    """Impressão digital das bibliotecas pedidas (package-lock.json, ou o package.json). "" = sem projeto."""
+    for name in ("package-lock.json", "package.json"):
+        path = FRONTEND / name
+        if path.exists():
+            return hashlib.sha1(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    return ""
+
+
+def deps_stale() -> bool:
+    wanted = deps_fingerprint()
+    if not wanted:
+        return False
+    try:
+        return (FRONTEND / "node_modules" / ".jarvis-deps.sha").read_text(encoding="utf-8").strip() != wanted
+    except OSError:
+        return True
+
+
+def ensure_deps(npm: str, out) -> bool:
+    """npm install quando as bibliotecas pedidas mudaram (com prazo). True = pode montar."""
+    if not deps_stale():
+        return True
+    out.write("Instalando as bibliotecas da interface (npm install)...\n")
+    out.flush()
+    try:
+        code = subprocess.run([npm, "install", "--no-audit", "--no-fund"], cwd=str(FRONTEND), stdout=out,  # noqa: S603
+                              stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=INSTALL_TIMEOUT,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode
+    except subprocess.TimeoutExpired:
+        out.write(f"npm install passou de {INSTALL_TIMEOUT // 60} min\n")
+        return False
+    if code != 0:
+        out.write(f"npm install falhou (código {code})\n")
+        return False
+    (FRONTEND / "node_modules").mkdir(exist_ok=True)
+    (FRONTEND / "node_modules" / ".jarvis-deps.sha").write_text(deps_fingerprint(), encoding="utf-8")
+    return True
 
 
 def try_prebuilt(out, wait_s: float = PREBUILT_WAIT) -> bool:
@@ -71,6 +117,9 @@ def main() -> int:
             if try_prebuilt(out):
                 out.write(f"\nFim: interface pronta do site instalada em {time.time() - started:.0f} s (sem montar no PC)\n")
                 return 0
+            if not ensure_deps(npm, out):
+                out.write(f"\nFim: código 1 em {time.time() - started:.0f} s (bibliotecas não instaladas)\n")
+                return 1
             out.write("Montando aqui no PC (npm run build)...\n")
             out.flush()
             code = subprocess.call([npm, "run", "build"], cwd=str(FRONTEND), stdout=out, stderr=subprocess.STDOUT,  # noqa: S603

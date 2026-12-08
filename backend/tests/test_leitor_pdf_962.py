@@ -121,13 +121,14 @@ def test_reads_every_page_in_order_and_says_when_done(voz, _limpo):
 
     async def go():
         info = await leitor_pdf.open_pdf("relatorio.pdf", make_pdf(["Primeira pagina.", "", "Terceira pagina."]))
-        assert info == {"aberto": True, "nome": "relatorio", "paginas": 3, "pagina": 1, "lendo": False, "com_texto": 2}
+        assert info == {"aberto": True, "nome": "relatorio", "paginas": 3, "pagina": 1, "lendo": False, "com_texto": 2,
+                        "livro_id": None}
         await leitor_pdf.read()
         await leitor_pdf._task
 
     run(go())
     assert said == ["Primeira pagina.", "A página 2 não tem texto que eu consiga ler, senhor. Parece uma imagem.",
-                    "Página 3. Terceira pagina.", "Terminei o documento, senhor."]
+                    "Página 3. Terceira pagina.", "Terminei o documento, senhor. Quer que eu guarde na biblioteca para consultar depois?"]
     leituras = [e for e in _limpo if e["type"] == "pdf_leitura"]
     assert [e["pagina"] for e in leituras if e["status"] == "lendo"] == [1, 2, 3]
     assert leituras[-1]["status"] == "fim"
@@ -160,7 +161,7 @@ def test_new_request_pauses_and_continue_resumes_where_it_stopped(voz, _limpo):
     assert stopped_at == 2
     assert said[2] == said[1]  # relê só o trecho que foi cortado (não volta ao começo da página)
     assert said[2] != said[0]
-    assert said[-1] == "Terminei o documento, senhor."
+    assert said[-1] == "Terminei o documento, senhor. Quer que eu guarde na biblioteca para consultar depois?"
 
 
 def test_stop_cancels_and_keeps_position(voz, _limpo):
@@ -271,7 +272,7 @@ def test_at_the_end_it_speaks_the_summary_and_shows_the_topics(voz, _limpo, monk
 
     run(go())
     assert asked == [("contrato", "[página 1] Valor do aluguel.\n[página 2] Multa de atraso.")]
-    assert said[2] == "Terminei o documento, senhor. Em resumo: O contrato trata do aluguel. Os principais assuntos estão na tela."
+    assert said[2] == "Terminei o documento, senhor. Em resumo: O contrato trata do aluguel. Os principais assuntos estão na tela. Quer que eu guarde na biblioteca para consultar depois?"
     resumo = [e for e in _limpo if e["type"] == "pdf_resumo"][0]
     assert resumo == {"type": "pdf_resumo", "nome": "contrato", "resumo": "O contrato trata do aluguel.",
                       "assuntos": ["Valor do aluguel", "Multa"]}

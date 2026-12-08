@@ -54,3 +54,66 @@ export function clampPage(page, total) {
   const n = Math.round(Number(page) || 1);
   return Math.min(Math.max(1, n), Math.max(1, total || 1));
 }
+
+// ----------------------------------------------------------------- V9.6.2: biblioteca (pdf.js + destaque)
+
+// Texto comparável: minúsculas, sem acento, sem pontuação, espaços únicos.
+export function plainText(text) {
+  return String(text || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+// Quais pedaços de texto da página (items do pdf.js: [{str}]) formam o trecho. Devolve os índices (vazio = não achou).
+// O pdf.js parte as linhas em pedaços e às vezes separa as palavras de outro jeito: compara sem espaços, acentos e
+// pontuação, e se o trecho inteiro não aparece tenta o começo dele (as primeiras 8 palavras).
+export function highlightItems(items, quote) {
+  const target = plainText(quote).replace(/ /g, "");
+  if (!target || !Array.isArray(items) || !items.length) return [];
+  let joined = "";
+  const owner = [];
+  items.forEach((it, i) => {
+    const piece = plainText(it?.str).replace(/ /g, "");
+    joined += piece;
+    for (let k = 0; k < piece.length; k += 1) owner.push(i);
+  });
+  const tries = [target, plainText(quote).split(" ").slice(0, 8).join("")];
+  for (const t of tries) {
+    if (t.length < 4) continue;
+    const at = joined.indexOf(t);
+    if (at >= 0) return [...new Set(owner.slice(at, at + t.length))];
+  }
+  return [];
+}
+
+// Caixa (em pixels da tela) de um pedaço de texto do pdf.js, dado o transform da página (viewport.transform).
+export function itemBox(item, viewportTransform, scale) {
+  const [a, b, c, d, e, f] = viewportTransform;
+  const [ia, ib, ic, id, ie, iff] = item.transform;
+  // multiplica as duas matrizes (o mesmo que pdfjs.Util.transform)
+  const m = [a * ia + c * ib, b * ia + d * ib, a * ic + c * id, b * ic + d * id,
+    a * ie + c * iff + e, b * ie + d * iff + f];
+  const h = Math.hypot(m[2], m[3]) || 10;
+  return { left: m[4], top: m[5] - h, width: Math.max(4, (item.width || 0) * scale), height: h * 1.15 };
+}
+
+// Texto da criação para copiar (título, resumo, seções e páginas do livro).
+export function creationText(version, bookName = "") {
+  if (!version) return "";
+  const lines = [version.titulo || "", version.resumo || "", ""];
+  for (const s of version.secoes || []) lines.push(`${(s.titulo || "").toUpperCase()}`, s.texto || "", "");
+  if (version.paginas?.length) lines.push(`Com base em ${bookName || "o livro"}, páginas ${version.paginas.join(", ")}.`);
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+// "há 5 min" etc. para a lista de versões
+export function shortWhen(iso, now = Date.now()) {
+  const t = Date.parse(iso || "");
+  if (!t) return "";
+  const min = Math.round((now - t) / 60000);
+  if (min < 1) return "agora";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `há ${h} h`;
+  return new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+}
