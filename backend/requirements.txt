@@ -18,3 +18,4 @@ recurring-ical-events>=3,<4
 
 # V7.7: certificado da conexão criptografada (https) na rede de casa
 cryptography>=42
+pypdf>=5.0,<7  # V9.6.2: leitor de PDF da conversa (texto das páginas, puro Python)

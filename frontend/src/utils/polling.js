@@ -38,3 +38,9 @@ export function startPolling(fn, ms, { immediate = true, doc = globalThis.docume
     doc.removeEventListener("visibilitychange", onVisibility);
   };
 }
+
+// V9.6.2: dado novo que um evento do WebSocket já traz (ex.: {"type": "water_updated", "data": {...}}), ou null.
+// Quem busca de tempos em tempos usa isto para atualizar na hora, sem esperar a próxima busca.
+export function wsData(msg, wsType) {
+  return wsType && msg?.type === wsType && msg.data ? msg.data : null;
+}

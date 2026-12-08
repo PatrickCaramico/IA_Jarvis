@@ -40,6 +40,8 @@ import QuickCard from "./components/QuickCard.jsx";
 import { parseAgentMention } from "./utils/agentMention.js";
 import { applyPerf } from "./utils/perfMode.js";
 import { isImageFile, prepPhoto } from "./utils/photoPrep.js";
+import PdfReader from "./components/PdfReader.jsx";
+import { isPdfFile, pdfFileProblem } from "./utils/pdfReader.js";
 
 applyPerf(); // V7.2: modo leve escolhido neste aparelho
 
@@ -425,6 +427,21 @@ export default function App() {
     window.addEventListener("jarvis-photo-file", onFile);
     return () => window.removeEventListener("jarvis-photo-file", onFile);
   }, [openPhotoFile]);
+  // V9.6.2: LEITOR DE PDF (📄 na conversa da central e do Modo Desk, ou soltar o PDF na tela)
+  const [pdfWin, setPdfWin] = useState(null);
+  const openPdfFile = useCallback((file) => {
+    const problem = pdfFileProblem(file);
+    if (problem) {
+      setNotice(problem);
+      return;
+    }
+    setPdfWin({ file, at: Date.now() });
+  }, []);
+  useEffect(() => {
+    const onFile = (e) => openPdfFile(e.detail);
+    window.addEventListener("jarvis-pdf-file", onFile);
+    return () => window.removeEventListener("jarvis-pdf-file", onFile);
+  }, [openPdfFile]);
   useEffect(() => {
     if (screen !== "main") return undefined;
     let depth = 0;
@@ -445,9 +462,14 @@ export default function App() {
       e.preventDefault();
       depth = 0;
       setPhotoDrag(false);
+      const pdf = Array.from(e.dataTransfer.files || []).find(isPdfFile); // V9.6.2: PDF abre o leitor
+      if (pdf) {
+        openPdfFile(pdf);
+        return;
+      }
       const file = Array.from(e.dataTransfer.files || []).find(isImageFile);
       if (file) openPhotoFile(file);
-      else setNotice("Solte uma imagem (JPG, PNG ou WEBP).");
+      else setNotice("Solte uma imagem (JPG, PNG ou WEBP) ou um PDF.");
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragover", over);
@@ -459,7 +481,7 @@ export default function App() {
       window.removeEventListener("dragleave", leave);
       window.removeEventListener("drop", drop);
     };
-  }, [screen, openPhotoFile]);
+  }, [screen, openPhotoFile, openPdfFile]);
 
   // V7.4: 🩺 DIAGNÓSTICO
   const [diagOpen, setDiagOpen] = useState(false);
@@ -797,6 +819,10 @@ export default function App() {
         setResponse("");
         setResponseCards([]);
         setError("");
+        break;
+      case "pdf_leitura": // V9.6.2: a leitura do PDF avançou (a janela do leitor acompanha)
+      case "pdf_resumo": // V9.6.2: resumo com os principais assuntos
+        window.dispatchEvent(new CustomEvent("jarvis-pdf-leitura", { detail: msg }));
         break;
       case "wake_word": // V9.6.2: antes ninguém tratava; o Modo Desk ficava parado como se não tivesse ouvido
         setWakeUntil(wakeListeningUntil(msg) || 0);
@@ -3563,7 +3589,7 @@ export default function App() {
         <ReminderModal api={api} onClose={() => setReminderOpen(false)}
           onSaved={() => { window.dispatchEvent(new CustomEvent("jarvis-reminders-changed")); setNotice("Lembrete criado. Ele está na central."); }} />
       )}
-      {photoDrag && <div className="ph-drop" aria-hidden="true"><div>🖼 SOLTE A IMAGEM AQUI<small>O JARVIS analisa, lê, pesquisa ou explica. A foto não é guardada.</small></div></div>}
+      {photoDrag && <div className="ph-drop" aria-hidden="true"><div>🖼 SOLTE A IMAGEM OU O PDF AQUI<small>Imagem: o JARVIS analisa, lê, pesquisa ou explica. PDF: ele abre e lê em voz alta. Nada é guardado.</small></div></div>}
       {photoWin && (
         <PhotoPanel
           key={photoWin.at}
@@ -3604,6 +3630,9 @@ export default function App() {
           onRename={(n) => api("/api/prefs", { method: "PATCH", body: JSON.stringify({ ai_name: n.trim() }) })
             .then((d) => setAiName(d.ai_name ? d.ai_name.toUpperCase() : "J.A.R.V.I.S.")).catch(() => {})}
         />
+      )}
+      {pdfWin && (
+        <PdfReader key={pdfWin.at} api={api} file={pdfWin.file} onClose={() => setPdfWin(null)} />
       )}
       {security && screen === "main" && (
         <SecurityReport key={security.at} api={api} initial={security.initial} onClose={() => setSecurity(null)} />
