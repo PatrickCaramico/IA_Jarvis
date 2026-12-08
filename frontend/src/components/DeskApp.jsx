@@ -4,6 +4,8 @@ import { LOCK_BGS, readBg, saveBg } from "./DeskLockBg.jsx";
 import NowPlaying, { useNowPlaying } from "./NowPlaying.jsx";
 import { useConversationLog } from "./HudLayout.jsx";
 import { DESK_COLORS, FUNCTIONS, greeting, hexToRgb, isLight, stateText } from "../utils/desk.js";
+import { CHAT_SUGGESTIONS, MIC_CHIP, daySummary, homeDate, initialSection, lastReply, micChip, pendingTasks, updateRow, weatherBrief } from "../utils/deskHome.js";
+import { micModePatch } from "../utils/micMode.js";
 import { IS_DESKTOP_APP } from "../utils/device.js";
 import { checkForUpdate, saveUpdateResult } from "../utils/updateCheck.js";
 import { APP_VERSION } from "../utils/version.js";
@@ -32,6 +34,8 @@ const SETTINGS = [
   ["Assistente", [["personalizar", "🎨", "Personalizar"], ["cerebro", "🧠", "Cérebro (IA)"], ["funcoes", "🧩", "Funções"], ["voz", "🎙", "Voz"], ["ilha", "▭", "Ilha"], ["atualizar", "⬆", "Atualizações"]]],
   ["Conexões", [["celular", "📱", "Celular e agendas"], ["rosto", "🙂", "Proteção com rosto"], ["atalhos", "⌘", "Atalhos"]]],
 ];
+
+const KNOWN_SECTIONS = [...NAV.map(([id]) => id), ...SETTINGS.flatMap(([, items]) => items.map(([id]) => id))];
 
 function useLoad(api, path, deps = []) {
   const [data, setData] = useState(null);
@@ -87,7 +91,17 @@ function ChatBox({ log, send, thinking = false, streamText = "", onStop = null, 
   return (
     <div className={`dk-chat${compact ? " is-compact" : ""}`}>
       <div className="dk-msgs" aria-live="polite">
-        {msgs.length === 0 && <p className="dk-muted">Nenhuma conversa ainda. Escreva abaixo ou toque no microfone.</p>}
+        {msgs.length === 0 && !listening && !thinking && (
+          // V9.6.2: a conversa vazia sugere o que pedir (um toque manda a frase), em vez de só um aviso cinza
+          <div className="dk-chat-empty">
+            <p className="dk-muted">Nenhuma conversa ainda. Experimente:</p>
+            <div className="dk-row is-wrap">
+              {CHAT_SUGGESTIONS.map(([ico, t]) => (
+                <button type="button" key={t} className="dk-chip dk-suggest" onClick={() => send(t)}><span aria-hidden="true">{ico}</span> {t}</button>
+              ))}
+            </div>
+          </div>
+        )}
         {msgs.map((m) => (
           <p key={m.id} className={`dk-msg is-${m.role}`}>
             {m.text}
@@ -119,11 +133,99 @@ function ChatBox({ log, send, thinking = false, streamText = "", onStop = null, 
 }
 
 // ------------------------------------------------------------------ seções
+// V9.6.2: o Início virou o resumo do dia. Antes: a conversa vazia no meio, uma coluna vazia ao lado dela e nada do
+// dia (agenda, clima, tarefas) sem rolar, o que no painel da ilha (~1000x600) deixava a tela quase vazia. Agora: a
+// saudação com a data e a frase do dia, o microfone e a proteção em um toque, a fileira HOJE (clima, próximo
+// compromisso, tarefas, hábitos) e a conversa com os próximos compromissos ao lado.
+// V9.6.2: ATUALIZAÇÃO no Início: confere e atualiza ali mesmo. Na janela grande usa o fluxo dela (onUpdate, com a tela
+// de progresso); no painel da ilha (sem onUpdate) pede ao PC, espera o JARVIS novo subir e recarrega a página.
+function UpdateRow({ api, info, onUpdate }) {
+  const [st, setSt] = useState(() => (info ? { phase: "available", count: info.count, latest: info.latest } : { phase: "idle" }));
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => { if (info) setSt({ phase: "available", count: info.count, latest: info.latest }); }, [info]);
+  useEffect(() => { // sem forçar o git fetch: usa o que o PC já sabe
+    if (info) return;
+    api("/api/system/update/status", { timeout: 15_000 })
+      .then((d) => alive.current && typeof d?.available === "boolean" && setSt((s) => (s.phase === "idle" ? (d.available ? { phase: "available", count: d.count, latest: d.latest } : { phase: "latest" }) : s)))
+      .catch(() => {});
+  }, [api, info]);
+  const check = async () => {
+    setSt({ phase: "checking" });
+    try {
+      const r = await checkForUpdate(api);
+      saveUpdateResult(r);
+      window.dispatchEvent(new CustomEvent("jarvis-update-check", { detail: r }));
+      if (alive.current) setSt(r.updateAvailable ? { phase: "available", count: r.count, latest: r.latestVersion } : { phase: "latest" });
+    } catch (err) {
+      if (alive.current) setSt({ phase: "error", message: err.message });
+    }
+  };
+  const run = async () => {
+    if (onUpdate) return onUpdate();
+    setSt((s) => ({ ...s, phase: "updating" }));
+    let res;
+    try {
+      res = await api("/api/system/update", { method: "POST", body: JSON.stringify({ confirm: true }), timeout: 150_000 });
+    } catch (err) {
+      setSt({ phase: "error", message: `Não consegui atualizar: ${err.message}` });
+      return undefined;
+    }
+    if (res?.status !== "restarting") {
+      setSt({ phase: "error", message: res?.message || "Não consegui atualizar." });
+      return undefined;
+    }
+    setSt({ phase: "restarting" });
+    const started = Date.now();
+    const poll = setInterval(async () => {
+      if (!alive.current) return clearInterval(poll);
+      const h = await api("/api/health", { timeout: 3000 }).catch(() => null);
+      if (h?.boot_id && h.boot_id !== res.boot_id) {
+        clearInterval(poll);
+        window.location.reload(); // pega também a interface nova
+      } else if (Date.now() - started > 4 * 60 * 1000) {
+        clearInterval(poll);
+        setSt({ phase: "slow" });
+      }
+      return undefined;
+    }, 1500);
+    return undefined;
+  };
+  const row = updateRow({ ...st, latest: st.latest && st.latest !== APP_VERSION ? st.latest : "" }); // mesma versão: só o nº de mudanças
+  return (
+    <>
+      <small>ATUALIZAÇÃO · V{APP_VERSION}</small>
+      <div className="dk-quick-row">
+        <span className={`dk-quick-note${row.error ? " dk-err" : ""}`} role="status">{row.text}</span>
+        <button type="button" className={`dk-btn${row.main ? " is-main" : ""}`} disabled={row.busy} onClick={st.phase === "available" ? run : check}>{row.button}</button>
+      </div>
+    </>
+  );
+}
+
 function Home({ api, ctx, avatar, tema, setSection }) {
   const [tasks] = useLoad(api, "/api/tasks");
-  const [rems] = useLoad(api, "/api/reminders?only_pending=true");
   const [habits] = useLoad(api, "/api/desk/habits");
-  const pend = (tasks?.tasks || []).filter((t) => !t.concluida).length;
+  const [agenda] = useLoad(api, "/api/agenda/next?limit=4");
+  const [weather] = useLoad(api, "/api/weather");
+  const [prefs, , setPrefs] = useLoad(api, "/api/prefs");
+  const [micErr, setMicErr] = useState("");
+  const pend = pendingTasks(tasks);
+  const items = agenda?.items || [];
+  const next = items[0];
+  const wx = weatherBrief(weather);
+  const mic = micChip(prefs);
+  const setMic = (mode) => {
+    if (!prefs || mode === mic.mode) return;
+    const before = prefs;
+    const patch = micModePatch(mode);
+    setPrefs({ ...prefs, ...patch });
+    setMicErr("");
+    api("/api/prefs", { method: "PATCH", body: JSON.stringify(patch) }).catch(() => {
+      setPrefs(before);
+      setMicErr("Não consegui trocar agora. Tente de novo.");
+    });
+  };
   return (
     <div className="dk-home">
       {ctx.updateInfo && (
@@ -132,45 +234,95 @@ function Home({ api, ctx, avatar, tema, setSection }) {
         </button>
       )}
       <Card className="dk-hero">
-        <RoboAvatar avatar={avatar} tema={tema} state={ctx.orbState} size={96} />
-        <div>
+        <RoboAvatar avatar={avatar} tema={tema} state={ctx.orbState} size={ctx.embedded ? 76 : 96} />
+        <div className="dk-hero-main">
+          <small className="dk-hero-date">{homeDate(new Date())}</small>
           {tema && <span className="dk-pill dk-theme-pill">🎉 Tema: {tema.nome}</span>}
           <h2>{greeting(new Date())}, {ctx.userName || "senhor"}!</h2>
-          <p>Escreva, fale, ou diga "{ctx.aiName}, …"</p>
-          <div className="dk-row">
+          <p>{daySummary({ agenda: items, tasksPending: pend.total, habits })}</p>
+          <div className="dk-row is-wrap">
             <button type="button" className="dk-btn is-main" onClick={ctx.onToggleMic}>🎙 Falar com o {ctx.aiName}</button>
             <button type="button" className="dk-btn" onClick={() => setSection("conversa")}>💬 Conversar</button>
           </div>
         </div>
-        <LevelBox level={ctx.level} />
+        <div className="dk-quick">
+          <small id="dk-mic-lbl">MICROFONE</small>
+          <div className="dk-seg" role="radiogroup" aria-labelledby="dk-mic-lbl">
+            {Object.entries(MIC_CHIP).map(([mode, c]) => (
+              <button type="button" key={mode} role="radio" aria-checked={mic.mode === mode} className={mic.mode === mode ? "is-on" : ""}
+                onClick={() => setMic(mode)} disabled={!prefs} title={c.label}>
+                <span aria-hidden="true">{c.icon}</span> {c.short}
+              </button>
+            ))}
+          </div>
+          <span className={`dk-quick-note${micErr ? " dk-err" : ""}`} role="status">{micErr || (prefs ? mic.label : "Carregando…")}</span>
+          <small>PROTEÇÃO</small>
+          <div className="dk-quick-row">
+            <span title="O bloqueio reconhece o seu rosto (e o PIN como alternativa).">🛡 Rosto + PIN</span>
+            <button type="button" className="dk-btn" onClick={ctx.onLock} title="Bloquear agora">🔒 Bloquear</button>
+          </div>
+          <UpdateRow api={api} info={ctx.updateInfo} onUpdate={ctx.onUpdate} />
+        </div>
       </Card>
+      <div className="dk-today" aria-label="Hoje">
+        <div className="dk-tile">
+          <small>CLIMA{wx?.place ? ` · ${wx.place.toUpperCase()}` : ""}</small>
+          {wx ? (
+            <>
+              <b><span aria-hidden="true">{wx.icon}</span> {wx.temp}</b>
+              <span>{wx.text}</span>
+              {wx.detail && <em>{wx.detail}</em>}
+            </>
+          ) : <span className="dk-muted">{weather === null ? "Carregando…" : "Sem dados agora."}</span>}
+        </div>
+        <button type="button" className="dk-tile" onClick={() => setSection("agenda")}>
+          <small>PRÓXIMO</small>
+          {next ? (
+            <>
+              <b className="dk-tile-title">{next.title}</b>
+              <span>{next.kind === "lembrete" ? "🔔" : "📅"} {next.label}</span>
+            </>
+          ) : <span className="dk-muted">{agenda ? "Nada marcado. Aproveite." : "Carregando…"}</span>}
+        </button>
+        <button type="button" className="dk-tile" onClick={() => setSection("tarefas")}>
+          <small>TAREFAS</small>
+          <b>{tasks ? pend.total : "—"}</b>
+          <span className="dk-tile-title">{pend.items[0]?.titulo || (tasks ? "Nenhuma pendente" : "")}</span>
+        </button>
+        <button type="button" className="dk-tile" onClick={() => setSection("habitos")}>
+          <small>HÁBITOS HOJE</small>
+          <b>{habits ? `${habits.feitos_hoje}/${habits.total}` : "—"}</b>
+          {habits && habits.total > 0 && <i className="dk-tile-bar"><b style={{ transform: `scaleX(${Math.min(1, habits.feitos_hoje / habits.total)})` }} /></i>}
+        </button>
+      </div>
       <div className="dk-home-grid">
-        <Card title="Conversa" icon="💬" className="dk-span2">
+        <Card title="Conversa" icon="💬" className="dk-wide">
           <ChatBox log={ctx.log} send={ctx.send} thinking={ctx.orbState === "processing"} streamText={ctx.streamText} onStop={ctx.onStop} speaking={ctx.orbState === "speaking"} onMic={ctx.onToggleMic} listening={ctx.listening} interim={ctx.interim} compact />
         </Card>
-        <Card title="Missões de hoje" icon="🎯" right={ctx.missions && <span className="dk-pill">🔥 {ctx.missions.ofensiva.atual}</span>} className="dk-span2">
+        <Card title="Próximos" icon="📅" right={<button type="button" className="dk-link" onClick={() => setSection("lembretes")}>lembretes →</button>}>
+          {items.length ? (
+            <ul className="dk-next">
+              {items.map((i) => (
+                <li key={`${i.label}-${i.title}`}><span>{i.kind === "lembrete" ? "🔔" : "📅"}</span><div><b>{i.title}</b><small>{i.label}</small></div></li>
+              ))}
+            </ul>
+          ) : (
+            <div className="dk-empty">
+              <span aria-hidden="true">🌤</span>
+              <p>{agenda ? "Nada marcado por enquanto." : "Carregando…"}</p>
+              {agenda && <button type="button" className="dk-chip" onClick={() => setSection("lembretes")}>🔔 Criar um lembrete</button>}
+            </div>
+          )}
+        </Card>
+        <Card title="Missões de hoje" icon="🎯" right={ctx.missions && <span className="dk-pill">🔥 {ctx.missions.ofensiva.atual}</span>} className="dk-wide dk-tall">
           <MissionList api={api} data={ctx.missions} onChange={ctx.setMissions} compact />
-          <button type="button" className="dk-link" onClick={() => setSection("missoes")}>Ver missões e desafio da semana →</button>
+          <button type="button" className="dk-link" onClick={() => setSection("missoes")}>Ver missões →</button>
         </Card>
         <Card title="Música" icon="♫"><MusicNow api={api} send={ctx.send} /></Card>
         <Card title="Agora no PC" icon="📈" right={<button type="button" className="dk-link" onClick={() => setSection("meupc")}>detalhes →</button>}>
           <PcBars api={api} compact />
         </Card>
-        <button type="button" className="dk-stat" onClick={() => setSection("lembretes")}><b>{(rems?.reminders || []).length}</b><span>lembretes</span></button>
-        <button type="button" className="dk-stat" onClick={() => setSection("tarefas")}><b>{pend}</b><span>tarefas</span></button>
-        <button type="button" className="dk-stat" onClick={() => setSection("habitos")}><b>{habits ? `${habits.feitos_hoje}/${habits.total}` : "—"}</b><span>hábitos hoje</span></button>
       </div>
-    </div>
-  );
-}
-
-function LevelBox({ level }) {
-  if (!level) return null;
-  return (
-    <div className="dk-level" title={`${level.xp} XP no total`}>
-      <small>NÍVEL {level.nivel}</small>
-      <div className="dk-bar"><b style={{ width: `${level.pct}%` }} /></div>
-      <span>{level.no_nivel}/{level.para_subir} XP</span>
     </div>
   );
 }
@@ -888,12 +1040,50 @@ export function DownloadExe({ compact = false }) {
   );
 }
 
-function LinkCard({ title, icon, text, actions }) {
+// V9.6.2: o atalho para as configurações ganhou o que cada coisa faz (facts), o aviso de que abre na janela grande
+// (no painel da ilha) e a volta para o Início. Antes era um cartão de duas linhas sozinho numa tela vazia.
+function LinkCard({ title, icon, text, actions, facts = [], embedded = false, onHome = null }) {
   return (
-    <Card title={title} icon={icon}>
+    <Card title={title} icon={icon} className="dk-linkcard">
       <p className="dk-muted">{text}</p>
+      {facts.length > 0 && (
+        <ul className="dk-facts">{facts.map(([ico, t]) => <li key={t}><span aria-hidden="true">{ico}</span>{t}</li>)}</ul>
+      )}
       <div className="dk-row is-wrap">{actions.map(([label, fn]) => <button type="button" key={label} className="dk-btn" onClick={fn}>{label}</button>)}</div>
+      <div className="dk-linkcard-foot">
+        {embedded && <small className="dk-muted">⚙ As configurações abrem na janela grande do JARVIS.</small>}
+        {onHome && <button type="button" className="dk-link" onClick={onHome}>← Voltar ao Início</button>}
+      </div>
     </Card>
+  );
+}
+
+// V9.6.2: pergunta rápida no rodapé do painel da ilha (nas seções sem conversa), com a resposta logo acima.
+function QuickAsk({ log, send, busy, aiName, onOpen }) {
+  const [text, setText] = useState("");
+  const [asked, setAsked] = useState(false);
+  const reply = asked ? lastReply(log) : null;
+  const submit = (e) => {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t) return;
+    send(t);
+    setText("");
+    setAsked(true);
+  };
+  return (
+    <form className="dk-quickask" onSubmit={submit}>
+      {asked && (
+        <p className={`dk-quickask-reply${reply?.error ? " is-error" : ""}`} aria-live="polite">
+          <span>{reply ? reply.text : busy ? "Pensando…" : "…"}</span>
+          <button type="button" className="dk-link" onClick={onOpen}>conversa →</button>
+        </p>
+      )}
+      <div className="dk-quickask-row">
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={`Pergunte ao ${aiName}…`} aria-label={`Pergunta rápida para o ${aiName}`} />
+        <button type="submit" className="dk-icon-btn" disabled={!text.trim()} aria-label="Enviar">➤</button>
+      </div>
+    </form>
   );
 }
 
@@ -901,13 +1091,18 @@ function LinkCard({ title, icon, text, actions }) {
 export default function DeskApp(props) {
   const { api, aiName = "JARVIS", userName = "", jarvisState = "idle", listening = false, interim = "", userText, response, responseCards, error,
     send, streamText = "", onStop = null, onToggleMic, onClassic, onLock, onOpenSettings, onOpenQr, onRename, updateInfo = null, onUpdate = null, embedded = false } = props;
+  // V9.6.2: reabre na última seção, menos nos atalhos de configuração (voltavam sozinhos numa tela quase vazia)
   const [section, setSection] = useState(() => {
     try {
-      return localStorage.getItem("jarvis.desk.section") || "inicio";
+      return initialSection(localStorage.getItem("jarvis.desk.section"), KNOWN_SECTIONS);
     } catch {
       return "inicio";
     }
   });
+  const navRef = useRef(null);
+  useEffect(() => { // V9.6.2: o item marcado fica à vista no menu (antes ficava escondido na rolagem)
+    navRef.current?.querySelector("button.is-on")?.scrollIntoView?.({ block: "nearest" });
+  }, [section]);
   const [cfg, setCfg] = useState(null);
   // V8.3.1: no app do Windows, a janela escondida pega a interface nova sozinha (sem fechar e abrir o app)
   useEffect(() => (IS_DESKTOP_APP ? watchNewBuild(() => document.hidden) : undefined), []);
@@ -991,7 +1186,7 @@ export default function DeskApp(props) {
   const accent = cfg?.cor || "#22d3ee";
   const style = useMemo(() => ({ "--dk-accent": accent, "--dk-accent-rgb": hexToRgb(accent), "--dk-on-accent": isLight(accent) ? "#06121f" : "#fff" }), [accent]);
   const orbState = hearing ? "listening" : groqVoice.busy ? "processing" : jarvisState;
-  const ctx = { log, send, streamText, onStop, onToggleMic: mic, listening: hearing, interim: heard, userName, aiName, orbState, level, missions, setMissions: onMissions, updateInfo };
+  const ctx = { log, send, streamText, onStop, onToggleMic: mic, listening: hearing, interim: heard, userName, aiName, orbState, level, missions, setMissions: onMissions, updateInfo, onUpdate, onLock, embedded };
   const go = (id) => {
     setSection(id);
     setMenu(false);
@@ -999,6 +1194,7 @@ export default function DeskApp(props) {
   const allSettings = SETTINGS.flatMap(([, items]) => items);
   const found = search.trim() ? allSettings.filter(([, , l]) => l.toLowerCase().includes(search.trim().toLowerCase())) : null;
 
+  const quickAsk = embedded && section !== "inicio" && section !== "conversa";
   let body;
   switch (section) {
     case "conversa": body = <Card title="Conversa" icon="💬" className="dk-full"><ChatBox log={log} send={send} thinking={orbState === "processing"} streamText={streamText} onStop={onStop} speaking={orbState === "speaking"} onMic={mic} listening={hearing} interim={heard} /></Card>; break;
@@ -1018,11 +1214,17 @@ export default function DeskApp(props) {
     case "personalizar": body = <Personalize api={api} cfg={cfg} setCfg={setCfg} aiName={aiName} onRename={onRename} />; break;
     case "cerebro": body = <Brain api={api} />; break;
     case "funcoes": case "atalhos": body = <Functions api={api} send={send} />; break;
-    case "voz": body = <LinkCard title="Voz" icon="🎙" text="Voz do JARVIS, velocidade, microfone e palavra de ativação." actions={[["⚙ ABRIR CONFIGURAÇÕES DE VOZ", onOpenSettings], ["🎙 TESTAR MICROFONE", () => send("testar microfone")]]} />; break;
+    case "voz": body = <LinkCard title="Voz" icon="🎙" text="Voz do JARVIS, velocidade, microfone e palavra de ativação." embedded={embedded} onHome={() => go("inicio")}
+      facts={[["👂", "“Jarvis”: o ouvido do PC escuta só a palavra, sem gravar nada"], ["🎙", "Botão: o microfone abre só quando você toca"], ["⚡", "O modo do microfone também troca no Início, em um toque"]]}
+      actions={[["⚙ ABRIR CONFIGURAÇÕES DE VOZ", onOpenSettings], ["🎙 TESTAR MICROFONE", () => send("testar microfone")]]} />; break;
     case "ilha": body = <Island api={api} cfg={cfg} setCfg={setCfg} />; break;
     case "atualizar": body = <Updates api={api} info={updateInfo} onUpdate={onUpdate} cfg={cfg} setCfg={setCfg} />; break;
-    case "celular": body = <LinkCard title="Celular e agendas" icon="📱" text="Pareie o celular pelo QR, conecte a agenda do Google e veja os aparelhos." actions={[["📱 QR DO CELULAR", onOpenQr], ["⚙ AGENDA E CONTAS", onOpenSettings]]} />; break;
-    case "rosto": body = <LinkCard title="Proteção com rosto" icon="🙂" text="O bloqueio reconhece o seu rosto (e o PIN como alternativa)." actions={[["🔒 BLOQUEAR AGORA", onLock], ["⚙ SEGURANÇA", onOpenSettings]]} />; break;
+    case "celular": body = <LinkCard title="Celular e agendas" icon="📱" text="Pareie o celular pelo QR, conecte a agenda do Google e veja os aparelhos." embedded={embedded} onHome={() => go("inicio")}
+      facts={[["📱", "Com o celular pareado, você fala com o JARVIS pelo app"], ["📅", "Com a agenda conectada, os compromissos aparecem no Início"]]}
+      actions={[["📱 QR DO CELULAR", onOpenQr], ["⚙ AGENDA E CONTAS", onOpenSettings]]} />; break;
+    case "rosto": body = <LinkCard title="Proteção com rosto" icon="🙂" text="O bloqueio reconhece o seu rosto (e o PIN como alternativa)." embedded={embedded} onHome={() => go("inicio")}
+      facts={[["🙂", "Rosto: libera olhando para a câmera"], ["🔢", "PIN: a alternativa quando a câmera não reconhece"], ["🛡", "Bloqueado, só o que é público funciona (como a hora e o clima)"]]}
+      actions={[["🔒 BLOQUEAR AGORA", onLock], ["⚙ SEGURANÇA", onOpenSettings]]} />; break;
     default: body = <Home api={api} ctx={ctx} avatar={cfg?.avatar} tema={cfg?.tema} setSection={go} />;
   }
 
@@ -1046,7 +1248,7 @@ export default function DeskApp(props) {
           </div>
           <button type="button" className="dk-menu-btn" onClick={() => setMenu((v) => !v)} aria-label="Menu" aria-expanded={menu}>☰</button>
         </div>
-        <nav className="dk-nav" aria-label="Seções">
+        <nav className="dk-nav" aria-label="Seções" ref={navRef}>
           {NAV.map(([id, ico, label]) => (
             <button type="button" key={id} className={section === id ? "is-on" : ""} onClick={() => go(id)} aria-current={section === id ? "page" : undefined}>
               <span>{ico}</span>{label}
@@ -1081,7 +1283,12 @@ export default function DeskApp(props) {
         </div>
         )}
       </aside>
-      <main className="dk-main">{body}</main>
+      <main className={`dk-main${quickAsk ? " has-quickask" : ""}`}>
+        {body}
+        {quickAsk && (
+          <QuickAsk key={section} log={log} send={send} busy={orbState === "processing"} aiName={aiName} onOpen={() => go("conversa")} />
+        )}
+      </main>
       {toast && <div className="dk-toast" role="status">🎁 {toast}</div>}
       {voiceMsg && <div className="dk-toast is-voice" role="alert">🎙 {voiceMsg}</div>}
     </div>

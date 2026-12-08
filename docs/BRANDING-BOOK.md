@@ -955,6 +955,38 @@ O microfone "acorda" quando o senhor chama, como a Alexa, e responde antes mesmo
 - **No código:** `backend/modules/palavra_jarvis.py`, `scripts/voice_listener.py` (modo "palavra"),
   `skills/microfone.py` (`parar_de_ouvir`), `frontend/src/components/settings/MicModeSection.jsx`, `utils/micMode.js`.
 
+### Início do painel da ilha com o resumo do dia (V9.6.2, 08/12)
+
+O painel da ilha (o app do Windows aberto no topo da tela, ~1000x600) ficou útil. Antes, ele reabria na última seção,
+inclusive nos atalhos de configuração: aparecia um cartão "Proteção com rosto" sozinho numa tela escura, com o item
+do menu escondido na rolagem. E o próprio Início mostrava a conversa vazia no meio e nada do dia sem rolar.
+
+- **Saudação:** a data em versalete ciano ("TERÇA-FEIRA, 8 DE DEZEMBRO"), "Bom dia, Patrick!" e a frase do dia
+  ("2 compromissos hoje · 2 tarefas pendentes · hábitos 1/3"; sem nada, "Dia livre por enquanto. Peça o que precisar.").
+- **Microfone e proteção em um toque:** à direita da saudação, um bloco de vidro pintado com **MICROFONE** em seletor
+  de três pílulas (👂 "Jarvis" · 🎙 Botão · 🔴 Sempre; a escolhida acesa na cor de destaque, o mesmo modo de
+  Configurações › Voz) e **PROTEÇÃO** numa linha ("🛡 Rosto + PIN" e 🔒 Bloquear). O cartão grande de proteção virou
+  esse item compacto.
+- **Atualizar ali mesmo:** embaixo, **ATUALIZAÇÃO · V9.6.1** com a frase do estado ("Versão nova · 3 mudanças.",
+  "✓ Você está na versão mais nova.", "Reiniciando o JARVIS. A tela recarrega sozinha.") e o botão (⬆ Atualizar agora,
+  aceso na cor de destaque, ou 🔄 Verificar). No painel da ilha, que antes não tinha como atualizar, ele pede ao PC,
+  espera o JARVIS novo subir e recarrega sozinho.
+- **Fileira HOJE:** quatro cartões (clima com ícone, temperatura e máx./mín.; o próximo compromisso; as tarefas
+  pendentes com a primeira; os hábitos com barra verde → destaque). Entram em sequência (40 ms entre eles) e sobem 2 px
+  no toque; cada um abre a sua seção.
+- **Conversa e Próximos:** a conversa vazia sugere frases em chips ("Como está o tempo?", "O que eu tenho hoje?"…); ao
+  lado, os próximos compromissos e lembretes; sem nada marcado, uma nuvem que flutua devagar e "🔔 Criar um lembrete".
+  Embaixo, Missões larga, com Música e Agora no PC empilhados ao lado.
+- **Atalhos de configuração** (Voz, Celular e agendas, Proteção com rosto): não reabrem sozinhos; explicam em linhas
+  de vidro o que fazem, avisam que as configurações abrem na janela grande e têm "← Voltar ao Início". O item ativo do
+  menu sempre fica à vista.
+- **Pergunte ao JARVIS…:** nas outras seções do painel, uma barra fixa no rodapé com a resposta logo acima
+  (até 3 linhas) e "conversa →".
+- **Regras:** superfícies novas com `--g-shine`, `--g-edge` e `--g-shadow`, sem `backdrop-filter` (ficam sempre na
+  tela); animações só com transform/opacity e paradas com "reduzir movimento".
+- **No código:** `frontend/src/components/DeskApp.jsx`, `utils/deskHome.js`, `desk.css`; demo em
+  `frontend/ilha-demo.html` (só no modo dev).
+
 ## 7. Histórico de versões
 
 Reconstruído a partir das pastas do projeto (`Fase testes`, `JARVIS` e `JARVIS_V3_Original`) e das
