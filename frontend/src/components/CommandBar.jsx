@@ -89,7 +89,7 @@ export default function CommandBar({ onSend, disabled, listening, onToggleMic })
         if (file) window.dispatchEvent(new CustomEvent("jarvis-photo-file", { detail: file }));
       }} />
       {/* V9.6.2: 📄 PDF (abre o leitor e o JARVIS lê em voz alta) */}
-      <button type="button" className="ph-clip" onClick={() => pdfRef.current?.click()} aria-label="Anexar um PDF para o JARVIS ler" title="Anexar um PDF (o JARVIS lê para você)">📄</button>
+      <button type="button" className="ph-clip cb-pdf" onClick={() => pdfRef.current?.click()} aria-label="Anexar um PDF para o JARVIS ler" title="Anexar um PDF (o JARVIS lê para você)">📄</button>
       <input ref={pdfRef} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => {
         const file = e.target.files?.[0];
         e.target.value = "";
