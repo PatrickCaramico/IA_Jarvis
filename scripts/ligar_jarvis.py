@@ -309,6 +309,9 @@ def chave_entrada(boot: Optional[float], logon: Optional[float]) -> str:
 ENTRADA_MARCA = ROOT / "logs" / "entrada_windows.json"  # lida pelo backend (modules/ligar_desligar.py)
 DESLIGANDO_FLAG = ROOT / "logs" / "desligando.flag"  # gravada pelo backend quando o Windows avisa que vai desligar
 DESLIGANDO_VALE_S = 600
+# V9.6.2: no Windows, a data de um arquivo recém-gravado às vezes sai uma fração de segundo à frente do time.time();
+# sem folga, a marca acabada de gravar parecia "do futuro" e o guardião podia religar com o PC desligando.
+RELOGIO_FOLGA_S = 2
 
 
 def marcar_entrada(chave: str, via: str = "", path: Optional[Path] = None, now: Optional[float] = None) -> bool:
@@ -370,7 +373,7 @@ def pc_desligando(now: Optional[float] = None, flag: Optional[Path] = None, boot
     boot = boot if boot is not None else _hora_que_ligou()
     if boot and mtime < boot:
         return False
-    return 0 <= (now or time.time()) - mtime < DESLIGANDO_VALE_S
+    return -RELOGIO_FOLGA_S <= (now or time.time()) - mtime < DESLIGANDO_VALE_S
 
 
 def main(argv: list[str]) -> int:
