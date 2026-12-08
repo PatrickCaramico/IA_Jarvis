@@ -39,6 +39,7 @@ export const GROUPS = {
   memoria_proativa: { label: "Memória proativa", icon: "💭", order: 31 }, // V9.6.2
   inicializacao: { label: "Inicialização", icon: "🚀", order: 70 },
   microfone: { label: "Microfone", icon: "🎙", order: 65 },
+  leitor_pdf: { label: "Leitor de PDF", icon: "📄", order: 66 }, // V9.6.2
   habilidades: { label: "Central", icon: "⚡", order: 80 },
   abrir_programa: { label: "Segurança", icon: "🔐", order: 90 },
 };

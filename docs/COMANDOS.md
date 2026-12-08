@@ -620,6 +620,19 @@ Desde a V9.4, a foto de quem tenta entrar vem ligada (Configurações › Bloque
 
 Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da imagem que eu copiei".
 
+**Leitor de PDF (V9.6.2)**
+
+| Diga / faça | O que acontece |
+|---|---|
+| Botão **📄** na conversa (central ou Modo Desk), ou soltar um PDF na tela | Abre a janela **LEITOR DE PDF**: o documento aparece no visualizador do próprio navegador e o JARVIS começa a ler em voz alta, página por página, com o trecho lido embaixo ("LENDO AGORA"). Botões PAUSAR / CONTINUAR, ◀ ▶ e número da página, LER DESTA PÁGINA; ▁ minimiza (a leitura continua) e ✕ fecha. Até 40 MB e 600 páginas; o PDF fica só na memória (fechou, sumiu). Skill `leitor_pdf`. |
+| "Lê o PDF" / "lê pra mim" / "continua lendo" | Lê de onde parou (o trecho cortado é relido). Depois do fim, começa de novo. |
+| (no fim da leitura) / botão **✦ RESUMO** | Ao terminar, ele diz "Terminei o documento, senhor. Em resumo: …" e a janela mostra o **✦ RESUMO** com os principais assuntos (de 3 a 6). O resumo é preparado pela IA enquanto ele lê; o botão pede a qualquer hora. Sem IA disponível, ele só avisa que terminou. |
+| "Para de ler" / "pausa a leitura" (ou qualquer pedido novo, "Jarvis, para", botão PARAR) | Para e guarda a página. |
+| "Lê a página 5" / "vai para a página cinco" / "próxima página" / "página anterior" | Lê a partir daquela página. |
+| "Resume esse PDF" / "do que fala o documento?" / "o que diz a página 3?" | A IA lê o texto do PDF (Skill `pdf_conteudo`) e responde. |
+
+PDF com senha não abre; PDF só de imagens (escaneado) aparece na janela, mas não tem texto para ler. As frases só valem com um PDF aberto.
+
 **Modo gravar (V9.4)** — ensinar o JARVIS a fazer uma sequência
 
 | Diga | O que acontece |

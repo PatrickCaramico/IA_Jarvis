@@ -95,6 +95,13 @@ export function VoiceHints({ onSay, exclude = [], compact = false }) {
           <i aria-hidden="true">📜</i>logs
         </button>
       )}
+      {/* V9.6.2: 💡 bloco de ideias também aqui (antes só no painel CONTROLES › Anotar e lembrar) */}
+      {!compact && !pinMode && (
+        <button type="button" className="bf-hint bf-logs bf-ideas" onClick={() => window.dispatchEvent(new CustomEvent("jarvis-open-ideas"))}
+          title="Abrir o bloco de ideias (rascunhos e projetos)">
+          <i aria-hidden="true">💡</i>ideias
+        </button>
+      )}
       {canPin && (
         <button
           type="button"

@@ -1,0 +1,171 @@
+/* V9.6.2: LEITOR DE PDF (components/PdfReader.jsx). Vidro com as variáveis --g-* (glass.css); fica acima do Modo
+   Desk (.dk-root, z-index 60). Sem backdrop-filter no que fica sempre na tela: só a janela aberta usa o desfoque. */
+.pdfr-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2.5vh 2.5vw;
+  background: rgba(2, 8, 16, 0.62);
+  animation: pdfr-in 0.18s ease-out;
+}
+@keyframes pdfr-in { from { opacity: 0; } to { opacity: 1; } }
+
+.pdfr-win {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 100%);
+  height: 100%;
+  border: 1px solid var(--g-edge, rgba(120, 200, 255, 0.28));
+  border-radius: var(--g-radius, 18px);
+  background: var(--g-tint-strong, rgba(8, 20, 34, 0.9));
+  box-shadow: var(--g-shadow, 0 20px 60px rgba(0, 0, 0, 0.5));
+  backdrop-filter: blur(var(--g-blur-strong, 18px));
+  overflow: hidden;
+  color: #dff3ff;
+}
+
+.pdfr-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--g-edge, rgba(120, 200, 255, 0.2));
+}
+.pdfr-tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--g-accent, #5fd4ff);
+}
+.pdfr-title { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pdfr-title b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+.pdfr-title small { opacity: 0.7; font-size: 12px; }
+.pdfr-title small.is-error { color: #ffb4a8; opacity: 1; }
+.pdfr-x {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--g-edge, rgba(120, 200, 255, 0.25));
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.pdfr-x:hover { background: var(--g-accent-soft, rgba(95, 212, 255, 0.15)); }
+
+.pdfr-body { flex: 1; min-height: 0; background: #1d2730; }
+.pdfr-frame { width: 100%; height: 100%; border: 0; display: block; background: #2a3440; }
+.pdfr-frame.is-empty { display: flex; align-items: center; justify-content: center; opacity: 0.6; }
+
+.pdfr-now {
+  margin: 0;
+  padding: 10px 16px;
+  max-height: 5.4em;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.5;
+  border-top: 1px solid var(--g-edge, rgba(120, 200, 255, 0.2));
+  background: var(--g-accent-soft, rgba(95, 212, 255, 0.08));
+}
+.pdfr-now span {
+  margin-right: 10px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--g-accent, #5fd4ff);
+}
+
+.pdfr-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--g-edge, rgba(120, 200, 255, 0.2));
+}
+.pdfr-bar button { cursor: pointer; color: inherit; font: inherit; }
+.pdfr-main {
+  min-width: 140px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--g-accent, #5fd4ff);
+  background: var(--g-accent-soft, rgba(95, 212, 255, 0.18));
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.pdfr-main:disabled { opacity: 0.45; cursor: default; }
+.pdfr-soft {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--g-edge, rgba(120, 200, 255, 0.3));
+  background: transparent;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+.pdfr-pages { display: flex; align-items: center; gap: 6px; }
+.pdfr-pages button {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--g-edge, rgba(120, 200, 255, 0.25));
+  background: transparent;
+}
+.pdfr-pages button:disabled { opacity: 0.35; cursor: default; }
+.pdfr-pages label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.pdfr-pages input {
+  width: 56px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--g-edge, rgba(120, 200, 255, 0.3));
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  text-align: center;
+}
+.pdfr-hint { flex: 1; min-width: 200px; text-align: right; opacity: 0.55; font-size: 12px; }
+
+/* minimizado: um botão pequeno no canto (a leitura continua) */
+.pdfr-pill {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(420px, 80vw);
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--g-accent, #5fd4ff);
+  background: var(--g-tint-strong, rgba(8, 20, 34, 0.92));
+  box-shadow: var(--g-shadow, 0 10px 30px rgba(0, 0, 0, 0.45));
+  color: #dff3ff;
+  cursor: pointer;
+  font: inherit;
+}
+.pdfr-pill b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.pdfr-pill small { white-space: nowrap; opacity: 0.7; font-size: 12px; }
+
+@media (max-width: 640px) {
+  .pdfr-backdrop { padding: 0; }
+  .pdfr-win { border-radius: 0; }
+  .pdfr-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .pdfr-backdrop { animation: none; } }
+
+/* ✦ RESUMO: os principais assuntos, entre o documento e a barra */
+.pdfr-sum {
+  max-height: 32vh;
+  overflow: auto;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--g-edge, rgba(120, 200, 255, 0.2));
+  background: var(--g-accent-soft, rgba(95, 212, 255, 0.1));
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pdfr-sum header { display: flex; align-items: center; justify-content: space-between; }
+.pdfr-sum header span { font-size: 11px; letter-spacing: 0.14em; color: var(--g-accent, #5fd4ff); }
+.pdfr-sum header button { border: 0; background: transparent; color: inherit; cursor: pointer; opacity: 0.7; }
+.pdfr-sum p { margin: 6px 0; }
+.pdfr-sum ol { margin: 4px 0 0; padding-left: 22px; }
+.pdfr-sum li { margin: 2px 0; }

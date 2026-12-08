@@ -375,6 +375,13 @@ async def _announce_changes() -> None:
         await shopping.announce()
     except Exception:  # noqa: BLE001
         pass
+    # V9.6.2: água registrada no celular fora de casa aparece na hora nas telas do PC (antes só na próxima busca)
+    try:
+        from core import runtime
+
+        await runtime.manager.broadcast({"type": "water_updated", "data": water.get_status()})
+    except Exception:  # noqa: BLE001
+        log.exception("Modo nuvem: não consegui avisar as telas da água nova")
 
 
 async def sync_loop() -> None:

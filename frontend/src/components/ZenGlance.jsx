@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import useNow from "../hooks/useNow.js";
+import { wsData } from "../utils/polling.js";
 
 // V6.5.15: tela de espera da Área Limpa no estilo "smart display" (Echo Show / Nest Hub):
 //   em cima, relógio grande com a saudação; à esquerda, o clima de agora e a semana;
@@ -16,19 +17,27 @@ function greeting(h) {
   return "Boa noite";
 }
 
-function usePoll(api, path, ms, map = (x) => x) {
+// V9.6.2: `wsType` = evento do WebSocket que já traz o dado novo (ex.: "water_updated"). Antes a água só mudava
+// na próxima busca (até 2 min): o senhor registrava um copo e o anel da Área Limpa ficava parado.
+function usePoll(api, path, ms, map = (x) => x, wsType = "") {
   const [data, setData] = useState(null);
   useEffect(() => {
     let alive = true;
     const load = () => api(path).then((d) => alive && setData(map(d))).catch(() => {});
     load();
     const t = setInterval(load, ms);
+    const onWs = (e) => {
+      const fresh = wsData(e.detail, wsType);
+      if (fresh && alive) setData(map(fresh));
+    };
+    if (wsType) window.addEventListener("jarvis_ws_event", onWs);
     return () => {
       alive = false;
       clearInterval(t);
+      if (wsType) window.removeEventListener("jarvis_ws_event", onWs);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, path, ms]);
+  }, [api, path, ms, wsType]);
   return data;
 }
 
@@ -101,7 +110,7 @@ export default function ZenGlance({ api, name = "", onCommand }) {
   const now = useNow(true);
   const weather = usePoll(api, "/api/weather", 10 * 60 * 1000);
   const agenda = usePoll(api, "/api/agenda/next?limit=3", 5 * 60 * 1000, (d) => d.items || []);
-  const water = usePoll(api, "/api/water", 2 * 60 * 1000);
+  const water = usePoll(api, "/api/water", 2 * 60 * 1000, (x) => x, "water_updated");
   const shopping = usePoll(api, "/api/shopping", 2 * 60 * 1000, (d) => (d.items || []).filter((x) => !x.comprado));
   const status = usePoll(api, "/api/lock/status", 60 * 1000);
 

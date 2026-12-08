@@ -70,6 +70,7 @@ function CopyMsg({ text }) {
 function ChatBox({ log, send, thinking = false, streamText = "", onStop = null, speaking = false, onMic, listening, interim, compact = false }) {
   const [text, setText] = useState("");
   const endRef = useRef(null);
+  const pdfRef = useRef(null);
   const msgs = log.filter((m) => m.role === "user" || m.role === "jarvis" || m.role === "error").slice(compact ? -6 : -60);
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [msgs.length, thinking, streamText]);
   const submit = (e) => {
@@ -125,6 +126,13 @@ function ChatBox({ log, send, thinking = false, streamText = "", onStop = null, 
       {IS_DESKTOP_APP && <p className="dk-muted dk-hint">🎙 Toque no microfone e fale (a Groq entende), diga "Jarvis, …" ou escreva aqui.</p>}
       <form className="dk-input" onSubmit={submit}>
         <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} placeholder="Escreva ou fale com o JARVIS… (↑ repete a última)" aria-label="Mensagem para o JARVIS" />
+        {/* V9.6.2: 📄 PDF (abre o leitor e o JARVIS lê em voz alta) */}
+        <button type="button" className="dk-icon-btn" onClick={() => pdfRef.current?.click()} aria-label="Anexar um PDF para o JARVIS ler" title="Anexar um PDF (o JARVIS lê para você)">📄</button>
+        <input ref={pdfRef} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) window.dispatchEvent(new CustomEvent("jarvis-pdf-file", { detail: file }));
+        }} />
         <button type="submit" className="dk-icon-btn" disabled={!text.trim()} aria-label="Enviar">➤</button>
         <button type="button" className={`dk-mic${listening ? " is-on" : ""}`} onClick={onMic} aria-label={listening ? "Parar de ouvir" : "Falar"}>🎙</button>
       </form>
