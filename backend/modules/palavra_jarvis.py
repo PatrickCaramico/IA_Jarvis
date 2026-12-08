@@ -35,7 +35,10 @@ log = logging.getLogger("jarvis.palavra")
 MODES = ("botao", "palavra", "sempre")
 DEFAULT_MODE = "palavra"
 SENSITIVITY = {"baixa": 0.85, "media": 0.7, "alta": 0.55}  # confiança mínima do Vosk na palavra "Jarvis"
-MEDIA_EXTRA_CONF = 0.1  # com música ou vídeo tocando, exige mais certeza (a voz da caixa não aciona à toa)
+# Com música ou vídeo na CAIXA, exige mais certeza (a voz da caixa não aciona à toa). V9.6.2: 0,1 -> 0,2. O detector
+# novo do ouvido acha mais "Jarvis" no meio do som; medido com fala contínua na caixa, 0,8 dava 23 alarmes falsos em
+# 6 min (antes 17) e 0,9 volta a 19, com as mesmas chamadas reconhecidas de antes. Música no fone não conta.
+MEDIA_EXTRA_CONF = 0.2
 SILENCE_S = 8.0  # sem ninguém falar depois do "Jarvis", o microfone fecha sozinho
 GREETINGS = ("Às ordens, senhor.", "Estou aqui, senhor.", "Pois não, senhor?", "Sim, senhor?")
 TEST_SECONDS = 12.0
