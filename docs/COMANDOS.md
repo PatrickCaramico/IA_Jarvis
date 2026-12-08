@@ -267,6 +267,8 @@ Mostra o Palmeiras e o jogo atual/próximo, com escudos, notícias e grito de to
 
 **V9.4.2 — atualização automática com aviso:** a cada 40 minutos o PC confere se há versão nova. Achando, avisa na central, no celular e por voz e mostra **⬆ VERSÃO X DISPONÍVEL** com a contagem de 2 minutos, **ATUALIZAR AGORA** e **ADIAR 1 H**. Depois disso, atualiza sozinho assim que o JARVIS não estiver falando e não houver nada em tela cheia (vídeo, jogo). A central mostra a tela de atualização e volta na versão nova. Desligar: Configurações › Atualizações (Modo Desk). O **⟳ ATUALIZAR** também ficou mais robusto: arquivos regenerados no PC (package-lock) voltam ao original, outras mudanças locais ficam guardadas num `git stash` e uma pasta num ramo apagado no GitHub volta para o `main`. Se houver commits próprios no PC, ele não atualiza e diz o motivo.
 
+**V9.6.2 — a central pega a interface nova sozinha:** quando o PC passa a servir uma interface nova (depois de uma atualização ou de um `npm run build`), a central aberta se recarrega sozinha em até 1 minuto, sem F5, como já faziam o Modo Desk e a ilha. Só recarrega quando não atrapalha: com a janela escondida, ou com o JARVIS em espera, sem ouvir, sem janela aberta (leitor de PDF, foto, holograma, Configurações…), sem texto digitado e sem o senhor mexer na tela há 1min30.
+
 ### Lembretes de Água e Hidratação
 
 Monitore sua meta diária de hidratação (padrão 2000 ml). O lembrete vem a cada 2 horas por padrão, contando do último copo ou do último aviso, só entre 8h e 22h (muda em Configurações > Hidratação).

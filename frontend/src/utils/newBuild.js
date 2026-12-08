@@ -39,3 +39,15 @@ export function watchNewBuild(canReload, everyMs = 60000) {
   const t = setInterval(check, everyMs);
   return () => clearInterval(t);
 }
+
+// V9.6.2: a central clássica também pega a interface nova sozinha (antes só o Modo Desk e a ilha; a central ficava
+// com a versão antiga até alguém apertar F5, e o 📄 do PDF "não aparecia"). Só recarrega quando não atrapalha:
+// aba escondida, ou o JARVIS em espera, sem ouvir, sem janela aberta, sem texto digitado e o senhor parado há um tempo.
+export const CENTRAL_IDLE_MS = 90 * 1000;
+
+export function canReloadCentral({ hidden = false, state = "idle", listening = false, windowOpen = false, typing = false, idleMs = 0 } = {}) {
+  if (hidden) return true;
+  if (listening || windowOpen || typing) return false;
+  if (state !== "idle") return false;
+  return idleMs >= CENTRAL_IDLE_MS;
+}
