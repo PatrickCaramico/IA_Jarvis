@@ -22,7 +22,9 @@ import logging
 import os
 import random
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 
 from modules import prefs
@@ -160,21 +162,58 @@ def _recording() -> bool:
     return _running(RECORDING_EXES)
 
 
-def _media_playing() -> bool:
-    """Sai som da caixa agora (música, vídeo)? Usa o medidor de pico do Windows (pycaw); fora dele, não."""
-    if os.name != "nt":
-        return False
+# V9.6.2: o medidor de som (COM, via pycaw) roda numa thread SÓ DELE, com o COM iniciado nela, e o objeto do
+# medidor nunca sai dela. Antes cada consulta do ouvido (a cada poucos segundos) criava os objetos COM numa thread
+# qualquer do asyncio, sem CoInitialize, e eles eram soltos depois por outra thread: o backend caía com violação de
+# acesso no _ctypes.pyd uns 1 a 2 minutos depois de ligar (08/12, guardião religou 3 vezes e desistiu).
+_meter_pool: Optional[ThreadPoolExecutor] = None
+_meter_lock = threading.Lock()
+_meter: Any = None
+METER_TIMEOUT_S = 2.0
+
+
+def _meter_init() -> None:
     try:
+        import comtypes
+
+        comtypes.CoInitialize()
+    except Exception:  # noqa: BLE001
+        log.debug("COM indisponível para o medidor de som", exc_info=True)
+
+
+def _peak() -> float:
+    """Roda só na thread do medidor."""
+    global _meter
+    if _meter is None:
+        from ctypes import POINTER, cast
+
         from comtypes import CLSCTX_ALL
         from pycaw.pycaw import AudioUtilities, IAudioMeterInformation
 
         speakers = AudioUtilities.GetSpeakers()
         device = getattr(speakers, "_dev", speakers)
-        meter = device.Activate(IAudioMeterInformation._iid_, CLSCTX_ALL, None)
-        from ctypes import POINTER, cast
+        raw = device.Activate(IAudioMeterInformation._iid_, CLSCTX_ALL, None)
+        _meter = cast(raw, POINTER(IAudioMeterInformation))
+    try:
+        return float(_meter.GetPeakValue())
+    except Exception:
+        _meter = None  # o aparelho de som mudou: pega o novo na próxima vez
+        raise
 
-        return float(cast(meter, POINTER(IAudioMeterInformation)).GetPeakValue()) > 0.02
-    except Exception:  # noqa: BLE001
+
+def _media_playing() -> bool:
+    """Sai som da caixa agora (música, vídeo)? Usa o medidor de pico do Windows (pycaw); fora dele, não."""
+    global _meter_pool
+    if os.name != "nt":
+        return False
+    with _meter_lock:
+        if _meter_pool is None:
+            _meter_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="medidor-som",
+                                             initializer=_meter_init)
+        pool = _meter_pool
+    try:
+        return pool.submit(_peak).result(timeout=METER_TIMEOUT_S) > 0.02
+    except Exception:  # noqa: BLE001 - sem medidor, trata como silêncio
         log.debug("Medidor de som indisponível", exc_info=True)
         return False
 
@@ -188,7 +227,8 @@ def pause_check(data: dict) -> tuple[Optional[str], bool]:
         reason = "jogo"
     elif data.get("wake_pause_recording") and _recording():
         reason = "gravacao"
-    return reason, _media_playing()
+    # V9.6.2: o som só importa para a palavra "Jarvis"; nos outros modos o medidor nem é consultado.
+    return reason, (mode(data) == "palavra" or test_active()) and _media_playing()
 
 
 async def state() -> dict:
