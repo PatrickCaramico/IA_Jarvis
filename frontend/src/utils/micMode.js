@@ -40,3 +40,13 @@ export function wakeTestText(status, waiting) {
   if (waiting && status?.active !== false) return "Pode falar: diga “Jarvis”…";
   return "Não ouvi. Confira se o ouvido do PC está ligado (modelo de voz instalado) e tente a sensibilidade alta.";
 }
+
+// V9.6.2: o aviso "wake_word" do backend (o ouvido do PC ouviu "Jarvis"). Antes nenhuma tela tratava esse aviso: no
+// Modo Desk e no painel da ilha nada mudava até o pedido chegar, e parecia que o JARVIS não tinha ouvido. Devolve
+// até quando (ms) mostrar "Ouvindo… pode falar" (0 = parar de mostrar) ou null quando o aviso não é desse tipo.
+export function wakeListeningUntil(msg, now = Date.now()) {
+  if (!msg || msg.type !== "wake_word") return null;
+  if (msg.phase !== "listening") return 0;
+  const silence = typeof msg.silence_s === "number" && msg.silence_s > 0 ? msg.silence_s : 8;
+  return now + (silence + 4) * 1000; // a saudação ("Às ordens, senhor.") vem antes do prazo de silêncio
+}

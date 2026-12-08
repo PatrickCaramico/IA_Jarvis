@@ -375,6 +375,14 @@ async def wake_end(req: Optional[WakeEndRequest] = None) -> dict:
     return await palavra_jarvis.on_end((req or WakeEndRequest()).reason)
 
 
+@router.post("/api/voice/wake/duck")
+async def wake_duck() -> dict:
+    """V9.6.2: o ouvido acabou de ouvir "Jarvis" com música tocando: baixa a música já (antes do resto da frase)."""
+    from modules import palavra_jarvis
+
+    return {"ducked": await palavra_jarvis.duck()}
+
+
 @router.post("/api/voice/wake/test")
 async def wake_test_start() -> dict:
     """Configurações: "Testar: diga Jarvis" (12 s; com o microfone só no botão, o ouvido escuta só durante o teste)."""

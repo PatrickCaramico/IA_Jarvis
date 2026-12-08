@@ -294,6 +294,7 @@ ouvindo a palavra de ativação mesmo bloqueado.
 | "Jarvis, o que tenho hoje?" | Responde só números (quantas tarefas e lembretes), sem detalhes pessoais. |
 | "Jarvis, minhas tarefas" (ou outro pedido pessoal) | Pede liberação: abre a câmera e, se reconhecer você, entra e executa o pedido. |
 | Pela palavra "Jarvis" (ouvido do PC, V9.6.2): "Jarvis, minhas tarefas" | "Preciso que o senhor desbloqueie primeiro. Quer que eu confira seu rosto?" → "sim": "Olhe para a câmera, senhor.", confere o rosto e, se for o senhor, executa o pedido; "não": "Tudo bem, senhor. Fico aguardando." (a pergunta vale 1 minuto). "Jarvis, desbloqueia" escaneia direto. |
+| "Jarvis" com música tocando (V9.6.2) | O ouvido acha a palavra também no meio da música (antes só numa pausa). Ao ouvir, **baixa a música para 20%** (só os programas que estão tocando), responde e ouve o pedido; a música volta quando o JARVIS termina de responder, ou após 8 s sem pedido. Se o senhor mexer no volume no meio, o JARVIS não desfaz. Música no **fone** não faz o JARVIS exigir mais certeza do "Jarvis" (o microfone não a ouve); na caixa de som, exige um pouco mais. |
 | "Jarvis, para de ouvir" / "só me ouça quando eu chamar Jarvis" | Volta para o microfone só no 🎙 (vale bloqueado) / liga a palavra de ativação. Skills `parar_de_ouvir` e `modo_microfone`. |
 | "Jarvis, bloquear" / "Bloquear a central" / "Modo sentinela" | Bloqueia a central do JARVIS. |
 | "Bloqueia a tela" | Bloqueia o **Windows** (diferente de bloquear a central). |
