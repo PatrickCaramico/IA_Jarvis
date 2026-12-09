@@ -162,6 +162,11 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
     if result.url:
         try:
             await _open_on_device(result.url)
+            from modules import agents
+
+            ask = await agents.browser_question()  # V9.6.2: "Em qual navegador, senhor?" (antes ficava calado)
+            if ask:
+                result.speech = f"{result.speech} {ask}".strip()
         except Exception:  # noqa: BLE001
             log.exception("skill=%s não conseguiu abrir %s", name, result.url)
     return result

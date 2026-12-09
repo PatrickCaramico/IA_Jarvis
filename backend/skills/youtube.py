@@ -109,8 +109,18 @@ def channels_in(data: dict) -> list[dict]:
         nav = ((c.get("navigationEndpoint") or {}).get("browseEndpoint") or {})
         path = nav.get("canonicalBaseUrl") or (f"/channel/{c['channelId']}" if c.get("channelId") else "")
         if path:
-            out.append({"title": _text(c.get("title")), "url": BASE + path})
+            counts = f"{_text(c.get('videoCountText'))} {_text(c.get('subscriberCountText'))}"
+            out.append({"title": _text(c.get("title")), "url": BASE + path, "subs": subscribers(counts)})
     return out
+
+
+def subscribers(text: str) -> int:
+    """V9.6.2: "42,1 mi de inscritos" -> 42100000, "257 mil inscritos" -> 257000, "1.2M subscribers" -> 1200000."""
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(mil|mi|bi|[mkb])?\w*\s+(?:de\s+)?(?:inscritos|subscribers)", text or "", re.I)
+    if not m:
+        return 0
+    mult = {"mil": 1e3, "k": 1e3, "mi": 1e6, "m": 1e6, "bi": 1e9, "b": 1e9}.get((m.group(2) or "").lower(), 1)
+    return int(float(m.group(1).replace(",", ".")) * mult)
 
 
 def search_videos(query: str) -> list[dict]:
@@ -124,19 +134,30 @@ def _plain(text: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", text).split())
 
 
+def _sound(text: str) -> str:
+    """V9.6.2: o nome como soa, sem espaço: a voz escreve "Casé TV" e o canal é "CazéTV" (z/s, ss, k/c, ph/f)."""
+    t = _plain(text).replace(" ", "")
+    for a, b in (("ss", "s"), ("z", "s"), ("ph", "f"), ("k", "c"), ("qu", "c"), ("y", "i"), ("w", "v"), ("h", "")):
+        t = t.replace(a, b)
+    return t
+
+
 def best_channel(name: str, found: list[dict]) -> Optional[dict]:
-    """O canal cujo nome bate com o pedido ("casimiro" -> "Casimiro", não "Cortes do Casimito"); empate = 1º da busca."""
+    """O canal cujo nome bate com o pedido ("casimiro" -> "Casimiro", não "Cortes do Casimito").
+
+    V9.6.2: nome igual também pelo som ("case tv" = "CazéTV"); empate = o canal com mais inscritos (antes era o 1º da
+    busca, e "case tv" abria um canal pequeno chamado "Case TV" em vez da CazéTV) e, sem número, o 1º da busca."""
     want = _plain(name)
 
     def score(ch: dict) -> int:
         title, handle = _plain(ch["title"]), _plain(ch["url"].rsplit("/@", 1)[-1] if "/@" in ch["url"] else "")
-        if want in (title, handle.replace(" ", "")) or title.replace(" ", "") == want.replace(" ", ""):
+        if want in (title, handle.replace(" ", "")) or title.replace(" ", "") == want.replace(" ", "")                 or _sound(want) in (_sound(title), _sound(handle)):
             return 3
         if title.startswith(want) or handle.startswith(want.replace(" ", "")):
             return 2
         return 1 if want in title else 0
 
-    return max(found, key=score) if found else None  # max devolve o 1º entre os empatados
+    return max(found, key=lambda ch: (score(ch), ch.get("subs", 0))) if found else None  # max: 1º entre empatados
 
 
 def find_channel(name: str) -> Optional[dict]:
@@ -171,12 +192,20 @@ _RULES = [
     ("video_canal", re.compile(rf"^{_PLAY}\s+(?:o\s+|um\s+)?video\s+(?:de\s+|do\s+|da\s+|sobre\s+)?(?P<busca>.+?)\s+"
                                rf"(?:no|do)\s+canal\s+(?:{_OF}\s+)?(?P<canal>.+?){_YT}$")),
     # "abre o canal do Casimiro no YouTube" / "entra no canal da Nath Finanças"
-    ("canal", re.compile(rf"^(?:{_PLAY}|entra|entre|vai)\s+(?:no\s+|o\s+)?canal\s+(?:{_OF}\s+)?(?P<canal>.+?){_YT}$")),
+    # V9.6.2: também "me mostra / pesquisa / procura / busca o canal da Casé TV" (antes iam para o agente de pesquisa,
+    # que só respondia "Pesquisando…" sem abrir) e "abre o YouTube no canal da Casé TV"
+    ("canal", re.compile(rf"^(?:me\s+)?(?:{_PLAY}|entra|entre|vai|pesquisa|pesquise|procura|procure|busca|busque|acha|ache)\s+"
+                         rf"(?:no\s+|o\s+|pelo\s+)?canal\s+(?:{_OF}\s+)?(?P<canal>.+?){_YT}$")),
+    ("canal", re.compile(rf"^(?:abre|abra|entra|entre|vai)\s+(?:no\s+|o\s+)?youtube\s+(?:e\s+(?:entra|entre|abre|abra|vai)\s+)?"
+                         rf"(?:no|o)\s+canal\s+(?:{_OF}\s+)?(?P<canal>.+)$")),
     # "abre o vídeo de receita de pão no YouTube" / "toca Coldplay Yellow no YouTube"
     ("video", re.compile(rf"^{_PLAY}\s+(?:o\s+|um\s+)?video\s+(?:de\s+|do\s+|da\s+|sobre\s+)?(?P<busca>.+?)\s+(?:no|pelo)\s+youtube$")),
     ("video", re.compile(r"^(?:toca|toque|coloca|coloque|poe|ponha|bota|bote|passa|reproduz|reproduza)\s+(?P<busca>.+?)"
                          r"\s+(?:no|pelo)\s+youtube$")),
     # "abre o YouTube e toca Coldplay" / "abre o YouTube e coloca o vídeo do Casimiro"
+    # V9.6.2: "abre a Casé TV no YouTube" (sem dizer vídeo nem canal): canal se o nome bater, senão o 1º vídeo
+    ("abrir", re.compile(r"^(?:me\s+)?(?:abre|abra|mostra|mostre)\s+(?:o\s+|a\s+|os\s+|as\s+)?(?P<busca>(?!youtube).+?)"
+                         r"\s+(?:no|do)\s+youtube$")),
     ("video", re.compile(r"^(?:abre|abra|abrir|entra|entre|vai)\s+(?:no\s+|o\s+)?youtube\s+e\s+"
                          r"(?:toca|toque|coloca|coloque|poe|ponha|bota|bote|passa|abre|abra)\s+(?:o\s+|um\s+)?"
                          r"(?:video\s+(?:de\s+|do\s+|da\s+|sobre\s+)?)?(?P<busca>.+)$")),
@@ -213,6 +242,13 @@ def run(acao: str, busca: str = "", canal: str = "") -> SkillResult:
     """Escolhe o vídeo/canal e devolve a url para abrir no aparelho que pediu."""
     query = " ".join(x for x in (busca, canal) if x).strip()
     try:
+        if acao == "abrir":  # V9.6.2: é um canal? (nome igual, também pelo som); senão, o 1º vídeo da busca
+            ch = find_channel(busca)
+            handle = ch["url"].rsplit("/@", 1)[-1] if ch and "/@" in ch["url"] else ""
+            if ch and _sound(busca) in (_sound(ch["title"]), _sound(handle)):
+                return SkillResult(speech=f"Abrindo o canal {ch['title'] or busca}, senhor.", url=ch["url"],
+                                   cards=[_card("YOUTUBE", [("Canal", ch["title"])], "canal")])
+            acao = "video"
         if acao in ("canal", "ultimo", "video_canal"):
             ch = find_channel(canal)
             if not ch:
@@ -259,8 +295,9 @@ def run(acao: str, busca: str = "", canal: str = "") -> SkillResult:
     params={
         "type": "object",
         "properties": {
-            "acao": {"type": "string", "enum": ["video", "ultimo", "video_canal"],
-                     "description": "video = 1º da busca; ultimo = mais recente do canal; video_canal = busca no canal."},
+            "acao": {"type": "string", "enum": ["video", "ultimo", "video_canal", "abrir"],
+                     "description": "video = 1º da busca; ultimo = mais recente do canal; video_canal = busca no canal; "
+                                    "abrir = canal se o nome bater, senão o 1º vídeo."},
             "busca": {"type": "string", "description": "O que procurar (assunto, música, título)."},
             "canal": {"type": "string", "description": "Nome do canal (para ultimo e video_canal)."},
         },
