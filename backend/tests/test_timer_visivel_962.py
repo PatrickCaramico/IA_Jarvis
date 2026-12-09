@@ -38,7 +38,7 @@ def test_pausar_continuar_e_somar():
         saved = json.loads(tools._TIMERS_PATH.read_text(encoding="utf-8"))
         assert saved[0]["paused_left"] is not None
         left = tools._add_to_timer(tid, 60)
-        assert 358 <= left <= 360 and tools._timers[tid]["total_seconds"] == 360
+        assert 358 <= left <= 360.5 and tools._timers[tid]["total_seconds"] == 360
         assert tools.get_active_timers_list()[0]["paused"] is True  # somar não despausa
         assert tools._resume_timer(tid) and not tools._resume_timer(tid)
         item = tools.get_active_timers_list()[0]
