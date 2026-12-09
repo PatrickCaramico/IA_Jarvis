@@ -660,6 +660,15 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 
 Sem chave de API: ele lê a página pública do YouTube. Se não conseguir escolher, abre a busca e avisa.
 
+**Agenda que escreve (V9.6.2, skill `marcar_compromisso`)**
+
+| Diga | O que acontece |
+|---|---|
+| "Marca dentista quinta às 15h" / "agenda reunião com o João amanhã às 10 por 2 horas" | Pergunta antes ("Marco Dentista quinta, 10/12, às 15:00, senhor? Diga sim."). Depois do sim, abre o Google Agenda com o evento já preenchido (é só clicar em Salvar) e avisa se bate com outro compromisso. |
+| "Coloca na agenda almoço com a Ana dia 20 ao meio-dia" / "marca consulta 15/12 às 9 e meia" / "marca viagem sábado o dia todo" | Datas com barra, "dia 20", "20 de dezembro", dia da semana, "o dia todo"; duração com "por 30 minutos" / "por 2 horas" (padrão 1 hora). |
+
+Gravar direto, sem o clique em Salvar, precisa do Google conectado pela API (`GOOGLE_CLIENT_ID` no `.env` e "Conectar Google" em Ajustes): a conexão nova já pede a permissão de criar eventos. Com o endereço iCal, a agenda só é lida. "Me lembra…", "alarme" e "rotina" continuam com as funções deles.
+
 **Controlar o vídeo pela voz (V9.6.2, skill `controlar_video`)**
 
 | Diga | O que acontece |

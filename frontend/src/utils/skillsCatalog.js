@@ -6,6 +6,7 @@ export const GROUPS = {
   workspace: { label: "Janelas e monitores", icon: "🪟", order: 1 },
   system_guard: { label: "O PC", icon: "🛡️", order: 2 },
   context_autopilot: { label: "Agenda e reuniões", icon: "📅", order: 3 },
+  agenda_escreve: { label: "Marcar na agenda", icon: "🗓", order: 4 }, // V9.6.2: "marca dentista quinta às 15h"
   deep_brief: { label: "Dossiês", icon: "🔎", order: 4 },
   clipboard_ai: { label: "Área de transferência", icon: "📋", order: 5 },
   dia_a_dia: { label: "Dia a dia", icon: "☀️", order: 6 },
