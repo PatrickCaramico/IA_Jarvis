@@ -114,7 +114,7 @@ function TriggersSection({ api, onPatch }) {
             onChange={(v) => change("water_behind", "after_hour", v)} />
         </>
       )}
-      <Note>Entre 22h e 7h os avisos só aparecem na tela, sem voz. Com a central bloqueada, o aviso é genérico.</Note>
+      <Note>Entre 22h e 7h os avisos só aparecem na tela, sem voz. Com a central bloqueada, o aviso é genérico e os detalhes aparecem quando ela é liberada.</Note>
     </Section>
   );
 }

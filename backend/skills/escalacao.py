@@ -384,6 +384,11 @@ async def _announce(team: dict, lineup: dict) -> None:
     text = f"Senhor, saiu a escalação do {team.get('name', lineup['team'])} para hoje."
     await asyncio.to_thread(event_log.add, "fan", text, plain_lineup(lineup))
     await runtime.manager.broadcast({"type": "response", "text": text, "cards": [card(lineup)], "local": True})
+    from core import watchers
+    from modules import access
+
+    if access.is_restricted():  # V9.6.2: com a central travada o cartão some atrás do bloqueio; volta ao liberar
+        watchers.hold("fan", text, card(lineup))
     runtime.notify("fan", "⚽ Escalação", f"{text} {plain_lineup(lineup)}")
     runtime.track(speech.say_quietly(text))
 
