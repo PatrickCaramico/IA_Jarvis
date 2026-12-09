@@ -183,6 +183,14 @@ Monte as suas em Configurações › Automação › Protocolos (passos novos: p
 
 Uma rotina não chama outra e não roda ação que pede "sim" (apagar, fechar programa): essas, peça sozinhas.
 
+### O que eu perdi? (V9.6.2, skill `o_que_perdi`)
+
+| Exemplo | O que faz |
+| --- | --- |
+| (sozinho) | Ficou 5 min sem mexer no PC ou bloqueou a central? Ao voltar, depois de 10 min ou mais, aparece o cartão "ENQUANTO O SENHOR ESTEVE FORA" e ele fala, em até 3 frases: timers que terminaram, lembretes que tocaram, avisos, rotinas que rodaram, notificações (se a central de notificações estiver ligada), falhas (só a contagem) e o próximo compromisso das próximas 2 horas. Sem novidade, fica calado; com a central bloqueada, não mostra nada; no foco, no modo silencioso e no horário de silêncio, só o cartão. |
+| "O que eu perdi?" / "o que aconteceu enquanto eu estava fora?" / "me põe a par" | O mesmo resumo, da última ausência (se acabou há menos de 30 min) ou das últimas 2 horas. |
+| "Desliga o resumo da volta" / "liga o resumo da volta" | Para (ou volta a) falar sozinho na volta; a pergunta continua valendo. |
+
 ### No celular (V6.0)
 
 | Onde | O que faz |

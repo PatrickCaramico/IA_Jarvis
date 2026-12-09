@@ -240,6 +240,10 @@ async def _timer_job(tid: int, seconds: float, label: str, total: int) -> None:
             seconds = FINAL_VOICE_S
         await asyncio.sleep(max(0.0, seconds))
         text = f"Lembrete: {label}." if label else f"Seu timer de {_fmt_duration(total)} terminou."
+        # V9.6.2: fica no histórico para o "o que eu perdi?" (skills/o_que_perdi.py)
+        from modules import event_log
+
+        await asyncio.to_thread(event_log.add, "timer", f"timer de {label}" if label else f"timer de {_fmt_duration(total)}")
         if _announce:
             await _announce(text)
     finally:
