@@ -41,6 +41,7 @@ export const GROUPS = {
   microfone: { label: "Microfone", icon: "🎙", order: 65 },
   leitor_pdf: { label: "Leitor de PDF", icon: "📄", order: 66 }, // V9.6.2
   youtube: { label: "YouTube", icon: "▶️", order: 67 }, // V9.6.2: abre o vídeo/canal direto
+  timer_controle: { label: "Timer", icon: "⏱", order: 22 }, // V9.6.2: pausar, continuar, contagem falada
   biblioteca_pdf: { label: "Biblioteca de PDFs", icon: "📚", order: 67 }, // V9.6.2
   habilidades: { label: "Central", icon: "⚡", order: 80 },
   abrir_programa: { label: "Segurança", icon: "🔐", order: 90 },

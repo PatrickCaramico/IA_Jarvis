@@ -102,6 +102,7 @@ _DEFAULTS: dict[str, Any] = {
     "wake_pause_game": False,             # V9.6.2: não aciona com jogo em tela cheia
     "wake_pause_recording": False,        # V9.6.2: não aciona gravando (OBS, modo gravar)
     "follow_up_enabled": True,            # conversa contínua: depois de responder, ouve a próxima pergunta
+    "timer_voz_final": False,             # V9.6.2: "Dez segundos, senhor." antes de o timer acabar
     "sentinel_wake_words": ["jarvis", "ei jarvis", "ta acordado"],
     "sentinel_show_clock": True,          # relógio e data discretos na tela bloqueada
     "sentinel_night_dim": True,           # orbe mais escuro e voz mais baixa à noite
@@ -158,7 +159,7 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
     bools = (
         "clap_wake_enabled", "clap_auto_enter", "clap_relock_on_fail", "lock_presence_check",
         "lock_save_failed_photo", "lock_backend_enforce", "lock_guest_enabled", "sentinel_enabled", "sentinel_show_clock",
-        "hands_free_enabled", "follow_up_enabled", "mic_push_to_talk",
+        "hands_free_enabled", "follow_up_enabled", "mic_push_to_talk", "timer_voz_final",
         "sentinel_night_dim", "water_sound", "water_pace_hint", "screen_assist_enabled",
         "routine_suggestions_enabled", "notifications_enabled", "notifications_read_content",
         "always_on", "keep_awake",  # V8.12.3

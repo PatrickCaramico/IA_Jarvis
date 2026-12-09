@@ -2,6 +2,8 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import RoboAvatar from "./RoboAvatar.jsx";
 import DeskApp from "./DeskApp.jsx";
 import { api } from "../utils/api.js";
+import { useTimers } from "./TimerPill.jsx"; // V9.6.2: timer sempre à vista também na ilha
+import { URGENT_S, islandText, liveLeft, orderTimers } from "../utils/timerPill.js";
 import { hexToRgb } from "../utils/desk.js";
 import { watchNewBuild } from "../utils/newBuild.js";
 import { useLiteMode } from "../utils/lite.js";
@@ -79,6 +81,7 @@ export default function IslandApp() {
   const [names, setNames] = useState({ ai: "JARVIS", user: "" });
   const [turn, setTurn] = useState({ userText: "", response: "", error: "" });
   const [busy, setBusy] = useState(false);
+  const timersNow = useTimers(api, 3000); // V9.6.2
   const modeRef = useRef("");
   const openRef = useRef(false);
   const closeTimer = useRef(null);
@@ -227,6 +230,14 @@ export default function IslandApp() {
   const estado = st?.offline ? "offline" : busy ? "processing" : st?.estado || "idle";
   const face = estado === "speaking" ? "speaking" : estado === "processing" ? "processing" : "idle";
   const stateLabel = { offline: "Desligado", speaking: "Falando…", processing: "Pensando…", listening: "Ouvindo…" }[estado] || "Pronto";
+  // V9.6.2: com timer rodando, a ilha mostra o tempo no lugar do relógio (pisca nos últimos 10 s)
+  const timerTxt = islandText(timersNow.timers, timersNow.at, timersNow.now);
+  const firstTimer = orderTimers(timersNow.timers)[0];
+  const timerLeft = firstTimer ? liveLeft(firstTimer, timersNow.at, timersNow.now) : 0;
+  const timerUrgent = Boolean(firstTimer && !firstTimer.paused && timerLeft > 0 && timerLeft <= URGENT_S);
+  const clock = timerTxt
+    ? <span className={`il-timer${timerUrgent ? " is-urgent" : ""}`}>{timerTxt}</span>
+    : (st?.hora || "");
   const style = { "--il-accent": st?.cor || "#22d3ee", "--il-rgb": hexToRgb(st?.cor) };
 
   if (mode === "painel") {
@@ -245,7 +256,7 @@ export default function IslandApp() {
             <b>{Math.round(shownZoom * 100)}%</b>
             <button type="button" onClick={() => changeZoom(0.1)} aria-label="Aumentar o zoom" title="Aumentar">A+</button>
           </span>
-          <span className="il-clock">{st?.hora || ""}</span>
+          <span className="il-clock">{clock}</span>
           <button type="button" className="il-x" onClick={openMain} aria-label="Abrir a janela do JARVIS" title="Abrir a janela grande">🖥</button>
           <button type="button" className="il-x" onClick={() => pyApi().quit?.()} aria-label="Sair do app" title="Sair do app (o JARVIS continua rodando no PC)">⏻</button>
           <button type="button" className="il-x" onClick={close} aria-label="Fechar a ilha" title="Fechar (Esc)">✕</button>
@@ -281,7 +292,7 @@ export default function IslandApp() {
             {estado === "speaking" && <b className="il-eq" aria-hidden="true"><i /><i /><i /><i /></b>}
           </span>
         )}
-        <span className="il-time">{st?.hora || ""}</span>
+        <span className="il-time">{clock}</span>
       </span>
       {mode === "resposta" && st?.resposta && <span className="il-reply">{st.resposta}</span>}
       {pacHint && <span className="il-reply">{pacHint}</span>}

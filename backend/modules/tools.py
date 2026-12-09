@@ -25,6 +25,7 @@ from config import settings
 from services import http_client, quotes
 from modules.quick_replies import _norm
 from modules import system_control, prefs, tasks, reminders, focus, briefing, spotify, health
+from core.safe_io import write_json as safe_write_json
 
 log = logging.getLogger("jarvis.tools")
 
@@ -207,16 +208,36 @@ _TIMERS_PATH = settings.DATA_DIR / "timers.json"  # V6.7.1: timers sobrevivem ao
 
 
 def _save_timers() -> None:
-    items = [{"id": tid, "label": j["label"], "ends_at": j["ends_at"], "total_seconds": j["total_seconds"]}
+    items = [{"id": tid, "label": j["label"], "ends_at": j["ends_at"], "total_seconds": j["total_seconds"],
+              "paused_left": j.get("paused_left")}  # V9.6.2: timer pausado guarda o que faltava
              for tid, j in _timers.items()]
     try:
-        _TIMERS_PATH.write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
-    except OSError as exc:
+        safe_write_json(_TIMERS_PATH, items, indent=None)
+    except (OSError, TypeError, ValueError) as exc:
         log.debug("Não consegui guardar os timers: %s", exc)
+
+
+FINAL_VOICE_S = 10  # V9.6.2: "Dez segundos, senhor." antes do fim (preferência timer_voz_final)
+
+
+def _final_voice_on() -> bool:
+    try:
+        return bool(prefs.get_all().get("timer_voz_final"))
+    except Exception:  # noqa: BLE001 - na dúvida, calado
+        log.debug("Não consegui ler timer_voz_final", exc_info=True)
+        return False
 
 
 async def _timer_job(tid: int, seconds: float, label: str, total: int) -> None:
     try:
+        # V9.6.2: com a contagem falada ligada, avisa dez segundos antes do fim (só em timers de mais de 20 s)
+        if seconds > FINAL_VOICE_S * 2 and _final_voice_on():
+            await asyncio.sleep(seconds - FINAL_VOICE_S)
+            if _final_voice_on():
+                from core import runtime, speech
+
+                runtime.track(speech.speak("Dez segundos, senhor."))
+            seconds = FINAL_VOICE_S
         await asyncio.sleep(max(0.0, seconds))
         text = f"Lembrete: {label}." if label else f"Seu timer de {_fmt_duration(total)} terminou."
         if _announce:
@@ -244,13 +265,56 @@ def _start_timer(seconds: float, label: str, total: Optional[int] = None, tid: O
 
 def _cancel_timer(tid: int) -> None:
     job = _timers.pop(tid, None)
-    if job:
+    if job and job.get("task"):
         job["task"].cancel()
     _save_timers()
 
 
+def _seconds_left(job: dict) -> float:
+    """V9.6.2: o que falta, também no timer pausado (que guarda o que faltava ao pausar)."""
+    if job.get("paused_left") is not None:
+        return max(float(job["paused_left"]), 0.0)
+    return max(job["ends"] - time.monotonic(), 0.0)
+
+
+def _pause_timer(tid: int) -> bool:
+    """V9.6.2: congela o timer (o aviso do fim não sai até retomar). False = não existe ou já estava pausado."""
+    job = _timers.get(tid)
+    if not job or job.get("paused_left") is not None:
+        return False
+    left = _seconds_left(job)
+    if job.get("task"):
+        job["task"].cancel()
+    job.update(task=None, paused_left=left, ends_at=time.time() + left)
+    _save_timers()
+    return True
+
+
+def _resume_timer(tid: int) -> bool:
+    job = _timers.get(tid)
+    if not job or job.get("paused_left") is None:
+        return False
+    _start_timer(float(job["paused_left"]), job["label"], job["total_seconds"], tid)
+    return True
+
+
+def _add_to_timer(tid: int, extra: float) -> float:
+    """V9.6.2: soma tempo (pausado continua pausado). Devolve o que falta agora."""
+    job = _timers[tid]
+    left = _seconds_left(job) + extra
+    total = int(job["total_seconds"] + extra)
+    if job.get("paused_left") is not None:
+        job.update(paused_left=left, total_seconds=total)
+        _save_timers()
+    else:
+        job["task"].cancel()
+        _start_timer(left, job["label"], total, tid)
+    return left
+
+
 async def restore_timers() -> None:
     """Ao ligar: retoma os timers que ainda não acabaram; avisa os que acabaram há pouco (até 10 min)."""
+    global _timer_seq
     try:
         items = json.loads(_TIMERS_PATH.read_text(encoding="utf-8")) if _TIMERS_PATH.exists() else []
     except (OSError, ValueError):
@@ -259,6 +323,13 @@ async def restore_timers() -> None:
     missed = []
     for it in items if isinstance(items, list) else []:
         try:
+            if it.get("paused_left") is not None:  # V9.6.2: pausado continua pausado depois de reiniciar
+                tid = int(it["id"])
+                _timers[tid] = {"task": None, "ends": 0.0, "ends_at": now + float(it["paused_left"]),
+                                "label": str(it.get("label") or ""), "total_seconds": int(it.get("total_seconds") or 0),
+                                "paused_left": float(it["paused_left"])}
+                _timer_seq = max(_timer_seq, tid)
+                continue
             left = float(it["ends_at"]) - now
             if left > 0:
                 _start_timer(left, str(it.get("label") or ""), int(it.get("total_seconds") or left), int(it["id"]))
@@ -286,7 +357,7 @@ def _find_timer(norm: str) -> Optional[int]:
 
 
 def _left_text(job: dict) -> str:
-    left = max(int(job["ends"] - time.monotonic()), 0)
+    left = int(_seconds_left(job))
     return _fmt_duration(left) if left else "poucos segundos"
 
 
@@ -295,15 +366,15 @@ def active_timers() -> int:
 
 
 def get_active_timers_list() -> list[dict]:
-    now = time.monotonic()
     result = []
     for tid, job in list(_timers.items()):
-        left = max(int(job["ends"] - now), 0)
+        left = int(_seconds_left(job))
         result.append({
             "id": tid,
             "seconds_left": left,
             "total_seconds": job.get("total_seconds", left),
             "label": job.get("label", ""),
+            "paused": job.get("paused_left") is not None,  # V9.6.2
         })
     return sorted(result, key=lambda x: x["seconds_left"])
 
@@ -334,11 +405,8 @@ async def _h_timer(message: str, norm: str, words: int, name: str) -> Optional[s
         extra, _ = _extract_duration(norm)
         tid = _find_timer(norm) if len(_timers) > 1 else next(iter(_timers))
         if extra > 0 and tid is not None:
-            job = _timers[tid]
-            left = max(job["ends"] - time.monotonic(), 0) + extra
-            label, total = job["label"], job["total_seconds"] + extra
-            job["task"].cancel()
-            _start_timer(left, label, total, tid)
+            label = _timers[tid]["label"]
+            left = _add_to_timer(tid, extra)
             return f"Pronto, mais {_fmt_duration(extra)}{' no timer de ' + label if label else ''}. Agora faltam {_fmt_duration(int(left))}."
         if extra > 0:
             return "Em qual timer, senhor? Diga o nome, por exemplo: mais 5 minutos no timer do arroz."
@@ -355,12 +423,12 @@ async def _h_timer(message: str, norm: str, words: int, name: str) -> Optional[s
     if has_timer_noun and re.search(r"\b(?:quais|meus|quantos|ativos|quanto falta|tem algum)\b", norm):
         if not _timers:
             return "Você não tem nenhum timer ativo."
-        now = time.monotonic()
         items = []
-        for job in sorted(_timers.values(), key=lambda j: j["ends"]):
-            left = max(int(job["ends"] - now), 0)
+        for job in sorted(_timers.values(), key=_seconds_left):
+            left = int(_seconds_left(job))
             what = f" para {job['label']}" if job["label"] else ""
-            items.append(f"faltam {_fmt_duration(left) if left else 'poucos segundos'}{what}")
+            paused = " (pausado)" if job.get("paused_left") is not None else ""
+            items.append(f"faltam {_fmt_duration(left) if left else 'poucos segundos'}{what}{paused}")
         n = len(items)
         return f"Você tem {n} {_plural(n, 'timer ativo', 'timers ativos')}: " + "; ".join(items) + "."
 

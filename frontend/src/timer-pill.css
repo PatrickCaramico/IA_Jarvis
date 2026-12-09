@@ -1,0 +1,86 @@
+/* V9.6.2: pílula do timer sempre à vista. Fica sempre na tela: vidro pintado (--g-*), sem desfoque de fundo;
+   animações só com transform/opacity e paradas com "reduzir movimento". */
+.tp {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  pointer-events: auto;
+  animation: tp-in 0.35s ease-out both;
+}
+.tp-lock { bottom: 26px; pointer-events: none; }
+.tp-desk { bottom: 12px; }
+
+.tp-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px 9px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--g-shine, none), var(--g-tint-strong, rgba(8, 20, 42, 0.62));
+  border: 1px solid var(--g-edge, rgba(200, 236, 255, 0.16));
+  box-shadow: var(--g-shadow, 0 10px 34px rgba(0, 8, 30, 0.38));
+  color: #e6f6ff;
+  font-size: 13px;
+  line-height: 1;
+}
+.tp-ico { font-size: 13px; opacity: 0.85; }
+.tp-time {
+  font-family: "Orbitron", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: var(--g-accent, #22d3ee);
+}
+.tp-label { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
+.tp-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--g-accent, #22d3ee);
+  transform-origin: left center;
+  transform: scaleX(var(--tp-p, 0));
+  transition: transform 1s linear;
+  opacity: 0.75;
+}
+.tp-ctl { display: inline-flex; gap: 4px; margin-left: 4px; }
+.tp-ctl button {
+  border: 1px solid var(--g-edge, rgba(200, 236, 255, 0.16));
+  background: var(--g-accent-soft, rgba(34, 211, 238, 0.18));
+  color: #e6f6ff;
+  border-radius: 999px;
+  font-size: 11px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.tp-ctl button:hover { border-color: var(--g-edge-hi, rgba(200, 236, 255, 0.32)); }
+.tp-more { font-size: 12px; opacity: 0.7; color: #e6f6ff; }
+
+.tp-item.is-paused .tp-time { color: #fbbf24; }
+.tp-item.is-paused .tp-bar { background: #fbbf24; }
+.tp-item.is-urgent { border-color: rgba(251, 113, 133, 0.7); }
+.tp-item.is-urgent .tp-time { color: #fb7185; }
+.tp-item.is-urgent .tp-bar { background: #fb7185; }
+.tp-item.is-urgent { animation: tp-blink 1s ease-in-out infinite; }
+.tp-item.is-done .tp-time { color: #34d399; }
+
+@keyframes tp-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes tp-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+/* ilha do app: o tempo no lugar do relógio */
+.il-timer { font-variant-numeric: tabular-nums; color: var(--il-accent, #22d3ee); white-space: nowrap; }
+.il-timer.is-urgent { color: #fb7185; animation: tp-blink 1s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tp, .tp-item.is-urgent, .il-timer.is-urgent { animation: none; }
+  .tp-bar { transition: none; }
+}
+html.a11y-reduce-motion .tp, html.a11y-reduce-motion .tp-item.is-urgent { animation: none; }
