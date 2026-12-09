@@ -1438,7 +1438,7 @@ export default function HudLayout({
         {!briefing && !zenMode && api && <RemindersStrip api={api} /* V9.4.2: lembretes visíveis na central */ />}
         {!briefing && <div className="hl-quote"><MotivationWidget /></div>}
         {!briefing && !busy && <VoiceHints onSay={onCommand} />}
-        <BriefingStage briefing={briefing} onClose={onCloseBriefing} onSkip={onSkipBriefing} onSay={onCommand} />
+        <BriefingStage briefing={briefing} onClose={onCloseBriefing} onSkip={onSkipBriefing} onSay={onCommand} jarvisState={jarvisState} />
       </main>
 
       {/* ===== Coluna direita ===== */}

@@ -179,6 +179,8 @@ Monte as suas em Configurações › Automação › Protocolos (passos novos: p
 | "O que faz a rotina estudo?" / "quais são minhas rotinas?" | Fala os passos (e o horário) / a lista. |
 | "Roda o modo trabalho todo dia útil às 9h" | Agenda: roda sozinha no horário (uma vez por dia) e fala "Rotina Trabalho, no horário…". Vale "toda segunda e quarta às 19 30", "no fim de semana às 10h", "todo dia às 11 da noite". |
 | "Tira o horário da rotina trabalho" | A rotina volta a rodar só quando você pede. |
+| "Roda o modo trabalho quando eu abrir o VS Code" | Gatilho por contexto (V9.6.2): roda sozinha quando o programa vem para a frente. Vale "…quando eu conectar o fone", "…quando começar uma reunião" (compromisso com link do Meet/Zoom/Teams ou com nome de reunião, como "Daily") e "…sempre que começar um compromisso com aula no nome". A mesma rotina espera 30 min para rodar de novo pelo contexto; com a central bloqueada, não roda. |
+| "Tira o gatilho da rotina trabalho" | A rotina deixa de depender do contexto. |
 | "Apaga a rotina estudo" | Pergunta antes; só apaga depois do "sim". |
 
 Uma rotina não chama outra e não roda ação que pede "sim" (apagar, fechar programa): essas, peça sozinhas.

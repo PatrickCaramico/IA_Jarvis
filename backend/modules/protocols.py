@@ -24,6 +24,8 @@ V9.6.2 (rotinas por voz, skills/rotinas.py):
                "organiza as janelas lado a lado"): passa pelas Skills, pelos agentes e pelas funções locais.
                Skills CRÍTICAS (que pedem "sim") não rodam dentro de rotina; rotina não chama outra rotina.
   "schedule": {"days": [0..6], "time": "HH:MM"} no protocolo = roda sozinho nesse horário (0 = segunda).
+  "when": {"app": "vs code"} | {"fone": true} | {"agenda": "reuniao"} = roda sozinho quando o contexto acontece
+               (abriu o programa, conectou o fone, começou um compromisso com a palavra; "" = qualquer um).
 """
 from __future__ import annotations
 
@@ -124,10 +126,28 @@ def validate(value: Any) -> Optional[str]:
             err = validate_schedule(proto["schedule"])
             if err:
                 return f"Protocolo {label}: {err}"
+        if "when" in proto and proto["when"] is not None:
+            err = validate_when(proto["when"])
+            if err:
+                return f"Protocolo {label}: {err}"
         aliases = proto.get("aliases", [])
         if not isinstance(aliases, list) or len(aliases) > 6 or any(not isinstance(a, str) or len(a) > 60 for a in aliases):
             return f"Protocolo {label}: até 6 frases curtas para chamar."
     return None
+
+
+def validate_when(when: Any) -> Optional[str]:
+    """V9.6.2: um gatilho por rotina: {"app": nome} | {"fone": True} | {"agenda": palavra ou ""}."""
+    if not isinstance(when, dict) or len(when) != 1:
+        return "gatilho inválido."
+    kind, value = next(iter(when.items()))
+    if kind == "app" and isinstance(value, str) and 2 <= len(value.strip()) <= 40:
+        return None
+    if kind == "fone" and value is True:
+        return None
+    if kind == "agenda" and isinstance(value, str) and len(value) <= 40:
+        return None
+    return "gatilho inválido (programa, fone ou agenda)."
 
 
 def validate_schedule(sched: Any) -> Optional[str]:

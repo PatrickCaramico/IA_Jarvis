@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 import unicodedata
 from datetime import datetime
 from typing import Optional
@@ -266,6 +267,8 @@ def _card(label: str, proto: dict) -> dict:
     rows = [{"label": f"{i}.", "value": describe(s)} for i, s in enumerate(proto.get("steps", []), 1)]
     if proto.get("schedule"):
         rows.append({"label": "⏰", "value": describe_schedule(proto["schedule"])})
+    if proto.get("when"):
+        rows.append({"label": "⚡", "value": describe_when(proto["when"])})
     return {"type": "skill", "data": {"tag": "ROTINA", "source": label, "rows": rows}}
 
 
@@ -291,6 +294,8 @@ def ver_rotina(ctx: SkillContext, nome: str) -> SkillResult:
     speech = f"A rotina {label} faz: {join_pt([describe(s) for s in proto['steps']])}."
     if when:
         speech += f" Roda sozinha {when}."
+    if proto.get("when"):
+        speech += f" Roda sozinha {describe_when(proto['when'])}."
     return SkillResult(speech=speech, cards=[_card(label, proto)])
 
 
@@ -311,7 +316,7 @@ def listar_rotinas(ctx: SkillContext) -> SkillResult:
     rows = []
     for key, p in protos.items():
         label = p.get("label", key)
-        when = describe_schedule(p.get("schedule"))
+        when = describe_schedule(p.get("schedule")) or describe_when(p.get("when"))
         names.append(f"{label} ({when})" if when else label)
         rows.append({"label": label, "value": when or f"{len(p.get('steps', []))} passos"})
     return SkillResult(speech=f"Suas rotinas: {join_pt(names)}. Diga modo e o nome para usar.",
@@ -447,9 +452,6 @@ def due(protos: dict, now: datetime, runs: dict) -> list[str]:
 
 
 async def check_once(now: Optional[datetime] = None) -> list[str]:
-    from core import runtime, speech
-    from modules import event_log, prefs, protocols
-
     now = now or datetime.now()
     protos = await asyncio.to_thread(_protos)
     runs = await asyncio.to_thread(_load_runs)
@@ -457,16 +459,22 @@ async def check_once(now: Optional[datetime] = None) -> list[str]:
     for key in due(protos, now, runs):
         runs[key] = now.strftime("%Y-%m-%d")
         await asyncio.to_thread(safe_io.write_json, _PATH, runs)  # antes de rodar: nunca roda duas vezes
-        result = await protocols.run(key, record=False)
-        label = protos[key].get("label", key)
-        log.info("Rotina agendada %s rodou: %s", label, result.get("problems") or "ok")
-        event_log.add("protocol", f"Rotina {label} (horário)", "; ".join(result.get("problems") or []) or "ok")
-        reply = f"Rotina {label}, no horário. {result['reply']}"
-        await runtime.manager.broadcast({"type": "response", "text": reply, "cards": [], "local": True})
-        if not prefs.is_silent_mode():
-            runtime.track(speech.speak(reply))
+        await _run_and_tell(key, protos[key].get("label", key), "no horário")
         ran.append(key)
     return ran
+
+
+async def _run_and_tell(key: str, label: str, reason: str) -> None:
+    """Roda a rotina sozinha e conta (tela; voz fora do modo silencioso). O protocols.run já registra no histórico."""
+    from core import runtime, speech
+    from modules import prefs, protocols
+
+    result = await protocols.run(key, record=False)
+    log.info("Rotina %s rodou sozinha (%s): %s", label, reason, result.get("problems") or "ok")
+    reply = f"Rotina {label}, {reason}. {result['reply']}"
+    await runtime.manager.broadcast({"type": "response", "text": reply, "cards": [], "local": True})
+    if not prefs.is_silent_mode():
+        runtime.track(speech.speak(reply))
 
 
 @service("rotinas_agendadas")
@@ -481,3 +489,229 @@ async def rotinas_loop() -> None:
             log.exception("Erro no laço das rotinas agendadas")
 
 
+# ------------------------------------------------------------------ V9.6.2: gatilhos de contexto
+# "roda o modo trabalho quando eu abrir o VS Code", "...quando eu conectar o fone", "...quando começar uma reunião"
+APP_ALIASES = {
+    "vs code": "code", "vscode": "code", "visual studio code": "code", "visual studio": "devenv", "obs": "obs64",
+    "obs studio": "obs64", "word": "winword", "excel": "excel", "powerpoint": "powerpnt", "chrome": "chrome",
+    "google chrome": "chrome", "edge": "msedge", "navegador": "chrome", "spotify": "spotify", "discord": "discord",
+    "steam": "steam", "notion": "notion", "teams": "ms-teams", "zoom": "zoom", "whatsapp": "whatsapp",
+    "photoshop": "photoshop", "figma": "figma", "slack": "slack", "outlook": "olk", "telegram": "telegram",
+}
+COOLDOWN_S = 1800  # a mesma rotina não roda de novo pelo contexto em menos de 30 min
+CTX_INTERVAL_S = 5
+
+
+def app_matches(spoken: str, exe: str) -> bool:
+    exe = (exe or "").lower().removesuffix(".exe")
+    if not exe:
+        return False
+    spoken = soft_norm(spoken)
+    target = APP_ALIASES.get(spoken, spoken.replace(" ", ""))
+    return exe == target or exe.startswith(target) or (len(target) >= 4 and target in exe)
+
+
+_MEETING_WORDS = re.compile(r"\b(?:reuni\w*|meet\w*|call|daily|sync|1\s*:\s*1|alinhamento|entrevista)\b")
+
+
+def is_meeting(ev: dict) -> bool:
+    """Reunião = compromisso com link de chamada (Meet, Zoom, Teams...) ou com nome de reunião ("Daily do time")."""
+    from skills.context_autopilot import meeting_link
+
+    return bool(meeting_link(ev)) or bool(_MEETING_WORDS.search(soft_norm(ev.get("title") or "")))
+
+
+def describe_when(when: Optional[dict]) -> str:
+    if not when:
+        return ""
+    if "app" in when:
+        return f"quando o senhor abrir o {when['app']}"
+    if "fone" in when:
+        return "quando o fone conectar"
+    kw = when.get("agenda") or ""
+    return f"quando começar um compromisso com \"{kw}\" no nome" if kw and kw != "reuniao" else (
+        "quando começar uma reunião" if kw else "quando começar um compromisso")
+
+
+_WHEN = re.compile(
+    r"^(?:jarvis\s+)?(?:roda|rode|rodar|ativa|ative|liga|ligue|executa|execute|faz|faca|inicia|inicie)\s+"
+    r"(?:a\s+|o\s+)?(?:rotina|protocolo|modo)\s+(?P<nome>.+?)\s+(?:sozinh[ao]\s+)?"
+    r"(?:quando|sempre que|toda vez que|assim que)\s+(?P<cond>.+)$")
+_UNWHEN = re.compile(r"^(?:jarvis\s+)?(?:tira|tire|remove|remova|cancela|cancele|desliga|desligue)\s+(?:o\s+)?"
+                     r"gatilho\s+d[ao]\s+(?:rotina|protocolo|modo)\s+(?P<nome>.+)$")
+_FONE = re.compile(r"\b(?:conectar|conecto|ligar|ligo|colocar|coloco|por|ponho|botar|plugar)\s+(?:o\s+|os\s+|meu\s+|meus\s+)?"
+                   r"(?:fone|fones|headset|airpods)\b")
+_APP = re.compile(r"^(?:eu\s+)?(?:abrir|abro|abri|entrar\s+n[oa]|entro\s+n[oa]|iniciar|inicio|ligar|ligo)\s+(?:o\s+|a\s+)?(?P<app>.+)$")
+_AGENDA = re.compile(r"\b(?:comecar|comeca|iniciar|inicia|tiver|chegar)\s+(?:a\s+hora\s+d[ae]\s+)?(?:uma\s+|um\s+|a\s+|o\s+|minha\s+|meu\s+)?"
+                     r"(?P<what>reuniao|reunioes|compromisso|evento|call)"
+                     r"(?:\s+(?:com|que\s+tenha|que\s+tem)\s+(?P<kw>.+?)\s+no\s+(?:nome|titulo))?$")
+
+
+def _parse_when(norm: str, _o: str = "") -> Optional[dict]:
+    text = (norm or "").strip(" .!?")
+    m = _UNWHEN.match(text)
+    if m:
+        return {"nome": _clean_name(m.group("nome")), "tirar": True}
+    m = _WHEN.match(text)
+    if not m:
+        return None
+    name, cond = _clean_name(m.group("nome")), m.group("cond").strip()
+    if _FONE.search(cond):
+        return {"nome": name, "tipo": "fone"}
+    a = _AGENDA.search(cond)
+    if a:
+        kw = (a.group("kw") or "").strip()
+        return {"nome": name, "tipo": "agenda", "valor": kw or ("reuniao" if a.group("what") in ("reuniao", "reunioes", "call") else "")}
+    a = _APP.match(cond)
+    if a and 2 <= len(a.group("app")) <= 40:
+        return {"nome": name, "tipo": "app", "valor": a.group("app").strip()}
+    return None
+
+
+@skill(
+    name="gatilho_rotina",
+    title="ligar uma rotina a um contexto",
+    description=("Faz uma rotina rodar sozinha quando algo acontece: tipo=app (abriu um programa, valor = nome), "
+                 "tipo=fone (o fone conectou) ou tipo=agenda (começou um compromisso; valor = palavra do título, "
+                 "'reuniao' ou vazio para qualquer um). tirar=true remove o gatilho."),
+    permission=Permission.ACTION,
+    timeout=5,
+    parse=_parse_when,
+    params={"type": "object",
+            "properties": {"nome": {"type": "string"},
+                           "tipo": {"type": "string", "enum": ["app", "fone", "agenda"]},
+                           "valor": {"type": "string"},
+                           "tirar": {"type": "boolean"}},
+            "required": ["nome"]},
+    examples=["roda o modo trabalho quando eu abrir o VS Code", "roda a rotina foco quando eu conectar o fone",
+              "roda o modo reunião quando começar uma reunião", "tira o gatilho da rotina trabalho"],
+)
+def gatilho_rotina(ctx: SkillContext, nome: str, tipo: str = "", valor: str = "", tirar: bool = False) -> SkillResult:
+    hit = _find(nome)
+    if not hit:
+        return SkillResult(ok=False, speech=f"Não tenho uma rotina {nome}, senhor. Crie antes: cria uma rotina {nome} e os passos.")
+    key, proto = hit
+    label = proto.get("label", key)
+    protos = _protos()
+    entry = dict(protos[key])
+    if tirar:
+        entry.pop("when", None)
+        protos[key] = entry
+        err = _save_protos(protos)
+        return SkillResult(ok=not err, speech=f"Não consegui, senhor: {err}" if err
+                           else f"Certo, senhor. A rotina {label} não depende mais de contexto.")
+    if tipo == "fone":
+        when: dict = {"fone": True}
+    elif tipo == "agenda":
+        when = {"agenda": soft_norm(valor or "")}
+    elif tipo == "app" and valor.strip():
+        when = {"app": soft_norm(valor)}
+    else:
+        return SkillResult(ok=False, speech="Quando ela deve rodar, senhor? Ao abrir um programa, ao conectar o fone ou no começo de uma reunião.")
+    entry["when"] = when
+    protos[key] = entry
+    err = _save_protos(protos)
+    if err:
+        return SkillResult(ok=False, speech=f"Não consegui, senhor: {err}")
+    return SkillResult(speech=f"Combinado, senhor. A rotina {label} vai rodar sozinha {describe_when(when)}.",
+                       cards=[_card(label, entry)])
+
+
+_ctx: dict = {"exe": "", "fone": None, "fired": {}, "events": set()}
+
+
+def reset_context_for_tests() -> None:
+    _ctx.update(exe="", fone=None, fired={}, events=set())
+
+
+def context_due(protos: dict, exe: str, fone: Optional[bool], events: list[dict], now_ts: float) -> list[tuple[str, str]]:
+    """Rotinas cujo contexto acabou de acontecer: [(chave, motivo)]. Atualiza o estado (programa e fone anteriores,
+    eventos já vistos, espera de 30 min)."""
+    out: list[tuple[str, str]] = []
+    prev_exe, prev_fone = _ctx["exe"], _ctx["fone"]
+    for key, p in protos.items():
+        when = p.get("when")
+        last = _ctx["fired"].get(key)
+        if not isinstance(when, dict) or (last is not None and now_ts - last < COOLDOWN_S):
+            continue
+        reason = ""
+        if "app" in when and app_matches(when["app"], exe) and not app_matches(when["app"], prev_exe):
+            reason = f"porque o senhor abriu o {when['app']}"
+        elif "fone" in when and fone is True and prev_fone is False:
+            reason = "porque o fone conectou"
+        elif "agenda" in when:
+            kw = soft_norm(str(when.get("agenda") or ""))
+            for e in events:
+                eid = f"{key}|{e.get('title')}|{e.get('start')}"
+                title = soft_norm(e.get("title") or "")
+                if eid in _ctx["events"] or (kw == "reuniao" and not is_meeting(e)) or (kw and kw != "reuniao" and kw not in title):
+                    continue
+                _ctx["events"].add(eid)
+                reason = f"porque começou {e.get('title') or 'um compromisso'}"
+                break
+        if reason:
+            _ctx["fired"][key] = now_ts
+            out.append((key, reason))
+    _ctx["exe"] = exe
+    if fone is not None:
+        _ctx["fone"] = fone
+    return out
+
+
+def _events_starting(now: datetime) -> list[dict]:
+    """Compromissos que começam agora (até 1 min antes ou depois)."""
+    from modules import calendar_hub
+
+    if not calendar_hub.connected():
+        return []
+    out = []
+    for e in calendar_hub.upcoming_events(days=1, limit=10):
+        try:
+            start = datetime.fromisoformat((e.get("start") or "")[:19])
+        except ValueError:
+            continue  # dia todo
+        if abs((start - now).total_seconds()) <= 60:
+            out.append(e)
+    return out
+
+
+def _read_context(need_fone: bool, need_agenda: bool) -> tuple[str, Optional[bool], list[dict]]:
+    from modules import palavra_jarvis
+    from skills.tempo_de_tela import foreground_exe
+
+    exe = foreground_exe()
+    fone = palavra_jarvis.is_headphones(palavra_jarvis.current_output_name()) if need_fone else None
+    events: list[dict] = []
+    if need_agenda:
+        try:
+            events = _events_starting(datetime.now())
+        except Exception:  # noqa: BLE001 - agenda fora do ar não derruba o laço
+            log.warning("Agenda indisponível para as rotinas por contexto", exc_info=True)
+    return exe, fone, events
+
+
+@service("rotinas_contexto")
+async def rotinas_contexto_loop() -> None:
+    from modules import access
+
+    tick = 0
+    while True:
+        await asyncio.sleep(CTX_INTERVAL_S)
+        tick += 1
+        try:
+            protos = await asyncio.to_thread(_protos)
+            whens = [p.get("when") for p in protos.values() if isinstance(p.get("when"), dict)]
+            if not whens:
+                continue
+            need_fone = any("fone" in w for w in whens) and tick % 2 == 0
+            need_agenda = any("agenda" in w for w in whens) and tick % 6 == 0
+            exe, fone, events = await asyncio.to_thread(_read_context, need_fone, need_agenda)
+            fired = context_due(protos, exe, fone, events, time.time())
+            if access.is_restricted():
+                continue  # central bloqueada: rotina não roda sozinha
+            for key, reason in fired:
+                await _run_and_tell(key, protos[key].get("label", key), reason)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            log.exception("Erro no laço das rotinas por contexto")
