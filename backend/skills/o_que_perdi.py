@@ -259,18 +259,35 @@ def step(now_ts: float, idle_s: float, locked: bool) -> Optional[tuple[float, fl
     return (start, end) if end - start >= MIN_AWAY_S else None
 
 
-async def _welcome_back(start: float, end: float) -> None:
+def merge_held(d: dict, held: list[dict]) -> dict:
+    """V9.6.2: junta ao resumo os avisos guardados com a central travada que ele ainda não tem (a escalação, por
+    exemplo, não é "trigger"). Sem resumo (volta curta), o resultado é só com eles."""
+    known = {r["value"] for r in d["items"]}
+    extra = [h for h in held if h["text"] not in known]
+    if not extra:
+        return d
+    rows = [{"label": "🔔 Aviso", "value": h["text"]} for h in extra] + d["items"]
+    first = extra[-1]["text"].rstrip(".") + "."  # o mais novo
+    if len(extra) > 1:
+        first = f"{len(extra)} avisos. O último: {first}"
+    speech = " ".join(x for x in (first, d["speech"]) if x)
+    return {"items": rows, "count": d["count"] + len(extra), "speech": speech,
+            "cards": [h["card"] for h in extra if h.get("card")]}
+
+
+async def _welcome_back(start: float, end: float, held: Optional[list[dict]] = None) -> None:
     from core import runtime, session, speech
     from modules import access, focus, triggers
 
     d = await asyncio.to_thread(digest, datetime.fromtimestamp(start))
+    d = merge_held(d, held or [])
     if not d["count"]:
         log.info("Volta depois de %s: nada para contar.", _fmt_minutes(end - start))
         return
     if access.is_restricted():
         return  # bloqueada: nada pessoal na tela nem em voz (o resumo fica para o "o que eu perdi?")
     await runtime.manager.broadcast({"type": "response", "text": d["speech"], "local": True,
-                                     "cards": [_card(f"{_fmt_minutes(end - start)} fora", d)]})
+                                     "cards": [_card(f"{_fmt_minutes(end - start)} fora", d)] + d.get("cards", [])})
     focus_on = focus.session.active and focus.session.phase == "work"
     if focus_on or session.busy or triggers.is_quiet(datetime.now(triggers.SP_TZ)):
         return
@@ -278,17 +295,39 @@ async def _welcome_back(start: float, end: float) -> None:
     runtime.track(speech.say_quietly(f"Bem-vindo de volta, senhor. {d['speech']}"))
 
 
+async def _show_held(held: list[dict]) -> None:
+    """Os avisos guardados com a central travada, ao liberar: cartão na tela e uma frase (fora do silêncio)."""
+    from core import runtime, speech
+    from modules import prefs, triggers
+
+    d = merge_held({"items": [], "count": 0, "speech": ""}, held)
+    if not d["count"]:
+        return
+    await runtime.manager.broadcast({"type": "response", "text": d["speech"], "local": True, "cards": [
+        {"type": "skill", "data": {"tag": "ENQUANTO A CENTRAL ESTAVA TRAVADA", "source": "avisos", "rows": d["items"][:8]}}]
+        + d.get("cards", [])})
+    if prefs.is_silent_mode() or triggers.is_quiet(datetime.now(triggers.SP_TZ)):
+        return
+    await asyncio.sleep(3)  # deixa terminar o "acesso liberado"
+    runtime.track(speech.say_quietly(f"Senhor, enquanto a central estava travada: {d['speech']}"))
+
+
 @service("presenca")
 async def presenca_loop() -> None:
+    from core import watchers
     from modules import access, prefs
 
     while True:
         await asyncio.sleep(INTERVAL_S)
         try:
             idle = await asyncio.to_thread(_idle_seconds)
-            back = step(time.time(), idle, access.is_restricted())
+            locked = access.is_restricted()
+            back = step(time.time(), idle, locked)
+            held = [] if locked else watchers.take_held()  # V9.6.2: avisos que chegaram com a central travada
             if back and (await asyncio.to_thread(prefs.get_all)).get("o_que_perdi_auto", True):
-                await _welcome_back(*back)
+                await _welcome_back(*back, held=held)
+            elif held:  # volta curta (ou resumo desligado): os avisos guardados aparecem mesmo assim
+                await _show_held(held)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001

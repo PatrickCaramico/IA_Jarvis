@@ -1,6 +1,7 @@
 """Laços de serviço: Modo Torcedor (dia de jogo, grito), lembrete de água e gatilhos condicionais."""
 
 import asyncio
+import time
 import logging
 from datetime import datetime
 
@@ -224,6 +225,24 @@ async def news_watcher_loop() -> None:
 
 TRIGGER_LOCKED_TEXT = "Tenho um aviso novo, senhor. Libere a central para ver os detalhes."
 
+# V9.6.2: os avisos que chegam com a central travada ficam guardados aqui e aparecem quando ela é liberada
+# (skills/o_que_perdi.py). Antes, a tela dizia "libere a central para ver os detalhes" e, ao liberar, não vinha nada.
+HELD_MAX = 10
+_held: list[dict] = []
+
+
+def hold(kind: str, text: str, card: dict | None = None) -> None:
+    """Guarda um aviso para mostrar quando a central for liberada (o mais antigo sai depois de HELD_MAX)."""
+    _held.append({"kind": kind, "text": text, "card": card, "at": time.time()})
+    del _held[:-HELD_MAX]
+
+
+def take_held() -> list[dict]:
+    """Os avisos guardados (do mais antigo ao mais novo), e esvazia a lista."""
+    out = list(_held)
+    _held.clear()
+    return out
+
 
 async def triggers_watcher_loop() -> None:
     """Gatilhos condicionais (4.2): chuva amanhã, jogo em breve, processador alto, água atrasada."""
@@ -249,7 +268,10 @@ async def deliver_alert(kind: str, text: str) -> None:
 
     V9.6: saiu do triggers_watcher_loop para os vigias do "me avisa quando" (skills/me_avisa.py) usarem o mesmo
     caminho. Com a central bloqueada, a tela e a voz dizem só que há um aviso (TRIGGER_LOCKED_TEXT)."""
-    shown = TRIGGER_LOCKED_TEXT if access.is_restricted() else text
+    locked = access.is_restricted()
+    shown = TRIGGER_LOCKED_TEXT if locked else text
+    if locked:
+        hold(kind, text)
     await asyncio.to_thread(event_log.add, "trigger", kind, text)
     await runtime.manager.broadcast({"type": "alert", "text": shown, "trigger": kind})
     runtime.notify("trigger", "Aviso do JARVIS", text)
