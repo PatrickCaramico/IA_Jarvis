@@ -81,6 +81,7 @@ _WRITABLE_SKILLS = (
     ("skills.onde_guardei", "_PATH", "objetos.json"),  # V9.6
     ("skills.me_avisa", "_PATH", "vigias.json"),  # V9.6
     ("skills.projeto", "_PATH", "projetos.json"),  # V9.6.1
+    ("skills.rotinas", "_PATH", "rotinas_agenda.json"),  # V9.6.2
     ("skills.escalacao", "_PATH", "escalacao.json"),  # V9.6.2
     ("core.missions.state", "_PATH", "missoes_jarvis.json"),  # V9.6.2: Missões do JARVIS (motor no core)
     ("skills.panorama_mercado", "_PATH", "mercado.json"),  # V9.6.2

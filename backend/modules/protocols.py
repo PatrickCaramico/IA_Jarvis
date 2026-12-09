@@ -19,6 +19,11 @@ V6.0 (rotinas em 1 comando):
   weather_now  fala o clima de agora
   shopping     lê o que falta na lista de compras
 Também valem frases naturais: "modo dormir", "vou dormir", "estou saindo" (campo "aliases").
+V9.6.2 (rotinas por voz, skills/rotinas.py):
+  command      qualquer pedido que o JARVIS já entende ("toca lofi no youtube", "timer de 25 minutos",
+               "organiza as janelas lado a lado"): passa pelas Skills, pelos agentes e pelas funções locais.
+               Skills CRÍTICAS (que pedem "sim") não rodam dentro de rotina; rotina não chama outra rotina.
+  "schedule": {"days": [0..6], "time": "HH:MM"} no protocolo = roda sozinho nesse horário (0 = segunda).
 """
 from __future__ import annotations
 
@@ -31,7 +36,7 @@ from typing import Any, Optional
 log = logging.getLogger("jarvis.protocols")
 
 ACTIONS = ("open", "focus", "focus_stop", "silent", "volume", "playlist", "say",
-           "pause_music", "lock_pc", "tomorrow", "weather_now", "shopping")
+           "pause_music", "lock_pc", "tomorrow", "weather_now", "shopping", "command")
 # Ações que só falam algo (o texto entra na resposta, na ordem)
 SPEAKING_ACTIONS = ("tomorrow", "weather_now", "shopping")
 MAX_PROTOCOLS = 12
@@ -115,6 +120,25 @@ def validate(value: Any) -> Optional[str]:
             err = _validate_step(step)
             if err:
                 return f"Protocolo {label}: {err}"
+        if "schedule" in proto and proto["schedule"] is not None:
+            err = validate_schedule(proto["schedule"])
+            if err:
+                return f"Protocolo {label}: {err}"
+        aliases = proto.get("aliases", [])
+        if not isinstance(aliases, list) or len(aliases) > 6 or any(not isinstance(a, str) or len(a) > 60 for a in aliases):
+            return f"Protocolo {label}: até 6 frases curtas para chamar."
+    return None
+
+
+def validate_schedule(sched: Any) -> Optional[str]:
+    """V9.6.2: {"days": [0..6] (0 = segunda), "time": "HH:MM"}."""
+    if not isinstance(sched, dict):
+        return "horário inválido."
+    days, hhmm = sched.get("days"), sched.get("time")
+    if not isinstance(days, list) or not days or any(isinstance(d, bool) or not isinstance(d, int) or not 0 <= d <= 6 for d in days):
+        return "dias inválidos (0 = segunda a 6 = domingo)."
+    if not isinstance(hhmm, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", hhmm):
+        return "hora inválida (use HH:MM)."
     return None
 
 
@@ -122,7 +146,7 @@ def _validate_step(step: Any) -> Optional[str]:
     if not isinstance(step, dict) or step.get("action") not in ACTIONS:
         return f"ação inválida (use {', '.join(ACTIONS)})."
     action, value = step["action"], step.get("value")
-    if action in ("open", "playlist", "say"):
+    if action in ("open", "playlist", "say", "command"):
         if not isinstance(value, str) or not value.strip() or len(value) > 200:
             return f"'{action}' precisa de um texto curto."
         if action == "playlist" and not (value.startswith("spotify:playlist:") or "open.spotify.com/playlist/" in value):
@@ -184,12 +208,44 @@ async def _run_step(step: dict) -> Optional[str]:
                 await asyncio.to_thread(spotify.pause)
         elif action == "lock_pc":
             await asyncio.to_thread(system_control._lock_screen)
+        elif action == "command":
+            return await _run_command(str(value))
     except Exception as exc:  # noqa: BLE001 - um passo com problema não impede os outros
         log.warning("Passo %s do protocolo falhou: %s", action, exc)
         labels = {"open": f"não abri {value}", "playlist": "a playlist não tocou", "volume": "o volume não mudou",
                   "pause_music": "a música não pausou", "lock_pc": "o computador não bloqueou",
                   "focus": "o foco não iniciou", "focus_stop": "o foco não parou", "silent": "o modo silencioso não mudou"}
         return labels.get(action, f"{action} falhou")
+    return None
+
+
+
+
+async def _run_command(phrase: str) -> Optional[str]:
+    """V9.6.2: um pedido comum como passo de rotina. Devolve o problema (texto) ou None."""
+    from core.skills import Permission, executor, registry
+    from core.skills.base import SkillContext
+    from modules import agents, tools
+    from modules.quick_replies import _norm
+
+    norm = _norm(phrase)
+    if _MODE_RE.match(norm) or _RUN_RE.match(norm):
+        return f"rotina não chama outra rotina ({phrase})"
+    hit = registry.match(norm, phrase)
+    if hit is not None:
+        sk, args = hit
+        if sk.permission == Permission.CRITICAL:
+            return f"{phrase} pede confirmação: diga sozinho"
+        result = await executor.execute(sk.name, args, SkillContext(message=phrase, norm=norm, origin="rotina"))
+        return None if result.ok else f"{phrase}: {result.speech or 'não deu certo'}"
+    reply = await agents.handle(phrase)
+    if reply:
+        return None
+    reply = await tools.run(phrase)
+    if not reply:
+        return f"não entendi {phrase}"
+    if reply.startswith(("Não encontrei", "Não consegui", "Não entendi")):
+        return f"{phrase}: {reply.rstrip('.')}"
     return None
 
 
