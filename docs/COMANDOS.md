@@ -170,6 +170,19 @@ A lista aparece no painel LISTA DE COMPRAS (no celular, logo abaixo da conversa)
 
 Monte as suas em Configurações › Automação › Protocolos (passos novos: pausar a música, bloquear o computador, resumo de amanhã, clima agora, ler a lista de compras).
 
+### Rotinas por voz (V9.6.2, skill `rotinas`)
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Jarvis, cria uma rotina estudo: abre o Notion, toca lofi no YouTube e foco de 25 minutos" | Cria (ou refaz) a rotina. Cada pedaço vira um passo: volume, foco, silêncio, pausar música, bloquear, clima, resumo de amanhã, lista de compras e "fala …" viram passos próprios; o resto é um pedido comum que o JARVIS já entende (abrir, tocar no YouTube, timer, organizar janelas). Sem vírgula também vale ("abre o Notion toca lofi"). |
+| "Modo estudo" / "rotina estudo" | Roda a rotina, passo a passo, e diz o que não deu certo. |
+| "O que faz a rotina estudo?" / "quais são minhas rotinas?" | Fala os passos (e o horário) / a lista. |
+| "Roda o modo trabalho todo dia útil às 9h" | Agenda: roda sozinha no horário (uma vez por dia) e fala "Rotina Trabalho, no horário…". Vale "toda segunda e quarta às 19 30", "no fim de semana às 10h", "todo dia às 11 da noite". |
+| "Tira o horário da rotina trabalho" | A rotina volta a rodar só quando você pede. |
+| "Apaga a rotina estudo" | Pergunta antes; só apaga depois do "sim". |
+
+Uma rotina não chama outra e não roda ação que pede "sim" (apagar, fechar programa): essas, peça sozinhas.
+
 ### No celular (V6.0)
 
 | Onde | O que faz |

@@ -16,7 +16,21 @@ const ACTION_LABELS = {
   tomorrow: "Falar o resumo de amanhã",
   weather_now: "Falar o clima agora",
   shopping: "Ler a lista de compras",
+  // V9.6.2: qualquer pedido que o JARVIS entende ("toca lofi no YouTube", "timer de 25 minutos")
+  command: "Pedido ao JARVIS (frase)",
 };
+const DAYS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
+// V9.6.2: "todo dia às 9h", "seg a sex às 7h15" (rotinas agendadas por voz)
+export function scheduleText(s) {
+  if (!s || !Array.isArray(s.days) || !s.time) return "";
+  const days = [...s.days].sort();
+  const [h, m] = s.time.split(":");
+  const when = `às ${Number(h)}h${m && m !== "00" ? m : ""}`;
+  if (days.length === 7) return `todo dia ${when}`;
+  if (days.join() === "0,1,2,3,4") return `seg a sex ${when}`;
+  if (days.join() === "5,6") return `fim de semana ${when}`;
+  return `${days.map((d) => DAYS[d]).join(", ")} ${when}`;
+}
 // ações sem valor (só o nome)
 const NO_VALUE = new Set(["focus_stop", "pause_music", "lock_pc", "tomorrow", "weather_now", "shopping"]);
 const NUMBER_ACTIONS = new Set(["focus", "volume"]);
@@ -125,9 +139,9 @@ function StepRow({ step, actions, onChange, onRemove }) {
           onChange={(e) => onChange({ ...step, value: Number(e.target.value) })}
           className="w-20 rounded border border-cyan-500/30 bg-black/60 px-2 py-1 text-[11px] text-cyan-100" aria-label="Valor" />
       )}
-      {needsValue && ["open", "playlist", "say"].includes(step.action) && (
+      {needsValue && ["open", "playlist", "say", "command"].includes(step.action) && (
         <input value={step.value ?? ""} onChange={(e) => onChange({ ...step, value: e.target.value })}
-          placeholder={step.action === "open" ? "ex.: obs, youtube" : step.action === "playlist" ? "link da playlist" : "frase"}
+          placeholder={step.action === "open" ? "ex.: obs, youtube" : step.action === "playlist" ? "link da playlist" : step.action === "command" ? "ex.: toca lofi no youtube" : "frase"}
           className="min-w-0 flex-1 rounded border border-cyan-500/30 bg-black/60 px-2 py-1 text-[11px] text-cyan-100" aria-label="Valor" />
       )}
       <button type="button" onClick={onRemove} className="ml-auto text-[11px] text-rose-300 hover:text-rose-200" aria-label="Remover passo">✕</button>
@@ -178,13 +192,16 @@ function ProtocolsSection({ api, onPatch }) {
 
   return (
     <Section title="PROTOCOLOS">
-      <Note>Diga "protocolo" e o nome (ex.: "Jarvis, protocolo trabalho"). Os passos rodam em ordem; "Falar no final" é dito ao terminar.</Note>
+      <Note>Diga "modo" e o nome (ex.: "Jarvis, modo trabalho"). Os passos rodam em ordem; "Falar no final" é dito ao terminar. Por voz: "cria uma rotina estudo: abre o Notion, toca lofi no YouTube e foco de 25 minutos" e "roda o modo trabalho todo dia útil às 9h".</Note>
       {data.using_defaults && <Note>Estes são exemplos. Ao salvar, viram os seus protocolos.</Note>}
       <div className="space-y-3 pt-1">
         {Object.entries(draft).map(([key, proto]) => (
           <div key={key} className="space-y-1.5 rounded border border-cyan-500/20 p-2">
             <div className="flex items-center justify-between gap-2">
-              <strong className="text-xs font-['Orbitron'] text-cyan-100">{proto.label || key}</strong>
+              <strong className="text-xs font-['Orbitron'] text-cyan-100">
+                {proto.label || key}
+                {proto.schedule && <span className="ml-2 font-sans text-[10px] font-normal text-amber-200/80">⏰ {scheduleText(proto.schedule)}</span>}
+              </strong>
               <span className="flex gap-2 text-[11px]">
                 <button type="button" onClick={() => run(key)} className="text-cyan-300 hover:text-white">▶ testar</button>
                 <button type="button" onClick={() => remove(key)} className="text-rose-300 hover:text-rose-200">apagar</button>

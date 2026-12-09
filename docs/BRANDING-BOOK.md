@@ -1058,6 +1058,17 @@ não mostravam o timer.
 - **No código:** `frontend/src/components/TimerPill.jsx`, `utils/timerPill.js`, `timer-pill.css`,
   `backend/skills/timer_controle.py`, `modules/tools.py` (pausar, continuar, somar), `POST /api/timers/{id}/{ação}`.
 
+### Rotinas por voz (V9.6.2, 09/12)
+
+Antes, as rotinas (protocolos) só se montavam em Configurações › Automação e só rodavam quando pedidas.
+
+- **Voz:** "Rotina Estudo criada: abre o notion, toca lofi no youtube e foco de 25 minutos. Para usar, diga modo
+  estudo."; no horário, "Rotina Trabalho, no horário. …"; o que falhou vem no fim ("Atenção: …"), sem detalhe técnico.
+- **Tela:** cartão genérico ROTINA (passos numerados e ⏰ com o horário); em Configurações › Automação o nome da
+  rotina agendada ganha "⏰ seg a sex às 9h" em âmbar e há o passo "Pedido ao JARVIS (frase)".
+- **Regras:** rotina não chama outra rotina e não roda ação que pede "sim"; apagar rotina pergunta antes.
+- **No código:** `backend/skills/rotinas.py`, `modules/protocols.py` (passo `command`, `schedule`).
+
 ### Como era cada versão
 
 Fotos feitas abrindo o código de cada pasta num navegador de teste, com dados de exemplo (nome, clima
