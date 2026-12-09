@@ -1091,6 +1091,17 @@ Antes, a tela final do briefing ficava até tocar no ✕. Agora, 15 s depois de 
 volta a tela normal. Não conta enquanto ele fala, com GERENCIAR HUD aberto ou com um card em foco (recomeça ao soltar).
 No código: `autoCloseIn` em `frontend/src/utils/briefingClose.js`, usado no `DoneRow` de `BriefingStage.jsx`.
 
+### Controlar o vídeo pela voz (V9.6.2, 09/12)
+
+Antes, o JARVIS abria o vídeo do YouTube, mas pausar, pular ou pôr em tela cheia era no mouse.
+
+- **Voz:** respostas de uma frase, curtas porque o vídeo está tocando: "Vídeo pausado, senhor.", "Adiantei 30
+  segundos, senhor.", "Velocidade 1,5 vezes, senhor.". Falhou: "Não achei um vídeo do YouTube aberto no PC, senhor."
+  ou "O Windows não deixou trazer o vídeo para a frente, senhor. Clique nele uma vez e peça de novo."
+- **Comportamento:** devolve o teclado para a janela de antes (menos na tela cheia); no navegador do JARVIS, nem
+  muda o foco.
+- **No código:** `backend/skills/youtube_controle.py`.
+
 ### Como era cada versão
 
 Fotos feitas abrindo o código de cada pasta num navegador de teste, com dados de exemplo (nome, clima
