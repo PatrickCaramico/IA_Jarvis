@@ -219,6 +219,9 @@ async def reminder_due(info: dict) -> None:
     """V9.5.6: o aviso "⏰ LEMBRETE" na central (fica até o senhor tocar em OK ou ADIAR) e a faixa atualiza.
     Com a central bloqueada, o aviso não mostra o texto (pode ser pessoal)."""
     private = access.is_restricted()
+    from modules import event_log  # V9.6.2: fica no histórico para o "o que eu perdi?"
+
+    await asyncio.to_thread(event_log.add, "reminder", str(info.get("texto") or "lembrete"), str(info.get("hora") or ""))
     await runtime.manager.broadcast({"type": "reminder_due", "id": info.get("id"), "hora": info.get("hora"),
                                      "atrasado": info.get("atrasado", False),
                                      "texto": None if private else info.get("texto")})

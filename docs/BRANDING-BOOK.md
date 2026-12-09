@@ -1069,6 +1069,19 @@ Antes, as rotinas (protocolos) só se montavam em Configurações › Automaçã
 - **Regras:** rotina não chama outra rotina e não roda ação que pede "sim"; apagar rotina pergunta antes.
 - **No código:** `backend/skills/rotinas.py`, `modules/protocols.py` (passo `command`, `schedule`).
 
+### O que eu perdi? (V9.6.2, 09/12)
+
+Antes, quem saía do PC voltava sem saber do timer que acabou, do lembrete que tocou ou do aviso que o JARVIS deu.
+
+- **Voz:** "Bem-vindo de volta, senhor. O timer de pizza terminou, o lembrete dentista tocou e 4 notificações, a
+  maioria do WhatsApp. A seguir: reunião, às 15:00." Até 3 frases; falha aparece só como contagem ("Houve uma falha,
+  já registrada."). Sem novidade, silêncio.
+- **Tela:** cartão genérico com a tag "ENQUANTO O SENHOR ESTEVE FORA", a fonte "40 minutos fora" e as linhas ⏱ Timer,
+  ⏰ Lembrete, 🔔 Aviso, 🔁 Rotina, 💬 Notificações, ⚠ Falhas e 📅 A seguir.
+- **Regras:** ausente = 5 min sem teclado/mouse ou central bloqueada; resumo sozinho só depois de 10 min fora; nada
+  pessoal com a central bloqueada; no foco, no silencioso e à noite, só o cartão.
+- **No código:** `backend/skills/o_que_perdi.py` (serviço `presenca`), `event_log` com `timer` e `reminder`.
+
 ### Como era cada versão
 
 Fotos feitas abrindo o código de cada pasta num navegador de teste, com dados de exemplo (nome, clima
