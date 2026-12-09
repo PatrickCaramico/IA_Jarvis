@@ -237,6 +237,12 @@ class WakeSpotter:
         self.settle_s = settle_s
         self.last_hit_end = -1.0  # fim (absoluto, em segundos) do último "Jarvis" aceito
         self.weak: list[float] = []  # confianças de um "Jarvis" fraco demais (o --test mostra)
+        # V9.6.2 (09/12): com música, o mínimo sobe para 0,9 e o "Jarvis" falado normalmente ficava abaixo: o senhor
+        # chamava e nada. Agora um "Jarvis" que passaria SEM música (`relaxed`) e não passou fica guardado; se outro
+        # vier em até `again_s`, os dois juntos valem (quem chama de novo é gente; a TV raramente diz "Jarvis" duas vezes).
+        self.again_s = 5.0
+        self.near_end = -100.0  # fim (absoluto) do último "Jarvis" quase aceito
+        self.near: list[float] = []  # confianças dos quase aceitos (o ouvido anota no log)
         self.reset(0.0)
 
     def reset(self, start: float, preroll: bytes = b"") -> None:
@@ -258,28 +264,38 @@ class WakeSpotter:
     def elapsed(self) -> float:
         return len(self.buf) / 2 / self.rate
 
-    def feed(self, chunk: bytes, min_conf: float) -> Optional[dict]:
+    def feed(self, chunk: bytes, min_conf: float, relaxed: Optional[float] = None) -> Optional[dict]:
         """Ouve um pedaço. Devolve o "Jarvis" aceito ({"at", "conf", "words", "pcm"}; `at` = fim da palavra em
-        segundos desde o começo de `pcm`) ou None."""
+        segundos desde o começo de `pcm`) ou None. `relaxed` (V9.6.2): mínimo para o "Jarvis" repetido."""
         self.buf += chunk
         if self.rec.AcceptWaveform(chunk):
-            return self._decide(json.loads(self.rec.Result()).get("result", []), min_conf)
+            return self._decide(json.loads(self.rec.Result()).get("result", []), min_conf, relaxed)
         if len(self.buf) >= self.max_bytes:  # música ou conversa sem fim: confere o que ouviu e recomeça
-            return self._decide(json.loads(self.rec.FinalResult()).get("result", []), min_conf)
+            return self._decide(json.loads(self.rec.FinalResult()).get("result", []), min_conf, relaxed)
         partial = json.loads(self.rec.PartialResult()).get("partial_result", [])
         if any(_norm(str(w.get("word", ""))) in WAKE_WORDS and float(w.get("end", 0.0)) <= self.elapsed - self.settle_s
                and self._new_word(w) for w in partial):
-            return self._decide(json.loads(self.rec.FinalResult()).get("result", []), min_conf)
+            return self._decide(json.loads(self.rec.FinalResult()).get("result", []), min_conf, relaxed)
         return None
 
     def _new_word(self, word: dict) -> bool:
         """A palavra não é a mesma do último "Jarvis" aceito (vista de novo na sobreposição)?"""
         return self.start + float(word.get("end", 0.0)) > self.last_hit_end + 0.3
 
-    def _decide(self, words: list[dict], min_conf: float) -> Optional[dict]:
+    def _decide(self, words: list[dict], min_conf: float, relaxed: Optional[float] = None) -> Optional[dict]:
         pcm, start = bytes(self.buf), self.start
         fresh = [w for w in words or [] if self._new_word(w)]
         at = wake_hit(fresh, min_conf)
+        if at is None and relaxed is not None and relaxed < min_conf:
+            near = wake_hit(fresh, relaxed)
+            if near is not None:
+                gap = start + near - self.near_end
+                if 0.3 < gap <= self.again_s:
+                    at, min_conf = near, relaxed  # segunda chamada logo depois da primeira: vale
+                elif gap > self.again_s:  # (gap <= 0,3 = a mesma palavra vista de novo na sobreposição)
+                    self.near_end = start + near
+                    self.near.append(max(round(float(w.get("conf", 0.0)), 2) for w in fresh
+                                         if _norm(str(w.get("word", ""))) in WAKE_WORDS))
         if at is None:
             self.weak = [round(float(w.get("conf", 0.0)), 2) for w in fresh
                          if _norm(str(w.get("word", ""))) in WAKE_WORDS]
@@ -287,6 +303,7 @@ class WakeSpotter:
             self.reset(start + len(pcm) / 2 / self.rate, pcm[-self.preroll_bytes:] if self.preroll_bytes else b"")
             return None
         self.last_hit_end = start + at
+        self.near_end = -100.0
         conf = max((float(w.get("conf", 1.0)) for w in fresh if _norm(str(w.get("word", ""))) in WAKE_WORDS
                     and float(w.get("conf", 1.0)) >= min_conf), default=1.0)
         # quem chamou cuida do resto da frase (o pedido): o próximo reconhecedor começa do zero, sem sobreposição
@@ -551,6 +568,7 @@ class Gate:
         self.wake_open = False  # V9.6.2: no modo "palavra", vale escutar a palavra agora?
         self.wake_barge_in = False
         self.min_conf = WAKE_MIN_CONF
+        self.base_conf = WAKE_MIN_CONF
         self.silence = WAKE_SILENCE_SECONDS
         self.media = False  # V9.6.2: música saindo pela caixa (o backend baixa ao ouvir "Jarvis")
         self.device = None  # V6.5.8: microfone escolhido ("" = padrão); None = ainda não leu
@@ -614,6 +632,8 @@ class Gate:
                 self.device = str(data.get("voice_input_device") or "")
             if isinstance(wake, dict):
                 self.min_conf = float(wake.get("min_conf") or WAKE_MIN_CONF)
+                # V9.6.2: a confiança sem o acréscimo da música (vale para o "Jarvis" repetido; ver WakeSpotter)
+                self.base_conf = float(wake.get("base_conf") or self.min_conf)
                 self.silence = float(wake.get("silence_s") or WAKE_SILENCE_SECONDS)
                 self.media = bool(wake.get("media"))
             self.open = should_listen(health, status, enabled)
@@ -904,7 +924,13 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
                     spotter.restart()
                 continue
 
-            hit = spotter.feed(chunk, gate.min_conf)
+            hit = spotter.feed(chunk, gate.min_conf, gate.base_conf if gate.base_conf < gate.min_conf else None)
+            if spotter.near:  # V9.6.2: "Jarvis" quase aceito (com música): fica no log para afinar a sensibilidade
+                log.info("\"Jarvis\" fraco com som na caixa (confiança %s, mínimo %.2f); repetindo em até %.0f s, vale.",
+                         spotter.near, gate.min_conf, spotter.again_s)
+                if test:
+                    print(f"(quase: confiança {spotter.near}; diga \"Jarvis\" de novo em até {spotter.again_s:.0f} s)")
+                spotter.near = []
             if hit is None:
                 if test and spotter.weak:
                     print(f"(fraco demais: confiança {spotter.weak}, mínimo {gate.min_conf})")

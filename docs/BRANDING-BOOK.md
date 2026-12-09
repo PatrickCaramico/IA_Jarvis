@@ -1026,6 +1026,21 @@ central completa, que agora conversa em cards.
 O que atravessou todas as versões: tudo roda no PC do dono, o rosto é a chave, a voz é em
 português e o reator (depois Núcleo) fica no centro da tela.
 
+### "Jarvis" com música, Modo Desk que vira central e YouTube direto (V9.6.2, 09/12)
+
+- **"Jarvis" repetido vale:** com música ou vídeo na caixa, o mínimo de certeza sobe (0,9) e um "Jarvis" falado
+  normalmente ficava abaixo: o senhor chamava e nada. Agora, se ele quase aceitou, dizer "Jarvis" de novo em até 5 s
+  aciona (bipe e "Às ordens, senhor." como sempre). O quase aceito fica no `logs/ouvido.log` para afinar a sensibilidade.
+- **Modo Desk da abertura vira central:** o app abre no Modo Desk e, depois de 3 minutos, troca sozinho para a central
+  completa, sem animação nova (a mesma troca do botão). Não troca enquanto o senhor mexe no Desk (espera 30 s parado),
+  nem quando o senhor volta para o Desk depois; na próxima abertura começa no Desk de novo.
+- **YouTube direto:** "toca Coldplay Yellow no YouTube", "abre o último vídeo do Felipe Neto", "abre o canal do
+  Casimiro" abrem o vídeo ou o canal, não a busca. Fala: "Abrindo Coldplay - Yellow (Official Video), de Coldplay,
+  senhor." / "Abrindo o vídeo mais recente de Felipe Neto: …, senhor." Cartão genérico **YOUTUBE** (Vídeo, Canal).
+  Grupo ▶️ YouTube na aba ⚡ HABILIDADES.
+- **No código:** `scripts/voice_listener.py` (`WakeSpotter`), `backend/modules/palavra_jarvis.py` (`base_conf`),
+  `frontend/src/utils/deskToCentral.js`, `backend/skills/youtube.py`.
+
 ### Como era cada versão
 
 Fotos feitas abrindo o código de cada pasta num navegador de teste, com dados de exemplo (nome, clima

@@ -163,7 +163,9 @@ def _parse_stop(norm: str, _o: str) -> Optional[dict]:
         return None  # "para de lembrar o alarme" etc. não é com esta skill
     kind = ("pendencia" if "pendencia" in what else "aniversario" if "aniversario" in what
             else "tudo" if re.search(r"\b(?:coisas|nada|sugestoes)\b", what) else "")
-    return {"tipo": kind}
+    # V9.6.2: sem tipo, nada de "tipo": "" (o enum não pode ter "": o Gemini recusava TODAS as ferramentas com 400 e a
+    # resposta caía no caminho sem ferramentas, uns 30 s mais lenta).
+    return {"tipo": kind} if kind else {}
 
 
 @skill(
@@ -174,7 +176,7 @@ def _parse_stop(norm: str, _o: str) -> Optional[dict]:
     permission=Permission.ACTION,
     timeout=5,
     parse=_parse_stop,
-    params={"type": "object", "properties": {"tipo": {"type": "string", "enum": ["", "pendencia", "aniversario", "tudo"]}}},
+    params={"type": "object", "properties": {"tipo": {"type": "string", "enum": ["pendencia", "aniversario", "tudo"]}}},
     examples=["para de sugerir isso", "para de me sugerir coisas"],
 )
 def parar_sugestoes(ctx: SkillContext, tipo: str = "") -> SkillResult:
