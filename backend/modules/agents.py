@@ -194,7 +194,9 @@ class SearchAgent:
     # V9.6.2: "toca/coloca X no YouTube" saiu daqui: agora abre o VÍDEO direto (skills/youtube.py), não a busca.
     _RX = [
         re.compile(r"\b(?:abre|abra|abrir|entra|entre|vai)\s+(?:no\s+|o\s+)?youtube\s+e\s+(?:pesquisa|pesquise|procura|procure|busca|busque)\s+(?:por\s+|sobre\s+)?(.+)$"),
-        re.compile(r"\b(?:pesquisa|pesquise|procura|procure|busca|busque)\s+(?:por\s+|sobre\s+)?(.+?)\s+no\s+youtube$"),
+        # V9.6.2: "pesquisa o canal da X no YouTube" vai para skills/youtube.py (abre o canal; aqui só respondia)
+        re.compile(r"\b(?:pesquisa|pesquise|procura|procure|busca|busque)\s+(?!(?:o\s+|pelo\s+)?canal\b)(?:por\s+|sobre\s+)?"
+                   r"(.+?)\s+no\s+youtube$"),
         re.compile(r"\byoutube\s*[,:]?\s*(?:pesquisa|pesquise|procura|procure|busca|busque)\s+(?:por\s+)?(.+)$"),
     ]
 
@@ -237,6 +239,19 @@ async def _open(url: str) -> str:
     return "pc"
 
 
+async def browser_question() -> str:
+    """V9.6.2: com a preferência "perguntar o navegador", o site fica guardado até a escolha. Só o caminho antigo
+    (tools.py) fazia a pergunta; agentes e skills abriam calados e nada aparecia ("Pesquisando a Casé TV…" e só).
+    Devolve a pergunta para juntar na resposta (e mostra a lista na tela) ou "" se já abriu."""
+    from core import runtime
+    from modules import browser_choice
+
+    if not browser_choice.take_new():
+        return ""
+    await runtime.manager.broadcast({"type": "browser_choice", "browsers": browser_choice.installed()})
+    return browser_choice.question()
+
+
 async def handle(message: str) -> Optional[str]:
     """Entrega o pedido ao agente certo. None = nenhum agente cuida disso (segue o fluxo normal)."""
     norm = _norm(message or "")
@@ -255,7 +270,8 @@ async def handle(message: str) -> Optional[str]:
             await _tell(agent, "error", "não consegui agora")
             return f"O {agent.label.lower()} não conseguiu agora, senhor: {exc}"
         await _tell(agent, "done", result.status or "pronto")
-        return result.reply
+        ask = await browser_question() if result.url else ""
+        return f"{result.reply} {ask}".strip()
     return None
 
 

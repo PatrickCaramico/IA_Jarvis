@@ -655,7 +655,8 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 | "Toca Coldplay Yellow no YouTube" / "abre o vídeo de receita de pão no YouTube" / "abre o YouTube e coloca lofi" | Abre o 1º vídeo da busca (não a lista de resultados), no aparelho que pediu, e diz o título. Skill `youtube_video`. |
 | "Abre o último vídeo do Felipe Neto" / "toca o vídeo mais recente do canal do Casimiro" | Acha o canal e abre o vídeo mais novo. |
 | "Abre o vídeo de Minecraft do canal do Authentic" | Procura dentro do canal e abre o 1º. |
-| "Abre o canal do Casimiro no YouTube" / "entra no canal da Nath Finanças" | Abre o canal. Skill `youtube_canal`. |
+| "Abre o canal do Casimiro no YouTube" / "entra no canal da Nath Finanças" / "pesquisa o canal da Casé TV no YouTube" / "abre o YouTube no canal da Casé TV" | Abre o canal. Skill `youtube_canal`. V9.6.2: o nome vale também pelo som ("Casé TV" = CazéTV) e, entre canais de mesmo nome, ganha o de mais inscritos. |
+| "Abre a Casé TV no YouTube" | Abre o canal se o nome bater; senão, o 1º vídeo da busca. |
 | "Pesquisa receita de bolo no YouTube" / "procura lofi no YouTube" | Continua abrindo a busca (agente de pesquisa). |
 
 Sem chave de API: ele lê a página pública do YouTube. Se não conseguir escolher, abre a busca e avisa.
