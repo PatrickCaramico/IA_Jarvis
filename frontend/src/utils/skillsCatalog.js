@@ -40,6 +40,7 @@ export const GROUPS = {
   inicializacao: { label: "Inicialização", icon: "🚀", order: 70 },
   microfone: { label: "Microfone", icon: "🎙", order: 65 },
   leitor_pdf: { label: "Leitor de PDF", icon: "📄", order: 66 }, // V9.6.2
+  youtube: { label: "YouTube", icon: "▶️", order: 67 }, // V9.6.2: abre o vídeo/canal direto
   biblioteca_pdf: { label: "Biblioteca de PDFs", icon: "📚", order: 67 }, // V9.6.2
   habilidades: { label: "Central", icon: "⚡", order: 80 },
   abrir_programa: { label: "Segurança", icon: "🔐", order: 90 },

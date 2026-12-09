@@ -622,6 +622,18 @@ Desde a V9.4, a foto de quem tenta entrar vem ligada (Configurações › Bloque
 
 Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da imagem que eu copiei".
 
+**YouTube direto (V9.6.2)**
+
+| Diga | O que acontece |
+|---|---|
+| "Toca Coldplay Yellow no YouTube" / "abre o vídeo de receita de pão no YouTube" / "abre o YouTube e coloca lofi" | Abre o 1º vídeo da busca (não a lista de resultados), no aparelho que pediu, e diz o título. Skill `youtube_video`. |
+| "Abre o último vídeo do Felipe Neto" / "toca o vídeo mais recente do canal do Casimiro" | Acha o canal e abre o vídeo mais novo. |
+| "Abre o vídeo de Minecraft do canal do Authentic" | Procura dentro do canal e abre o 1º. |
+| "Abre o canal do Casimiro no YouTube" / "entra no canal da Nath Finanças" | Abre o canal. Skill `youtube_canal`. |
+| "Pesquisa receita de bolo no YouTube" / "procura lofi no YouTube" | Continua abrindo a busca (agente de pesquisa). |
+
+Sem chave de API: ele lê a página pública do YouTube. Se não conseguir escolher, abre a busca e avisa.
+
 **Leitor de PDF (V9.6.2)**
 
 | Diga / faça | O que acontece |

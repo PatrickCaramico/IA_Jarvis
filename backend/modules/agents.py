@@ -189,12 +189,12 @@ class RouteAgent:
 class SearchAgent:
     name, label, icon = "pesquisa", "Agente de pesquisa", "🔎"
     desc = "Pesquisa no YouTube e abre no aparelho em que você pediu."
-    examples = ["abre o YouTube e pesquisa receita de bolo", "procura lofi no YouTube", "toca Coldplay no YouTube"]
+    examples = ["abre o YouTube e pesquisa receita de bolo", "procura lofi no YouTube"]
 
+    # V9.6.2: "toca/coloca X no YouTube" saiu daqui: agora abre o VÍDEO direto (skills/youtube.py), não a busca.
     _RX = [
-        re.compile(r"\b(?:abre|abra|abrir|entra|entre|vai)\s+(?:no\s+|o\s+)?youtube\s+e\s+(?:pesquisa|pesquise|procura|procure|busca|busque|coloca|coloque|poe|ponha|toca|toque)\s+(?:por\s+|sobre\s+)?(.+)$"),
+        re.compile(r"\b(?:abre|abra|abrir|entra|entre|vai)\s+(?:no\s+|o\s+)?youtube\s+e\s+(?:pesquisa|pesquise|procura|procure|busca|busque)\s+(?:por\s+|sobre\s+)?(.+)$"),
         re.compile(r"\b(?:pesquisa|pesquise|procura|procure|busca|busque)\s+(?:por\s+|sobre\s+)?(.+?)\s+no\s+youtube$"),
-        re.compile(r"\b(?:toca|toque|coloca|coloque|poe|ponha)\s+(.+?)\s+no\s+youtube$"),
         re.compile(r"\byoutube\s*[,:]?\s*(?:pesquisa|pesquise|procura|procure|busca|busque)\s+(?:por\s+)?(.+)$"),
     ]
 

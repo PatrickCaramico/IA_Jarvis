@@ -86,6 +86,7 @@ import { applyScanStage } from "./utils/faceScanStage.js";
 import { recheckCloseMs } from "./utils/webcamMe.js"; // V9.6.2
 import { wakeListeningUntil } from "./utils/micMode.js"; // V9.6.2: "Jarvis" ouvido pelo ouvido do PC
 import { canReloadCentral, watchNewBuild } from "./utils/newBuild.js"; // V9.6.2: central pega a versão nova sozinha
+import { nextCheckIn, shouldLeaveDesk } from "./utils/deskToCentral.js"; // V9.6.2: Desk da abertura vira central
 
 // Carregados sob demanda (otimização 4.2: pacote inicial menor)
 // V7: telas e janelas que nem sempre aparecem também saem do pacote inicial
@@ -551,6 +552,33 @@ export default function App() {
     window.addEventListener("jarvis-desk-toggle", onToggle);
     return () => window.removeEventListener("jarvis-desk-toggle", onToggle);
   }, []);
+  // V9.6.2: o Desk da abertura vira central sozinho depois de alguns minutos (utils/deskToCentral.js)
+  const deskStartRef = useRef({ startedInDesk: deskMode, openedAt: Date.now(), lastInputAt: 0 });
+  useEffect(() => {
+    const st = deskStartRef.current;
+    if (!st.startedInDesk || !deskMode) {
+      st.startedInDesk = false; // saiu do Desk (ou nunca abriu nele): daqui em diante, o senhor decide
+      return undefined;
+    }
+    const touch = () => { st.lastInputAt = Date.now(); };
+    const events = ["pointerdown", "keydown", "wheel"];
+    events.forEach((ev) => window.addEventListener(ev, touch, { passive: true }));
+    let timer;
+    const check = () => {
+      const now = Date.now();
+      if (shouldLeaveDesk({ ...st, deskMode: true, now })) {
+        st.startedInDesk = false;
+        setDeskMode(false); // não grava no aparelho: na próxima abertura ele começa no Desk de novo
+        return;
+      }
+      timer = setTimeout(check, nextCheckIn({ ...st, now }));
+    };
+    timer = setTimeout(check, nextCheckIn({ ...st, now: Date.now() }));
+    return () => {
+      clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, touch));
+    };
+  }, [deskMode]);
   const [desktopDl, setDesktopDl] = useState(false); // V8.0: ⬇ APP PARA WINDOWS
   // V8.0: tecla de atalho do JARVIS.exe: abre o Modo Desk na conversa, com o campo pronto para escrever
   useEffect(() => {

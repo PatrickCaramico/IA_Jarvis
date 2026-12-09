@@ -420,6 +420,7 @@ async def state() -> dict:
         "saved_mode": current,
         "sensitivity": sensitivity,
         "min_conf": min_conf(sensitivity, media),
+        "base_conf": min_conf(sensitivity),  # V9.6.2: sem música; vale para o "Jarvis" repetido em até 5 s
         "media": media,
         "paused": bool(reason) and not testing,
         "reason": reason or "",
