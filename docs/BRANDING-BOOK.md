@@ -1102,6 +1102,14 @@ Antes, o JARVIS abria o vídeo do YouTube, mas pausar, pular ou pôr em tela che
   muda o foco.
 - **No código:** `backend/skills/youtube_controle.py`.
 
+### Agenda que escreve (V9.6.2, 09/12)
+
+Antes, o JARVIS só lia a agenda. Agora "marca dentista quinta às 15h" pergunta antes ("Marco Dentista quinta, 10/12,
+às 15:00, senhor? Diga sim para confirmar.") e, no sim, abre o Google Agenda com o evento preenchido ("É só clicar em
+Salvar, senhor.") ou grava direto se a conexão do Google pela API tiver a permissão de eventos ("Marcado, senhor: …").
+Conflito: "Atenção: bate com Daily às 15:30.". Cartão genérico AGENDA com Quando e ⚠ Choque.
+No código: `backend/skills/agenda_escreve.py`, `modules/google_calendar.py` (`can_write`, `create_event`).
+
 ### Como era cada versão
 
 Fotos feitas abrindo o código de cada pasta num navegador de teste, com dados de exemplo (nome, clima

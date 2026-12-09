@@ -14,7 +14,9 @@ _states: set[str] = set()
 TASKS_SCOPE = "https://www.googleapis.com/auth/tasks"
 # V9.5.6: a mesma conexão do Google também dá acesso ao Google Tarefas (lista "Ideias JARVIS" do 💡 Bloco de ideias).
 # Quem conectou antes precisa conectar de novo uma vez para o Google pedir a permissão nova.
-_SCOPES = f"https://www.googleapis.com/auth/calendar.readonly {TASKS_SCOPE}"
+# V9.6.2 (agenda que escreve): "marca dentista quinta às 15h" grava o evento; também pede conectar de novo uma vez.
+EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+_SCOPES = f"https://www.googleapis.com/auth/calendar.readonly {EVENTS_SCOPE} {TASKS_SCOPE}"
 _AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 _TOKEN_URL = "https://oauth2.googleapis.com/token"
 _EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
@@ -132,3 +134,25 @@ def upcoming_events(days: int = 14, limit: int = 10) -> list[dict]:
             "description": (item.get("description") or "")[:1000],
         })
     return events
+
+
+def can_write() -> bool:
+    """V9.6.2: conectado e com a permissão de criar eventos (quem conectou antes precisa conectar de novo)."""
+    return connected() and EVENTS_SCOPE in granted_scopes()
+
+
+def create_event(title: str, start: datetime, end: datetime, all_day: bool = False,
+                 tz: str = "America/Sao_Paulo") -> dict:
+    """V9.6.2: cria o evento na agenda principal. Devolve {"id", "link"}."""
+    if all_day:
+        when = {"start": {"date": start.date().isoformat()}, "end": {"date": end.date().isoformat()}}
+    else:
+        when = {"start": {"dateTime": start.isoformat(timespec="seconds"), "timeZone": tz},
+                "end": {"dateTime": end.isoformat(timespec="seconds"), "timeZone": tz}}
+    response = requests.post(_EVENTS_URL, headers={"Authorization": f"Bearer {_access_token()}"},
+                             json={"summary": title, **when}, timeout=20)
+    if response.status_code in (401, 403):
+        raise RuntimeError("O Google não deixou criar o evento. Conecte o calendário novamente.")
+    response.raise_for_status()
+    item = response.json()
+    return {"id": item.get("id"), "link": item.get("htmlLink", "")}
