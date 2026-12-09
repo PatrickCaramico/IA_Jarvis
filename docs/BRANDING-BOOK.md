@@ -1041,6 +1041,23 @@ português e o reator (depois Núcleo) fica no centro da tela.
 - **No código:** `scripts/voice_listener.py` (`WakeSpotter`), `backend/modules/palavra_jarvis.py` (`base_conf`),
   `frontend/src/utils/deskToCentral.js`, `backend/skills/youtube.py`.
 
+### Timer sempre à vista (V9.6.2, 09/12)
+
+Antes, o cartão "CONTAGEM REGRESSIVA" aparecia na resposta e sumia quando a conversa seguia; a ilha e o bloqueio
+não mostravam o timer.
+
+- **Pílula:** no pé da tela, centralizada, em vidro pintado (`--g-shine`, `--g-tint-strong`, `--g-edge`, `--g-shadow`,
+  sem desfoque de fundo): ⏱, o tempo em Orbitron ciano com números de largura fixa ("4:59", "1:02:05") e o nome do
+  timer; uma linha de 2 px embaixo cresce até o fim. Até 2 pílulas; o resto vira "+N".
+- **Estados:** nos últimos 10 s a borda e o tempo ficam rosa (`#fb7185`) e a pílula pisca (opacidade, 1 s); pausado
+  fica âmbar (`#fbbf24`) com ⏸; no zero, verde (`#34d399`). Entra subindo 8 px em 0,35 s; "reduzir movimento" para tudo.
+- **Onde:** central e Modo Desk (com os botões ❚❚/▶, +1 e ✕ ao passar o mouse; pausado mostra sempre), bloqueio (só
+  mostra) e a ilha, onde o tempo ("⏱ 4:59 pizza") toma o lugar do relógio.
+- **Voz:** "Timer de pizza pausado, faltando 4 minutos e 59 segundos, senhor.", "Timer de pizza rodando de novo.
+  Faltam …", e, com a contagem falada ligada, "Dez segundos, senhor." antes do fim.
+- **No código:** `frontend/src/components/TimerPill.jsx`, `utils/timerPill.js`, `timer-pill.css`,
+  `backend/skills/timer_controle.py`, `modules/tools.py` (pausar, continuar, somar), `POST /api/timers/{id}/{ação}`.
+
 ### Como era cada versão
 
 Fotos feitas abrindo o código de cada pasta num navegador de teste, com dados de exemplo (nome, clima

@@ -186,6 +186,9 @@ Monte as suas em Configurações › Automação › Protocolos (passos novos: p
 | --- | --- |
 | "Cria um timer de 10 minutos" / "Me avise em 30 segundos" | Timer simples. |
 | "Quais timers estão ativos?" / "Cancele os timers" | Lista ou cancela. |
+| (sozinho, V9.6.2) | **Timer sempre à vista:** enquanto houver timer, uma pílula "⏱ 4:59 pizza" fica no pé da central e do Modo Desk, no bloqueio (só mostra) e no lugar do relógio da ilha. Pisca nos últimos 10 s; pausado fica âmbar com ⏸. Passando o mouse: ❚❚/▶, +1 (minuto) e ✕. Mostra até 2; o resto vira "+N". |
+| "Pausa o timer" / "pausa o timer da pizza" / "continua o timer" (V9.6.2) | Pausa e retoma (o aviso do fim só sai depois de continuar). Com vários, ele pergunta qual. Skills `pausar_timer` e `continuar_timer`. |
+| "Liga a contagem falada do timer" / "desliga a contagem falada" (V9.6.2) | Diz "Dez segundos, senhor." antes de cada timer (de mais de 20 s) acabar. Desligada por padrão. Skill `contagem_falada_timer`. |
 | "Ativa o modo foco" | Pomodoro padrão (25 min de foco + 5 de pausa). |
 | "Inicia o modo foco por 45 minutos" | Foco com tempo personalizado. |
 | "Status do modo foco" / "Desativa o modo foco" | Tempo restante, ou para o Pomodoro. |

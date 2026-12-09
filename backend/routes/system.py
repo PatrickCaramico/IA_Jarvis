@@ -301,6 +301,27 @@ async def list_timers() -> dict:
     return {"timers": tools.get_active_timers_list()}
 
 
+# V9.6.2: os botões da pílula do timer (central, Modo Desk e ilha). Só com a central liberada (não estão na lista
+# de rotas públicas); a tela de bloqueio só mostra.
+@router.post("/api/timers/{tid}/{acao}")
+async def timer_action(tid: int, acao: str, seconds: int = 60) -> dict:
+    if tid not in tools._timers:
+        raise HTTPException(status_code=404, detail="Esse timer já acabou.")
+    if acao == "pausar":
+        tools._pause_timer(tid)
+    elif acao == "continuar":
+        tools._resume_timer(tid)
+    elif acao == "cancelar":
+        tools._cancel_timer(tid)
+    elif acao == "somar":
+        if not 1 <= seconds <= 3600:
+            raise HTTPException(status_code=400, detail="De 1 segundo a 1 hora.")
+        tools._add_to_timer(tid, seconds)
+    else:
+        raise HTTPException(status_code=400, detail="Ação desconhecida: use pausar, continuar, cancelar ou somar.")
+    return {"timers": tools.get_active_timers_list()}
+
+
 @router.post("/api/cancel")
 async def cancel_operation() -> dict:
     """Botão Cancelar: corta a voz na hora, para os avisos e descarta a resposta que estiver a caminho.

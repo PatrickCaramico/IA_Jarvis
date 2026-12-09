@@ -103,6 +103,7 @@ const FaceRecheckPanel = lazyComponent(() => import("./components/FaceRecheckPan
 const GuestScreen = lazyComponent(() => import("./components/GuestScreen.jsx"));
 const GodsEye = lazyComponent(() => import("./godseye/GodsEye.jsx"));
 const DeskApp = lazyComponent(() => import("./components/DeskApp.jsx")); // V8.0: Modo Desk
+const TimerPill = lazyComponent(() => import("./components/TimerPill.jsx")); // V9.6.2: timer sempre à vista
 // V8.1.7: tela de atualização (import direto: durante o reinício o servidor da interface some)
 const DesktopDownload = lazyComponent(() => import("./components/DesktopDownload.jsx")); // V8.0: JARVIS.exe
 const SettingsPanel = lazyComponent(() => import("./components/SettingsPanel.jsx"));
@@ -3545,6 +3546,7 @@ export default function App() {
             autoEntering,
           } : null}
         />
+        <TimerPill api={api} variant="lock" />{/* V9.6.2: o timer também à vista no bloqueio (só mostra) */}
         {showMicrophoneSelect && (
           <MicrophoneSelectModal
             onConfirm={(selectedId) => {
@@ -3686,6 +3688,7 @@ export default function App() {
         />
       )}
       {desktopDl && <DesktopDownload api={api} onClose={() => setDesktopDl(false)} />}
+      <TimerPill api={api} variant={deskMode ? "desk" : "hud"} controls />{/* V9.6.2: timer sempre à vista */}
       {deskMode && (
         <DeskApp
           api={api}
