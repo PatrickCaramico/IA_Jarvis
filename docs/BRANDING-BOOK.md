@@ -1068,6 +1068,9 @@ Antes, as rotinas (protocolos) só se montavam em Configurações › Automaçã
   rotina agendada ganha "⏰ seg a sex às 9h" em âmbar e há o passo "Pedido ao JARVIS (frase)".
 - **Regras:** rotina não chama outra rotina e não roda ação que pede "sim"; apagar rotina pergunta antes.
 - **No código:** `backend/skills/rotinas.py`, `modules/protocols.py` (passo `command`, `schedule`).
+- **Por contexto (V9.6.2):** "roda o modo trabalho quando eu abrir o VS Code / conectar o fone / começar uma reunião".
+  Fala ao rodar: "Rotina Trabalho, porque o senhor abriu o vs code. …"; nas Configurações, "⚡ ao abrir o vs code" em
+  violeta ao lado do nome (o ⏰ do horário segue em âmbar). Espera de 30 min entre disparos; bloqueada, não roda.
 
 ### O que eu perdi? (V9.6.2, 09/12)
 
@@ -1081,6 +1084,12 @@ Antes, quem saía do PC voltava sem saber do timer que acabou, do lembrete que t
 - **Regras:** ausente = 5 min sem teclado/mouse ou central bloqueada; resumo sozinho só depois de 10 min fora; nada
   pessoal com a central bloqueada; no foco, no silencioso e à noite, só o cartão.
 - **No código:** `backend/skills/o_que_perdi.py` (serviço `presenca`), `event_log` com `timer` e `reminder`.
+
+### Briefing volta sozinho (V9.6.2, 09/12)
+
+Antes, a tela final do briefing ficava até tocar no ✕. Agora, 15 s depois de o JARVIS parar de falar, ela fecha e
+volta a tela normal. Não conta enquanto ele fala, com GERENCIAR HUD aberto ou com um card em foco (recomeça ao soltar).
+No código: `autoCloseIn` em `frontend/src/utils/briefingClose.js`, usado no `DoneRow` de `BriefingStage.jsx`.
 
 ### Como era cada versão
 

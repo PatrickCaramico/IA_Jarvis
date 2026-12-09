@@ -12,6 +12,14 @@ import { PAUTA_ICON, pautaLabel } from "./lockExtras.js";
 /** Duração aproximada da fala (~ritmo da voz pt-BR), a mesma que enche a barra da aba ativa. */
 export const speechMs = (text) => Math.max(1500, String(text || "").length * 60);
 
+// V9.6.2: o briefing pronto volta sozinho para a tela normal 15 s depois de o JARVIS parar de falar (antes ficava
+// até tocar no ✕). Não conta enquanto ele fala nem enquanto o senhor mexe (GERENCIAR HUD ou um card aberto).
+export const BRIEFING_AUTO_CLOSE_MS = 15000;
+export function autoCloseIn({ phase, jarvisState, holding }) {
+  if (phase !== "done" || holding || (jarvisState && jarvisState !== "idle")) return null;
+  return BRIEFING_AUTO_CLOSE_MS;
+}
+
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /**

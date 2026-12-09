@@ -220,6 +220,25 @@ def _peak() -> float:
         raise
 
 
+def _read_output_name() -> str:
+    """Roda só na thread do medidor (COM já iniciado)."""
+    from pycaw.pycaw import AudioUtilities
+
+    return str(getattr(AudioUtilities.GetSpeakers(), "FriendlyName", "") or "")
+
+
+def current_output_name() -> str:
+    """V9.6.2 (rotina por contexto): nome da saída de som padrão agora ("Fones de ouvido (KA-8193 H)"). "" fora do
+    Windows ou se o Windows não responder no prazo."""
+    if not _WINDOWS:
+        return ""
+    try:
+        return _meter_thread().submit(_read_output_name).result(timeout=METER_TIMEOUT_S)
+    except Exception:  # noqa: BLE001 - sem leitura, ninguém dispara nada
+        log.debug("Não consegui ler a saída de som", exc_info=True)
+        return ""
+
+
 def _meter_thread() -> ThreadPoolExecutor:
     global _meter_pool
     with _meter_lock:

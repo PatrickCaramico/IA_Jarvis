@@ -119,3 +119,14 @@ test("daySummary: sem assuntos (só notícias ou nada) não mostra balanço", ()
     assert.deepEqual(s.actions, []);
   }
 });
+
+// V9.6.2: o briefing pronto volta sozinho para a tela normal 15 s depois de o JARVIS parar de falar
+test("autoCloseIn: 15 s só com o briefing pronto, o JARVIS calado e ninguém mexendo", async () => {
+  const { autoCloseIn, BRIEFING_AUTO_CLOSE_MS } = await import("../src/utils/briefingClose.js");
+  assert.equal(BRIEFING_AUTO_CLOSE_MS, 15000);
+  assert.equal(autoCloseIn({ phase: "done", jarvisState: "idle", holding: false }), 15000);
+  assert.equal(autoCloseIn({ phase: "done", jarvisState: "speaking", holding: false }), null);
+  assert.equal(autoCloseIn({ phase: "done", jarvisState: "processing", holding: false }), null);
+  assert.equal(autoCloseIn({ phase: "running", jarvisState: "idle", holding: false }), null);
+  assert.equal(autoCloseIn({ phase: "done", jarvisState: "idle", holding: true }), null);
+});

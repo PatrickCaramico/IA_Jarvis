@@ -31,6 +31,14 @@ export function scheduleText(s) {
   if (days.join() === "5,6") return `fim de semana ${when}`;
   return `${days.map((d) => DAYS[d]).join(", ")} ${when}`;
 }
+// V9.6.2: rotina disparada por contexto ("ao abrir o vs code", "ao conectar o fone", "no começo de uma reunião")
+export function whenText(w) {
+  if (!w) return "";
+  if (w.app) return `ao abrir o ${w.app}`;
+  if (w.fone) return "ao conectar o fone";
+  if (w.agenda === "reuniao") return "no começo de uma reunião";
+  return w.agenda ? `no começo de "${w.agenda}"` : "no começo de um compromisso";
+}
 // ações sem valor (só o nome)
 const NO_VALUE = new Set(["focus_stop", "pause_music", "lock_pc", "tomorrow", "weather_now", "shopping"]);
 const NUMBER_ACTIONS = new Set(["focus", "volume"]);
@@ -201,6 +209,7 @@ function ProtocolsSection({ api, onPatch }) {
               <strong className="text-xs font-['Orbitron'] text-cyan-100">
                 {proto.label || key}
                 {proto.schedule && <span className="ml-2 font-sans text-[10px] font-normal text-amber-200/80">⏰ {scheduleText(proto.schedule)}</span>}
+                {proto.when && <span className="ml-2 font-sans text-[10px] font-normal text-violet-200/80">⚡ {whenText(proto.when)}</span>}
               </strong>
               <span className="flex gap-2 text-[11px]">
                 <button type="button" onClick={() => run(key)} className="text-cyan-300 hover:text-white">▶ testar</button>

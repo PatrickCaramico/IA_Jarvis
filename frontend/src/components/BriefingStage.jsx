@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import BriefingCard, { ReadinessPanel } from "./BriefingCard.jsx";
-import { closeFocus, closeTile, daySummary, pautaChips, speechMs } from "../utils/briefingClose.js";
+import { autoCloseIn, closeFocus, closeTile, daySummary, pautaChips, speechMs } from "../utils/briefingClose.js";
 import { dayColumns, newsGroups, splitCards } from "../utils/newsRadar.js";
 import { ROW_GAP, focusModel, rowItemWidth, rowOffset } from "../utils/briefingFocus.js";
 
@@ -239,7 +239,7 @@ function ClosingTile({ tile }) {
   );
 }
 
-function DoneRow({ briefing, onClose, onSay }) {
+function DoneRow({ briefing, onClose, onSay, jarvisState }) {
   const [hidden, setHidden] = useState(loadHidden);
   const [managing, setManaging] = useState(false);
   const [focus, setFocus] = useState(null);
@@ -259,6 +259,16 @@ function DoneRow({ briefing, onClose, onSay }) {
     setHidden(next);
     saveHidden(next);
   };
+
+  // V9.6.2: 15 s depois de acabar a fala, volta para a tela normal (recomeça a contar quando o senhor solta o HUD)
+  const closeIn = autoCloseIn({ phase: briefing.phase, jarvisState, holding: managing || Boolean(focus) });
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose; // o App recria o onClose a cada render: sem a ref, a contagem recomeçaria sempre
+  useEffect(() => {
+    if (closeIn == null) return undefined;
+    const t = setTimeout(() => closeRef.current?.(), closeIn);
+    return () => clearTimeout(t);
+  }, [closeIn]);
 
   useEffect(() => {
     if (!focus) return undefined;
@@ -460,8 +470,8 @@ function RunningStage({ briefing, onSkip }) {
   );
 }
 
-export default function BriefingStage({ briefing, onClose, onSkip, onSay }) {
+export default function BriefingStage({ briefing, onClose, onSkip, onSay, jarvisState }) {
   if (!briefing) return null;
-  if (briefing.phase === "done") return <DoneRow briefing={briefing} onClose={onClose} onSay={onSay} />;
+  if (briefing.phase === "done") return <DoneRow briefing={briefing} onClose={onClose} onSay={onSay} jarvisState={jarvisState} />;
   return <RunningStage briefing={briefing} onSkip={onSkip} />;
 }
