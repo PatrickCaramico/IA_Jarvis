@@ -660,6 +660,19 @@ Para copiar só o texto de uma imagem, sem IA, continue usando "copia o texto da
 
 Sem chave de API: ele lê a página pública do YouTube. Se não conseguir escolher, abre a busca e avisa.
 
+**Controlar o vídeo pela voz (V9.6.2, skill `controlar_video`)**
+
+| Diga | O que acontece |
+|---|---|
+| "Pausa o vídeo" / "continua o vídeo" | Pausa ou continua o vídeo do YouTube aberto no PC. |
+| "Pula 30 segundos" / "volta 10 segundos" / "adianta 2 minutos" | Avança ou volta no vídeo. |
+| "Próximo vídeo" / "vídeo anterior" | Vai para o próximo (ou o anterior) da fila. |
+| "Tela cheia" / "sai da tela cheia" | Põe ou tira o vídeo da tela cheia. |
+| "Velocidade 1.5" / "velocidade normal" / "mais rápido o vídeo" / "mais devagar o vídeo" | Muda a velocidade (0,25 a 2). |
+| "Tira o som do vídeo" / "volta o som do vídeo" / "liga a legenda" | Mudo, som e legenda. |
+
+Como faz: no navegador do JARVIS, mexe direto no vídeo sem tirar o foco; no seu navegador, traz a janela do YouTube para a frente, aperta o atalho do próprio YouTube e devolve o teclado para onde você estava (menos na tela cheia). Sem janela do YouTube, pausar, continuar e próximo vão pelas teclas de mídia do Windows. Frases com "música", "Spotify" ou "timer" não são do vídeo.
+
 **Leitor de PDF (V9.6.2)**
 
 | Diga / faça | O que acontece |

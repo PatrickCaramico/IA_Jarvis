@@ -41,6 +41,7 @@ export const GROUPS = {
   microfone: { label: "Microfone", icon: "🎙", order: 65 },
   leitor_pdf: { label: "Leitor de PDF", icon: "📄", order: 66 }, // V9.6.2
   youtube: { label: "YouTube", icon: "▶️", order: 67 }, // V9.6.2: abre o vídeo/canal direto
+  youtube_controle: { label: "Controle do vídeo", icon: "⏯", order: 68 }, // V9.6.2: pausar, pular, tela cheia pela voz
   timer_controle: { label: "Timer", icon: "⏱", order: 22 }, // V9.6.2: pausar, continuar, contagem falada
   rotinas: { label: "Rotinas", icon: "🔁", order: 23 }, // V9.6.2: criar, agendar e apagar rotinas por voz
   o_que_perdi: { label: "O que eu perdi", icon: "🕒", order: 24 }, // V9.6.2: resumo da volta ao PC
