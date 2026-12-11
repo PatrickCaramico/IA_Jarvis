@@ -98,6 +98,9 @@ const lockExtras = (path) => (path === "/api/health"
         : null);
 const baseApi = (path) => demoInfo(path) || lockExtras(path) || offline();
 
+// V9.6.2: ?phase=scanning&scan=comparing mostra a verificação do rosto com um quadro falso (um JPEG cinza de 8x8)
+const DEMO_FRAME = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
+
 function Demo() {
   const [fan, setFan] = React.useState(fanOn);
   // ?app=1: como aparece dentro do app do celular (botão ATUALIZAR APP)
@@ -118,6 +121,7 @@ function Demo() {
     phase={phase}
     name="Patrick"
     jarvisState="idle"
+    liveScan={q.has("scan") ? { status: "scanning", phase: q.get("scan") || "comparing", frame: DEMO_FRAME, score: 0.22, threshold: 0.363, box: [0.3, 0.2, 0.4, 0.5] } : null}
     onContinue={() => {}}
     onChangePhoto={() => {}}
     silent

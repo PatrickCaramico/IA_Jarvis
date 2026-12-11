@@ -21,6 +21,7 @@ import { initialAccessibility, initialBackground } from "./utils/theme.js";
 import { IS_JARVIS_APP, markDevice } from "./utils/device.js";
 import { startSlowSpin } from "./utils/slowSpin.js";
 import { startFrameWatch } from "./utils/frameWatch.js";
+import { startAppHiddenGuard } from "./utils/appHidden.js";
 import NetworkNotice from "./components/NetworkNotice.jsx";
 import SecurityLayer from "./components/SecurityLayer.jsx";
 import "./mobile.css";
@@ -31,6 +32,7 @@ initialBackground(); // V4.4: fundo blueprint/clássico antes do primeiro desenh
 initialAccessibility(); // V4.5: texto maior, alto contraste e menos movimento já na primeira tela
 startSlowSpin(); // V9.1.2: modo econômico das animações (10 quadros/s), só se o PC não acompanhar
 startFrameWatch(); // V9.1.2: mede se as animações estão lisas e liga o modo econômico se precisar
+startAppHiddenGuard(); // V9.6.2: a janela do app voltou por fora da ilha: descongela as animações
 markDevice(); // V4.5: <html data-app="android"> dentro do app do celular
 // V6.5.12: no site do Netlify aparece o selo "Powered by Netlify" no canto inferior direito;
 // os botões do rodapé do bloqueio se afastam dele (ver blueprint.css)

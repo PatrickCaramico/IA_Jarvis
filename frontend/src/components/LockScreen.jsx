@@ -138,6 +138,9 @@ function useLockSleep(phase, listening) {
       const on = lockSleeping({ hour: new Date().getHours(), idleMs: Date.now() - last, phase, listening });
       root.classList.toggle("lock-sleep", on);
     };
+    // V9.6.2: a etapa mudou (ex.: começou a verificação do rosto pela voz ou pelas palmas): acorda na hora, sem
+    // esperar a próxima conferência (até 30 s escuro e com tudo congelado)
+    if (!lockSleeping({ hour: new Date().getHours(), idleMs: 0, phase, listening })) root.classList.remove("lock-sleep");
     const events = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"];
     events.forEach((ev) => window.addEventListener(ev, wake, { passive: true }));
     const t = setInterval(check, 30_000);

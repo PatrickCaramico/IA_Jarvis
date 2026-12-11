@@ -104,3 +104,6 @@
 .ls-face-over { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none; }
 .ls-face-over .lo-face-ring { width: min(30vmin, 250px); }
 .ls-reactor-hidden { visibility: hidden; }
+/* V9.6.2: com as animações congeladas (janela do app marcada como escondida, economia de madrugada), a entrada do
+   rosto parava no primeiro quadro, que é transparente: a verificação rodava com o círculo vazio. Sem animação, aparece. */
+html.is-app-hidden .lo-face, html.lock-sleep .lo-face { animation: none; }
