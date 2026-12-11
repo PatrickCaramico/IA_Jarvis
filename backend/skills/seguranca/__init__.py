@@ -2,7 +2,7 @@
 
 Tudo local: nenhuma imagem sai do PC (o rosto é comparado pelo modules/face.py, como no desbloqueio).
 
-Vigia da câmera (desligado por padrão; "liga o vigia da câmera" ou Configurações > Bloqueio):
+Vigia da câmera (V9.6.2: ligado por padrão; "desliga o vigia da câmera" ou Configurações > Bloqueio):
   - central BLOQUEADA: olha a cada ~20 s. Pessoa que não é de casa em duas olhadas seguidas = aviso no celular e na
     tela, a foto vai para o relatório e o JARVIS diz que não a reconhece;
   - central LIBERADA: olha a cada ~60 s. Outra pessoa sozinha na frente do PC = bloqueia a central (com foto);

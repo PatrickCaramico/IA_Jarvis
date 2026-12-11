@@ -73,7 +73,9 @@ _DEFAULTS: dict[str, Any] = {
     "intro_song_on_entry": True,          # V8.13: toca a música de entrada ao entrar na central (sem playlist)
     "intro_song_morning": True,           # V8.14.1: toca a música de entrada na inicialização do dia ("bom dia")
     "screen_time_enabled": True,          # V9.0: mede o tempo de tela por programa (só o nome do programa, no PC)
-    "camera_guard_enabled": False,        # V9.3: vigia da câmera (olha a cada ~20 s bloqueada, ~60 s liberada; tudo local)
+    # V9.6.2: o vigia da câmera vem LIGADO (antes vinha desligado e quem tentava abrir o JARVIS não deixava o rosto
+    # no relatório). Dá para desligar em Configurações > Bloqueio ou "desliga o vigia da câmera".
+    "camera_guard_enabled": True,         # V9.3: vigia da câmera (olha a cada ~20 s bloqueada, ~60 s liberada; tudo local)
     "camera_guard_auto_lock": True,       # V9.3: com o vigia ligado, bloqueia a central se o senhor sair ou se for outra pessoa
     "camera_guard_away_minutes": 5,       # V9.3: minutos sem o senhor na frente do PC para bloquear sozinho
     "camera_guard_lock_windows": False,   # V9.3: ao bloquear sozinho, bloqueia também o Windows (Win+L)
@@ -295,6 +297,14 @@ def _load() -> dict[str, Any]:
         if not merged.get("_v44_fan_auto"):
             merged["fan_auto_on_match_day"] = True
             merged["_v44_fan_auto"] = True
+            _save(merged)
+        # V9.6.2: quem já tinha configurações salvas ficava com o vigia da câmera desligado (o padrão antigo) e o
+        # rosto de quem tentava abrir o JARVIS não aparecia. Liga uma vez o vigia e a foto de quem tenta entrar;
+        # se o senhor desligar depois, fica desligado.
+        if not merged.get("_v962_vigia_camera"):
+            merged["camera_guard_enabled"] = True
+            merged["lock_save_failed_photo"] = True
+            merged["_v962_vigia_camera"] = True
             _save(merged)
         return merged
     except (OSError, ValueError) as exc:

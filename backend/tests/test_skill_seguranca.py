@@ -150,6 +150,7 @@ def test_camera_toggle_needs_a_face(real_skills, isolated_data, monkeypatch):
 
 def test_presence_answer(real_skills, isolated_data, monkeypatch):
     access.reset_for_tests(access.UNLOCKED)
+    prefs.update(camera_guard_enabled=False)  # V9.6.2: o vigia vem ligado; aqui confere a fala com ele desligado
     assert "ligue o vigia da câmera" in asyncio.run(router.try_fast_path("há quanto tempo eu estou no PC?")).speech
     prefs.update(camera_guard_enabled=True)
     monkeypatch.setattr(sec._guard, "presence", lambda now: {"present": True, "minutes": 95, "absences": 2})

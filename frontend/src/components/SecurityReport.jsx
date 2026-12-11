@@ -46,11 +46,12 @@ export default function SecurityReport({ api, initial = null, onClose }) {
           <button type="button" className="sp-close" onClick={close} aria-label="Fechar">✕</button>
         </header>
 
+        {/* V9.6.2: o vigia vem ligado; sem a foto do rosto ele não consegue olhar, então a tela diz o que falta */}
         <div className="sec-guards" role="group" aria-label="Vigias">
           <button type="button" disabled={busy || (!guard.camera && !guard.has_face)} className={`sec-chip${guard.camera ? " is-on" : ""}`}
             onClick={() => toggle("camera_guard_enabled", !guard.camera)}
             title={guard.has_face ? "Olha pela câmera (tudo no PC): avisa sobre pessoas não reconhecidas e bloqueia quando o senhor sai" : "Cadastre a foto do rosto em Configurações › Bloqueio"}>
-            📷 Vigia da câmera {guard.camera ? "ligado" : "desligado"}
+            📷 Vigia da câmera {guard.camera ? (guard.has_face === false ? "ligado (falta a foto do rosto)" : "ligado") : "desligado"}
           </button>
           <button type="button" disabled={busy} className={`sec-chip${guard.usb ? " is-on" : ""}`} onClick={() => toggle("usb_alert_enabled", !guard.usb)}>
             🔌 Alerta de pendrive {guard.usb ? "ligado" : "desligado"}
