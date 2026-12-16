@@ -536,6 +536,20 @@ class Bridge:
             t.daemon = True  # saiu normalmente antes do prazo: o processo acaba e o timer vai junto
             t.start()
 
+    def shutdown_all(self) -> None:
+        """V9.6.2: ⏻ na ilha e no Modo Desk = desligar o JARVIS inteiro, não só fechar o app.
+
+        Antes o ⏻ fechava só a janela e a ilha: o backend, o guardião e o ouvido offline seguiam rodando, e o ouvido
+        confundia conversa e TV com "Jarvis" e bipava esperando o pedido (dezenas de vezes por noite, 15/12). Agora
+        roda o Parar-JARVIS.bat (guardião primeiro, para não religar; backend; servidor da central; ouvido) e sai.
+        Não depende do backend: funciona mesmo com ele travado."""
+        log.info("desligando o JARVIS inteiro (⏻)")
+        try:
+            stop_services()
+        except Exception:  # noqa: BLE001 - mesmo sem conseguir parar os serviços, o app fecha (o detalhe fica no log)
+            log.exception("não consegui rodar o Parar-JARVIS.bat")
+        self.quit()
+
     def log(self, msg: str) -> None:
         """A página da ilha registra problemas aqui (%APPDATA%\\JARVIS\\app.log)."""
         log.info("ilha: %s", str(msg)[:300])
@@ -1052,6 +1066,20 @@ def listen_hotkey(bridge: Bridge, name: str) -> None:
 
 
 QUIT_GRACE_S = 5.0  # V9.6.2: depois do ⏻, se o app ainda não saiu (alguma janela presa), sai à força
+
+
+def stop_services() -> bool:
+    """V9.6.2: roda o Parar-JARVIS.bat escondido e solto do app (continua depois que o app sai). True se rodou."""
+    bat = Path(JARVIS_ROOT) / "Parar-JARVIS.bat"
+    if not bat.exists():
+        log.warning("Parar-JARVIS.bat não encontrado em %s", bat)
+        return False
+    flags = 0
+    if os.name == "nt":
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+    subprocess.Popen(["cmd.exe", "/c", str(bat)], cwd=str(bat.parent), creationflags=flags,  # noqa: S603
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+    return True
 
 
 def force_exit() -> None:
