@@ -241,7 +241,8 @@ async def _on_action(action: str, look: dict) -> None:
         await speech.broadcast_access()
         if p.get("camera_guard_lock_windows"):
             await asyncio.to_thread(_lock_windows)
-    log.info("Vigia da câmera: %s", action)
+    # V9.6.2: com a semelhança, para entender um alarme falso pelo log
+    log.info("Vigia da câmera: %s (rostos %s, melhor semelhança %s)", action, look.get("faces"), look.get("best"))
 
 
 def _refs():
