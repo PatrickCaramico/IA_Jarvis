@@ -154,6 +154,24 @@ class PrefsRequest(BaseModel):
     a11y_text_scale: int | None = None
     a11y_high_contrast: bool | None = None
     a11y_reduce_motion: bool | None = None
+    # V9.6.2: estes campos existiam nas preferências e nas telas, mas faltavam aqui. O pydantic descartava sem erro,
+    # a rota devolvia o valor antigo e a central voltava a escolha: a APARÊNCIA do bloqueio, o vigia da câmera, o aviso
+    # de pendrive e outros interruptores "não mexiam". test_prefs_rota_962 confere que toda chave das telas é aceita.
+    lock_accent: str | None = None
+    lock_background: str | None = None
+    lock_clock_style: str | None = None
+    lock_phrase: str | None = None
+    lock_motion: str | None = None
+    lock_avatar_enabled: bool | None = None
+    lock_mic_on: bool | None = None
+    camera_guard_enabled: bool | None = None
+    camera_guard_auto_lock: bool | None = None
+    camera_guard_away_minutes: int | None = None
+    camera_guard_lock_windows: bool | None = None
+    usb_alert_enabled: bool | None = None
+    auto_optimize_enabled: bool | None = None
+    avisar_ligar_desligar: bool | None = None
+    briefing_end_volume: int | None = None
 
 
 @router.get("/api/prefs")
