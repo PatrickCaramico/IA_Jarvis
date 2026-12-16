@@ -28,12 +28,6 @@ export default function SecurityReport({ api, initial = null, onClose, autoClose
   const [asked, setAsked] = useState({ id: null, state: "" }); // state: "learning" | "no" para a foto de id
   const [learned, setLearned] = useState(""); // a resposta do JARVIS depois do ERA EU
   const [answerError, setAnswerError] = useState("");
-  useEffect(() => {
-    if (left === null || paused) return undefined;
-    if (left <= 0) { close(); return undefined; }
-    const t = setTimeout(() => setLeft((n) => n - 1), 1000);
-    return () => clearTimeout(t);
-  }, [left, paused, close]);
 
   const toggle = async (key, value) => {
     setBusy(true);
@@ -53,6 +47,14 @@ export default function SecurityReport({ api, initial = null, onClose, autoClose
   const learning = Boolean(hero) && asked.id === hero.id && asked.state === "learning";
   const asking = Boolean(hero) && !(asked.id === hero.id && asked.state === "no");
   const paused = hold || Boolean(zoom) || busy || asking;
+  // V9.6.2: a contagem vem DEPOIS de "paused". Antes ficava acima dela e o componente quebrava ao abrir
+  // (variável lida antes de existir): a central mostrava "Esta parte não carregou" no lugar do relatório.
+  useEffect(() => {
+    if (left === null || paused) return undefined;
+    if (left <= 0) { close(); return undefined; }
+    const t = setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left, paused, close]);
 
   const eraEu = async () => {
     setAsked({ id: hero.id, state: "learning" });
@@ -141,7 +143,7 @@ export default function SecurityReport({ api, initial = null, onClose, autoClose
         <footer className="sec-foot">
           <span>
             As fotos ficam só no PC (no máximo 20, por 30 dias).
-            {left !== null && <em className="sec-timer">{paused ? " · Pausado enquanto o mouse está aqui" : ` · Fecha sozinho em ${Math.max(0, left)} s`}</em>}
+            {left !== null && <em className="sec-timer">{asking ? " · Esperando a sua resposta" : paused ? " · Pausado enquanto o mouse está aqui" : ` · Fecha sozinho em ${Math.max(0, left)} s`}</em>}
           </span>
           <button type="button" className="sec-ok" onClick={close}>OK, VISTO</button>
         </footer>
