@@ -1069,16 +1069,19 @@ QUIT_GRACE_S = 5.0  # V9.6.2: depois do ⏻, se o app ainda não saiu (alguma ja
 
 
 def stop_services() -> bool:
-    """V9.6.2: roda o Parar-JARVIS.bat escondido e solto do app (continua depois que o app sai). True se rodou."""
+    """V9.6.2: roda o Parar-JARVIS.bat solto do app (continua depois que o app sai). True se rodou.
+
+    Abre na janelinha dele ("Encerrando serviços… [OK]", fecha sozinha em 3 s): nada de processo escondido aqui, que
+    o antivírus estranha (V8.1.1, test_desktop_80)."""
     bat = Path(JARVIS_ROOT) / "Parar-JARVIS.bat"
     if not bat.exists():
         log.warning("Parar-JARVIS.bat não encontrado em %s", bat)
         return False
     flags = 0
     if os.name == "nt":
-        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NEW_CONSOLE
     subprocess.Popen(["cmd.exe", "/c", str(bat)], cwd=str(bat.parent), creationflags=flags,  # noqa: S603
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+                     close_fds=True)
     return True
 
 

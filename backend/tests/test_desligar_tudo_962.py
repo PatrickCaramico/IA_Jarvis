@@ -3,7 +3,6 @@
 Antes o ⏻ fechava só o app: backend, guardião e ouvido offline seguiam rodando, e o ouvido bipava confundindo
 conversa e TV com "Jarvis"."""
 import importlib.util
-import subprocess
 import sys
 from pathlib import Path
 
@@ -35,7 +34,7 @@ def test_desligar_roda_o_parar_e_fecha_o_app(monkeypatch, tmp_path):
     b._main, b._island, b._chaser = W(), W(), W()
     b.shutdown_all()
     assert calls and calls[0][0] == ["cmd.exe", "/c", str(tmp_path / "Parar-JARVIS.bat")]
-    assert calls[0][1]["cwd"] == str(tmp_path) and calls[0][1]["stdin"] == subprocess.DEVNULL
+    assert calls[0][1]["cwd"] == str(tmp_path)
     assert "shell" not in calls[0][1]
     assert b._quitting and b._main.destroyed and b._island.destroyed
 
