@@ -570,7 +570,13 @@ def learn_from_photo(jpeg: bytes, photo: Optional[Path] = None) -> Path:
         raise ValueError("Não encontrei um rosto nessa foto.")
     folder = extras_dir(photo)
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"extra_{time.strftime('%Y%m%d_%H%M%S')}_{time.time_ns() % 1000:03d}.jpg"
+    # nome = o instante em ns (ordena da mais velha para a mais nova); se o relógio repetir, soma 1 até achar um livre.
+    # Antes usava só os 3 últimos dígitos dos ns, e no Windows (relógio de ~0,1 ms) duas fotos seguidas se sobrescreviam.
+    stamp = time.time_ns()
+    path = folder / f"extra_{stamp:020d}.jpg"
+    while path.exists():
+        stamp += 1
+        path = folder / f"extra_{stamp:020d}.jpg"
     path.write_bytes(jpeg)
     for old in sorted(folder.glob("*.jpg"))[:-MAX_EXTRA]:
         old.unlink(missing_ok=True)
