@@ -15,6 +15,8 @@ import MobileAppQr from "./MobileAppQr.jsx";
 import LockOrbe, { FaceCircle } from "./LockOrbe.jsx";
 import DeskLock from "./DeskLock.jsx";
 import HoloAvatar from "./HoloAvatar.jsx";
+import PowerOffButton from "./PowerOffButton.jsx";
+import { BACKEND_ON_THIS_PC } from "../utils/api.js";
 
 // Tela inicial biométrica do J.A.R.V.I.S.
 // phase: "ready" | "scanning" | "verified" | "failed" | "pin"
@@ -406,6 +408,8 @@ export default function LockScreen({
         {!phoneApp && onChangePhoto && (
           <button type="button" className="ls-chip" onClick={(e) => { e.stopPropagation(); onChangePhoto(); }}>📷 ALTERAR FOTO DO ROSTO</button>
         )}
+        {/* V9.6.2: desligar o JARVIS inteiro (só no PC: a rota recusa outros aparelhos) */}
+        {!phoneApp && BACKEND_ON_THIS_PC && <PowerOffButton />}
       </div>
     </LockManage>
   );

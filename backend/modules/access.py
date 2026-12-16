@@ -179,6 +179,7 @@ _PUBLIC_EXACT = {
     ("GET", "/api/desk/lockface"),  # V8.8.0: bloqueio do Modo Desk (aparência do robô e só CONTAGENS, nada pessoal)
     ("GET", "/api/system/update/status"),  # V6.7.2: bolinha de atualização no botão ATUALIZAR do bloqueio
     ("POST", "/api/system/optimize"),
+    ("POST", "/api/system/power-off"),  # V9.6.2: ⏻ DESLIGAR no bloqueio (a rota aceita só o próprio PC)
     ("GET", "/api/system/health-check"),
     ("POST", "/api/security/claim"),  # V7.6: aparelho novo pede a própria chave (aprovada no PC)
     ("GET", "/api/security/claim"),

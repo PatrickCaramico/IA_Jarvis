@@ -1,6 +1,7 @@
 """Rotas de sistema: saúde, token, rede, cancelar, chat, fala, câmeras, logs e WebSocket."""
 
 import logging
+import os
 import asyncio
 import re
 import socket
@@ -139,6 +140,29 @@ async def autostart_set(req: AutostartRequest, request: Request) -> dict:
 
 class AlwaysOnRequest(BaseModel):
     keep_awake: bool
+
+
+@router.post("/api/system/power-off")
+async def power_off(request: Request) -> dict:
+    """V9.6.2: botão ⏻ DESLIGAR (bloqueio e central): para todos os serviços. Só pelo próprio PC."""
+    if not runtime.is_local_conn(request):
+        raise HTTPException(status_code=403, detail="Desligar o JARVIS só pode ser feito no próprio PC.")
+    from modules import desligar_tudo
+
+    if os.name != "nt" or not desligar_tudo.STOP_BAT.exists():
+        raise HTTPException(status_code=501, detail="Não encontrei o Parar-JARVIS.bat para desligar.")
+    await asyncio.to_thread(event_log.add, "command", "desligar o JARVIS (botão)", "")
+
+    async def later() -> None:
+        await asyncio.sleep(desligar_tudo.DELAY_S)
+        try:
+            await asyncio.to_thread(desligar_tudo.stop_all)
+        except Exception:  # noqa: BLE001
+            log.exception("Não consegui rodar o Parar-JARVIS.bat")
+            event_log.add("error", "Não consegui desligar o JARVIS", "Parar-JARVIS.bat não rodou")
+
+    runtime.track(later())
+    return {"ok": True, "text": "Desligando todos os serviços, senhor."}
 
 
 @router.get("/api/system/always-on")
