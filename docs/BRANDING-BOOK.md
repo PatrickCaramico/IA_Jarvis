@@ -1147,6 +1147,9 @@ No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` 
   12 s" no rodapé; mouse em cima pausa). A foto de quem tentou entrar vem grande no topo, em moldura vermelha
   ("🚨 Alguém tentou entrar").
 - **Vigia da câmera:** vem ligado, junto com a foto de quem tenta entrar.
+- **"Era o senhor?" (16/12):** na foto em destaque, a pergunta em âmbar e dois botões em pílula: **ERA EU** (verde)
+  e **NÃO ERA EU** (vermelho). O ERA EU vira "APRENDENDO…" e depois a faixa verde "✓ Obrigado, senhor. Guardei essa
+  foto para reconhecê-lo melhor e tirei o aviso." A foto vira referência extra do rosto (`data/rosto_extra/`, até 8).
 - **No código:** `frontend/src/utils/lockAppearance.js`, `lock-look.css`, `components/settings/LockLookSection.jsx`,
   `backend/modules/fundo_bloqueio.py` (`/api/lock/background`).
 

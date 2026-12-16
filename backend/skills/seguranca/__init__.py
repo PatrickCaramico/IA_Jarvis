@@ -74,6 +74,46 @@ def unseen(data: Optional[dict] = None) -> list[dict]:
     return [e for e in data["events"] if e["kind"] in ALERT_KINDS and e["at"] > (data.get("seen_at") or "")]
 
 
+PEOPLE_KINDS = {"intruso", "estranho", "tentativa"}
+
+
+def confirm_owner(event_id: str) -> dict:
+    """V9.6.2: "ERA EU" no relatório. A foto do aviso vira referência extra do rosto do dono (o vigia e o desbloqueio
+    passam a reconhecê-lo também assim) e somem o aviso e os outros avisos novos em que ele agora é reconhecido.
+
+    Antes, o dono de lado ou de óculos virava "pessoa não reconhecida" (16/12, 16:19) e nada ensinava o JARVIS.
+    Só com a central liberada (a rota não é pública). ValueError com a frase para o usuário se não der."""
+    from modules import face, lock_log
+
+    data = _load()
+    ev = next((e for e in data["events"] if e.get("id") == event_id), None)
+    if ev is None or ev.get("kind") not in PEOPLE_KINDS:
+        raise ValueError("Não achei esse aviso.")
+    path = lock_log.INTRUDERS_DIR / str(ev.get("photo") or "")
+    if not ev.get("photo") or not path.is_file():
+        raise ValueError("Esse aviso não tem foto para eu aprender.")
+    face.learn_from_photo(path.read_bytes())
+    news = {e["id"] for e in unseen(data)}
+    gone = {event_id}
+    for other in data["events"]:
+        if other["id"] in gone or other["id"] not in news or other.get("kind") not in PEOPLE_KINDS or not other.get("photo"):
+            continue
+        other_path = lock_log.INTRUDERS_DIR / other["photo"]
+        try:
+            if other_path.is_file() and face.photo_matches(other_path.read_bytes()):
+                gone.add(other["id"])
+        except Exception:  # noqa: BLE001 - uma foto ruim não impede o resto
+            log.warning("ERA EU: não consegui comparar %s", other_path.name, exc_info=True)
+    photos = [e.get("photo") for e in data["events"] if e["id"] in gone and e.get("photo")]
+    data = _load()  # relê: o vigia pode ter gravado algo enquanto as fotos eram comparadas
+    data["events"] = [e for e in data["events"] if e["id"] not in gone]
+    _save(data)
+    for name in photos:
+        (lock_log.INTRUDERS_DIR / name).unlink(missing_ok=True)
+    log.info("ERA EU: rosto aprendido; %d aviso(s) removido(s).", len(gone))
+    return {"removed": len(gone), "extras": face.extras_count()}
+
+
 def mark_seen() -> None:
     data = _load()
     data["seen_at"] = datetime.now().isoformat(timespec="seconds")
