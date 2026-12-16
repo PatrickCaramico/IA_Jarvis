@@ -70,6 +70,7 @@ import { enqueue, canDrain } from "./utils/turnQueue.js";
 import CommandPalette from "./components/CommandPalette.jsx";
 import { startMood } from "./utils/mood.js";
 import { shouldAutoOpen } from "./utils/security.js";
+import { lockLook, lockLookProps } from "./utils/lockAppearance.js"; // V9.6.2: aparência da tela de bloqueio
 import { LOCK_ALERT_MS, lockAlertToClear, lockKeyPress, pastedImage } from "./utils/lockExtras.js";
 import { reduceMarket } from "./utils/marketStage.js"; // V9.6.2: palco do mercado
 import { entryGreetingText } from "./utils/entryGreeting.js"; // V9.6.2: entrar não começa o briefing
@@ -2648,7 +2649,7 @@ export default function App() {
     let alive = true;
     const t = setTimeout(() => {
       api("/api/security/report", { timeout: 10000 })
-        .then((r) => { if (alive && shouldAutoOpen(r)) setSecurity({ initial: r, at: Date.now() }); })
+        .then((r) => { if (alive && shouldAutoOpen(r)) setSecurity({ initial: r, at: Date.now(), auto: true }); }) // V9.6.2: fecha sozinho
         .catch(() => {}); // PC antigo ou sem resposta: segue sem o relatório
     }, 2500); // deixa a saudação/briefing começar
     return () => { alive = false; clearTimeout(t); };
@@ -3439,7 +3440,10 @@ export default function App() {
       <>
         {alarmOverlay}
         {desktopDl && <DesktopDownload api={api} onClose={() => setDesktopDl(false)} />}
+        {/* V9.6.2: cor, fundo, relógio e animação escolhidos em Configurações › Bloqueio › APARÊNCIA */}
+        <div {...lockLookProps(appPrefs, `${API_URL}/api/lock/background?v=${appPrefs.lock_background_v || 0}${photoToken}`)}>
         <LockScreen
+          phrase={lockLook(appPrefs).phrase}
           photoUrl={lockPhase === "verified" || (accessInfo && accessInfo.effective === "unlocked" && lockPhase !== "ready" && lockPhase !== "pin") ? photoUrl : null}
           phase={lockPhase}
           name={name}
@@ -3546,6 +3550,7 @@ export default function App() {
             autoEntering,
           } : null}
         />
+        </div>
         <TimerPill api={api} variant="lock" />{/* V9.6.2: o timer também à vista no bloqueio (só mostra) */}
         {showMicrophoneSelect && (
           <MicrophoneSelectModal
@@ -3723,7 +3728,7 @@ export default function App() {
         <CriacoesWindow key={crcWin.at} api={api} initial={crcWin.initial} onClose={() => setCrcWin(null)} onOpenBook={openBook} />
       )}
       {security && screen === "main" && (
-        <SecurityReport key={security.at} api={api} initial={security.initial} onClose={() => setSecurity(null)} />
+        <SecurityReport key={security.at} api={api} initial={security.initial} autoClose={Boolean(security.auto)} onClose={() => setSecurity(null)} />
       )}
       {paletteOpen && screen === "main" && (
         <CommandPalette api={api} actions={paletteActions} onClose={() => setPaletteOpen(false)}

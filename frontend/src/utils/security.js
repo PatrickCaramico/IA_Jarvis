@@ -17,3 +17,15 @@ export function whenText(iso, now = new Date()) {
 export function shouldAutoOpen(report) {
   return Boolean(report && Number(report.unseen) > 0);
 }
+
+// V9.6.2: o relatório que abre SOZINHO (ao entrar na central) fecha sozinho depois disso; antes ficava na tela até
+// o "OK, VISTO" e aparecia quase toda hora por causa da otimização do dia. Pelo pedido ("relatório de segurança")
+// ou pela paleta, fica aberto. Com o mouse em cima, a contagem para.
+export const AUTO_CLOSE_S = 15;
+
+const PEOPLE = new Set(["intruso", "estranho", "tentativa"]);
+
+/** V9.6.2: a foto de quem tentou entrar (a mais recente ainda não vista), para mostrar grande no topo. */
+export function intruderHero(events) {
+  return (events || []).find((e) => e && e.new && PEOPLE.has(e.kind) && e.photo_b64) || null;
+}

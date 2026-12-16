@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Note, SaveStatus, Section, SelectRow, Toggle } from "./SettingsControls.jsx";
 import LockKeySection from "./LockKeySection.jsx";
+import LockLookSection from "./LockLookSection.jsx";
 import MicModeSection from "./MicModeSection.jsx";
 import { micMode } from "../../utils/micMode.js";
 
@@ -173,6 +174,8 @@ export default function LockSettings({ api, prefs, onPatch }) {
         <Note>A playlist exige Spotify conectado, conta Premium e um dispositivo ativo; se não der para tocar, o JARVIS ignora e mostra um aviso discreto. Nada toca no modo silencioso.</Note>
       </Section>
 
+      <LockLookSection api={api} prefs={prefs} onPatch={onPatch} />
+
       <Section title="CARTÕES DA TELA DE BLOQUEIO">
         {CARD_LABELS.map(([key, label]) => (
           <Toggle key={key} label={label} checked={(prefs.lock_cards || []).includes(key)} onChange={(v) => toggleCard(key, v)} />
@@ -247,7 +250,7 @@ export default function LockSettings({ api, prefs, onPatch }) {
       <Section title="VIGIA DA CÂMERA E SEGURANÇA">
         <Toggle
           label="Vigia da câmera"
-          hint="Tudo no PC, nenhuma foto sai dele. Bloqueada: olha a cada ~20 s e avisa (com foto) se aparecer alguém que não é de casa. Liberada: confere a cada ~60 s e bloqueia se o senhor sair ou se outra pessoa estiver sozinha. A luz da câmera acende rapidinho a cada olhada."
+          hint="Ligado por padrão (V9.6.2). Tudo no PC, nenhuma foto sai dele. Bloqueada: olha a cada ~20 s e avisa (com foto) se aparecer alguém que não é de casa. Liberada: confere a cada ~60 s e bloqueia se o senhor sair ou se outra pessoa estiver sozinha. A luz da câmera acende rapidinho a cada olhada."
           checked={Boolean(prefs.camera_guard_enabled)}
           onChange={(v) => onPatch({ camera_guard_enabled: v })}
         />
@@ -266,7 +269,7 @@ export default function LockSettings({ api, prefs, onPatch }) {
           onChange={(v) => onPatch({ usb_alert_enabled: v })} />
         <Toggle label="Otimização do dia" hint="Uma vez por dia, com o PC parado, procura temporários, lixeira e programas que abrem com o Windows. Só sugere: nada é apagado sem o senhor mandar."
           checked={prefs.auto_optimize_enabled !== false} onChange={(v) => onPatch({ auto_optimize_enabled: v })} />
-        <Note>O relatório de segurança abre sozinho ao entrar na central quando há novidade. Também: "Jarvis, relatório de segurança".</Note>
+        <Note>O relatório de segurança abre sozinho ao entrar na central quando há novidade, com a foto de quem tentou entrar em destaque, e fecha sozinho em 15 segundos (o mouse em cima pausa). Também: "Jarvis, relatório de segurança".</Note>
       </Section>
 
       <Section title="HISTÓRICO DE ACESSOS">

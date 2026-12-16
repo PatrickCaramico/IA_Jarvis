@@ -648,6 +648,52 @@ async def lock_avatar():
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
+@router.get("/api/lock/background")
+async def lock_background():
+    """V9.6.2: a foto de fundo da tela de bloqueio. Só com o fundo "foto" escolhido; senão 404 (volta o fundo padrão)."""
+    from fastapi.responses import FileResponse
+
+    from modules import fundo_bloqueio
+
+    path = fundo_bloqueio.path()
+    if prefs.get_all().get("lock_background") != "foto" or path is None:
+        raise HTTPException(status_code=404, detail="Sem foto de fundo.")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+class LockBackgroundRequest(BaseModel):
+    image: str
+
+
+@router.post("/api/lock/background")
+async def lock_background_upload(req: LockBackgroundRequest) -> dict:
+    """V9.6.2: grava a foto de fundo do bloqueio (só com a central liberada: a rota não é pública) e já a escolhe."""
+    from modules import event_log, fundo_bloqueio
+
+    try:
+        raw = fundo_bloqueio.decode_data_url(req.image)
+        await asyncio.to_thread(fundo_bloqueio.save, raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Foto de fundo do bloqueio: não consegui gravar")
+        raise HTTPException(status_code=500, detail="Não consegui guardar a foto.") from exc
+    prefs.update(lock_background="foto", lock_background_v=int(time.time()))
+    event_log.add("command", "Foto de fundo da tela de bloqueio trocada.")
+    return {"ok": True, "version": int(time.time())}
+
+
+@router.delete("/api/lock/background")
+async def lock_background_remove() -> dict:
+    """V9.6.2: apaga a foto de fundo e volta para o fundo da central."""
+    from modules import fundo_bloqueio
+
+    await asyncio.to_thread(fundo_bloqueio.remove)
+    if prefs.get_all().get("lock_background") == "foto":
+        prefs.update(lock_background="padrao")
+    return {"ok": True}
+
+
 @router.get("/api/lock/status")
 async def lock_status() -> dict:
     """V5.6.1: cartão "SISTEMAS" do lado esquerdo do bloqueio. Nada pessoal: quantos aparelhos estão
