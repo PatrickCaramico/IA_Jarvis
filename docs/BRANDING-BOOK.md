@@ -1,4 +1,4 @@
-# Branding Book do JARVIS (v3.2, atualizado na V9.6.2 em 08/12/2026: biblioteca de PDFs (perguntas com a página e o trecho em destaque, marcações e a janela ✦ CRIAÇÕES com versões); antes, no mesmo dia: leitor de PDF na conversa (📄 na central e no Modo Desk; a janela mostra o documento e o JARVIS lê em voz alta); antes, no mesmo dia: "Jarvis" com música (acha a palavra no meio da música, baixa a música enquanto ouve o pedido e a devolve depois; música no fone não conta); antes, no mesmo dia: palavra de ativação "Jarvis" (o microfone só acorda quando chamado, também com a central bloqueada); antes, no mesmo dia: o PC liga com o app na tela de bloqueio e o JARVIS avisa "sistema ligado" e "sistema desligando"; antes, em 07/12/2026: tela "O que eu sei de você" e memória proativa; cartão de consulta com a resposta primeiro, transcrição desligada por padrão e coluna direita organizável; antes, em 04/12/2026: fechamento do dia em foco e fileira, e desbloquear não começa mais o briefing; antes, em 02/12/2026; antes, na V6.5.21 em 12/11/2026: fala não é mais confundida com palmas no bloqueio; microfone do bloqueio lembra se ficou ligado; o JARVIS se religa sozinho se cair; botão FUNDO na central e chat que recolhe sozinho; voz sem cortar o começo da frase; botão LIMPAR do chat; Área Limpa como smart display; entende melhor a voz e estilo Alexa; faixa do microfone acima dos botões do rodapé; botão BLOQUEAR e rodapé longe do selo do Netlify; escolher o navegador ao abrir sites; carimbo à esquerda e CELULAR à direita no bloqueio, Spotify com vinil e capa; atualização do app pelo instalador do Android; botão ÁUDIO e mini janela de respostas no bloqueio, sites em janela média; "modo bloqueio" por voz e atualização do app que conclui no celular; janela de pesquisa que fecha sozinha; painel CONTROLES ampliado, fixar comandos na tela inicial do celular e pesquisa enxuta no celular; entrada com frases variadas, pular/cancelar calam a voz no celular; ATUALIZAR APP também traz a central nova; briefing com voz e cards no mesmo ritmo; resumo da tarde ("boa tarde"), janela de notícias e notícias no celular; aviso de rede no app (Wi-Fi ou dados móveis); ouvido offline ("Jarvis" sem o navegador) e acesso de longe pelo PIN; temas de notícias no briefing (Marvel); voz mais natural, uma saudação só e barra de progresso; lista de compras, rotinas, digital, compartilhar e fora de casa; mini janelas de detalhes no bloqueio; fundo Universo, anel dourado, bloqueio completo e briefing no celular; voz no aparelho que pediu e atalhos do celular; agenda dos próximos dias e contagem regressiva; celular com voz, foto e aparelhos conectados; entrada sem repetição, janela do perfil e QR que abre o app; entrada direta para quem já usa, reconexão sozinha e central enxuta no celular)
+# Branding Book do JARVIS (v3.2, atualizado na V9.6.2 em 16/12/2026: significado da sigla J.A.R.V.I.S. (Jornada Assistida com Rotina, Voz, Inteligência e Segurança), aparência da tela de bloqueio (temas, cor, fundo, relógio, frase, animação) e relatório de segurança que fecha sozinho; antes, em 08/12/2026: biblioteca de PDFs (perguntas com a página e o trecho em destaque, marcações e a janela ✦ CRIAÇÕES com versões); antes, no mesmo dia: leitor de PDF na conversa (📄 na central e no Modo Desk; a janela mostra o documento e o JARVIS lê em voz alta); antes, no mesmo dia: "Jarvis" com música (acha a palavra no meio da música, baixa a música enquanto ouve o pedido e a devolve depois; música no fone não conta); antes, no mesmo dia: palavra de ativação "Jarvis" (o microfone só acorda quando chamado, também com a central bloqueada); antes, no mesmo dia: o PC liga com o app na tela de bloqueio e o JARVIS avisa "sistema ligado" e "sistema desligando"; antes, em 07/12/2026: tela "O que eu sei de você" e memória proativa; cartão de consulta com a resposta primeiro, transcrição desligada por padrão e coluna direita organizável; antes, em 04/12/2026: fechamento do dia em foco e fileira, e desbloquear não começa mais o briefing; antes, em 02/12/2026; antes, na V6.5.21 em 12/11/2026: fala não é mais confundida com palmas no bloqueio; microfone do bloqueio lembra se ficou ligado; o JARVIS se religa sozinho se cair; botão FUNDO na central e chat que recolhe sozinho; voz sem cortar o começo da frase; botão LIMPAR do chat; Área Limpa como smart display; entende melhor a voz e estilo Alexa; faixa do microfone acima dos botões do rodapé; botão BLOQUEAR e rodapé longe do selo do Netlify; escolher o navegador ao abrir sites; carimbo à esquerda e CELULAR à direita no bloqueio, Spotify com vinil e capa; atualização do app pelo instalador do Android; botão ÁUDIO e mini janela de respostas no bloqueio, sites em janela média; "modo bloqueio" por voz e atualização do app que conclui no celular; janela de pesquisa que fecha sozinha; painel CONTROLES ampliado, fixar comandos na tela inicial do celular e pesquisa enxuta no celular; entrada com frases variadas, pular/cancelar calam a voz no celular; ATUALIZAR APP também traz a central nova; briefing com voz e cards no mesmo ritmo; resumo da tarde ("boa tarde"), janela de notícias e notícias no celular; aviso de rede no app (Wi-Fi ou dados móveis); ouvido offline ("Jarvis" sem o navegador) e acesso de longe pelo PIN; temas de notícias no briefing (Marvel); voz mais natural, uma saudação só e barra de progresso; lista de compras, rotinas, digital, compartilhar e fora de casa; mini janelas de detalhes no bloqueio; fundo Universo, anel dourado, bloqueio completo e briefing no celular; voz no aparelho que pediu e atalhos do celular; agenda dos próximos dias e contagem regressiva; celular com voz, foto e aparelhos conectados; entrada sem repetição, janela do perfil e QR que abre o app; entrada direta para quem já usa, reconexão sozinha e central enxuta no celular)
 
 Versão aprovada do Branding Book proposto no plano da 4.2. Há também uma versão ilustrada e animada: abra `docs/branding-book.html` no navegador. Tudo aqui já está aplicado no projeto;
 no fim de cada seção há onde isso vive no código.
@@ -82,6 +82,27 @@ nos módulos do backend.
 | Uma tela por tema | **Telas por assunto** ("notícias", "notificações", "e-mails", "agenda", "clima", "tarefas", "meus dados de saúde", "comandos") |
 | Faixa de atalhos falados | **DIGA:** (embaixo do orbe) |
 | Botão de pular | **PRÓXIMO ▸** (ou a seta →) |
+
+### O que significa J.A.R.V.I.S. (V9.6.2, 16/12)
+
+O nome vem do mordomo-assistente clássico da ficção: alguém que cuida da casa e da rotina do patrão com discrição,
+resolve antes de explicar e chama de "senhor". É exatamente o arquétipo deste produto (Sábio + Cuidador). A sigla em
+inglês que ficou famosa no cinema ("Just A Rather Very Intelligent System") é só a referência de origem: não é marca
+nossa e não aparece na interface.
+
+A sigla oficial do JARVIS, em português, descreve o que ele faz:
+
+| Letra | Palavra | O que representa no produto |
+| --- | --- | --- |
+| **J** | **Jornada** | Acompanha o dia inteiro: briefing de manhã, foco, água, fechamento à noite |
+| **A** | **Assistida** | Ele age por você (abre, organiza, lembra, pergunta antes do que é irreversível) |
+| **R** | **Rotina** | Rotinas por voz, por horário e por contexto; agenda e lembretes |
+| **V** | **Voz** | Fala e escuta: "Jarvis", ouvido offline, resposta no aparelho que pediu |
+| **I** | **Inteligência** | IA com pesquisa e fontes, memória do que você contou, habilidades plug-and-play |
+| **S** | **Segurança** | Rosto, PIN, vigia da câmera, tudo rodando e guardado no seu próprio PC |
+
+**Jornada Assistida com Rotina, Voz, Inteligência e Segurança.** Uso: no Branding Book, na página "Sobre" e em
+materiais de apresentação. Na tela de bloqueio o nome continua escrito "J.A.R.V.I.S." sem a sigla por extenso.
 
 ## 3. Logo: conceito "Núcleo"
 
@@ -1111,6 +1132,23 @@ No código: `desktop/jarvis_desktop.py` (`shutdown_all`, `stop_services`), `fron
 Também o botão ⏻ DESLIGAR (16/12) no ⚙ GERENCIAR do bloqueio e no CONTROLES da central: chip/cartão em rosa; o 1º
 clique arma ("⏻ CONFIRMAR?", brilho vermelho por 4 s) e o 2º desliga ("⏻ DESLIGANDO…"). Só no próprio PC.
 No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` (`POST /api/system/power-off`).
+
+### Tela de bloqueio com a sua cara e vigia sempre ligado (V9.6.2, 16/12)
+
+- **APARÊNCIA** (Configurações › Bloqueio): prévia ao vivo; temas prontos (Clássico, Armadura = vermelho + grade +
+  brilho forte, Ouro = dourado + escuro liso, Noite = azul + estrelas + leve, Mínimo = liso + compacto + leve); cor de
+  destaque em bolinhas (ciano, azul, roxo, vermelho, dourado, verde); fundo (igual à central, grade holográfica, céu
+  estrelado, escuro liso ou uma foto sua, com véu escuro por cima para o texto ler bem); relógio grande, compacto ou
+  escondido; frase de boas-vindas (até 60 letras, embaixo do nome ou do relógio do Sentinela); animação forte, normal
+  ou leve (leve para o anel e as estrelas e gasta menos o PC).
+- **Como a cor muda:** o ciano original das peças do HUD gira de matiz (`hue-rotate`); cantos, brilho e fundo usam a
+  cor direto (`--lk-rgb`). O ciano não leva filtro nenhum.
+- **Relatório de segurança:** quando abre sozinho ao entrar na central, fecha sozinho em 15 s ("· Fecha sozinho em
+  12 s" no rodapé; mouse em cima pausa). A foto de quem tentou entrar vem grande no topo, em moldura vermelha
+  ("🚨 Alguém tentou entrar").
+- **Vigia da câmera:** vem ligado, junto com a foto de quem tenta entrar.
+- **No código:** `frontend/src/utils/lockAppearance.js`, `lock-look.css`, `components/settings/LockLookSection.jsx`,
+  `backend/modules/fundo_bloqueio.py` (`/api/lock/background`).
 
 ### Agenda que escreve (V9.6.2, 09/12)
 

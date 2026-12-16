@@ -5,9 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import useEscape from "../hooks/useEscape.js";
 import { openPcScan } from "../utils/pcScan.js";
-import { KIND_ICON, whenText } from "../utils/security.js";
+import { AUTO_CLOSE_S, KIND_ICON, intruderHero, whenText } from "../utils/security.js";
 
-export default function SecurityReport({ api, initial = null, onClose }) {
+// V9.6.2: autoClose = abriu sozinho ao entrar na central; fecha em AUTO_CLOSE_S segundos (o mouse em cima pausa).
+export default function SecurityReport({ api, initial = null, onClose, autoClose = false }) {
   const [report, setReport] = useState(initial);
   const [zoom, setZoom] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -20,6 +21,16 @@ export default function SecurityReport({ api, initial = null, onClose }) {
     onClose();
   }, [api, onClose]);
   useEscape(zoom ? () => setZoom(null) : close);
+
+  const [left, setLeft] = useState(autoClose ? AUTO_CLOSE_S : null);
+  const [hold, setHold] = useState(false);
+  const paused = hold || Boolean(zoom) || busy;
+  useEffect(() => {
+    if (left === null || paused) return undefined;
+    if (left <= 0) { close(); return undefined; }
+    const t = setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left, paused, close]);
 
   const toggle = async (key, value) => {
     setBusy(true);
@@ -35,9 +46,11 @@ export default function SecurityReport({ api, initial = null, onClose }) {
 
   const guard = report?.guard || {};
   const events = report?.events || [];
+  const hero = intruderHero(events);
   return createPortal(
     <div className="sec-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="sec" role="dialog" aria-modal="true" aria-label="Relatório de segurança">
+      <div className="sec" role="dialog" aria-modal="true" aria-label="Relatório de segurança"
+        onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
         <header className="sec-head">
           <div>
             <h2>🛡️ SEGURANÇA</h2>
@@ -59,6 +72,13 @@ export default function SecurityReport({ api, initial = null, onClose }) {
             🧹 Otimização do dia {guard.optimize ? "ligada" : "desligada"}
           </button>
         </div>
+
+        {hero && (
+          <button type="button" className="sec-hero" onClick={() => setZoom(hero)} aria-label="Ampliar a foto de quem tentou entrar">
+            <img src={`data:image/jpeg;base64,${hero.photo_b64}`} alt="Quem tentou entrar" />
+            <span><b>🚨 Alguém tentou entrar</b>{hero.text}<small>{whenText(hero.at)}</small></span>
+          </button>
+        )}
 
         <ul className="sec-list">
           {events.map((e) => (
@@ -82,7 +102,10 @@ export default function SecurityReport({ api, initial = null, onClose }) {
         </ul>
 
         <footer className="sec-foot">
-          <span>As fotos ficam só no PC (no máximo 20, por 30 dias).</span>
+          <span>
+            As fotos ficam só no PC (no máximo 20, por 30 dias).
+            {left !== null && <em className="sec-timer">{paused ? " · Pausado enquanto o mouse está aqui" : ` · Fecha sozinho em ${Math.max(0, left)} s`}</em>}
+          </span>
           <button type="button" className="sec-ok" onClick={close}>OK, VISTO</button>
         </footer>
       </div>

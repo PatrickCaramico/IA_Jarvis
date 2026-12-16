@@ -67,13 +67,22 @@ _DEFAULTS: dict[str, Any] = {
     # V9.4: vem ligado (o relatório de segurança mostra o rosto de quem tentou entrar). Fica só no PC.
     "lock_save_failed_photo": True,       # miniatura de rosto não reconhecido (data/intruders)
     "lock_avatar_enabled": False,         # V9.4: avatar holográfico feito da foto do rosto, no centro do bloqueio
+    # V9.6.2: aparência da tela de bloqueio (Configurações › Bloqueio › APARÊNCIA), lida sem a central liberada
+    "lock_accent": "ciano",               # LOCK_ACCENTS
+    "lock_background": "padrao",          # LOCK_BACKGROUNDS ("padrao" = o fundo da central)
+    "lock_background_v": 0,               # muda a cada foto nova (a tela de bloqueio recarrega a imagem)
+    "lock_clock_style": "grande",         # LOCK_CLOCK_STYLES
+    "lock_phrase": "",                    # frase de boas-vindas (vazio = a de sempre)
+    "lock_motion": "normal",              # LOCK_MOTIONS
     "lock_intro_sound": "default",        # "default" | "custom" | "off"
     "lock_intro_playlist_uri": "",        # playlist do Spotify após a saudação
     "intro_song": "Back in Black AC/DC",  # V8.13: música de entrada (busca no Spotify do usuário; nada embutido)
     "intro_song_on_entry": True,          # V8.13: toca a música de entrada ao entrar na central (sem playlist)
     "intro_song_morning": True,           # V8.14.1: toca a música de entrada na inicialização do dia ("bom dia")
     "screen_time_enabled": True,          # V9.0: mede o tempo de tela por programa (só o nome do programa, no PC)
-    "camera_guard_enabled": False,        # V9.3: vigia da câmera (olha a cada ~20 s bloqueada, ~60 s liberada; tudo local)
+    # V9.3: vigia da câmera (olha a cada ~20 s bloqueada, ~60 s liberada; tudo local). V9.6.2: vem ligado; antes vinha
+    # desligado e quem tentava entrar não deixava foto (o usuário pediu o vigia sempre ativo).
+    "camera_guard_enabled": True,
     "camera_guard_auto_lock": True,       # V9.3: com o vigia ligado, bloqueia a central se o senhor sair ou se for outra pessoa
     "camera_guard_away_minutes": 5,       # V9.3: minutos sem o senhor na frente do PC para bloquear sozinho
     "camera_guard_lock_windows": False,   # V9.3: ao bloquear sozinho, bloqueia também o Windows (Win+L)
@@ -142,11 +151,18 @@ PUBLIC_KEYS = {
     "voice_listener_enabled",  # V6.3: o ouvido offline lê sem a chave (nada pessoal)
     "audio_output_device", "voice_input_device",  # V6.5.8: botão de áudio do bloqueio
     "lock_mic_on",  # V6.5.20
+    "lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_phrase", "lock_motion",  # V9.6.2
     "mic_push_to_talk",  # V8.11: o ouvido offline e o Ouvinte de Palmas leem sem a chave
     "mic_mode", "wake_sensitivity", "wake_pause_meeting", "wake_pause_game", "wake_pause_recording",  # V9.6.2
 }
 
 LOCK_CARD_KEYS = ("clock", "weather", "spotify", "fan_match", "water")
+# V9.6.2: aparência da tela de bloqueio
+LOCK_ACCENTS = ("ciano", "azul", "roxo", "vermelho", "dourado", "verde")
+LOCK_BACKGROUNDS = ("padrao", "grade", "estrelas", "liso", "foto")
+LOCK_CLOCK_STYLES = ("grande", "compacto", "escondido")
+LOCK_MOTIONS = ("forte", "normal", "leve")
+LOCK_PHRASE_MAX = 60
 WATER_VESSELS = ("glass", "bottle", "reactor")
 
 
@@ -203,6 +219,18 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
         v = patch["camera_guard_away_minutes"]
         if isinstance(v, bool) or v not in {2, 3, 5, 10, 15}:
             return "camera_guard_away_minutes deve ser 2, 3, 5, 10 ou 15."
+    for key, allowed in (("lock_accent", LOCK_ACCENTS), ("lock_background", LOCK_BACKGROUNDS),
+                         ("lock_clock_style", LOCK_CLOCK_STYLES), ("lock_motion", LOCK_MOTIONS)):  # V9.6.2
+        if key in patch and patch[key] not in allowed:
+            return f"{key} inválido. Use {list(allowed)}."
+    if "lock_phrase" in patch:  # V9.6.2
+        v = patch["lock_phrase"]
+        if not isinstance(v, str):
+            return "lock_phrase deve ser um texto."
+        v = " ".join(v.split())
+        if len(v) > LOCK_PHRASE_MAX:
+            return f"lock_phrase deve ter no máximo {LOCK_PHRASE_MAX} letras."
+        patch["lock_phrase"] = v
     if "lock_intro_sound" in patch and patch["lock_intro_sound"] not in {"default", "custom", "off"}:
         return "lock_intro_sound inválido. Use 'default', 'custom' ou 'off'."
     for key in ("lock_intro_playlist_uri", "fan_intro_playlist_uri"):
@@ -295,6 +323,17 @@ def _load() -> dict[str, Any]:
         if not merged.get("_v44_fan_auto"):
             merged["fan_auto_on_match_day"] = True
             merged["_v44_fan_auto"] = True
+            _save(merged)
+        # V9.6.2: o vigia da câmera e a foto de quem tenta entrar passam a vir ligados uma vez para quem já tinha
+        # configurações salvas. Antes os dois estavam desligados no PC do usuário e a tentativa de entrar das 09:40 de
+        # 16/12 ficou sem foto. O "bloquear sozinho quando eu sair" fica desligado aqui para o vigia não travar a
+        # central de surpresa (dá para ligar em Configurações › Bloqueio).
+        if not merged.get("_v962_vigia"):
+            if not data.get("camera_guard_enabled"):
+                merged["camera_guard_auto_lock"] = False
+            merged["camera_guard_enabled"] = True
+            merged["lock_save_failed_photo"] = True
+            merged["_v962_vigia"] = True
             _save(merged)
         return merged
     except (OSError, ValueError) as exc:

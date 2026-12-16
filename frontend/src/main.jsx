@@ -14,6 +14,7 @@ import "./alarm.css";
 import "./v9.css";
 import "./glass.css"; // V9.1: vidro em toda a interface
 import "./v94.css"; // V9.4: avatar holográfico, clima animado, ⏺ GRAVANDO e tecla de acesso
+import "./lock-look.css"; // V9.6.2: aparência da tela de bloqueio (cor, fundo, relógio, frase, animação)
 import "./mission.css"; // V9.6.2: cartão MISSÃO
 import "./saude.css"; // V9.6.2: aba 🩺 SAÚDE da Central de Agentes
 import lazyComponent, { PieceBoundary } from "./utils/lazyComponent.jsx";
