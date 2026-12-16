@@ -590,6 +590,29 @@ async def security_report(limit: int = 30) -> dict:
     return await asyncio.to_thread(build)
 
 
+@router.post("/api/security/events/{event_id}/era-eu")
+async def security_era_eu(event_id: str) -> dict:
+    """V9.6.2: o dono diz que a pessoa da foto era ele: o JARVIS aprende o rosto e tira os avisos dele."""
+    from modules import event_log
+    from skills import seguranca
+
+    if not re.fullmatch(r"[0-9a-f]{6,32}", event_id or ""):
+        raise HTTPException(status_code=404, detail="Não achei esse aviso.")
+    try:
+        async with session.auth_lock:  # as redes do rosto e a câmera não trabalham em dois lugares ao mesmo tempo
+            out = await asyncio.to_thread(seguranca.confirm_owner, event_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        log.exception("ERA EU falhou")
+        raise HTTPException(status_code=500, detail="Não consegui aprender com essa foto agora.") from exc
+    event_log.add("command", f"Rosto do dono aprendido pelo relatório de segurança ({out['removed']} aviso(s) removido(s)).")
+    n = out["removed"]
+    text = ("Obrigado, senhor. Guardei essa foto para reconhecê-lo melhor"
+            + (f" e tirei {n} avisos." if n > 1 else " e tirei o aviso."))
+    return {"ok": True, **out, "text": text}
+
+
 @router.post("/api/security/seen")
 async def security_seen() -> dict:
     from skills import seguranca

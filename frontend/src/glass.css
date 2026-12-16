@@ -425,8 +425,20 @@ html:root .sec-foot span { font-size: 12px; color: rgba(214, 242, 255, 0.55); }
 /* V9.6.2: contagem do fechamento automático e a foto grande de quem tentou entrar */
 html:root .sec-timer { font-style: normal; color: rgba(125, 231, 255, 0.8); }
 html:root .sec-hero { display: flex; gap: 16px; align-items: center; margin: 12px 22px 0; padding: 12px; text-align: left; color: inherit;
-  border: 1px solid rgba(248, 113, 113, 0.6); border-radius: 16px; background: rgba(248, 113, 113, 0.1); cursor: zoom-in; font: inherit; }
-html:root .sec-hero img { flex: none; width: 168px; height: 126px; object-fit: cover; border-radius: 12px; background: #000; }
+  border: 1px solid rgba(248, 113, 113, 0.6); border-radius: 16px; background: rgba(248, 113, 113, 0.1); }
+html:root .sec-hero-photo { flex: none; padding: 0; border: 0; background: none; cursor: zoom-in; }
+html:root .sec-hero img { display: block; width: 168px; height: 126px; object-fit: cover; border-radius: 12px; background: #000; }
+/* V9.6.2: "Era o senhor?" — ERA EU ensina o rosto; NÃO ERA EU só tira a pergunta */
+html:root .sec-ask { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+html:root .sec-ask em { font-style: normal; color: #fde68a; }
+html:root .sec-ask-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+html:root .sec-ask-btns button { padding: 6px 14px; border-radius: 999px; font: 600 12px/1 "Orbitron", sans-serif; letter-spacing: 0.06em; cursor: pointer; }
+html:root .sec-yes { border: 1px solid rgba(74, 222, 128, 0.7); background: rgba(74, 222, 128, 0.16); color: #bbf7d0; }
+html:root .sec-no { border: 1px solid rgba(248, 113, 113, 0.6); background: rgba(248, 113, 113, 0.12); color: #fecaca; }
+html:root .sec-ask-btns button:disabled { opacity: 0.6; cursor: wait; }
+html:root .sec-ask-err { color: #fca5a5; }
+html:root .sec-learned { margin: 10px 22px 0; padding: 8px 12px; border-radius: 12px; border: 1px solid rgba(74, 222, 128, 0.45);
+  background: rgba(74, 222, 128, 0.1); color: #bbf7d0; font-size: 13px; }
 html:root .sec-hero span { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 html:root .sec-hero b { font-size: 16px; color: #fecaca; }
 html:root .sec-hero small { font-family: ui-monospace, monospace; font-size: 12px; color: rgba(214, 242, 255, 0.55); }

@@ -24,7 +24,10 @@ export default function SecurityReport({ api, initial = null, onClose, autoClose
 
   const [left, setLeft] = useState(autoClose ? AUTO_CLOSE_S : null);
   const [hold, setHold] = useState(false);
-  const paused = hold || Boolean(zoom) || busy;
+  // V9.6.2: "Era o senhor?" na foto em destaque. Enquanto não responde, o relatório não fecha sozinho.
+  const [asked, setAsked] = useState({ id: null, state: "" }); // state: "learning" | "no" para a foto de id
+  const [learned, setLearned] = useState(""); // a resposta do JARVIS depois do ERA EU
+  const [answerError, setAnswerError] = useState("");
   useEffect(() => {
     if (left === null || paused) return undefined;
     if (left <= 0) { close(); return undefined; }
@@ -47,6 +50,23 @@ export default function SecurityReport({ api, initial = null, onClose, autoClose
   const guard = report?.guard || {};
   const events = report?.events || [];
   const hero = intruderHero(events);
+  const learning = Boolean(hero) && asked.id === hero.id && asked.state === "learning";
+  const asking = Boolean(hero) && !(asked.id === hero.id && asked.state === "no");
+  const paused = hold || Boolean(zoom) || busy || asking;
+
+  const eraEu = async () => {
+    setAsked({ id: hero.id, state: "learning" });
+    setAnswerError("");
+    try {
+      const r = await api(`/api/security/events/${hero.id}/era-eu`, { method: "POST", timeout: 30000 });
+      setLearned(r?.text || "Obrigado, senhor. Guardei essa foto para reconhecê-lo melhor.");
+      setAsked({ id: null, state: "" });
+      await load();
+    } catch (e) {
+      setAsked({ id: null, state: "" });
+      setAnswerError(e?.message || "Não consegui aprender com essa foto agora.");
+    }
+  };
   return createPortal(
     <div className="sec-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="sec" role="dialog" aria-modal="true" aria-label="Relatório de segurança"
@@ -74,14 +94,31 @@ export default function SecurityReport({ api, initial = null, onClose, autoClose
         </div>
 
         {hero && (
-          <button type="button" className="sec-hero" onClick={() => setZoom(hero)} aria-label="Ampliar a foto de quem tentou entrar">
-            <img src={`data:image/jpeg;base64,${hero.photo_b64}`} alt="Quem tentou entrar" />
-            <span><b>🚨 Alguém tentou entrar</b>{hero.text}<small>{whenText(hero.at)}</small></span>
-          </button>
+          <div className="sec-hero">
+            <button type="button" className="sec-hero-photo" onClick={() => setZoom(hero)} aria-label="Ampliar a foto de quem tentou entrar">
+              <img src={`data:image/jpeg;base64,${hero.photo_b64}`} alt="Quem tentou entrar" />
+            </button>
+            <span>
+              <b>🚨 Alguém tentou entrar</b>{hero.text}<small>{whenText(hero.at)}</small>
+              {asking && (
+                <span className="sec-ask" role="group" aria-label="Era o senhor?">
+                  <em>Era o senhor? Se sim, guardo esta foto para reconhecê-lo melhor.</em>
+                  <span className="sec-ask-btns">
+                    <button type="button" className="sec-yes" disabled={learning} onClick={eraEu}>
+                      {learning ? "APRENDENDO…" : "ERA EU"}
+                    </button>
+                    <button type="button" className="sec-no" disabled={learning} onClick={() => setAsked({ id: hero.id, state: "no" })}>NÃO ERA EU</button>
+                  </span>
+                  {answerError && <small className="sec-ask-err">{answerError}</small>}
+                </span>
+              )}
+            </span>
+          </div>
         )}
+        {learned && <p className="sec-learned" role="status">✓ {learned}</p>}
 
         <ul className="sec-list">
-          {events.map((e) => (
+          {events.filter((e) => e.id !== hero?.id).map((e) => (
             <li key={e.id} className={`sec-item is-${e.kind}${e.new ? " is-new" : ""}`}>
               {e.photo_b64 ? (
                 <button type="button" className="sec-photo" onClick={() => setZoom(e)} aria-label="Ampliar a foto">

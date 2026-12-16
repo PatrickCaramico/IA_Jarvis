@@ -248,6 +248,11 @@ def save_profile(image_bytes: bytes, name: str) -> None:
         raise ValueError("Falha ao salvar a foto.")
     PHOTO_PATH.write_bytes(buf.tobytes())
     META_PATH.write_text(json.dumps({"name": name.strip()}, ensure_ascii=False), encoding="utf-8")
+    # V9.6.2: foto nova = as fotos extras da foto antiga saem (podiam ser de outra pessoa ou de outra época)
+    folder = extras_dir(PHOTO_PATH)
+    if folder.is_dir():
+        for old in folder.glob("*.jpg"):
+            old.unlink(missing_ok=True)
 
 
 # ---------- Verificação ----------
@@ -514,10 +519,80 @@ def _file_key(path: Path) -> Optional[tuple[int, int]]:
     return (st.st_mtime_ns, st.st_size)
 
 
+# V9.6.2: fotos extras do rosto ("ERA EU" no relatório de segurança). Uma foto só, de frente, não reconhecia o dono de
+# lado, de óculos ou com outra luz: o vigia o registrou como "pessoa não reconhecida" (16/12, 16:19). Cada perfil
+# guarda até MAX_EXTRA fotos em <pasta da foto>/rosto_extra/, que valem como referência junto com a principal.
+EXTRA_DIRNAME = "rosto_extra"
+MAX_EXTRA = 8
+
+
+def extras_dir(photo: Optional[Path] = None) -> Path:
+    return Path(photo or PHOTO_PATH).parent / EXTRA_DIRNAME
+
+
+def _with_extras(items: list[tuple[Optional[str], Path]]) -> list[tuple[Optional[str], Path]]:
+    out = []
+    for pid, path in items:
+        out.append((pid, path))
+        folder = extras_dir(path)
+        if folder.is_dir():
+            out += [(pid, f) for f in sorted(folder.glob("*.jpg"))]
+    return out
+
+
+def _embedding_of_bytes(jpeg: bytes):
+    img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        return None
+    with _models_lock:
+        _load_models()
+        emb, _ = _embedding(img)
+    return emb
+
+
+def photo_matches(jpeg: bytes, refs: Optional[list[tuple[str, Path]]] = None) -> bool:
+    """A pessoa desta foto é reconhecida pelas referências atuais (principal + extras)?"""
+    emb = _embedding_of_bytes(jpeg)
+    if emb is None:
+        return False
+    references = _reference_embeddings(refs)
+    with _models_lock:
+        best = max((float(_recognizer.match(r, emb, cv2.FaceRecognizerSF_FR_COSINE)) for _, r in references), default=-1.0)
+    return best >= settings.FACE_THRESHOLD
+
+
+def learn_from_photo(jpeg: bytes, photo: Optional[Path] = None) -> Path:
+    """Guarda a foto como referência extra do rosto (o dono confirmou que era ele). ValueError se não houver rosto.
+    Mantém as MAX_EXTRA mais novas."""
+    if not has_profile():
+        raise ValueError("Ainda não há foto do rosto cadastrada.")
+    if _embedding_of_bytes(jpeg) is None:
+        raise ValueError("Não encontrei um rosto nessa foto.")
+    folder = extras_dir(photo)
+    folder.mkdir(parents=True, exist_ok=True)
+    # nome = o instante em ns (ordena da mais velha para a mais nova); se o relógio repetir, soma 1 até achar um livre.
+    # Antes usava só os 3 últimos dígitos dos ns, e no Windows (relógio de ~0,1 ms) duas fotos seguidas se sobrescreviam.
+    stamp = time.time_ns()
+    path = folder / f"extra_{stamp:020d}.jpg"
+    while path.exists():
+        stamp += 1
+        path = folder / f"extra_{stamp:020d}.jpg"
+    path.write_bytes(jpeg)
+    for old in sorted(folder.glob("*.jpg"))[:-MAX_EXTRA]:
+        old.unlink(missing_ok=True)
+    log.info("Rosto: foto extra guardada (%d no total).", len(list(folder.glob("*.jpg"))))
+    return path
+
+
+def extras_count(photo: Optional[Path] = None) -> int:
+    folder = extras_dir(photo)
+    return len(list(folder.glob("*.jpg"))) if folder.is_dir() else 0
+
+
 def _reference_embeddings(refs: Optional[list[tuple[str, Path]]] = None) -> list[tuple[Optional[str], np.ndarray]]:
     """Vetores das fotos cadastradas, guardados enquanto as fotos não mudam (a olhada do vigia fica em ~0,3 s e o
-    escaneamento não recalcula a foto a cada vez, V9.6.2)."""
-    items = refs or [(None, PHOTO_PATH)]
+    escaneamento não recalcula a foto a cada vez, V9.6.2). V9.6.2: inclui as fotos extras de cada perfil."""
+    items = _with_extras(refs or [(None, PHOTO_PATH)])
     out = []
     with _models_lock:
         _load_models()
