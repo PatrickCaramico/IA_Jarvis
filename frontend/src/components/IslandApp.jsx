@@ -9,6 +9,7 @@ import { watchNewBuild } from "../utils/newBuild.js";
 import { useLiteMode } from "../utils/lite.js";
 import { startPacman, usePoke } from "../utils/poke.js";
 import { scanFromCards } from "../utils/pcScan.js";
+import { powerOff } from "../utils/powerOff.js";
 import "../island.css";
 
 const PcScanPanel = lazy(() => import("./PcScanPanel.jsx")); // V8.10.0: varredura do PC lento
@@ -258,7 +259,7 @@ export default function IslandApp() {
           </span>
           <span className="il-clock">{clock}</span>
           <button type="button" className="il-x" onClick={openMain} aria-label="Abrir a janela do JARVIS" title="Abrir a janela grande">🖥</button>
-          <button type="button" className="il-x" onClick={() => pyApi().quit?.()} aria-label="Sair do app" title="Sair do app (o JARVIS continua rodando no PC)">⏻</button>
+          <button type="button" className="il-x" onClick={() => powerOff(pyApi())} aria-label="Desligar o JARVIS" title="Desligar o JARVIS (fecha o app e para todos os serviços: backend, guardião e ouvido)">⏻</button>
           <button type="button" className="il-x" onClick={close} aria-label="Fechar a ilha" title="Fechar (Esc)">✕</button>
         </div>
         <div className="il-desk" style={{ "--z": shownZoom }}>

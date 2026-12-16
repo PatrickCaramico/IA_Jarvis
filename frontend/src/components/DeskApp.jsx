@@ -7,6 +7,7 @@ import { DESK_COLORS, FUNCTIONS, greeting, hexToRgb, isLight, stateText } from "
 import { CHAT_SUGGESTIONS, MIC_CHIP, daySummary, homeDate, initialSection, lastReply, micChip, pendingTasks, updateRow, weatherBrief } from "../utils/deskHome.js";
 import { micModePatch } from "../utils/micMode.js";
 import { IS_DESKTOP_APP } from "../utils/device.js";
+import { powerOff } from "../utils/powerOff.js";
 import { checkForUpdate, saveUpdateResult } from "../utils/updateCheck.js";
 import { APP_VERSION } from "../utils/version.js";
 import { watchNewBuild } from "../utils/newBuild.js";
@@ -1287,7 +1288,7 @@ export default function DeskApp(props) {
           <button type="button" className="dk-btn" onClick={onClassic} title="Voltar para a central clássica">◐ CENTRAL CLÁSSICA</button>
           <button type="button" className="dk-btn" onClick={() => window.dispatchEvent(new CustomEvent("jarvis-desktop-download"))} title="App do JARVIS para Windows">⬇</button>
           <button type="button" className="dk-btn" onClick={onLock}>🔒</button>
-          {IS_DESKTOP_APP && <button type="button" className="dk-btn" onClick={() => window.pywebview?.api?.quit?.()} title="Sair do app (fecha a janela e a ilha; o JARVIS continua rodando no PC)">⏻</button>}
+          {IS_DESKTOP_APP && <button type="button" className="dk-btn" onClick={() => powerOff(window.pywebview?.api)} title="Desligar o JARVIS (fecha o app e para todos os serviços: backend, guardião e ouvido)">⏻</button>}
         </div>
         )}
       </aside>

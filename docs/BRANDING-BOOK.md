@@ -1102,6 +1102,13 @@ Antes, o JARVIS abria o vídeo do YouTube, mas pausar, pular ou pôr em tela che
   muda o foco.
 - **No código:** `backend/skills/youtube_controle.py`.
 
+### ⏻ desliga o JARVIS inteiro (V9.6.2, 16/12)
+
+O ⏻ da ilha e do Modo Desk agora desliga tudo (guardião, backend, servidor da central e ouvido offline) e fecha o app.
+Antes fechava só o app: o ouvido seguia ligado e bipava confundindo conversa e TV com "Jarvis". Dica do botão:
+"Desligar o JARVIS (fecha o app e para todos os serviços: backend, guardião e ouvido)".
+No código: `desktop/jarvis_desktop.py` (`shutdown_all`, `stop_services`), `frontend/src/utils/powerOff.js`.
+
 ### Agenda que escreve (V9.6.2, 09/12)
 
 Antes, o JARVIS só lia a agenda. Agora "marca dentista quinta às 15h" pergunta antes ("Marco Dentista quinta, 10/12,
