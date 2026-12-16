@@ -540,14 +540,37 @@ def _with_extras(items: list[tuple[Optional[str], Path]]) -> list[tuple[Optional
     return out
 
 
+# V9.6.2: confiança mínima do detector para achar o rosto numa foto que o dono JÁ confirmou ter rosto (ERA EU).
+# A miniatura do vigia tem 360 px e o rosto de lado ficava no limite dos 0,85 padrão: "Não encontrei um rosto nessa
+# foto" (16/12, 17:07). Com 0,5 e também em dobro do tamanho, as 4 fotos daquele dia acharam o rosto.
+LENIENT_SCORE = 0.5
+
+
+def _embedding_lenient(img):
+    """Como _embedding, mas tenta também com o detector mais tolerante e a imagem ampliada (2x)."""
+    emb, _ = _embedding(img)
+    if emb is not None:
+        return emb
+    h, w = img.shape[:2]
+    big = cv2.resize(img, (w * 2, h * 2), interpolation=cv2.INTER_CUBIC)
+    try:
+        _detector.setScoreThreshold(LENIENT_SCORE)
+        for candidate in (img, big):
+            emb, _ = _embedding(candidate)
+            if emb is not None:
+                return emb
+    finally:
+        _detector.setScoreThreshold(0.85)  # o mesmo valor do create() em _load_models
+    return None
+
+
 def _embedding_of_bytes(jpeg: bytes):
     img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         return None
     with _models_lock:
         _load_models()
-        emb, _ = _embedding(img)
-    return emb
+        return _embedding_lenient(img)
 
 
 def photo_matches(jpeg: bytes, refs: Optional[list[tuple[str, Path]]] = None) -> bool:
@@ -616,9 +639,16 @@ def _reference_embeddings(refs: Optional[list[tuple[str, Path]]] = None) -> list
     return out
 
 
+# V9.6.2: zona de dúvida do vigia. Entre DOUBT_MIN e o limite (0,363), o rosto não é "conhecido" (não libera nada) mas
+# também não é "desconhecido" (não vira "pessoa não reconhecida"). Em 16/12 o dono virou intruso 4 vezes; as fotos
+# dele mediam de 0,26 a 0,48 contra a foto de perfil; estranhos costumam ficar abaixo de 0,2 no SFace. O "ERA EU"
+# cobre o que ainda ficar abaixo daqui (a foto vira referência extra).
+DOUBT_MIN = 0.28
+
+
 def look_once(refs: Optional[list[tuple[str, Path]]] = None, warmup: int = 4) -> dict:
     """V9.3: uma olhada pela webcam (local, sem salvar nada): quantos rostos, se algum é de quem está cadastrado e
-    quantos são desconhecidos. Devolve {"faces", "known", "unknown", "best", "jpeg"} — o jpeg (miniatura) só vem
+    quantos são desconhecidos. Devolve {"faces", "known", "unknown", "doubtful", "best", "jpeg"} — o jpeg (miniatura) só vem
     quando há alguém desconhecido, para o relatório de segurança. A câmera é liberada no final."""
     _load_models()
     references = _reference_embeddings(refs)
@@ -637,7 +667,7 @@ def look_once(refs: Optional[list[tuple[str, Path]]] = None, warmup: int = 4) ->
         raise RuntimeError("A câmera não entregou imagem.")
     with _models_lock:  # V9.6.2: as redes não rodam em duas threads ao mesmo tempo
         faces = _detect(frame)
-    known = unknown = 0
+    known = unknown = doubtful = 0
     best = -1.0
     for f in faces:
         try:
@@ -649,13 +679,15 @@ def look_once(refs: Optional[list[tuple[str, Path]]] = None, warmup: int = 4) ->
         best = max(best, score)
         if score >= settings.FACE_THRESHOLD:
             known += 1
+        elif score >= DOUBT_MIN:
+            doubtful += 1  # V9.6.2: perto do limite = provavelmente o dono de lado ou com outra luz; não vira alarme
         else:
             unknown += 1
     jpeg = None
-    if unknown:
+    if unknown or doubtful:  # V9.6.2: o PIN errado com rosto "em dúvida" também guarda a foto
         h, w = frame.shape[:2]
         scale = min(1.0, 360 / max(w, 1))
         small = cv2.resize(frame, (int(w * scale), int(h * scale))) if scale < 1 else frame
         ok, buf = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 70])
         jpeg = buf.tobytes() if ok else None
-    return {"faces": len(faces), "known": known, "unknown": unknown, "best": round(best, 3), "jpeg": jpeg}
+    return {"faces": len(faces), "known": known, "unknown": unknown, "doubtful": doubtful, "best": round(best, 3), "jpeg": jpeg}
