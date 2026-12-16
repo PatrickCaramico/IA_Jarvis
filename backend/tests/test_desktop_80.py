@@ -75,9 +75,16 @@ def test_installer_has_no_pyinstaller_exe():
     assert "CREATE_NO_WINDOW" not in src
 
 
-def test_island_click_fallback_and_hidden_main():
+def test_island_click_fallback_and_hidden_main(monkeypatch):
     """V8.1.3: o toque na ilha é convertido para a página; o X da janela só esconde (a ilha continua)."""
     d = _desktop()
+    # V9.6.2: o Windows é falso aqui. Antes o FindWindowW de verdade achava a ilha do app aberta no PC do usuário e o
+    # "sem ilha devolve 0" falhava só na máquina dele (no CI não há ilha).
+    class _NoWindows:
+        def FindWindowW(self, cls, title):  # noqa: N802 - nome da API do Windows
+            return 0
+
+    monkeypatch.setattr(d, "_user32", lambda: _NoWindows())
     assert d.island_hit((1000, 20), (770, 6, 1150, 98), 2.0) == (115, 7)
     assert d.island_hit((10, 20), (770, 6, 1150, 98), 2.0) is None
 

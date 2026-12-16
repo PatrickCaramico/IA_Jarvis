@@ -19,6 +19,15 @@ def test_slow_process_list_does_not_kill_the_analysis(real_skills, monkeypatch):
 
     monkeypatch.setattr("skills.system_guard.processes", slow_processes)
     monkeypatch.setattr("skills.navegador.cdp.available", slow_tabs_probe)
+    # V9.6.2: as outras etapas também são falsas. Antes liam a memória virtual e o disco de verdade, e no PC do usuário,
+    # com a suíte inteira rodando, isso levava ~1,9 s e o teste falhava sem a auto-análise ter defeito nenhum.
+    import shutil
+    from collections import namedtuple
+
+    import psutil
+
+    monkeypatch.setattr(psutil, "swap_memory", lambda: namedtuple("Swap", "percent")(10.0))
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: namedtuple("Du", "total used free")(100, 40, 60))
     t0 = time.monotonic()
     snap = aa.snapshot()
     # V9.4.2: as etapas rodam juntas: o total é o prazo da mais lenta (0,3 s), não a soma
