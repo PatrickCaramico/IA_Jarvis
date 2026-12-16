@@ -27,6 +27,8 @@
   transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
 }
 .ls-chip:hover { border-color: #fff; background: rgba(31, 194, 245, 0.18); transform: translateY(-1px); }
+/* V9.6.2: ⏻ DESLIGAR armado ("CONFIRMAR?"): vermelho até o segundo clique */
+.ls-chip.is-danger { border-color: #f87171; color: #fecaca; box-shadow: 0 0 16px rgba(248, 113, 113, 0.35); }
 .ls-chip.is-strong { border-color: #5eead4; color: #e6fffb; box-shadow: 0 0 16px rgba(94, 234, 212, 0.35); }
 
 /* ---------- Indicador de palmas ---------- */

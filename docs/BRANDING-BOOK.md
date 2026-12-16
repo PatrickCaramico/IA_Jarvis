@@ -1108,6 +1108,9 @@ O ⏻ da ilha e do Modo Desk agora desliga tudo (guardião, backend, servidor da
 Antes fechava só o app: o ouvido seguia ligado e bipava confundindo conversa e TV com "Jarvis". Dica do botão:
 "Desligar o JARVIS (fecha o app e para todos os serviços: backend, guardião e ouvido)".
 No código: `desktop/jarvis_desktop.py` (`shutdown_all`, `stop_services`), `frontend/src/utils/powerOff.js`.
+Também o botão ⏻ DESLIGAR (16/12) no ⚙ GERENCIAR do bloqueio e no CONTROLES da central: chip/cartão em rosa; o 1º
+clique arma ("⏻ CONFIRMAR?", brilho vermelho por 4 s) e o 2º desliga ("⏻ DESLIGANDO…"). Só no próprio PC.
+No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` (`POST /api/system/power-off`).
 
 ### Agenda que escreve (V9.6.2, 09/12)
 

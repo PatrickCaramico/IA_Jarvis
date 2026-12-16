@@ -34,6 +34,7 @@ import { PREF_EVENT, peekEnabled } from "../utils/chatPeek.js";
 import { BLOCKS, blockState, isDefault, loadLayout, moveBlock, saveLayout, toggleBlock } from "../utils/hudPanels.js";
 import "../painel-direito.css"; // V9.6.2: coluna direita mais limpa, recolhível e reordenável
 import { applyBackground } from "../utils/theme.js";
+import PowerOffButton from "./PowerOffButton.jsx"; // V9.6.2: ⏻ DESLIGAR no CONTROLES
 import MarketStage, { MarketChart } from "./MarketStage.jsx"; // V9.6.2: palco do mercado em volta do orbe
 
 // Carregados sob demanda (otimização 4.2: pacote inicial menor)
@@ -638,6 +639,8 @@ const CONTROL_SECTIONS = [
     title: "CENTRAL",
     items: [
       { id: "lock", icon: "🔒", label: "BLOQUEAR", sub: "Volta à tela de bloqueio", tone: "amber" },
+      // V9.6.2: para todos os serviços (backend, guardião, central e ouvido); 2 cliques. Só no próprio PC.
+      { id: "power", icon: "⏻", label: "DESLIGAR", sub: "Para todos os serviços", tone: "red" },
       { id: "silent", icon: "🤫", label: "SILENCIOSO" },
       { id: "zen", icon: "⛶", label: "ÁREA LIMPA" },
       { id: "background", icon: "🌌", label: "TROCAR FUNDO", sub: "Grade, universo, clássico" },
@@ -677,6 +680,8 @@ const CONTROL_TONES = {
   emerald: "text-emerald-200 border-emerald-500/25 hover:border-emerald-300/70 hover:bg-emerald-500/15",
   amber: "text-amber-200 border-amber-500/25 hover:border-amber-300/70 hover:bg-amber-500/15",
   sky: "text-sky-200 border-sky-500/25 hover:border-sky-300/70 hover:bg-sky-500/15",
+  red: "text-rose-200 border-rose-500/25 hover:border-rose-300/70 hover:bg-rose-500/15", // V9.6.2: ⏻ DESLIGAR
+  armed: "text-rose-100 border-rose-300 bg-rose-500/25 shadow-[0_0_10px_rgba(248,113,113,0.4)]",
   on: "text-white border-cyan-300 bg-cyan-500/25 shadow-[0_0_10px_rgba(79,220,255,0.35)]",
 };
 
@@ -919,7 +924,23 @@ function HudControlsMenu({
                 {section.items
                   .filter((item) => item.id !== "settings" || onOpenSettings)
                   .filter((item) => item.id !== "cast" || canCast())
+                  .filter((item) => item.id !== "power" || BACKEND_ON_THIS_PC)
                   .map((item) => {
+                    if (item.id === "power") {
+                      return (
+                        <PowerOffButton key={item.label} render={({ label, title, onClick, state }) => (
+                          <button type="button" role="menuitem" onClick={onClick} title={title}
+                            className={`flex min-w-0 items-center gap-2 rounded-xl border bg-black/20 px-2 py-1.5 text-left transition cursor-pointer active:scale-[0.97] ${
+                              state === "idle" ? CONTROL_TONES.red : CONTROL_TONES.armed}`}>
+                            <span className="text-[15px] leading-none shrink-0" aria-hidden="true">⏻</span>
+                            <span className="min-w-0">
+                              <strong className="block truncate font-['Orbitron'] text-[10px] tracking-wide">{label.replace(/^⏻ /, "")}</strong>
+                              <small className="block truncate text-[9px] opacity-60">{item.sub}</small>
+                            </span>
+                          </button>
+                        )} />
+                      );
+                    }
                     const d = describe(item);
                     const toggle = item.id === "silent" || item.id === "zen" || item.id === "fan";
                     return (
