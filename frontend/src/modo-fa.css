@@ -1,0 +1,95 @@
+/* V9.6.2: Modo Fã — relógio da missão (central e bloqueio) e o clima "central de comando" quando o modo está ligado.
+   Verde-energia sobre vidro escuro. Animações só com transform/opacity (regra de desempenho da V9.1.2) e nenhum
+   backdrop-filter em algo que fica sempre na tela. */
+:root {
+  --fa-green: #4ade80;
+  --fa-green-rgb: 74, 222, 128;
+  --fa-amber: #fbbf24;
+  --fa-red: #f87171;
+}
+
+.fa-card {
+  position: relative; width: min(560px, 94%); margin: 6px auto 8px; padding: 12px 16px 12px; text-align: center;
+  border-radius: var(--g-radius, 16px); border: 1px solid rgba(var(--fa-green-rgb), 0.45);
+  background: var(--g-shine), linear-gradient(180deg, rgba(4, 30, 20, 0.9), rgba(2, 14, 12, 0.94));
+  box-shadow: 0 0 26px rgba(var(--fa-green-rgb), 0.16), var(--g-shadow);
+  animation: fa-in 0.5s ease-out both;
+}
+.fa-head { display: flex; align-items: center; justify-content: space-between; }
+.fa-tag, .fa-mini-tag {
+  font-family: "Orbitron", sans-serif; font-size: 10px; letter-spacing: 0.22em; color: rgba(var(--fa-green-rgb), 0.85);
+}
+.fa-x { color: rgba(var(--fa-green-rgb), 0.6); font-size: 12px; padding: 2px 6px; border-radius: 6px; }
+.fa-x:hover { color: #fff; background: rgba(var(--fa-green-rgb), 0.15); }
+.fa-title { margin: 4px 0 2px; font-family: "Orbitron", sans-serif; font-size: 15px; letter-spacing: 0.08em; color: #ecfdf5; }
+
+.fa-digits { display: flex; align-items: flex-start; justify-content: center; gap: 6px; margin: 4px 0 2px; }
+.fa-digits span { display: flex; flex-direction: column; align-items: center; min-width: 58px; }
+.fa-digits b {
+  font-family: "Orbitron", monospace; font-variant-numeric: tabular-nums; font-size: 38px; line-height: 1.05;
+  color: var(--fa-green); text-shadow: 0 0 14px rgba(var(--fa-green-rgb), 0.55);
+}
+.fa-digits small { font-size: 9px; letter-spacing: 0.2em; color: rgba(236, 253, 245, 0.55); }
+.fa-digits i { font-style: normal; font-size: 30px; line-height: 1.1; color: rgba(var(--fa-green-rgb), 0.45); animation: fa-blink 1s steps(1) infinite; }
+.fa-digits.is-compact span { min-width: 40px; }
+.fa-digits.is-compact b { font-size: 24px; }
+.fa-digits.is-compact i { font-size: 20px; }
+
+.fa-when { margin: 2px 0 8px; font-size: 11px; color: rgba(236, 253, 245, 0.7); }
+
+.fa-bar { height: 5px; border-radius: 999px; background: rgba(var(--fa-green-rgb), 0.12); overflow: hidden; }
+.fa-bar span {
+  display: block; height: 100%; transform-origin: left center; border-radius: inherit;
+  background: linear-gradient(90deg, rgba(var(--fa-green-rgb), 0.5), var(--fa-green));
+  transition: transform 1s linear;
+}
+
+.fa-threat { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 0 6px; font-size: 10px; }
+.fa-threat-label { letter-spacing: 0.22em; color: rgba(236, 253, 245, 0.55); }
+.fa-threat-meter { display: inline-flex; gap: 3px; }
+.fa-threat-meter i { width: 16px; height: 6px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); }
+.fa-threat-meter i.is-on { background: var(--fa-green); }
+.fa-threat-meter i.is-on:nth-child(4) { background: var(--fa-amber); }
+.fa-threat-meter i.is-on:nth-child(5) { background: var(--fa-red); }
+.fa-threat b { font-family: "Orbitron", sans-serif; letter-spacing: 0.14em; color: var(--fa-green); }
+
+.fa-check { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+.fa-chip {
+  padding: 3px 8px; border-radius: 999px; font-size: 10px; color: rgba(236, 253, 245, 0.75);
+  border: 1px solid rgba(var(--fa-green-rgb), 0.28); background: rgba(var(--fa-green-rgb), 0.05);
+}
+.fa-chip:hover:not(:disabled) { border-color: rgba(var(--fa-green-rgb), 0.6); }
+.fa-chip.is-ok { color: #052e16; background: var(--fa-green); border-color: var(--fa-green); }
+
+/* Fases: a cor esquenta conforme a sessão chega */
+.fa-dia .fa-digits b, .fa-dia .fa-threat b { color: var(--fa-amber); text-shadow: 0 0 14px rgba(251, 191, 36, 0.5); }
+.fa-hora, .fa-final { border-color: rgba(248, 113, 113, 0.6); }
+.fa-hora .fa-digits b, .fa-hora .fa-threat b { color: var(--fa-red); text-shadow: 0 0 16px rgba(248, 113, 113, 0.55); }
+.fa-card.fa-hora { animation: fa-in 0.5s ease-out both, fa-pulse 2s ease-in-out infinite; }
+.fa-final {
+  display: block; font-family: "Orbitron", monospace; font-size: 72px; line-height: 1.1; color: var(--fa-red);
+  text-shadow: 0 0 26px rgba(248, 113, 113, 0.7); animation: fa-tick 1s ease-out infinite;
+}
+.fa-now { display: block; margin: 8px 0; font-family: "Orbitron", sans-serif; font-size: 16px; letter-spacing: 0.16em; color: var(--fa-green); }
+
+/* Bloqueio: versão compacta embaixo do nome/relógio */
+.fa-mini { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 8px auto 0; animation: fa-in 0.5s ease-out both; }
+.fa-mini.fa-dia .fa-digits b { color: var(--fa-amber); }
+.fa-mini.fa-hora .fa-digits b, .fa-mini.fa-final .fa-digits b { color: var(--fa-red); }
+
+/* Clima da central com o modo ligado: um brilho verde fixo nas bordas (camada parada, sem blur) */
+body.modo-fa::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background: radial-gradient(120% 80% at 50% 110%, rgba(var(--fa-green-rgb), 0.1), transparent 60%),
+    radial-gradient(90% 60% at 50% -10%, rgba(var(--fa-green-rgb), 0.06), transparent 60%);
+  animation: fa-in 1.2s ease-out both;
+}
+
+@keyframes fa-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes fa-blink { 50% { opacity: 0.25; } }
+@keyframes fa-pulse { 50% { transform: scale(1.012); } }
+@keyframes fa-tick { from { transform: scale(1.25); opacity: 0.4; } to { transform: scale(1); opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fa-card, .fa-mini, .fa-digits i, .fa-final, body.modo-fa::after { animation: none !important; }
+}

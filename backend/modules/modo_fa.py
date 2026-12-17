@@ -1,0 +1,337 @@
+"""V9.6.2: Modo Fã — o JARVIS entra no clima de um filme e conta o tempo até a sessão do senhor.
+
+Primeiro uso: Vingadores: Doomsday (no Brasil, "Vingadores: Doutor Destino"), sessão no sábado 19/12/2026 às 10:15
+no Cinemark Tietê. O modo é reutilizável: o título, a data e o cinema mudam por voz ou em Configurações › Modo Fã.
+
+O estado fica nas preferências (chave "modo_fa"), para valer no PC, no site e no celular. A tela de bloqueio só vê
+o mínimo (ligado, título e horário: public_view), nunca o cinema, a sala nem o assento.
+
+Marcos avisados uma vez cada: 30 dias, 7 dias, 24 horas, hora de sair de casa, 1 hora e a hora da sessão. Um marco
+que já passou quando o modo foi ligado não é falado atrasado (só vale dentro da janela de cada um).
+"""
+from __future__ import annotations
+
+import copy
+import logging
+import re
+from datetime import date, datetime, timedelta
+from typing import Any, Optional
+
+log = logging.getLogger("jarvis.modo_fa")
+
+KEY = "modo_fa"
+TITULO_PADRAO = "Vingadores: Doomsday"
+ESTREIA_PADRAO = "2026-12-17"  # estreia no Brasil (nos EUA, 18/12)
+SAIR_OPCOES = (0, 30, 45, 60, 90, 120)
+TEXTO_MAX = 60
+
+CHECKLIST = (
+    ("ingresso", "Ingresso"),
+    ("documento", "Documento"),
+    ("transporte", "Transporte"),
+    ("pipoca", "Pipoca"),
+    ("antecedencia", "Chegar com antecedência"),
+    ("silencioso", "Celular no silencioso"),
+)
+_CHECK_KEYS = tuple(k for k, _ in CHECKLIST)
+
+DEFAULT: dict[str, Any] = {
+    "ativo": False,
+    "titulo": TITULO_PADRAO,
+    "estreia": ESTREIA_PADRAO,
+    "sessao": "",            # "AAAA-MM-DDTHH:MM" (vazio = conta até a estreia)
+    "cinema": "",
+    "sala": "",
+    "assento": "",
+    "sair_antes_min": 60,    # aviso "hora de sair" (0 = sem aviso)
+    "checklist": {k: False for k in _CHECK_KEYS},
+    "inicio": "",            # quando o modo foi ligado (barra de progresso da missão)
+    "marcos": [],            # marcos já avisados para ESTA sessão
+    "assistido": False,
+}
+
+# (id, segundos antes da sessão, janela em que ainda vale avisar)
+MARCOS = (
+    ("30d", 30 * 86400, 12 * 3600),
+    ("7d", 7 * 86400, 6 * 3600),
+    ("24h", 86400, 2 * 3600),
+    ("1h", 3600, 10 * 60),
+    ("agora", 0, 15 * 60),
+)
+
+NIVEIS = ((30 * 86400, 1, "baixo"), (7 * 86400, 2, "moderado"), (86400, 3, "elevado"), (3600, 4, "crítico"))
+
+_WEEK = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+
+
+# ------------------------------------------------------------------ estado
+def normalize(raw: Optional[dict]) -> dict:
+    """Junta com o padrão e calcula o "alvo" (sessão, ou a estreia à meia-noite)."""
+    st = copy.deepcopy(DEFAULT)
+    for k, v in (raw or {}).items():
+        if k in st:
+            st[k] = v
+    check = {k: bool((raw or {}).get("checklist", {}).get(k, False)) for k in _CHECK_KEYS} \
+        if isinstance((raw or {}).get("checklist"), dict) else {k: False for k in _CHECK_KEYS}
+    st["checklist"] = check
+    st["marcos"] = [m for m in st.get("marcos") or [] if isinstance(m, str)]
+    alvo = target(st)
+    st["alvo"] = alvo.strftime("%Y-%m-%dT%H:%M") if alvo else ""
+    st["dia_todo"] = not st.get("sessao")
+    return st
+
+
+def target(st: dict) -> Optional[datetime]:
+    for field, fmt in (("sessao", "%Y-%m-%dT%H:%M"), ("estreia", "%Y-%m-%d")):
+        value = (st.get(field) or "").strip()
+        if value:
+            try:
+                return datetime.strptime(value[:16] if field == "sessao" else value[:10], fmt)
+            except ValueError:
+                continue
+    return None
+
+
+def get() -> dict:
+    from modules import prefs
+
+    return normalize(prefs.get_all().get(KEY))
+
+
+def save(st: dict) -> dict:
+    from modules import prefs
+
+    clean = {k: v for k, v in normalize(st).items() if k in DEFAULT}
+    prefs.update(**{KEY: clean})
+    return normalize(clean)
+
+
+def public(raw: Optional[dict]) -> dict:
+    """O que a tela de bloqueio pode ver: sem cinema, sala, assento nem checklist."""
+    st = normalize(raw)
+    return {k: st[k] for k in ("ativo", "titulo", "alvo", "dia_todo", "assistido")}
+
+
+def validate(value: Any) -> tuple[Optional[str], Optional[dict]]:
+    """Valida o que vem da tela (PATCH /api/prefs). Devolve (erro, estado limpo)."""
+    if not isinstance(value, dict):
+        return "modo_fa deve ser um objeto.", None
+    st = normalize(value)
+    for field in ("titulo", "cinema", "sala", "assento"):
+        v = st.get(field)
+        if not isinstance(v, str):
+            return f"modo_fa.{field} deve ser um texto.", None
+        st[field] = " ".join(v.split())[:TEXTO_MAX]
+    if not st["titulo"]:
+        st["titulo"] = TITULO_PADRAO
+    if st["sessao"]:
+        try:
+            datetime.strptime(str(st["sessao"])[:16], "%Y-%m-%dT%H:%M")
+        except ValueError:
+            return "modo_fa.sessao deve ser data e hora (AAAA-MM-DDTHH:MM).", None
+        st["sessao"] = str(st["sessao"])[:16]
+    try:
+        datetime.strptime(str(st["estreia"])[:10], "%Y-%m-%d")
+    except ValueError:
+        return "modo_fa.estreia deve ser uma data (AAAA-MM-DD).", None
+    if st["sair_antes_min"] not in SAIR_OPCOES or isinstance(st["sair_antes_min"], bool):
+        return f"modo_fa.sair_antes_min deve ser {list(SAIR_OPCOES)}.", None
+    st["ativo"] = bool(st["ativo"])
+    st["assistido"] = bool(st["assistido"])
+    if st["ativo"] and not st["inicio"]:
+        st["inicio"] = datetime.now().strftime("%Y-%m-%dT%H:%M")
+    return None, {k: v for k, v in st.items() if k in DEFAULT}
+
+
+def same_session(old: dict, new: dict) -> bool:
+    return (old.get("sessao"), old.get("estreia")) == (new.get("sessao"), new.get("estreia"))
+
+
+# ------------------------------------------------------------------ textos
+def remaining(st: dict, now: Optional[datetime] = None) -> Optional[timedelta]:
+    alvo = target(st)
+    return None if alvo is None else alvo - (now or datetime.now())
+
+
+def falta_texto(delta: timedelta) -> str:
+    s = max(0, int(delta.total_seconds()))
+    d, h, m = s // 86400, (s % 86400) // 3600, (s % 3600) // 60
+
+    def n(v: int, um: str, varios: str) -> str:
+        return f"{v} {um if v == 1 else varios}"
+
+    if d >= 2:
+        return n(d, "dia", "dias") + (f" e {n(h, 'hora', 'horas')}" if h else "")
+    if d == 1:
+        return f"1 dia e {n(h, 'hora', 'horas')}" if h else "1 dia"
+    if h:
+        return n(h, "hora", "horas") + (f" e {n(m, 'minuto', 'minutos')}" if m else "")
+    return n(max(m, 1), "minuto", "minutos")
+
+
+def nivel_ameaca(delta: Optional[timedelta]) -> tuple[int, str]:
+    if delta is None:
+        return 1, "baixo"
+    s = delta.total_seconds()
+    for limite, nivel, nome in NIVEIS:
+        if s > limite:
+            return nivel, nome
+    return 5, "máximo"
+
+
+def quando_texto(st: dict, today: Optional[date] = None) -> str:
+    alvo = target(st)
+    if alvo is None:
+        return ""
+    today = today or date.today()
+    dia = alvo.date()
+    if dia == today:
+        rotulo = "hoje"
+    elif dia == today + timedelta(days=1):
+        rotulo = "amanhã"
+    else:
+        rotulo = f"{_WEEK[dia.weekday()]}, {dia.strftime('%d/%m')}"
+    if st.get("sessao"):
+        rotulo += f", às {alvo.strftime('%H:%M')}"
+    if st.get("cinema"):
+        rotulo += f", no {st['cinema']}"
+    return rotulo
+
+
+def status_texto(st: dict, now: Optional[datetime] = None) -> str:
+    now = now or datetime.now()
+    delta = remaining(st, now)
+    titulo = st.get("titulo") or TITULO_PADRAO
+    if delta is None:
+        return f"Senhor, a missão {titulo} ainda não tem data. Diga, por exemplo: minha sessão é sábado às 10:15."
+    if st.get("assistido"):
+        return f"Missão {titulo} cumprida, senhor."
+    if delta.total_seconds() <= 0:
+        return f"Senhor, a missão {titulo} já começou. Bom filme."
+    _, nome = nivel_ameaca(delta)
+    alvo_txt = "a sessão" if st.get("sessao") else "a estreia"
+    return f"Senhor, faltam {falta_texto(delta)} para {alvo_txt} de {titulo}. Nível de ameaça: {nome}."
+
+
+def pendentes(st: dict) -> list[str]:
+    return [rotulo for k, rotulo in CHECKLIST if not st["checklist"].get(k)]
+
+
+def checklist_texto(st: dict) -> str:
+    falta = pendentes(st)
+    if not falta:
+        return "Checklist da missão completo, senhor. Tudo pronto."
+    lista = ", ".join(falta[:-1]) + (" e " if len(falta) > 1 else "") + falta[-1]
+    return f"Falta conferir: {lista.lower()}."
+
+
+# ------------------------------------------------------------------ marcos
+def _marcos(st: dict) -> list[tuple[str, int, int]]:
+    out = list(MARCOS)
+    sair = int(st.get("sair_antes_min") or 0)
+    if sair and st.get("sessao"):
+        out.append(("sair", sair * 60, 10 * 60))
+    return out
+
+
+def marco_texto(mid: str, st: dict) -> str:
+    titulo = st.get("titulo") or TITULO_PADRAO
+    alvo = target(st)
+    hora = alvo.strftime("%H:%M") if alvo and st.get("sessao") else ""
+    cinema = f" no {st['cinema']}" if st.get("cinema") else ""
+    textos = {
+        "30d": f"Senhor, faltam 30 dias para a missão {titulo}.",
+        "7d": f"Senhor, faltam 7 dias para a missão {titulo}. Nível de ameaça: moderado.",
+        "24h": f"Senhor, a missão {titulo} começa em 24 horas" + (f", às {hora}{cinema}." if hora else "."),
+        "sair": f"Senhor, hora de sair para a missão: a sessão{cinema} começa às {hora}. Leve o ingresso.",
+        "1h": f"Senhor, falta 1 hora para a missão {titulo}. Nível de ameaça: crítico.",
+        "agora": f"Senhor, a missão {titulo} começa agora. Bom filme.",
+    }
+    return textos.get(mid, "")
+
+
+def due_marcos(st: dict, now: Optional[datetime] = None) -> list[str]:
+    """Marcos que devem ser avisados agora (cada um uma vez, só dentro da sua janela)."""
+    if not st.get("ativo") or st.get("assistido"):
+        return []
+    delta = remaining(st, now)
+    if delta is None:
+        return []
+    s = delta.total_seconds()
+    feitos = set(st.get("marcos") or [])
+    if st.get("dia_todo") or not st.get("sessao"):
+        candidatos = [m for m in _marcos(st) if m[0] in ("30d", "7d")]
+    else:
+        candidatos = _marcos(st)
+    return [mid for mid, antes, janela in candidatos
+            if mid not in feitos and antes - janela < s <= antes]
+
+
+# ------------------------------------------------------------------ voz
+def parse_sessao(norm: str, original: str = "", now: Optional[datetime] = None) -> Optional[dict]:
+    """ "minha sessão é sábado às 10:15 no cinemark tietê sala 5 assento F12" -> {sessao, cinema, sala, assento}."""
+    from modules import when
+
+    now = now or datetime.now()
+    if original:  # a frase normalizada troca "10:15" por "10 15": lê a original sem acentos, mantendo ":" e "/"
+        norm = re.sub(r"[^a-z0-9:/ ]+", " ", _plain_same_length(original))
+        norm = " ".join(norm.split())
+    m = re.search(r"\b(?:minha\s+)?sessao(?:\s+d[oe]\s+(?:filme|cinema|[a-z0-9: ]{2,40}?))?\s+(?:e|vai\s+ser|sera|fica|ficou)\s+(?P<resto>.+)$",
+                  norm)
+    if not m:
+        return None
+    resto = m.group("resto")
+    sala = assento = ""
+    s = re.search(r"\bsala\s+([a-z0-9]{1,6})\b", resto)
+    if s:
+        sala, resto = s.group(1).upper(), (resto[:s.start()] + resto[s.end():])
+    a = re.search(r"\b(?:assento|poltrona|cadeira|lugar)\s+([a-z]{0,2}\s?\d{1,3}|[a-z]\d{0,3})\b", resto)
+    if a:
+        assento, resto = a.group(1).replace(" ", "").upper(), (resto[:a.start()] + resto[a.end():])
+    resto = " ".join(resto.split())
+    day = None
+    d = re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b", resto)
+    if d:
+        ano = int(d.group(3)) if d.group(3) else now.year
+        ano = ano + 2000 if ano < 100 else ano
+        try:
+            day = date(ano, int(d.group(2)), int(d.group(1)))
+            if not d.group(3) and day < now.date():
+                day = date(ano + 1, day.month, day.day)
+        except ValueError:
+            return None
+        resto = (resto[:d.start()] + resto[d.end():]).strip()
+    w = when.parse(resto, now=datetime.combine(day, datetime.min.time()) if day else now)
+    if w.at is None:
+        return None
+    inicio = datetime.combine(day, w.at.time()) if day else w.at
+    cinema = ""
+    c = re.search(r"\b(?:no|na|em)\s+(?P<cine>[a-z0-9][a-z0-9 ]{1,50})$", w.rest.strip())
+    if c:
+        cinema = _from_original(c.group("cine").strip(), original) or c.group("cine").strip().title()
+    return {"sessao": inicio.strftime("%Y-%m-%dT%H:%M"), "cinema": cinema[:TEXTO_MAX], "sala": sala,
+            "assento": assento}
+
+
+def _plain_same_length(text: str) -> str:
+    import unicodedata
+
+    out = []
+    for ch in text:
+        base = unicodedata.normalize("NFD", ch)
+        out.append("".join(c for c in base if unicodedata.category(c) != "Mn")[:1].lower() or " ")
+    return "".join(out)
+
+
+def _from_original(cine_norm: str, original: str) -> str:
+    """Devolve o nome do cinema como o senhor escreveu (com maiúsculas e acentos), quando dá para achar."""
+    if not original:
+        return ""
+    plain = _plain_same_length(original)
+    i = plain.find(cine_norm)
+    if i < 0:
+        return ""
+    raw = original[i:i + len(cine_norm)].strip()
+    if raw.islower():
+        raw = " ".join(w if len(w) <= 2 else w[:1].upper() + w[1:] for w in raw.split())
+    return raw

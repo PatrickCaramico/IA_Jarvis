@@ -16,6 +16,7 @@ import LockOrbe, { FaceCircle } from "./LockOrbe.jsx";
 import DeskLock from "./DeskLock.jsx";
 import HoloAvatar from "./HoloAvatar.jsx";
 import PowerOffButton from "./PowerOffButton.jsx";
+import { ModoFaMini } from "./ModoFaClock.jsx";
 import { BACKEND_ON_THIS_PC } from "../utils/api.js";
 
 // Tela inicial biométrica do J.A.R.V.I.S.
@@ -184,6 +185,7 @@ export default function LockScreen({
   phoneApp = false, // V4.5: dentro do app do celular (o rosto usaria a webcam do PC: entra pelo PIN)
   deskOn = false, // V8.0.1: o Modo Desk abre ao entrar?
   phrase = "", // V9.6.2: frase de boas-vindas escolhida em Configurações › Bloqueio › APARÊNCIA
+  modoFa = null, // V9.6.2: Modo Fã (contagem da missão)
   lockStyle = "classico", // V7.12: "orbe" (igual ao vídeo: orbe de linhas, estado em cima, cartões numa faixa) | "classico"
   onLockStyle = null,
   deskLock = false, // V8.8.0 (ideia 11): Modo Desk ligado: o bloqueio com o robô JARVIS interagindo
@@ -595,6 +597,7 @@ export default function LockScreen({
           </div>
         )}
         {phrase && <p className="lk-phrase">{phrase}</p>}
+        <ModoFaMini st={modoFa} />
 
         {pinBlock || (
           <div className={`ls-orb-wrapper snt-orb ${clap?.pulse ? "is-clap-pulse" : ""}`} key={`orb-${clap?.pulse || 0}`}>
@@ -704,6 +707,7 @@ export default function LockScreen({
         <h1 className="ls-brand">J.A.R.V.I.S.</h1>
         <p className="ls-subbrand">NEURAL INTERFACE & TACTICAL WORKSPACE</p>
         {phrase && <p className="lk-phrase">{phrase}</p>}
+        <ModoFaMini st={modoFa} />
       </header>
 
       {fanPanel && phase !== "scanning" && phase !== "pin" && (

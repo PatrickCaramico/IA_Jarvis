@@ -1,0 +1,228 @@
+"""V9.6.2: Modo Fã por voz (o estado e as regras ficam em modules/modo_fa.py).
+
+- "liga o modo fã" / "ativa o modo fã" / "desliga o modo fã"
+- "minha sessão é sábado às 10:15 no Cinemark Tietê" (+ "sala 5", "assento F12")
+- "quanto falta para a sessão?" / "quanto falta pro filme?" / "status do modo fã" / "nível de ameaça"
+- "checklist da sessão" / "marca o ingresso no checklist" / "ingresso ok"
+- "já assisti o filme" (desliga o modo e para os avisos; "missão cumprida" e "status da missão" são das Missões)
+
+Os marcos (30 dias, 7 dias, 24 h, hora de sair, 1 h e a hora da sessão) são avisados pelo serviço de fundo pelo
+mesmo caminho dos outros avisos (core/watchers.deliver_alert): tela, celular e voz fora do silêncio.
+
+Frases que NÃO são desta skill: "liga o modo torcedor" (Modo Torcedor), "contagem regressiva para..." (contagens
+comuns, modules/countdowns.py) e "quanto falta para o natal".
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import datetime
+from typing import Optional
+
+from core.skills import Permission, SkillContext, SkillResult, service, skill
+from modules import modo_fa as fa
+
+log = logging.getLogger("jarvis.skills.modo_fa")
+
+INTERVAL_S = 20
+_FA = r"(?:o\s+)?modo\s+(?:fa|fan)"
+_MISSAO = r"(?:a\s+|o\s+)?(?:sessao|missao|filme|estreia|doomsday|vingadores|doutor\s+destino)"
+
+
+def card(st: dict) -> dict:
+    delta = fa.remaining(st)
+    _, nivel = fa.nivel_ameaca(delta)
+    rows = [{"label": "Quando", "value": fa.quando_texto(st) or "sem data"}]
+    if delta is not None and delta.total_seconds() > 0:
+        rows.append({"label": "Falta", "value": fa.falta_texto(delta)})
+    if st.get("sala") or st.get("assento"):
+        rows.append({"label": "Lugar", "value": " · ".join(x for x in (
+            f"sala {st['sala']}" if st.get("sala") else "", f"assento {st['assento']}" if st.get("assento") else "") if x)})
+    rows.append({"label": "Ameaça", "value": nivel})
+    falta = fa.pendentes(st)
+    rows.append({"label": "Checklist", "value": "completo" if not falta else f"falta {len(falta)}"})
+    return {"type": "skill", "data": {"tag": "MODO FÃ · MISSÃO", "source": st.get("titulo") or fa.TITULO_PADRAO,
+                                      "rows": rows}}
+
+
+async def _publish(st: dict) -> None:
+    """A central e o bloqueio mudam na hora (mesmo evento das outras preferências ditas por voz)."""
+    from core import runtime
+
+    try:
+        await runtime.manager.broadcast({"type": "prefs_updated", "modo_fa": st})
+    except Exception:
+        log.exception("Modo Fã: não consegui avisar a central")
+
+
+async def _save(st: dict) -> dict:
+    saved = await asyncio.to_thread(fa.save, st)
+    await _publish(saved)
+    return saved
+
+
+@skill(
+    name="modo_fa_ligar",
+    title="ligar o Modo Fã",
+    description="Liga ou desliga o Modo Fã: o JARVIS entra no clima do filme e mostra a contagem até a sessão.",
+    permission=Permission.ACTION,
+    timeout=8,
+    triggers=[
+        r"^(?:jarvis\s+)?(?P<acao>liga|ligue|ativa|ative|ativar|entra\s+no|entrar\s+no|abre|abrir)\s+" + _FA + r"$",
+        r"^(?:jarvis\s+)?(?P<acao>desliga|desligue|desativa|desative|sai\s+do|sair\s+do|fecha|encerra)\s+" + _FA + r"$",
+    ],
+    parse=None,
+    params={"type": "object", "properties": {"ligar": {"type": "boolean"}, "acao": {"type": "string"}}},
+    examples=["liga o modo fã", "desliga o modo fã"],
+)
+async def modo_fa_ligar(ctx: SkillContext, ligar: Optional[bool] = None, acao: str = "") -> SkillResult:
+    if ligar is None:
+        ligar = not acao.startswith(("desl", "desa", "sai", "fecha", "encerra"))
+    st = await asyncio.to_thread(fa.get)
+    if ligar:
+        st["ativo"] = True
+        st["assistido"] = False
+        if not st.get("inicio"):
+            st["inicio"] = datetime.now().strftime("%Y-%m-%dT%H:%M")
+        st = await _save(st)
+        delta = fa.remaining(st)
+        if delta is not None and delta.total_seconds() > 0:
+            alvo = "a sessão" if st.get("sessao") else "a estreia"
+            speech = f"Modo Fã ativado, senhor. Faltam {fa.falta_texto(delta)} para {alvo} de {st['titulo']}."
+        else:
+            speech = "Modo Fã ativado, senhor. Diga quando é a sua sessão para eu começar a contagem."
+        return SkillResult(speech=speech, cards=[card(st)])
+    st["ativo"] = False
+    await _save(st)
+    return SkillResult(speech="Modo Fã desligado, senhor. A central volta ao normal.")
+
+
+def _parse_sessao(norm: str, original: str) -> Optional[dict]:
+    return fa.parse_sessao(norm, original)
+
+
+@skill(
+    name="modo_fa_sessao",
+    title="registrar a sessão do filme",
+    description="Registra a data, a hora e o cinema da sessão do filme do Modo Fã e liga a contagem regressiva.",
+    permission=Permission.ACTION,
+    timeout=8,
+    parse=_parse_sessao,
+    params={"type": "object",
+            "properties": {"sessao": {"type": "string", "description": "AAAA-MM-DDTHH:MM"},
+                           "cinema": {"type": "string"}, "sala": {"type": "string"},
+                           "assento": {"type": "string"}},
+            "required": ["sessao"]},
+    examples=["minha sessão é sábado às 10:15 no Cinemark Tietê"],
+)
+async def modo_fa_sessao(ctx: SkillContext, sessao: str, cinema: str = "", sala: str = "",
+                         assento: str = "") -> SkillResult:
+    try:
+        alvo = datetime.strptime(sessao[:16], "%Y-%m-%dT%H:%M")
+    except ValueError:
+        return SkillResult(speech="Não entendi o dia e a hora da sessão, senhor. Diga, por exemplo: sábado às 10:15.")
+    st = await asyncio.to_thread(fa.get)
+    if st.get("sessao") != alvo.strftime("%Y-%m-%dT%H:%M"):
+        st["marcos"] = []  # sessão nova: os marcos valem de novo
+    st.update(sessao=alvo.strftime("%Y-%m-%dT%H:%M"), ativo=True, assistido=False)
+    for field, value in (("cinema", cinema), ("sala", sala), ("assento", assento)):
+        if value:
+            st[field] = " ".join(str(value).split())[:fa.TEXTO_MAX]
+    if not st.get("inicio"):
+        st["inicio"] = datetime.now().strftime("%Y-%m-%dT%H:%M")
+    st = await _save(st)
+    delta = fa.remaining(st)
+    falta = f" Faltam {fa.falta_texto(delta)}." if delta is not None and delta.total_seconds() > 0 else ""
+    return SkillResult(speech=f"Missão registrada, senhor: {fa.quando_texto(st)}.{falta}", cards=[card(st)])
+
+
+@skill(
+    name="modo_fa_status",
+    title="ver a contagem da missão",
+    description="Diz quanto falta para a sessão do filme do Modo Fã e o nível de ameaça.",
+    permission=Permission.READ,
+    timeout=5,
+    triggers=[
+        r"^(?:jarvis\s+)?(?:quanto\s+(?:tempo\s+)?falta|quantos\s+dias\s+faltam|falta\s+quanto)\s+(?:para|pra|pro|ate)\s+" + _MISSAO
+        + r"(?:\s+(?:do|de|dos)\s+(?:filme|vingadores|doomsday))?$",
+        # "status da missão" é das Missões (skills/missoes): aqui só com "do modo fã"
+        r"^(?:jarvis\s+)?(?:status|relatorio|situacao)\s+do\s+modo\s+(?:fa|fan)$",
+        r"^(?:jarvis\s+)?(?:qual\s+(?:e\s+)?o\s+)?nivel\s+de\s+ameaca$",
+    ],
+    examples=["quanto falta para a sessão?", "status do modo fã", "nível de ameaça"],
+)
+async def modo_fa_status(ctx: SkillContext) -> SkillResult:
+    st = await asyncio.to_thread(fa.get)
+    return SkillResult(speech=fa.status_texto(st), cards=[card(st)])
+
+
+_ITENS = {"ingresso": "ingresso", "ingressos": "ingresso", "documento": "documento", "documentos": "documento",
+          "rg": "documento", "transporte": "transporte", "uber": "transporte", "carona": "transporte",
+          "pipoca": "pipoca", "antecedencia": "antecedencia", "silencioso": "silencioso", "celular": "silencioso"}
+_ITEM_RX = "|".join(sorted(_ITENS, key=len, reverse=True))
+
+
+@skill(
+    name="modo_fa_checklist",
+    title="conferir o checklist da sessão",
+    description="Mostra ou marca o checklist da sessão do Modo Fã (ingresso, documento, transporte, pipoca...).",
+    permission=Permission.ACTION,
+    timeout=5,
+    triggers=[
+        r"^(?:jarvis\s+)?(?:(?:mostra|ve|confere|qual\s+(?:e\s+)?)\s+)?(?:o\s+)?checklist\s+da\s+(?:sessao|missao)$",
+        r"^(?:jarvis\s+)?(?:marca|marque|confirma|risca)\s+(?:o\s+|a\s+)?(?P<item>" + _ITEM_RX + r")\s+(?:no|do)\s+checklist$",
+        r"^(?:jarvis\s+)?(?P<item>" + _ITEM_RX + r")\s+(?:ok|confirmado|pronto|conferido)$",
+    ],
+    params={"type": "object", "properties": {"item": {"type": "string", "enum": sorted(set(_ITENS))}}},
+    examples=["checklist da sessão", "marca o ingresso no checklist", "ingresso ok"],
+)
+async def modo_fa_checklist(ctx: SkillContext, item: str = "") -> SkillResult:
+    st = await asyncio.to_thread(fa.get)
+    if item:
+        key = _ITENS.get(item, item)
+        st["checklist"][key] = True
+        st = await _save(st)
+        rotulo = dict(fa.CHECKLIST)[key]
+        resto = fa.pendentes(st)
+        fim = "Checklist completo, senhor." if not resto else fa.checklist_texto(st)
+        return SkillResult(speech=f"{rotulo} conferido. {fim}", cards=[card(st)])
+    return SkillResult(speech=fa.checklist_texto(st), cards=[card(st)])
+
+
+@skill(
+    name="modo_fa_assisti",
+    title="encerrar a missão do filme",
+    description="Marca que o senhor já assistiu ao filme do Modo Fã: desliga o modo e para os avisos.",
+    permission=Permission.ACTION,
+    timeout=5,
+    triggers=[
+        r"^(?:jarvis\s+)?(?:eu\s+)?ja\s+(?:assisti|vi)\s+(?:o\s+filme|doomsday|vingadores(?:\s+doomsday)?|"
+        r"o\s+doomsday|os\s+vingadores|doutor\s+destino)$",
+    ],
+    examples=["já assisti o filme"],
+)
+async def modo_fa_assisti(ctx: SkillContext) -> SkillResult:
+    st = await asyncio.to_thread(fa.get)
+    st.update(assistido=True, ativo=False)
+    await _save(st)
+    return SkillResult(speech=f"Missão {st['titulo']} cumprida, senhor. Modo Fã desligado. Espero que tenha valido a pena.")
+
+
+@service("modo_fa_marcos")
+async def modo_fa_marcos() -> None:
+    """A cada 20 s confere os marcos da sessão e avisa cada um uma vez."""
+    from core import watchers
+
+    while True:
+        try:
+            st = await asyncio.to_thread(fa.get)
+            due = fa.due_marcos(st)
+            if due:
+                st["marcos"] = sorted(set(st["marcos"]) | set(due))
+                st = await _save(st)
+                # Vários marcos de uma vez (PC ligado depois): fala só o mais próximo da sessão
+                ultimo = min(due, key=lambda mid: dict((m[0], m[1]) for m in fa._marcos(st))[mid])
+                await watchers.deliver_alert("modo_fa", fa.marco_texto(ultimo, st))
+        except Exception:
+            log.exception("Modo Fã: falha ao conferir os marcos")
+        await asyncio.sleep(INTERVAL_S)

@@ -74,6 +74,8 @@ _DEFAULTS: dict[str, Any] = {
     "lock_clock_style": "grande",         # LOCK_CLOCK_STYLES
     "lock_phrase": "",                    # frase de boas-vindas (vazio = a de sempre)
     "lock_motion": "normal",              # LOCK_MOTIONS
+    # V9.6.2: Modo Fã (modules/modo_fa.py): filme, sessão, cinema, checklist e marcos já avisados
+    "modo_fa": {},
     "lock_intro_sound": "default",        # "default" | "custom" | "off"
     "lock_intro_playlist_uri": "",        # playlist do Spotify após a saudação
     "intro_song": "Back in Black AC/DC",  # V8.13: música de entrada (busca no Spotify do usuário; nada embutido)
@@ -152,6 +154,7 @@ PUBLIC_KEYS = {
     "audio_output_device", "voice_input_device",  # V6.5.8: botão de áudio do bloqueio
     "lock_mic_on",  # V6.5.20
     "lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_phrase", "lock_motion",  # V9.6.2
+    "modo_fa",  # V9.6.2: só o resumo (public_view tira cinema, sala, assento e checklist)
     "mic_push_to_talk",  # V8.11: o ouvido offline e o Ouvinte de Palmas leem sem a chave
     "mic_mode", "wake_sensitivity", "wake_pause_meeting", "wake_pause_game", "wake_pause_recording",  # V9.6.2
 }
@@ -168,7 +171,12 @@ WATER_VESSELS = ("glass", "bottle", "reactor")
 
 def public_view(data: dict[str, Any]) -> dict[str, Any]:
     """Subconjunto das preferências seguro para exibir antes do acesso liberado."""
-    return {k: v for k, v in data.items() if k in PUBLIC_KEYS}
+    out = {k: v for k, v in data.items() if k in PUBLIC_KEYS}
+    if "modo_fa" in out:  # V9.6.2: o bloqueio mostra a contagem, nunca o cinema nem o assento
+        from modules import modo_fa
+
+        out["modo_fa"] = modo_fa.public(out["modo_fa"])
+    return out
 
 
 def validate_patch(patch: dict[str, Any]) -> Optional[str]:
@@ -223,6 +231,18 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
                          ("lock_clock_style", LOCK_CLOCK_STYLES), ("lock_motion", LOCK_MOTIONS)):  # V9.6.2
         if key in patch and patch[key] not in allowed:
             return f"{key} inválido. Use {list(allowed)}."
+    if "modo_fa" in patch:  # V9.6.2
+        from modules import modo_fa
+
+        err, clean = modo_fa.validate(patch["modo_fa"])
+        if err:
+            return err
+        old = modo_fa.normalize(_load().get("modo_fa"))
+        if not modo_fa.same_session(old, clean):
+            clean["marcos"] = []  # sessão nova: os marcos valem de novo
+        else:
+            clean["marcos"] = old["marcos"]  # a tela não apaga os marcos já avisados
+        patch["modo_fa"] = clean
     if "lock_phrase" in patch:  # V9.6.2
         v = patch["lock_phrase"]
         if not isinstance(v, str):

@@ -170,6 +170,22 @@ A lista aparece no painel LISTA DE COMPRAS (no celular, logo abaixo da conversa)
 
 Monte as suas em Configurações › Automação › Protocolos (passos novos: pausar a música, bloquear o computador, resumo de amanhã, clima agora, ler a lista de compras).
 
+### Modo Fã: a missão até a sessão do filme (V9.6.2, `skills/modo_fa.py`)
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Liga o Modo Fã" / "desliga o Modo Fã" | Liga o clima de central de comando (brilho verde) e o relógio da missão na central e no bloqueio: "Modo Fã ativado, senhor. Faltam 1 dia e 14 horas para a sessão de Vingadores: Doomsday." Skill `modo_fa_ligar`. |
+| "Minha sessão é sábado às 10:15 no Cinemark Tietê, sala 7, assento F12" | Registra a sessão e liga o modo: "Missão registrada, senhor: sábado, 19/12, às 10:15, no Cinemark Tietê." Também "19/12 às 10h15". Sem hora, a frase segue para a IA. Skill `modo_fa_sessao`. |
+| "Quanto falta para a sessão?" / "quanto falta pro filme?" / "nível de ameaça" / "status do modo fã" | "Senhor, faltam 2 dias e 1 hora para a sessão de Vingadores: Doomsday. Nível de ameaça: elevado." Skill `modo_fa_status`. ("Status da missão" continua sendo das Missões.) |
+| "Checklist da sessão" / "marca o ingresso no checklist" / "pipoca ok" | Ingresso, documento, transporte, pipoca, chegar com antecedência e celular no silencioso. Também clicando nos chips do relógio. Skill `modo_fa_checklist`. |
+| "Já assisti o filme" | "Missão cumprida": desliga o modo e para os avisos. Skill `modo_fa_assisti`. |
+
+Avisos (uma vez cada, tela + celular + voz fora do silêncio): 30 dias, 7 dias, 24 horas, hora de sair de casa
+(Configurações › Modo Fã, padrão 1 hora antes), 1 hora e na hora da sessão. Marco que já passou quando o modo foi
+ligado não é falado atrasado. Nível de ameaça: baixo (mais de 30 dias), moderado, elevado (menos de 7 dias), crítico
+(menos de 24 h) e máximo (última hora). Nos últimos 10 s, a contagem final ocupa o cartão. O bloqueio mostra só o
+título e a contagem, nunca o cinema, a sala nem o assento. Tudo editável em Configurações › Modo Fã 🎬.
+
 ### Rotinas por voz (V9.6.2, skill `rotinas`)
 
 | Exemplo | O que faz |

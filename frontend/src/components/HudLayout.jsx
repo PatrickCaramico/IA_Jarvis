@@ -4,6 +4,7 @@ import VoiceButton from "./VoiceButton.jsx";
 import HudMissions, { useDeskProgress } from "./HudMissions.jsx";
 import { missionsTag } from "../utils/hudProgress.js";
 import CountdownWidget from "./CountdownWidget.jsx";
+import ModoFaClock from "./ModoFaClock.jsx";
 import { clearQueue, onSpeakingChange, speakHere, stopHere } from "../utils/speakHere.js";
 import { BACKEND_ON_THIS_PC, setVoiceHere, voiceHere } from "../utils/api.js";
 import { IS_JARVIS_APP, appNotificationsEnabled, setAppNotifications } from "../utils/device.js";
@@ -1028,6 +1029,8 @@ export default function HudLayout({
   photoUrl = "",
   devices = [],
   countdowns = [],
+  modoFa = null, // V9.6.2: Modo Fã (relógio da missão)
+  onModoFaPatch = null,
   onRemoveCountdown,
 }) {
   const [clock, todayLabel] = useBrasiliaClock();
@@ -1456,6 +1459,11 @@ export default function HudLayout({
         )}
         {/* V5.6: contagens regressivas pedidas por voz, logo abaixo do orbe */}
         {!briefing && <CountdownWidget items={countdowns} onRemove={onRemoveCountdown} />}
+        {!briefing && (
+          <ModoFaClock st={modoFa}
+            onToggleCheck={onModoFaPatch ? (k, v) => onModoFaPatch({ checklist: { ...(modoFa?.checklist || {}), [k]: v } }) : null}
+            onOff={onModoFaPatch ? () => onModoFaPatch({ ativo: false }) : null} />
+        )}
         {!briefing && !zenMode && api && <RemindersStrip api={api} /* V9.4.2: lembretes visíveis na central */ />}
         {!briefing && <div className="hl-quote"><MotivationWidget /></div>}
         {!briefing && !busy && <VoiceHints onSay={onCommand} />}
