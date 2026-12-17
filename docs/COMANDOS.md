@@ -170,6 +170,20 @@ A lista aparece no painel LISTA DE COMPRAS (no celular, logo abaixo da conversa)
 
 Monte as suas em Configurações › Automação › Protocolos (passos novos: pausar a música, bloquear o computador, resumo de amanhã, clima agora, ler a lista de compras).
 
+### WhatsApp que envia (V9.6.2, `skills/mensagem_whatsapp.py`)
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Manda mensagem pra Ana dizendo que eu chego às 8" / "manda um zap pro João: bom dia" / "WhatsApp para a Ana: já estou saindo" / "fala pra minha mãe no WhatsApp que já jantei" | Pergunta: "Mando para Ana: "eu chego às 8"? Diga sim para enviar." No "sim", abre a conversa no aplicativo WhatsApp do Windows, confere que a janela dele está na frente e aperta Enter: "Mensagem enviada para Ana, senhor." Skill `enviar_whatsapp` (crítica: só depois do sim, e recusa pedido vindo de outro aparelho). |
+| (sem o aplicativo do WhatsApp no PC) | Abre o WhatsApp Web com a mensagem pronta e diz que é só tocar em enviar: ele não envia pelo Web, que pode estar desconectado. |
+| (janela não veio para a frente, ou o senhor trocou de janela) | Não aperta nada: "Abri a conversa com a Ana com a mensagem pronta, mas não consegui enviar sozinho, senhor. É só tocar em enviar." |
+| "Manda mensagem pra João dizendo oi" (sem número salvo) | "Não tenho o número de João, senhor. Diga, por exemplo: salva o contato João 11 99999 8888." Skill `whatsapp_sem_contato`. |
+| "Salva o contato Ana 11 99999-8888" / "salva o número da Mãe: (11) 98888-7777" / "o número do João é 11 97777 6666" | "Contato Ana salvo, senhor. Número terminado em 8888." Fica só neste PC (`data/contatos.json`, um por perfil). Skill `salvar_contato_whatsapp`. |
+| "Quais contatos você tem?" | Diz os nomes salvos (nunca os números). Skill `listar_contatos_whatsapp`. |
+
+O JARVIS não lê a agenda do celular: cada pessoa precisa ser salva uma vez. "Manda pro celular" continua sendo a
+skill `manda_pro_celular`.
+
 ### Modo Fã: a missão até a sessão do filme (V9.6.2, `skills/modo_fa.py`)
 
 | Exemplo | O que faz |
@@ -387,7 +401,7 @@ Avisos automáticos (gatilhos): chuva amanhã (à noite), jogo começando (com o
 | "Move o segundo para documentos" | Pergunta antes; só mexe nas suas pastas pessoais. |
 | "Cria uma pasta Projetos na área de trabalho" | Pergunta antes e cria. |
 | "Salva o contato Ana 11 99999-8888" | Guarda o contato só neste PC. |
-| "Manda uma mensagem no WhatsApp para a Ana dizendo que eu chego às 8" | Repete a mensagem e pergunta. No "sim", abre o WhatsApp com a conversa e o texto prontos: **quem toca em enviar é você**. |
+| "Manda uma mensagem no WhatsApp para a Ana dizendo que eu chego às 8" | Repete a mensagem e pergunta. No "sim", abre o WhatsApp com a conversa e o texto prontos. **Desde a V9.6.2 ele envia sozinho** pelo aplicativo do Windows (veja "WhatsApp que envia", abaixo). |
 | "Gastei 45 reais no mercado" / "Recebi 3000 de salário" | Anota (sem banco). |
 | "Quanto eu gastei esse mês?" / "hoje" / "essa semana" | Total e as categorias que mais pesaram. Também na tela **Finanças**. |
 | "Apaga o último gasto" | Desfaz o último lançamento. |

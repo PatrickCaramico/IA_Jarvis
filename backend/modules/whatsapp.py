@@ -9,7 +9,6 @@ conversa e o texto já preenchidos; quem toca em enviar é você. Ele nunca envi
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import unicodedata
@@ -19,6 +18,7 @@ from typing import Optional
 from urllib.parse import quote
 
 from config import settings
+from core import safe_io
 
 CONTACTS_PATH: Path = settings.DATA_DIR / "contatos.json"
 
@@ -37,11 +37,17 @@ def _norm(text: str) -> str:
 
 
 def _load() -> dict[str, str]:
+    # V9.6.2: safe_io (cache e gravação atômica), como manda a regra 3 do projeto
     try:
-        data = json.loads(CONTACTS_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        data = safe_io.read_json(CONTACTS_PATH) if CONTACTS_PATH.exists() else {}
     except (OSError, ValueError):
         return {}
+    return data if isinstance(data, dict) else {}
+
+
+def all_contacts() -> list[str]:
+    """V9.6.2: só os nomes (o número não precisa ser falado nem mostrado)."""
+    return list(_load())
 
 
 def save_contact(name: str, phone: str) -> str:
@@ -50,8 +56,7 @@ def save_contact(name: str, phone: str) -> str:
         digits = "55" + digits
     data = _load()
     data[name.strip().title()] = digits
-    CONTACTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CONTACTS_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    safe_io.write_json(CONTACTS_PATH, data)
     return digits
 
 
