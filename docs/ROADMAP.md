@@ -1,0 +1,169 @@
+# Roadmap priorizado do JARVIS
+
+Definido por Patrick em 17 de dezembro de 2026.
+
+## Ordem de prioridade
+1. **Modo Fã** — Vingadores: Doomsday, Jarvis no personagem + relógio digital de contagem regressiva até a sessão. Detalhes: `modo-fa-vingadores-doomsday.md` (ainda não está no projeto).
+2. **Itens do dia a dia** — utilidade cotidiana (detalhados abaixo).
+3. **Modo Foco** — guardião da atenção. Detalhes: `modo-foco.md` (ainda não está no projeto).
+4. **Demais ideias** — Guardião de caixa de entrada, Modo Criador/Estúdio, Guardião do PC/dados, Assistente de vagas, Segundo cérebro etc. Detalhes: `atualizacoes-produtivas.md` (ainda não está no projeto).
+
+---
+
+# Itens do dia a dia — detalhamento
+
+Regras gerais para todos: comandos por voz em português, confirmação antes de qualquer ação irreversível, dados pessoais locais/cifrados quando sensíveis, funcionar offline sempre que possível e avisar com parcimônia (nada de avalanche de notificações).
+
+## Casa e rotina
+
+### 1. Saindo de casa / chegando
+- Comandos: “Jarvis, tô saindo”, “cheguei”.
+- Saindo: checklist personalizável (chaves, carteira, celular, fone, guarda-chuva se chover), clima, trânsito até o destino do próximo compromisso, hora ideal de sair, pausar música/downloads e guardar contexto do PC.
+- Chegando: resumo curto do que aconteceu (e-mail importante, entrega, lembrete vencido, próximo compromisso), retomar música/contexto se quiser.
+- MVP: checklist + clima + resumo de chegada. Depois: localização do celular para sugerir automaticamente.
+
+### 2. Lista de compras inteligente
+- Comandos: “adiciona leite na lista”, “o que falta comprar?”, “comprei o leite”.
+- Agrupa por setor (hortifruti, frios, limpeza…), quantidades, listas por loja, itens recorrentes com sugestão quando estão acabando.
+- Sincroniza com celular para usar no mercado, com modo offline e marcar comprado com um toque.
+- MVP: lista por voz + celular. Depois: preço/promoção só dos itens da lista.
+
+### 3. Despensa e validade
+- Comandos: “guardei leite, vence dia 20”, “o que vence essa semana?”, “o que dá pra cozinhar com o que tem?”.
+- Aviso 2 dias e no dia do vencimento; lista do que está acabando alimenta a lista de compras.
+- MVP: cadastro por voz + avisos. Depois: leitura de código de barras pelo celular.
+
+### 4. Cozinha mão-na-massa
+- Timers múltiplos nomeados por voz, conversão de medidas, receita passo a passo com “próximo passo”, substituição de ingrediente e lista de compras a partir da receita.
+- MVP: timers nomeados + conversão. Depois: modo receita guiado.
+
+### 5. Entregas e encomendas
+- Cadastrar código de rastreio por voz/texto ou detectar em e-mail autorizado; avisar mudanças importantes (“saiu para entrega”, “entregue”).
+- Guardar nota fiscal/comprovante ligado ao pedido, útil para garantia e troca.
+- MVP: rastreio manual + avisos. Depois: detecção automática em e-mail.
+
+## Saúde e bem-estar (sem diagnóstico)
+
+### 6. Sono
+- Calcula horário-alvo de dormir pelo primeiro compromisso de amanhã; rotina de desacelerar (luz/HUD suave, música baixa, resumo do dia em 30s).
+- Registro simples ao acordar: dormiu bem? energia de 1 a 5. Tendência semanal sem julgamentos.
+- MVP: horário-alvo + boa noite guiado. Depois: integração com relógio/celular.
+
+### 7. Corpo em dia
+- Água (já existe), pausas de tela, alongamento guiado curto, remédios com confirmação “já tomei” e histórico.
+- Diário rápido de humor/energia por voz em 10 segundos; retrospectiva mostra padrões.
+- MVP: remédios + pausas. Depois: metas e gráficos.
+
+### 8. Consulta preparada
+- Antes: reunir sintomas/anotações que Patrick ditou, perguntas e exames guardados; lembrete com o que levar.
+- Depois: ditar orientações e próximos passos; criar lembretes de retorno/exame.
+- Privacidade máxima: local, cifrado, nunca compartilhar sem ordem explícita.
+
+## Dinheiro do dia a dia
+
+### 9. Contas sem susto
+- Cadastro por voz: “conta de luz vence dia 10, uns 180 reais”. Avisos 3 dias, 1 dia e no dia; confirmar “paguei”.
+- Visão de parcelas: o que termina quando e quanto libera por mês; total fixo mensal estimado.
+- Só organização e lembrete — nenhuma movimentação de dinheiro.
+
+### 10. Preço justo
+- Lista de desejos (jogos/produtos) com preço-alvo; avisar só quando cair de verdade, com histórico simples.
+- Histórico de compras ligado a garantia/troca (“quando comprei o controle?”).
+
+### 11. Assinaturas sob controle
+- Lista do que renova, quando e quanto; aviso antes de renovar com opção “manter/cancelar depois”.
+- Total mensal de assinaturas e alerta de aumento de preço.
+
+## Pessoas e memória social
+
+### 12. Não esquecer ninguém
+- Aniversários e datas importantes com aviso antecipado; sugestão de mensagem no tom certo.
+- “Faz tempo que não fala com X” apenas para pessoas que Patrick marcar, sem vigiar conversas.
+
+### 13. Memória de conversas
+- “Anota que combinei com fulano de…” → depois, “o que combinei com fulano?” com data e contexto.
+- Só guarda o que Patrick mandar guardar; apagar fácil por pessoa/assunto.
+
+### 14. Presentes e ocasiões
+- Ideias por pessoa a partir de gostos anotados, orçamento, lembrete com antecedência e registro do que já deu em anos anteriores.
+
+## Lazer e cultura
+
+### 15. Cinema, séries e jogos
+- “Tenho 1 hora, o que assisto/jogo?” conforme tempo, humor e o que já viu/jogou; maratonas com progresso.
+- Contagens regressivas reutilizáveis (base do Modo Fã) e escudo anti-spoiler.
+
+### 16. Modo Torcedor ampliado
+- Além do Palmeiras: outros times/esportes, lembrete de jogo, onde assistir, placar ao vivo no HUD e resumo pós-jogo.
+
+### 17. Música pelo momento
+- Playlists por contexto (foco, treino, faxina, dormir, dirigir), “toca algo parecido”, volume inteligente por horário/atividade.
+
+### 18. Viagem leve
+- Checklist de mala por clima e dias, documentos no cofre, roteiro dia a dia, câmbio, frases úteis e modo offline no celular.
+
+## Segurança e tranquilidade
+
+### 19. Cofre de documentos
+- Documentos, comprovantes, garantias e contratos com busca rápida (“cadê a garantia da TV?”).
+- Acesso por rosto/PIN, backup cifrado, registro de quem abriu e quando.
+
+### 20. Sentinela da casa/PC
+- Avisar armazenamento cheio, backup atrasado, login estranho, programa pesado e saúde do Jarvis, sempre com ação sugerida em linguagem simples.
+- Relatório semanal curto: “tudo certo” ou lista do que pede atenção.
+
+### 21. Emergência
+- Contatos importantes, informações médicas básicas escolhidas por Patrick e comando rápido para exibir/ligar.
+- Tela de emergência acessível mesmo com a central bloqueada, só com o essencial.
+
+## Aprendizado contínuo
+
+### 22. Inglês no bolso
+- Palavra/frase do dia ligada aos interesses (games, tecnologia), treino de 2 minutos por voz, revisão espaçada dos erros.
+
+### 23. Aprenda qualquer coisa
+- Trilha curta diária sobre um tema, quiz rápido, progresso e “me ensina como se eu tivesse 12 anos”.
+
+### 24. Leitura assistida
+- Resumir artigo/PDF, ler em voz alta, guardar destaques e buscar depois (“onde li sobre…”).
+
+---
+
+## Fases sugeridas dentro dos itens do dia a dia
+- **Fase A (impacto imediato, esforço baixo):** saindo/chegando, lista de compras, contas sem susto, aniversários, entregas.
+- **Fase B:** despensa/validade, cozinha, sono, corpo em dia, assinaturas, preço justo.
+- **Fase C:** memória de conversas, presentes, lazer completo, viagem, aprendizado.
+- **Fase D (sensível, com cuidado extra):** cofre de documentos, consulta preparada, emergência, sentinela avançada.
+
+## Sugestões extras da Muse
+- **Central de avisos inteligente:** um único lugar que decide o que interrompe, o que espera e o que vira resumo — base para todos os itens sem virar spam.
+- **Modo visita/família:** HUD simplificado e comandos básicos para outras pessoas usarem sem acessar dados pessoais.
+- **Acessibilidade:** letras grandes, alto contraste, comandos por gestos/palmas (já há base) e leitura de tela.
+- **Exportar/importar tudo:** backup completo e portátil das listas, memórias e configurações, para nunca ficar refém de um PC só.
+
+---
+
+## Base que já existe no JARVIS
+
+Antes de começar um item, veja o que já dá para reaproveitar (toda habilidade nova é uma Skill em `backend/skills/`,
+conforme o `CLAUDE.md`):
+
+| Item do roadmap | O que já existe |
+|---|---|
+| 1. Saindo / chegando | "O que eu perdi?" (`skills/o_que_perdi.py`), rotinas por voz e por contexto (`skills/rotinas.py`), clima e agenda do briefing |
+| 4. Cozinha | timers por voz (`skills/timer_controle.py`), conversor de medidas (`skills/dia_a_dia.py`) |
+| 6. Sono | briefing do dia, horário de silêncio, agenda (iCal) |
+| 7. Corpo em dia | água de hoje (cartão do bloqueio), tempo de tela (`skills/tempo_de_tela.py`) |
+| 12. Não esquecer ninguém | contagens regressivas (`modules/countdowns.py`), calculadora de datas (`skills/datas.py`) |
+| 13. Memória de conversas | memória pesquisável (`modules/memory_index.py`, `skills/memoria_busca.py`), "onde guardei" (`skills/onde_guardei.py`) |
+| 15. Cinema, séries e jogos | contagens regressivas (base do Modo Fã) |
+| 16. Modo Torcedor ampliado | Modo Torcedor do Palmeiras e escalação (`skills/escalacao.py`) |
+| 17. Música pelo momento | Spotify (`skills/spotify_playlist.py`), música de entrada |
+| 19. Cofre de documentos | biblioteca e leitor de PDF (`skills/biblioteca_pdf.py`, `skills/leitor_pdf.py`), bloqueio por rosto/PIN |
+| 20. Sentinela da casa/PC | System Guard, auto-análise, saúde do JARVIS, relatório de segurança (`skills/seguranca/`) |
+| 21. Emergência | tela de bloqueio com widgets públicos (`skills/tela_de_bloqueio.py`) |
+| 24. Leitura assistida | leitor de PDF por voz e resumo pela IA |
+| Central de avisos inteligente | avisos guardados com a central travada, "me avisa quando…" (`skills/me_avisa.py`) |
+| Modo visita/família | visitante no bloqueio (`lock_guest_enabled`) |
+| Acessibilidade | escala de texto, alto contraste, menos animação, palmas |
+| Exportar/importar tudo | `/api/prefs/export` e `/api/prefs/import` (só as preferências, ainda não as listas e memórias) |

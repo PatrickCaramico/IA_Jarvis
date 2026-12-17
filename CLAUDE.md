@@ -195,7 +195,8 @@ quem erra PIN/teclas (`routes/access.py: snap_attempt`), `skills/analisar_imagem
 gravar (`skills/modo_gravar.py`, que ouve `core/skills/executor.observe`/`notify`; `turns.py` avisa as frases das
 funções legadas). Frontend: `utils/lockExtras.js` e `v94.css`.
 
-Próximos, na ordem sugerida:
+Próximos: o roadmap priorizado pelo usuário em 17/12/2026 está em `docs/ROADMAP.md` (Modo Fã → itens do dia a
+dia, Fase A primeiro → Modo Foco → demais ideias). Siga essa ordem. Pendências técnicas antigas:
 - Skills: Quick Capture com escrita no Google Agenda.
 - Estruturais: logs estruturados com latência por etapa, desmontar `handle_turn` em skills, barramento de eventos.
 - Migração gradual: ao mexer num handler de `tools.py` ou num bloco de `turns.py`, prefira movê-lo para uma Skill.
