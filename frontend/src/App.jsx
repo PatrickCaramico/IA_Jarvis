@@ -1125,6 +1125,8 @@ export default function App() {
         // V9.4: "deixa o clima sempre na tela de bloqueio" / "coloca meu avatar": o bloqueio muda na hora, com animação
         if (Array.isArray(msg.lock_cards)) setAppPrefs((p) => ({ ...p, lock_cards: msg.lock_cards }));
         if (typeof msg.lock_avatar_enabled === "boolean") setAppPrefs((p) => ({ ...p, lock_avatar_enabled: msg.lock_avatar_enabled }));
+        // V9.6.2: Modo Fã ligado/desligado, sessão nova ou checklist marcado por voz: relógio e bloqueio mudam na hora
+        if (msg.modo_fa && typeof msg.modo_fa === "object") setAppPrefs((p) => ({ ...p, modo_fa: msg.modo_fa }));
         if (Array.isArray(msg.lock_cards_new) && msg.lock_cards_new.length) setFreshLockCards(msg.lock_cards_new);
         if (msg.fan_mode_enabled !== undefined) {
           const enabled = Boolean(msg.fan_mode_enabled);
@@ -2789,6 +2791,12 @@ export default function App() {
   useEffect(() => {
     soundManager.configure({ volume: appPrefs.sfx_volume, mode: appPrefs.sfx_mode, silent: appPrefs.silent_mode });
   }, [appPrefs.sfx_volume, appPrefs.sfx_mode, appPrefs.silent_mode]);
+  // V9.6.2: Modo Fã ligado = brilho verde de "central de comando" em volta da central (modo-fa.css)
+  const modoFaOn = Boolean(appPrefs.modo_fa?.ativo) && !appPrefs.modo_fa?.assistido;
+  useEffect(() => {
+    document.body.classList.toggle("modo-fa", modoFaOn);
+    return () => document.body.classList.remove("modo-fa");
+  }, [modoFaOn]);
   useEffect(() => {
     const onReady = () => soundManager.playListening();
     window.addEventListener("jarvis-mic-ready", onReady);
@@ -3444,6 +3452,7 @@ export default function App() {
         <div {...lockLookProps(appPrefs, `${API_URL}/api/lock/background?v=${appPrefs.lock_background_v || 0}${photoToken}`)}>
         <LockScreen
           phrase={lockLook(appPrefs).phrase}
+          modoFa={appPrefs.modo_fa /* V9.6.2: contagem do Modo Fã no bloqueio (só o resumo público) */}
           photoUrl={lockPhase === "verified" || (accessInfo && accessInfo.effective === "unlocked" && lockPhase !== "ready" && lockPhase !== "pin") ? photoUrl : null}
           phase={lockPhase}
           name={name}
@@ -4146,6 +4155,16 @@ export default function App() {
         onChatActivity={pokeChat}
         devices={devices}
         countdowns={countdowns}
+        modoFa={appPrefs.modo_fa}
+        onModoFaPatch={(patch) => {
+          // V9.6.2: checklist e ✕ do relógio da missão. Muda na hora e salva; se falhar, volta.
+          const before = appPrefsRef.current?.modo_fa;
+          const next = { ...(before || {}), ...patch };
+          setAppPrefs((p) => ({ ...p, modo_fa: next }));
+          api("/api/prefs", { method: "PATCH", body: JSON.stringify({ modo_fa: next }) })
+            .then((r) => r?.modo_fa && setAppPrefs((p) => ({ ...p, modo_fa: r.modo_fa })))
+            .catch(() => setAppPrefs((p) => ({ ...p, modo_fa: before })));
+        }}
         onRemoveCountdown={(id) => api(`/api/countdowns/${id}`, { method: "DELETE" }).then((r) => setCountdowns(r.items || [])).catch(() => {})}
         fanModeEnabled={fanModeEnabled}
         fanTeam={fanTeam}

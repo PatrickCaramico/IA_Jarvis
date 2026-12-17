@@ -1133,6 +1133,25 @@ Também o botão ⏻ DESLIGAR (16/12) no ⚙ GERENCIAR do bloqueio e no CONTROLE
 clique arma ("⏻ CONFIRMAR?", brilho vermelho por 4 s) e o 2º desliga ("⏻ DESLIGANDO…"). Só no próprio PC.
 No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` (`POST /api/system/power-off`).
 
+### Modo Fã: a missão até a sessão (V9.6.2, 17/12)
+
+- **Ideia:** o JARVIS entra no clima do filme (primeiro uso: Vingadores: Doomsday, sessão no sábado 19/12 às 10:15
+  no Cinemark Tietê) e conta o tempo como uma central de comando ("Senhor, faltam X para a missão").
+- **Cor:** verde-energia `#4ade80` sobre vidro escuro esverdeado; âmbar `#fbbf24` nas últimas 24 h e vermelho
+  `#f87171` na última hora. Com o modo ligado, a central ganha um brilho verde parado nas bordas (camada fixa, sem
+  blur).
+- **Relógio da missão (central):** cartão "◈ MODO FÃ · MISSÃO", título em Orbitron, dígitos grandes
+  DD : HH : MIN : S com os dois-pontos piscando, a linha "sáb., 19/12 · 10:15 · Cinemark Tietê · sala · assento",
+  barra da missão (de quando o modo foi ligado até a sessão), medidor de ameaça em 5 blocos (verde, verde, verde,
+  âmbar, vermelho) e o checklist em chips (marcado = chip verde cheio com ✓). Última hora: o cartão pulsa de leve.
+  Últimos 10 s: um número grande vermelho por segundo. Na hora: "A MISSÃO COMEÇOU · BOM FILME".
+- **Bloqueio:** versão compacta embaixo do nome (ou do relógio do Sentinela), só título e contagem; o cinema, a sala
+  e o assento nunca aparecem ali.
+- **Voz:** frases de missão, curtas e de mordomo ("Missão registrada, senhor", "Nível de ameaça: crítico", "hora de
+  sair para a missão"). Sem marcas, logos, músicas nem falas do filme: o tema é só a cor, o tom e a contagem.
+- **No código:** `backend/modules/modo_fa.py`, `backend/skills/modo_fa.py`, `frontend/src/utils/modoFa.js`,
+  `components/ModoFaClock.jsx`, `components/settings/ModoFaSettings.jsx`, `modo-fa.css`.
+
 ### Tela de bloqueio com a sua cara e vigia sempre ligado (V9.6.2, 16/12)
 
 - **APARÊNCIA** (Configurações › Bloqueio): prévia ao vivo; temas prontos (Clássico, Armadura = vermelho + grade +

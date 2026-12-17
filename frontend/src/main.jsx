@@ -4,6 +4,7 @@ import App from "./App.jsx";
 import "./index.css";
 import "./fan-mode.css";
 import "./lock-extras.css";
+import "./modo-fa.css"; // V9.6.2: Modo Fã
 import "./brand.css";
 import "./feedback.css";
 import "./briefing.css";

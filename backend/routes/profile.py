@@ -172,6 +172,7 @@ class PrefsRequest(BaseModel):
     auto_optimize_enabled: bool | None = None
     avisar_ligar_desligar: bool | None = None
     briefing_end_volume: int | None = None
+    modo_fa: dict | None = None  # V9.6.2: Modo Fã (validado em modules/modo_fa.validate)
 
 
 @router.get("/api/prefs")
