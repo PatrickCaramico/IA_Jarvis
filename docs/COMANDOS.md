@@ -198,7 +198,8 @@ Avisos (uma vez cada, tela + celular + voz fora do silêncio): 30 dias, 7 dias, 
 (Configurações › Modo Fã, padrão 1 hora antes), 1 hora e na hora da sessão. Marco que já passou quando o modo foi
 ligado não é falado atrasado. Nível de ameaça: baixo (mais de 30 dias), moderado, elevado (menos de 7 dias), crítico
 (menos de 24 h) e máximo (última hora). Nos últimos 10 s, a contagem final ocupa o cartão. O bloqueio mostra só o
-título e a contagem, nunca o cinema, a sala nem o assento. Tudo editável em Configurações › Modo Fã 🎬.
+título e a contagem, nunca o cinema, a sala nem o assento. Tudo editável em Configurações › Modo Fã 🎬. No tema Doomsday as falas de contagem terminam com uma frase sombria
+sorteada (`modules/modo_fa.SOMBRIAS`), o reator fica esmeralda e um selo de runas gira em volta dele.
 
 ### Rotinas por voz (V9.6.2, skill `rotinas`)
 

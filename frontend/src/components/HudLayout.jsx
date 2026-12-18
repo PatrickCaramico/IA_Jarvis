@@ -5,6 +5,7 @@ import HudMissions, { useDeskProgress } from "./HudMissions.jsx";
 import { missionsTag } from "../utils/hudProgress.js";
 import CountdownWidget from "./CountdownWidget.jsx";
 import ModoFaClock from "./ModoFaClock.jsx";
+import RuneRing from "./RuneRing.jsx";
 import { clearQueue, onSpeakingChange, speakHere, stopHere } from "../utils/speakHere.js";
 import { BACKEND_ON_THIS_PC, setVoiceHere, voiceHere } from "../utils/api.js";
 import { IS_JARVIS_APP, appNotificationsEnabled, setAppNotifications } from "../utils/device.js";
@@ -1419,6 +1420,7 @@ export default function HudLayout({
         <div className="hl-orb">
           {marketStage && <MarketChart stage={marketStage} />}
           {orbSlot}
+          <RuneRing active={Boolean(modoFa?.ativo) && !modoFa?.assistido} /* V9.6.2: selo de runas do tema Doomsday */ />
           {!briefing && !zenMode && !marketStage && <OrbTelemetry api={api} connected={connected} onAnalyze={onCommand ? () => onCommand("faz uma auto análise") : null} onCommand={onCommand} />}
           {/* V4.3: identificação no orbe enquanto o JARVIS cumprimenta (início do briefing) */}
           {briefingRunning && briefing.index < 0 && photoUrl && (

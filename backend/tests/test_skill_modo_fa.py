@@ -179,3 +179,30 @@ def test_rota_salva_valida_e_guarda_os_marcos(isolated_data):
     assert fa.get()["marcos"] == []  # sessão nova: os marcos valem de novo
     assert client.patch("/api/prefs", json={"modo_fa": {**base, "sessao": "amanhã"}}).status_code == 400
     assert client.patch("/api/prefs", json={"modo_fa": {**base, "sair_antes_min": 7}}).status_code == 400
+
+
+# ------------------------------------------------------------------ V9.6.2: tom sombrio do tema Doomsday
+def test_falas_sombrias_curtas_e_com_senhor(real_skills, events):
+    alvo = (datetime.now() + timedelta(days=1, hours=2)).strftime("%Y-%m-%dT%H:%M")
+    fa.save({**fa.get(), "sessao": alvo})
+    status = say("quanto falta para a sessao").speech
+    assert status.startswith("Senhor, faltam") and any(f in status for f in fa.SOMBRIAS)
+    ligar = say("liga o modo fa").speech
+    assert any(f in ligar for f in fa.SOMBRIAS), ligar
+    assert say("desliga o modo fa").speech == "Modo Fã desligado, senhor. A escuridão recua, por enquanto."
+    st = _st(datetime(2026, 12, 19, 10, 15))
+    assert fa.marco_texto("agora", st) == "Chegou a hora, senhor. Que comece o juízo final. Bom filme."
+    assert "Durma enquanto ainda pode" in fa.marco_texto("24h", st)
+    for frase in fa.SOMBRIAS:  # curtas, sem markdown nem emoji
+        assert len(frase) <= 60 and frase.endswith(".") and not any(c in frase for c in "*#_")
+
+
+@pytest.mark.parametrize("frase", fa.SOMBRIAS)
+def test_cada_frase_sombria_chega_inteira_na_fala(real_skills, events, monkeypatch, frase):
+    alvo = (datetime.now() + timedelta(days=1, hours=2)).strftime("%Y-%m-%dT%H:%M")
+    fa.save({**fa.get(), "sessao": alvo})
+    monkeypatch.setattr(fa, "sombria", lambda rng=None: frase)
+    status = say("quanto falta para a sessao").speech
+    assert frase in status, status
+    ligar = say("liga o modo fa").speech
+    assert frase in ligar, ligar

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import random
 import re
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
@@ -62,6 +63,25 @@ MARCOS = (
 NIVEIS = ((30 * 86400, 1, "baixo"), (7 * 86400, 2, "moderado"), (86400, 3, "elevado"), (3600, 4, "crítico"))
 
 _WEEK = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+
+# V9.6.2: tom do tema Doomsday. O senhor pediu o JARVIS "meio de terror, pra colocar medo": frases próprias (nada
+# copiado do filme), curtas e sem perder o "senhor". Uma delas entra no fim das falas de contagem.
+SOMBRIAS = (
+    "O juízo final se aproxima.",
+    "Ninguém escapa do que já está escrito.",
+    "As runas já estão acesas.",
+    "Os céus começam a escurecer.",
+    "Não haverá segunda chance.",
+    "Até os heróis vão tremer.",
+    "A contagem não para por ninguém.",
+    "O destino já escolheu o dia.",
+    "O silêncio antes da tempestade já começou.",
+    "Prepare-se. O ferro e o fogo esperam.",
+)
+
+
+def sombria(rng: Optional[random.Random] = None) -> str:
+    return (rng or random).choice(SOMBRIAS)
 
 
 # ------------------------------------------------------------------ estado
@@ -210,7 +230,7 @@ def status_texto(st: dict, now: Optional[datetime] = None) -> str:
         return f"Senhor, a missão {titulo} já começou. Bom filme."
     _, nome = nivel_ameaca(delta)
     alvo_txt = "a sessão" if st.get("sessao") else "a estreia"
-    return f"Senhor, faltam {falta_texto(delta)} para {alvo_txt} de {titulo}. Nível de ameaça: {nome}."
+    return f"Senhor, faltam {falta_texto(delta)} para {alvo_txt} de {titulo}. {sombria()} Nível de ameaça: {nome}."
 
 
 def pendentes(st: dict) -> list[str]:
@@ -240,12 +260,15 @@ def marco_texto(mid: str, st: dict) -> str:
     hora = alvo.strftime("%H:%M") if alvo and st.get("sessao") else ""
     cinema = f" no {st['cinema']}" if st.get("cinema") else ""
     textos = {
-        "30d": f"Senhor, faltam 30 dias para a missão {titulo}.",
-        "7d": f"Senhor, faltam 7 dias para a missão {titulo}. Nível de ameaça: moderado.",
-        "24h": f"Senhor, a missão {titulo} começa em 24 horas" + (f", às {hora}{cinema}." if hora else "."),
-        "sair": f"Senhor, hora de sair para a missão: a sessão{cinema} começa às {hora}. Leve o ingresso.",
-        "1h": f"Senhor, falta 1 hora para a missão {titulo}. Nível de ameaça: crítico.",
-        "agora": f"Senhor, a missão {titulo} começa agora. Bom filme.",
+        "30d": f"Senhor, faltam 30 dias para a missão {titulo}. O destino já escolheu o dia.",
+        "7d": f"Senhor, faltam 7 dias para a missão {titulo}. Os céus começam a escurecer. Nível de ameaça: moderado.",
+        "24h": f"Senhor, a missão {titulo} começa em 24 horas" + (f", às {hora}{cinema}." if hora else ".")
+        + " Durma enquanto ainda pode.",
+        "sair": f"Senhor, hora de sair para a missão: a sessão{cinema} começa às {hora}. Leve o ingresso. "
+        "O destino não espera ninguém.",
+        "1h": f"Senhor, falta 1 hora para a missão {titulo}. As runas estão acesas e não há mais volta. "
+        "Nível de ameaça: crítico.",
+        "agora": "Chegou a hora, senhor. Que comece o juízo final. Bom filme.",
     }
     return textos.get(mid, "")
 

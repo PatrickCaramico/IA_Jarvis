@@ -88,13 +88,14 @@ async def modo_fa_ligar(ctx: SkillContext, ligar: Optional[bool] = None, acao: s
         delta = fa.remaining(st)
         if delta is not None and delta.total_seconds() > 0:
             alvo = "a sessão" if st.get("sessao") else "a estreia"
-            speech = f"Modo Fã ativado, senhor. Faltam {fa.falta_texto(delta)} para {alvo} de {st['titulo']}."
+            speech = (f"Modo Fã ativado, senhor. Faltam {fa.falta_texto(delta)} para {alvo} de {st['titulo']}. "
+                      f"{fa.sombria()}")
         else:
             speech = "Modo Fã ativado, senhor. Diga quando é a sua sessão para eu começar a contagem."
         return SkillResult(speech=speech, cards=[card(st)])
     st["ativo"] = False
     await _save(st)
-    return SkillResult(speech="Modo Fã desligado, senhor. A central volta ao normal.")
+    return SkillResult(speech="Modo Fã desligado, senhor. A escuridão recua, por enquanto.")
 
 
 def _parse_sessao(norm: str, original: str) -> Optional[dict]:
@@ -205,7 +206,7 @@ async def modo_fa_assisti(ctx: SkillContext) -> SkillResult:
     st = await asyncio.to_thread(fa.get)
     st.update(assistido=True, ativo=False)
     await _save(st)
-    return SkillResult(speech=f"Missão {st['titulo']} cumprida, senhor. Modo Fã desligado. Espero que tenha valido a pena.")
+    return SkillResult(speech=f"Missão {st['titulo']} cumprida, senhor. Modo Fã desligado. O senhor sobreviveu ao juízo final.")
 
 
 @service("modo_fa_marcos")

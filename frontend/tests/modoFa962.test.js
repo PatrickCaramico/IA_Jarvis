@@ -101,3 +101,17 @@ test("no bloqueio, a versão compacta não mostra cinema nem assento", async () 
   assert.doesNotMatch(html, /Cinemark|F12/);
   assert.equal(renderToString(createElement(mod.ModoFaMini, { st: null })), "");
 });
+
+test("tema Doomsday: o selo de runas monta com runas e some desligado", async () => {
+  const dir = join(ROOT, "node_modules", ".cache", "jarvis-tests");
+  mkdirSync(dir, { recursive: true });
+  const out = join(dir, `RuneRing-${process.pid}.mjs`);
+  await build({ entryPoints: [join(ROOT, "src/components/RuneRing.jsx")], bundle: true, format: "esm", platform: "node",
+    outfile: out, jsx: "automatic", loader: { ".jsx": "jsx" }, external: ["react", "react/jsx-runtime"], logLevel: "silent" });
+  const RuneRing = (await import(pathToFileURL(out).href)).default;
+  const html = renderToString(createElement(RuneRing, { active: true }));
+  assert.match(html, /class="fa-runes"/);
+  assert.match(html, /ᚠ/);
+  assert.match(html, /textPath/);
+  assert.equal(renderToString(createElement(RuneRing, { active: false })), "");
+});

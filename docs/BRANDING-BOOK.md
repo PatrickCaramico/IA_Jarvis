@@ -1166,6 +1166,15 @@ No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` 
   em blocos pequenos). O relógio da missão vira uma placa de ferro com cantos dourados, título em serifa maiúscula
   dourada ("Cinzel", com Georgia de reserva) e dígitos em energia verde (dourado nas últimas 24 h, vermelho na
   última hora). Tudo é paleta própria: nada de logo, imagem ou texto do filme.
+- **Reator e runas (18/12):** no tema, o reator recebe a cor esmeralda `#34e89e` direto (sem mexer na escolha
+  salva em 🎨 REATOR) e o anel ciano de mira dá lugar a um selo de runas próprio (`RuneRing.jsx`, SVG): dois anéis
+  dourados finos, um anel do alfabeto rúnico antigo (domínio público) em esmeralda girando devagar (80 s), um anel
+  tracejado no sentido contrário (120 s), quatro marcadores dourados nos pontos cardeais e um selo de dois
+  quadrados que se desenha ao aparecer. Falando: as runas acendem em dourado; pensando: o selo gira depressa.
+- **Voz no tema:** tom de "juízo final", para dar um pouco de medo sem perder o mordomo: as contagens terminam com
+  uma frase sombria sorteada ("O juízo final se aproxima.", "Ninguém escapa do que já está escrito.", "As runas já
+  estão acesas."...), os avisos ganham fecho próprio ("Durma enquanto ainda pode.", "Chegou a hora, senhor. Que
+  comece o juízo final.") e o desligar diz "A escuridão recua, por enquanto." Frases próprias, nada do filme.
 - **No código:** `backend/modules/modo_fa.py`, `backend/skills/modo_fa.py`, `frontend/src/utils/modoFa.js`,
   `components/ModoFaClock.jsx`, `components/settings/ModoFaSettings.jsx`, `modo-fa.css`.
 

@@ -4250,7 +4250,8 @@ export default function App() {
               fanShieldUrl={publicUrl("/fan/palmeiras/palmeiras_shield.png")}
             />
           ) : (
-            <ReactorOrb state={listening || heardAwake ? "listening" : jarvisState} flash={orbFlash} /* V9.4.2: forma/cor de 🎨 REATOR */ />
+            <ReactorOrb state={listening || heardAwake ? "listening" : jarvisState} flash={orbFlash} /* V9.4.2: forma/cor de 🎨 REATOR */
+              colorOverride={modoFaOn ? "#34e89e" : null /* V9.6.2: tema Doomsday: reator em energia esmeralda */} />
           )
         }
         commandSlot={<CommandBar onSend={(text) => send(text)} disabled={busy} listening={listening} onToggleMic={toggleMic} />}
