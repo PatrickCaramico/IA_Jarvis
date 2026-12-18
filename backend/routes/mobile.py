@@ -253,6 +253,28 @@ async def mobile_notifications(request: Request, since: int = -1) -> dict:
     return feed
 
 
+_INTRUDER_RE = re.compile(r"^tentativa_\d{8}_\d{6}(?:_\d+)?\.jpg$")
+
+
+@router.get("/api/mobile/intruder-photo")
+async def mobile_intruder_photo(request: Request, name: str = "") -> FileResponse:
+    """V9.6.2: a foto de quem o JARVIS não reconheceu, para o app abrir ao tocar no aviso de segurança.
+
+    Como os avisos, exige sempre a chave de pareamento (a foto é pessoal); o nome é validado (só arquivos
+    tentativa_*.jpg da pasta de intrusos, nada de caminho)."""
+    token = request.headers.get("X-Jarvis-Token") or request.query_params.get("token") or ""
+    if not secrets.compare_digest(token, runtime.ACCESS_TOKEN):
+        raise HTTPException(status_code=401, detail="Chave de pareamento ausente ou inválida.")
+    from modules import lock_log
+
+    if not _INTRUDER_RE.match(name or ""):
+        raise HTTPException(status_code=400, detail="Foto inválida.")
+    path = lock_log.INTRUDERS_DIR / name
+    if not await asyncio.to_thread(path.is_file):
+        raise HTTPException(status_code=404, detail="Essa foto já foi apagada.")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
 @router.get("/api/mobile/certificado.crt")
 async def certificate_file() -> Response:
     """V7.7: certificado raiz do JARVIS (público: só serve para o celular confiar no https deste PC)."""

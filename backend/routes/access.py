@@ -179,7 +179,12 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
                 saved = lock_log.save_intruder(_thumbnail(pending["last_jpeg"]))
                 photo = saved.name if saved else None
             if mode == "login" and result["saw_face"]:
-                _security_event("tentativa", f"Tentativa de entrar pelo rosto não reconhecida às {time.strftime('%H:%M')}.", photo)
+                text = f"Tentativa de entrar pelo rosto não reconhecida às {time.strftime('%H:%M')}."
+                _security_event("tentativa", text, photo)
+                # V9.6.2: rosto bem longe do dono (fora da zona de dúvida) = outra pessoa: o celular recebe a foto.
+                # Na zona de dúvida é quase sempre o próprio dono de lado ou com outra luz: não vira alarme no celular.
+                if photo and float(result.get("score") or 0) < face.DOUBT_MIN:
+                    runtime.notify("security", "🚨 Rosto não reconhecido", text + " Toque para ver a foto.", photo=photo)
             if mode == "recheck":
                 message = "Rosto não reconhecido."
                 if prefs.get_all().get("clap_relock_on_fail") and access.enforcement_active():
@@ -490,7 +495,7 @@ async def snap_attempt(text: str) -> None:
         photo = saved.name if saved else None
     _security_event("tentativa", text, photo)
     if photo:
-        runtime.notify("security", "🚨 Tentativa de entrar", text + " A foto está no relatório de segurança.")
+        runtime.notify("security", "🚨 Tentativa de entrar", text + " Toque para ver a foto.", photo=photo)
 
 
 def _security_event(kind: str, text: str, photo: Optional[str] = None) -> None:

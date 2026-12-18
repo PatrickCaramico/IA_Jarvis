@@ -224,6 +224,7 @@ _PUBLIC_EXACT = {
     ("GET", "/api/mobile/certificado.crt"),
     ("GET", "/api/mobile/info"),      # QR de download da Sentinela
     ("GET", "/api/mobile/notifications"),  # avisos do celular pareado (a rota exige a chave sempre)
+    ("GET", "/api/mobile/intruder-photo"),  # V9.6.2: foto do aviso de intruso (a rota exige a chave sempre)
     ("POST", "/api/mobile/pair-pin"),  # parear o app com o PIN do dono (limite de tentativas do PIN)
     ("GET", "/api/profiles/lock-info"),  # V4.5: só se dá para criar perfil e se pede PIN (sem nomes)
     ("POST", "/api/profiles"),        # criar pessoa nova pelo bloqueio (exige o PIN do dono, se houver)

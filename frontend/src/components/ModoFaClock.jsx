@@ -62,6 +62,8 @@ export default function ModoFaClock({ st, onToggleCheck, onOff }) {
         {onOff && <button type="button" className="fa-x" onClick={onOff} title="Desligar o Modo Fã" aria-label="Desligar o Modo Fã">✕</button>}
       </header>
       <h3 className="fa-title">{st.titulo}</h3>
+      {/* V9.6.2: faixa de runas antigas sob o título (só aparece no tema Doomsday) */}
+      <div className="fa-runeband" aria-hidden="true">ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ ◈ ᚷ ᚹ ᚺ ᚾ ᛁ ᛃ ◈ ᛇ ᛈ ᛉ ᛊ ᛏ ᛒ</div>
       {phase === "final" ? (
         <strong className="fa-final" aria-live="assertive">{Math.max(1, p.seconds)}</strong>
       ) : p.done ? (

@@ -16,9 +16,12 @@
   animation: fa-in 0.5s ease-out both;
 }
 .fa-head { display: flex; align-items: center; justify-content: space-between; }
+/* V9.6.2: Rajdhani em maiúsculas: na Orbitron o til do "FÃ" saía pequeno e parecia "Fà" */
 .fa-tag, .fa-mini-tag {
-  font-family: "Orbitron", sans-serif; font-size: 10px; letter-spacing: 0.22em; color: rgba(var(--fa-green-rgb), 0.85);
+  font-family: "Rajdhani", "Segoe UI", sans-serif; font-weight: 700; font-size: 12px; letter-spacing: 0.2em;
+  text-transform: uppercase; color: rgba(var(--fa-green-rgb), 0.85);
 }
+.fa-runeband { display: none; }
 .fa-x { color: rgba(var(--fa-green-rgb), 0.6); font-size: 12px; padding: 2px 6px; border-radius: 6px; }
 .fa-x:hover { color: #fff; background: rgba(var(--fa-green-rgb), 0.15); }
 .fa-title { margin: 4px 0 2px; font-family: "Orbitron", sans-serif; font-size: 15px; letter-spacing: 0.08em; color: #ecfdf5; }
@@ -311,3 +314,20 @@ html[data-missao="doomsday"]:not(#_) .lc-label { color: rgba(var(--dm-gold-rgb),
 html[data-missao="doomsday"]:not(#_) .lc-bar { filter: hue-rotate(-42deg); }
 html[data-missao="doomsday"]:not(#_) .ls-mic-toggle,
 html[data-missao="doomsday"]:not(#_) .ls-hint { filter: hue-rotate(-42deg) saturate(0.9); }
+
+/* V9.6.2: runas também na tela de bloqueio (em volta do reator) e no cartão da missão */
+.ls-orb-wrapper > .fa-runes {
+  position: absolute; top: 50%; left: 50%; width: calc(100% + 70px); height: calc(100% + 70px);
+  transform: translate(-50%, -50%); pointer-events: none; z-index: 0; overflow: visible;
+  animation: fa-runes-in 1.6s ease-out both;
+}
+html[data-missao="doomsday"]:not(#_) .ls-orb-wrapper { filter: none; }
+html[data-missao="doomsday"]:not(#_) .ls-orb-wrapper > :not(.fa-runes) {
+  filter: hue-rotate(-42deg) saturate(1.25) drop-shadow(0 0 22px rgba(var(--dm-emerald-rgb), 0.35));
+}
+html[data-missao="doomsday"]:not(#_) .ls-orb-wrapper > .ls-hud-ring { display: none; }
+html[data-missao="doomsday"] .fa-runeband {
+  display: block; margin: 0 0 6px; text-align: center; white-space: nowrap; overflow: hidden;
+  font: 13px "Segoe UI Historic", "Noto Sans Runic", "Segoe UI Symbol", serif; letter-spacing: 0.32em;
+  color: rgba(var(--dm-emerald-rgb), 0.7); text-shadow: 0 0 8px rgba(var(--dm-emerald-rgb), 0.45);
+}

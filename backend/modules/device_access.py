@@ -41,6 +41,7 @@ PAIRING_ROUTES = {
     ("GET", "/api/health"),
     ("GET", "/api/mobile/info"),
     ("GET", "/api/mobile/notifications"),
+    ("GET", "/api/mobile/intruder-photo"),  # V9.6.2: foto do aviso de intruso no celular
     ("GET", "/api/mobile/app.apk"),
     ("GET", "/api/mobile/pair"),
     ("POST", "/api/security/claim"),
