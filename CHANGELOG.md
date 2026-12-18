@@ -2,6 +2,38 @@
 
 Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
+## 9.6.2 — 17 de dezembro de 2026
+
+**🎬 Modo Fã: Vingadores: Doomsday**
+- Relógio da missão até a sua sessão, na central e no bloqueio, com nível de ameaça, checklist e avisos de 24 h, hora de sair, 1 h e na hora.
+- **Tema Doomsday:** com o Modo Fã ligado, a central e o bloqueio ficam em verde-esmeralda, ferro e dourado, com o reator esmeralda num selo de runas que gira. O JARVIS fala num tom de juízo final.
+
+**🚪 Saindo de casa / chegando**
+- "Tô saindo": checklist (o guarda-chuva entra quando vai chover), próximo compromisso, pausa a música e bloqueia o PC.
+- "Cheguei": o que aconteceu enquanto o senhor esteve fora e "quer que eu volte a música?".
+
+**🔁 Rotinas, agenda e o que eu perdi**
+- Rotinas por voz ("cria uma rotina estudo: abre o Notion, toca lofi e foco de 25 minutos"), agendadas e por contexto (ao abrir um programa, conectar o fone ou começar uma reunião).
+- "O que eu perdi?" e o resumo sozinho na volta. Os avisos que chegam com a central travada aparecem ao liberar.
+- "Marca dentista quinta às 15h" abre o Google Agenda já preenchido.
+
+**🛡️ Segurança**
+- Vigia da câmera sempre ligado. O relatório fecha sozinho em 15 s e mostra grande a foto de quem tentou entrar.
+- **"Era o senhor?":** um clique em ERA EU ensina o seu rosto em outros ângulos. O vigia tem uma zona de dúvida e não chama mais o dono de intruso.
+- **Foto do intruso no celular:** o aviso leva a foto, e tocar nele abre a foto no app.
+- Bloqueio com a sua cara (tema, cor, fundo, relógio, frase e animação) e o botão ⏻ DESLIGAR, que desliga o JARVIS inteiro.
+
+**🎙️ Voz e YouTube**
+- Palavra de ativação "Jarvis", também com música e com a central bloqueada.
+- Controle do vídeo pela voz ("pausa o vídeo", "pula 30 segundos", "tela cheia") e o canal certo do YouTube.
+- O JARVIS envia a mensagem de WhatsApp depois do "sim".
+
+**☀️ Briefing, painéis e o resto**
+- Briefing no modelo do vídeo, com o fechamento do dia e o panorama do mercado falado.
+- Missões do JARVIS, Saúde do JARVIS, memória proativa ("o que eu sei de você"), leitor e biblioteca de PDFs, tela do JARVIS na segunda tela e timer sempre à vista.
+- Modo Torcedor na hora certa, escalação oficial do ge e escudo nítido. Escaneamento do rosto mais rápido (5,6 s → 2,2 s).
+- Liga ao entrar no Windows e avisa ao ligar e ao desligar. Instalador de um clique.
+
 ## 9.6.1 — 30 de novembro de 2026
 
 **💬 Ele oferece o lembrete quando o senhor comenta uma tarefa**
