@@ -1171,6 +1171,9 @@ No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` 
   dourados finos, um anel do alfabeto rúnico antigo (domínio público) em esmeralda girando devagar (80 s), um anel
   tracejado no sentido contrário (120 s), quatro marcadores dourados nos pontos cardeais e um selo de dois
   quadrados que se desenha ao aparecer. Falando: as runas acendem em dourado; pensando: o selo gira depressa.
+- **Bloqueio no tema (18/12):** câmara escura com vinheta nas bordas, energia esmeralda atrás do reator, três anéis
+  finos parados no fundo (dois dourados e um esmeralda), moldura com régua dourada no lugar da branca, sem o brilho
+  diagonal da planta, cantos dourados, cartões laterais em placa de ferro com rótulo dourado e reator esmeralda.
 - **Voz no tema:** tom de "juízo final", para dar um pouco de medo sem perder o mordomo: as contagens terminam com
   uma frase sombria sorteada ("O juízo final se aproxima.", "Ninguém escapa do que já está escrito.", "As runas já
   estão acesas."...), os avisos ganham fecho próprio ("Durma enquanto ainda pode.", "Chegou a hora, senhor. Que
