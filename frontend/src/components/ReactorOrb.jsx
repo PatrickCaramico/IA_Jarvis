@@ -40,9 +40,11 @@ export function ReactorShape({ cfg, state = "idle", flash = null }) {
   return <WireOrb state={st} flash={flash} wires={cfg.wires} />;
 }
 
-export default function ReactorOrb({ state = "idle", flash = null, cfg: given = null }) {
+// V9.6.2: colorOverride = cor imposta por um tema (Modo Fã: esmeralda), sem mexer na escolha salva em 🎨 REATOR
+export default function ReactorOrb({ state = "idle", flash = null, cfg: given = null, colorOverride = null }) {
   const own = useReactor();
-  const cfg = given || own;
+  const base = given || own;
+  const cfg = colorOverride ? { ...base, color: colorOverride } : base;
   const custom = !isDefault(cfg);
   return (
     <div className={`rx-wrap rx-${cfg.shape}${custom ? " rx-custom" : ""}${cfg.glow === 0 ? " rx-noglow" : ""}${cfg.contrast !== 100 ? " rx-hc" : ""}`}

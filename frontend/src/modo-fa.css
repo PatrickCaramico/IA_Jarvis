@@ -183,7 +183,7 @@ html[data-missao="doomsday"]:not(#_) .hl-pill button.is-active {
 }
 
 /* Peças do HUD desenhadas em ciano (orbe, colunas, microfone, Spotify): giram para o esmeralda */
-html[data-missao="doomsday"]:not(#_) .hl-orb,
+html[data-missao="doomsday"]:not(#_) .hc-telemetry,
 html[data-missao="doomsday"]:not(#_) .hl-col,
 html[data-missao="doomsday"]:not(#_) .hl-spotify-float,
 html[data-missao="doomsday"]:not(#_) .hl-left-tab-trigger,
@@ -194,7 +194,38 @@ html[data-missao="doomsday"]:not(#_) .hl-voice,
 html[data-missao="doomsday"]:not(#_) .hl-quote {
   filter: hue-rotate(-42deg) saturate(1.15);
 }
-html[data-missao="doomsday"]:not(#_) .hl-orb { filter: hue-rotate(-42deg) saturate(1.3) drop-shadow(0 0 26px rgba(var(--dm-emerald-rgb), 0.35)); }
+/* O reator recebe a cor esmeralda direto (App.jsx: ReactorOrb colorOverride); o anel ciano de mira dá lugar às runas */
+html[data-missao="doomsday"]:not(#_) .hl-orb > .hc-ring { display: none; }
+
+/* Selo de runas em volta do reator (components/RuneRing.jsx) */
+.hl-orb > .fa-runes {
+  position: absolute; top: 50%; left: 50%; height: calc(100% - 2px); max-width: 100%; aspect-ratio: 1;
+  transform: translate(-50%, -50%); pointer-events: none; z-index: 0; overflow: visible;
+  animation: fa-runes-in 1.6s ease-out both;
+}
+.fa-runes circle, .fa-runes rect { fill: none; }
+.fa-runes-edge { stroke: rgba(var(--dm-gold-rgb, 217, 180, 90), 0.55); stroke-width: 0.6; }
+.fa-runes-edge.is-inner { stroke: rgba(var(--dm-gold-rgb, 217, 180, 90), 0.3); stroke-width: 0.4; }
+.fa-runes-text {
+  font: 7px "Segoe UI Historic", "Noto Sans Runic", "Segoe UI Symbol", serif; letter-spacing: 0;
+  fill: rgba(var(--dm-emerald-rgb, 52, 232, 158), 0.85);
+}
+.fa-runes-dash { stroke: rgba(var(--dm-emerald-rgb, 52, 232, 158), 0.45); stroke-width: 1.4; }
+.fa-runes-spin { transform-origin: 100px 100px; animation: fa-spin 80s linear infinite; }
+.fa-runes-spin.is-rev { animation-duration: 120s; animation-direction: reverse; }
+.fa-runes-seal rect {
+  stroke: rgba(var(--dm-gold-rgb, 217, 180, 90), 0.22); stroke-width: 0.5;
+  stroke-dasharray: 100; stroke-dashoffset: 100; animation: fa-draw 2.4s 0.4s ease-out forwards;
+}
+.fa-runes-marks path { fill: rgba(var(--dm-gold-rgb, 217, 180, 90), 0.8); }
+/* Falando: as runas acendem; pensando: giram mais depressa */
+.hl-center[data-state="speaking"] .fa-runes-text { fill: rgba(243, 226, 176, 0.95); }
+.hl-center[data-state="speaking"] .fa-runes { filter: drop-shadow(0 0 6px rgba(var(--dm-emerald-rgb, 52, 232, 158), 0.55)); }
+.hl-center[data-state="processing"] .fa-runes-spin { animation-duration: 10s; }
+.hl-center[data-state="processing"] .fa-runes-spin.is-rev { animation-duration: 14s; }
+@keyframes fa-spin { to { transform: rotate(360deg); } }
+@keyframes fa-draw { to { stroke-dashoffset: 0; } }
+@keyframes fa-runes-in { from { opacity: 0; transform: translate(-50%, -50%) scale(0.92); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 
 /* Relógio da missão no tema: placa de ferro com cantos dourados, título em serifa e energia verde nos dígitos */
 html[data-missao="doomsday"] .fa-card {
