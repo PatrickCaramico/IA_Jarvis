@@ -225,6 +225,14 @@ Uma rotina não chama outra e não roda ação que pede "sim" (apagar, fechar pr
 | "Desliga o resumo da volta" / "liga o resumo da volta" | Para (ou volta a) falar sozinho na volta; a pergunta continua valendo. |
 | (ao liberar a central) | V9.6.2: os avisos que chegaram com a central travada (a tela só dizia "Tenho um aviso novo, senhor. Libere a central para ver os detalhes") aparecem ao liberar, mesmo numa volta curta: cartão "ENQUANTO A CENTRAL ESTAVA TRAVADA" (com o cartão da escalação, se for o caso) e uma frase. Guarda até 10. |
 
+### Saindo de casa / chegando (V9.6.2, skill `saindo_chegando`)
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Tô saindo" / "estou saindo de casa" / "vou sair" | Lembra o checklist de saída (chaves, carteira e celular; o guarda-chuva entra sozinho quando a chance de chuva hoje passa de 40%) e o próximo compromisso de hoje. Cartão "SAINDO DE CASA" com o clima e a lista de compras. Pausa o Spotify guardando o ponto e bloqueia o computador logo depois de falar. Se o senhor personalizou o protocolo "saindo" em Configurações, vale o dele. |
+| "Cheguei" / "cheguei em casa" / "voltei" / "tô em casa" | "Bem-vindo de volta, senhor." e o resumo do que aconteceu desde a saída (o mesmo do "o que eu perdi?"), com o cartão "BEM-VINDO DE VOLTA". Se havia música tocando na saída, pergunta "Quer que eu volte a música de onde parou?" e, no "sim", retoma do mesmo ponto. |
+| "Adiciona o fone no checklist de saída" / "tira a carteira do checklist de saída" / "qual é o meu checklist de saída" | Muda ou mostra o checklist (até 10 itens). |
+
 ### No celular (V6.0)
 
 | Onde | O que faz |
