@@ -93,3 +93,144 @@ body.modo-fa::after {
 @media (prefers-reduced-motion: reduce) {
   .fa-card, .fa-mini, .fa-digits i, .fa-final, body.modo-fa::after { animation: none !important; }
 }
+
+/* ==========================================================================
+   V9.6.2: tema "Doomsday" — com o Modo Fã ligado, a central inteira entra no clima do filme.
+   Ativo com <html data-missao="doomsday"> (App.jsx). Paleta própria, inspirada no clima do filme, sem logos,
+   imagens nem textos dele: energia mística verde-esmeralda, ferro escuro e dourado envelhecido.
+   Regras de desempenho (V9.1.2): fundo parado (só gradientes), nenhum backdrop-filter novo; o ciano das peças do
+   HUD vira esmeralda com hue-rotate só em blocos pequenos (orbe, colunas, microfone).
+   O ":not(#_)" dá prioridade sobre o fundo planta e o Modo Torcedor sem precisar de !important.
+   ========================================================================== */
+html[data-missao="doomsday"] {
+  --dm-emerald: #34e89e;
+  --dm-emerald-rgb: 52, 232, 158;
+  --dm-emerald-2: #12b76a;
+  --dm-deep: #020a06;
+  --dm-gold: #d9b45a;
+  --dm-gold-rgb: 217, 180, 90;
+  --dm-gold-hi: #f3e2b0;
+  --dm-iron-1: rgba(18, 30, 25, 0.94);
+  --dm-iron-2: rgba(5, 12, 9, 0.96);
+  --dm-serif: "Cinzel", "Trajan Pro", "Times New Roman", Georgia, serif;
+}
+
+/* Fundo: escuro esverdeado, a energia acesa atrás do orbe, grade esmeralda bem fraca e textura de placa de ferro */
+html[data-missao="doomsday"]:not(#_) body,
+html[data-missao="doomsday"]:not(#_) .hl-root,
+html[data-missao="doomsday"]:not(#_) .ls-container {
+  background:
+    radial-gradient(ellipse 46% 38% at 50% 30%, rgba(var(--dm-emerald-rgb), 0.2), transparent 70%),
+    radial-gradient(ellipse 120% 55% at 50% 118%, rgba(var(--dm-emerald-rgb), 0.14), transparent 62%),
+    radial-gradient(ellipse 60% 40% at 50% -8%, rgba(var(--dm-gold-rgb), 0.07), transparent 65%),
+    linear-gradient(rgba(var(--dm-emerald-rgb), 0.07) 1px, transparent 1px) 0 0 / 100px 100px,
+    linear-gradient(90deg, rgba(var(--dm-emerald-rgb), 0.07) 1px, transparent 1px) 0 0 / 100px 100px,
+    linear-gradient(rgba(var(--dm-emerald-rgb), 0.025) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(90deg, rgba(var(--dm-emerald-rgb), 0.025) 1px, transparent 1px) 0 0 / 20px 20px,
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.012) 0 2px, transparent 2px 10px),
+    linear-gradient(180deg, #05160f 0%, #030d08 55%, var(--dm-deep) 100%);
+}
+html[data-missao="doomsday"]:not(#_) body { background-attachment: fixed; }
+html[data-missao="doomsday"]:not(#_) .hl-root {
+  --hl-cy: var(--dm-emerald);
+  --hl-cy2: var(--dm-emerald-2);
+  --hl-line: rgba(var(--dm-emerald-rgb), 0.3);
+  --hl-faint: rgba(var(--dm-emerald-rgb), 0.09);
+  --hl-panel: linear-gradient(180deg, rgba(10, 36, 26, 0.6), rgba(2, 10, 6, 0.85));
+  --hl-ok: var(--dm-emerald);
+  box-shadow: inset 0 0 160px rgba(0, 0, 0, 0.75);
+}
+
+/* Barra de cima: ferro escuro com filete dourado e a linha de energia embaixo */
+html[data-missao="doomsday"]:not(#_) .hl-top {
+  background: linear-gradient(180deg, var(--dm-iron-1), var(--dm-iron-2));
+  border-color: rgba(var(--dm-gold-rgb), 0.38);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 -1px 0 rgba(var(--dm-emerald-rgb), 0.25);
+}
+html[data-missao="doomsday"]:not(#_) .hl-top::after {
+  background: linear-gradient(90deg, transparent, rgba(var(--dm-emerald-rgb), 0.85), rgba(var(--dm-gold-rgb), 0.9), rgba(var(--dm-emerald-rgb), 0.85), transparent);
+}
+html[data-missao="doomsday"]:not(#_) .hl-brand-name strong {
+  color: var(--dm-gold-hi); text-shadow: 0 0 16px rgba(var(--dm-gold-rgb), 0.5);
+}
+html[data-missao="doomsday"]:not(#_) .hl-brand-name small,
+html[data-missao="doomsday"]:not(#_) .hl-act i { color: var(--dm-emerald); }
+html[data-missao="doomsday"]:not(#_) .hl-clock { color: var(--dm-gold-hi); text-shadow: 0 0 12px rgba(var(--dm-gold-rgb), 0.45); }
+html[data-missao="doomsday"]:not(#_) .hl-btn,
+html[data-missao="doomsday"]:not(#_) .hl-act,
+html[data-missao="doomsday"]:not(#_) .hl-icon-btn,
+html[data-missao="doomsday"]:not(#_) .hl-online,
+html[data-missao="doomsday"]:not(#_) .hl-pill,
+html[data-missao="doomsday"]:not(#_) .hl-mode-group,
+html[data-missao="doomsday"]:not(#_) .hl-agents-trigger,
+html[data-missao="doomsday"]:not(#_) .hl-quick-btn {
+  background: rgba(8, 26, 19, 0.78); border-color: rgba(var(--dm-emerald-rgb), 0.3); color: #dcfbe9;
+}
+html[data-missao="doomsday"]:not(#_) .hl-btn:hover,
+html[data-missao="doomsday"]:not(#_) .hl-act:hover,
+html[data-missao="doomsday"]:not(#_) .hl-icon-btn:hover,
+html[data-missao="doomsday"]:not(#_) .hl-pill button:hover,
+html[data-missao="doomsday"]:not(#_) .hl-mode-btn:hover,
+html[data-missao="doomsday"]:not(#_) .hl-agents-trigger:hover,
+html[data-missao="doomsday"]:not(#_) .hl-quick-btn:hover {
+  background: rgba(var(--dm-gold-rgb), 0.1); border-color: var(--dm-gold); color: #fff6dc;
+  box-shadow: 0 0 14px rgba(var(--dm-gold-rgb), 0.35);
+}
+html[data-missao="doomsday"]:not(#_) .hl-btn.is-active,
+html[data-missao="doomsday"]:not(#_) .hl-act.is-active,
+html[data-missao="doomsday"]:not(#_) .hl-pill button.is-active {
+  background: rgba(var(--dm-emerald-rgb), 0.18); border-color: var(--dm-emerald); color: #f0fff7;
+}
+
+/* Peças do HUD desenhadas em ciano (orbe, colunas, microfone, Spotify): giram para o esmeralda */
+html[data-missao="doomsday"]:not(#_) .hl-orb,
+html[data-missao="doomsday"]:not(#_) .hl-col,
+html[data-missao="doomsday"]:not(#_) .hl-spotify-float,
+html[data-missao="doomsday"]:not(#_) .hl-left-tab-trigger,
+html[data-missao="doomsday"]:not(#_) .hl-right-tab-trigger,
+html[data-missao="doomsday"]:not(#_) .hl-orb-actions,
+html[data-missao="doomsday"]:not(#_) .hl-spectrum,
+html[data-missao="doomsday"]:not(#_) .hl-voice,
+html[data-missao="doomsday"]:not(#_) .hl-quote {
+  filter: hue-rotate(-42deg) saturate(1.15);
+}
+html[data-missao="doomsday"]:not(#_) .hl-orb { filter: hue-rotate(-42deg) saturate(1.3) drop-shadow(0 0 26px rgba(var(--dm-emerald-rgb), 0.35)); }
+
+/* Relógio da missão no tema: placa de ferro com cantos dourados, título em serifa e energia verde nos dígitos */
+html[data-missao="doomsday"] .fa-card {
+  border-radius: 6px;
+  border: 1px solid rgba(var(--dm-gold-rgb), 0.45);
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 42%, rgba(var(--dm-emerald-rgb), 0.12), transparent 70%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.018) 0 2px, transparent 2px 9px),
+    linear-gradient(180deg, rgba(20, 32, 27, 0.97), rgba(4, 10, 7, 0.98));
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 34px rgba(var(--dm-emerald-rgb), 0.16), 0 18px 40px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(var(--dm-gold-rgb), 0.25);
+}
+html[data-missao="doomsday"] .fa-card::before,
+html[data-missao="doomsday"] .fa-card::after {
+  content: ""; position: absolute; width: 22px; height: 22px; pointer-events: none;
+  border: 2px solid var(--dm-gold); opacity: 0.85;
+}
+html[data-missao="doomsday"] .fa-card::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+html[data-missao="doomsday"] .fa-card::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+html[data-missao="doomsday"] .fa-tag { color: var(--dm-gold); }
+html[data-missao="doomsday"] .fa-title {
+  font-family: var(--dm-serif); font-size: 22px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--dm-gold-hi); text-shadow: 0 0 18px rgba(var(--dm-gold-rgb), 0.35), 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+html[data-missao="doomsday"] .fa-digits b { font-size: 46px; color: var(--dm-emerald); text-shadow: 0 0 18px rgba(var(--dm-emerald-rgb), 0.7), 0 0 40px rgba(var(--dm-emerald-rgb), 0.25); }
+html[data-missao="doomsday"] .fa-digits i { color: rgba(var(--dm-gold-rgb), 0.6); }
+html[data-missao="doomsday"] .fa-digits small,
+html[data-missao="doomsday"] .fa-threat-label { color: rgba(var(--dm-gold-rgb), 0.7); }
+html[data-missao="doomsday"] .fa-when { color: rgba(243, 226, 176, 0.75); letter-spacing: 0.04em; }
+html[data-missao="doomsday"] .fa-bar { background: rgba(var(--dm-gold-rgb), 0.12); height: 4px; }
+html[data-missao="doomsday"] .fa-bar span { background: linear-gradient(90deg, rgba(var(--dm-gold-rgb), 0.6), var(--dm-emerald)); box-shadow: 0 0 10px rgba(var(--dm-emerald-rgb), 0.6); }
+html[data-missao="doomsday"] .fa-chip { border-color: rgba(var(--dm-gold-rgb), 0.3); color: rgba(243, 226, 176, 0.8); border-radius: 4px; }
+html[data-missao="doomsday"] .fa-chip.is-ok { background: var(--dm-emerald); border-color: var(--dm-emerald); color: #03140c; }
+html[data-missao="doomsday"] .fa-mini-tag { color: var(--dm-gold); }
+html[data-missao="doomsday"] .fa-mini .fa-digits b { font-size: 26px; }
+/* As fases continuam valendo no tema: dourado nas últimas 24 h, vermelho na última hora */
+html[data-missao="doomsday"] .fa-dia .fa-digits b { color: var(--dm-gold-hi); text-shadow: 0 0 18px rgba(var(--dm-gold-rgb), 0.7); }
+html[data-missao="doomsday"] .fa-hora .fa-digits b,
+html[data-missao="doomsday"] .fa-final .fa-digits b { color: #ff6b6b; text-shadow: 0 0 20px rgba(255, 90, 90, 0.7); }
