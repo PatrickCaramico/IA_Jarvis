@@ -2795,7 +2795,13 @@ export default function App() {
   const modoFaOn = Boolean(appPrefs.modo_fa?.ativo) && !appPrefs.modo_fa?.assistido;
   useEffect(() => {
     document.body.classList.toggle("modo-fa", modoFaOn);
-    return () => document.body.classList.remove("modo-fa");
+    // V9.6.2: e a central inteira entra no tema do filme (modo-fa.css, html[data-missao="doomsday"])
+    if (modoFaOn) document.documentElement.dataset.missao = "doomsday";
+    else delete document.documentElement.dataset.missao;
+    return () => {
+      document.body.classList.remove("modo-fa");
+      delete document.documentElement.dataset.missao;
+    };
   }, [modoFaOn]);
   useEffect(() => {
     const onReady = () => soundManager.playListening();

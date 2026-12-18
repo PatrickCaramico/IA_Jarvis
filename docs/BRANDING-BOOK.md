@@ -1158,6 +1158,14 @@ No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` 
   e o assento nunca aparecem ali.
 - **Voz:** frases de missão, curtas e de mordomo ("Missão registrada, senhor", "Nível de ameaça: crítico", "hora de
   sair para a missão"). Sem marcas, logos, músicas nem falas do filme: o tema é só a cor, o tom e a contagem.
+- **Tema Doomsday (17/12, à noite):** com o Modo Fã ligado, a central inteira muda (`html[data-missao="doomsday"]`):
+  fundo quase preto esverdeado com a energia acesa atrás do orbe, grade esmeralda fraca e textura diagonal de placa
+  de ferro; barra de cima em ferro escuro com filete dourado e a linha de energia esmeralda e dourada embaixo; nome
+  JARVIS e relógio em dourado envelhecido `#d9b45a`/`#f3e2b0`; botões em vidro verde-escuro que acendem em dourado
+  no hover; orbe, colunas, microfone e Spotify giram do ciano para o esmeralda `#34e89e` (`hue-rotate(-42deg)`, só
+  em blocos pequenos). O relógio da missão vira uma placa de ferro com cantos dourados, título em serifa maiúscula
+  dourada ("Cinzel", com Georgia de reserva) e dígitos em energia verde (dourado nas últimas 24 h, vermelho na
+  última hora). Tudo é paleta própria: nada de logo, imagem ou texto do filme.
 - **No código:** `backend/modules/modo_fa.py`, `backend/skills/modo_fa.py`, `frontend/src/utils/modoFa.js`,
   `components/ModoFaClock.jsx`, `components/settings/ModoFaSettings.jsx`, `modo-fa.css`.
 
