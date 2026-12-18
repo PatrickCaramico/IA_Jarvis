@@ -1133,6 +1133,15 @@ Também o botão ⏻ DESLIGAR (16/12) no ⚙ GERENCIAR do bloqueio e no CONTROLE
 clique arma ("⏻ CONFIRMAR?", brilho vermelho por 4 s) e o 2º desliga ("⏻ DESLIGANDO…"). Só no próprio PC.
 No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` (`POST /api/system/power-off`).
 
+### WhatsApp que envia (V9.6.2, 18/12)
+
+- **Comportamento:** "manda mensagem pra Ana dizendo…" -> o JARVIS lê a mensagem de volta e pergunta ("Mando para
+  Ana: "…"? Diga sim para enviar."). No "sim", abre a conversa no aplicativo do Windows e aperta Enter.
+- **Voz honesta:** "Mensagem enviada para Ana, senhor." só quando ele apertou Enter na janela do WhatsApp. Pelo Web,
+  ou se a janela não ficou na frente, ele diz que deixou pronta e que é só tocar em enviar.
+- **Cartão:** o genérico de skill, "WHATSAPP" · nome, com a mensagem e a situação (enviada, pronta no Web, pronta e
+  não enviada). Os números dos contatos nunca são falados nem mostrados.
+
 ### Modo Fã: a missão até a sessão (V9.6.2, 17/12)
 
 - **Ideia:** o JARVIS entra no clima do filme (primeiro uso: Vingadores: Doomsday, sessão no sábado 19/12 às 10:15
