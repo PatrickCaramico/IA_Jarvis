@@ -135,7 +135,7 @@ def test_snap_attempt_saves_stranger_photo(isolated_data, monkeypatch):
     notified = []
     monkeypatch.setattr(face, "has_profile", lambda: True)
     monkeypatch.setattr(face, "look_once", lambda refs=None: STRANGER)
-    monkeypatch.setattr(runtime, "notify", lambda kind, title, body: notified.append(title))
+    monkeypatch.setattr(runtime, "notify", lambda kind, title, body, photo=None: notified.append(title))
     monkeypatch.setattr(access_routes, "_last_snap", float("-inf"))
     assert prefs.get_all()["lock_save_failed_photo"] is True  # V9.4: vem ligado
     asyncio.run(access_routes.snap_attempt("PIN errado digitado no PC às 10:00."))

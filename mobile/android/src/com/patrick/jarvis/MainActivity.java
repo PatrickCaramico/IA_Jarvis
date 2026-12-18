@@ -35,6 +35,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.ImageView;
 import android.widget.Toast;
 
 import org.json.JSONObject;
@@ -714,6 +715,51 @@ public class MainActivity extends Activity {
         return handleUri(intent.getData());
     }
 
+    /** V9.6.2: baixa a foto do intruso do PC (com a chave de pareamento) e mostra em tela cheia. */
+    private void showIntruder(String name) {
+        Uri saved = savedUri();
+        if (name == null || !name.matches("tentativa_[0-9_]+\\.jpg") || saved == null) return;
+        String token = saved.getQueryParameter("token");
+        String base = PcAddress.base(saved);
+        if (token == null || base == null) return;
+        final String url = base + "/api/mobile/intruder-photo?name=" + Uri.encode(name) + "&token=" + Uri.encode(token);
+        String hhmm = name.length() >= 25 ? name.substring(19, 21) + ":" + name.substring(21, 23) : "";
+        final String title = "🚨 Pessoa não reconhecida" + (hhmm.isEmpty() ? "" : " · " + hhmm);
+        new Thread(() -> {
+            android.graphics.Bitmap bmp = null;
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(15000);
+                if (c.getResponseCode() == 200) {
+                    try (java.io.InputStream in = c.getInputStream()) {
+                        bmp = android.graphics.BitmapFactory.decodeStream(in);
+                    }
+                }
+                c.disconnect();
+            } catch (Exception ignored) {
+            }
+            final android.graphics.Bitmap img = bmp;
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (img == null) {
+                    Toast.makeText(this, "Não consegui abrir a foto. Ela fica no relatório de segurança do PC.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                ImageView view = new ImageView(this);
+                view.setImageBitmap(img);
+                view.setAdjustViewBounds(true);
+                view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                view.setBackgroundColor(Color.BLACK);
+                new AlertDialog.Builder(this)
+                        .setTitle(title)
+                        .setView(view)
+                        .setPositiveButton("Fechar", null)
+                        .show();
+            });
+        }, "jarvis-intruso").start();
+    }
+
     /** jarvis://connect?url=http://IP:5173/?token=...  |  jarvis://open */
     private boolean handleUri(Uri uri) {
         if (!"jarvis".equals(uri.getScheme())) return false;
@@ -721,6 +767,13 @@ public class MainActivity extends Activity {
         if ("listen".equals(uri.getHost()) && savedUri() != null) {
             queueJs(event("jarvis-app-listen", null));
             if (!isHttp(currentUrl)) loadSavedOrSetup();
+            return true;
+        }
+        // V9.6.2: tocou no aviso de pessoa não reconhecida: abre a foto dela por cima do JARVIS
+        if ("intruso".equals(uri.getHost()) && savedUri() != null) {
+            if (!isHttp(currentUrl)) loadSavedOrSetup();
+            showIntruder(uri.getQueryParameter("foto"));
+            setIntent(new Intent(this, MainActivity.class)); // não reabre a foto ao girar a tela
             return true;
         }
         // V6.5: tocou no aviso de notícia: abre a janela de notícias

@@ -17,6 +17,7 @@ import DeskLock from "./DeskLock.jsx";
 import HoloAvatar from "./HoloAvatar.jsx";
 import PowerOffButton from "./PowerOffButton.jsx";
 import { ModoFaMini } from "./ModoFaClock.jsx";
+import RuneRing from "./RuneRing.jsx";
 import { BACKEND_ON_THIS_PC } from "../utils/api.js";
 
 // Tela inicial biométrica do J.A.R.V.I.S.
@@ -602,6 +603,7 @@ export default function LockScreen({
         {pinBlock || (
           <div className={`ls-orb-wrapper snt-orb ${clap?.pulse ? "is-clap-pulse" : ""}`} key={`orb-${clap?.pulse || 0}`}>
             <div className={`ls-hud-ring${scanning ? " is-scanning" : ""}`} />
+            <RuneRing active={Boolean(modoFa?.ativo) && !modoFa?.assistido} /* V9.6.2: selo de runas do tema Doomsday */ />
             <div className={newCheck ? "ls-reactor-hidden" : undefined}>
               {avatarNode || <LockReactor state={orbSentinelState} phase={phase} listening={st === "awake" || st === "listening"} photoUrl={newCheck ? null : photoUrl} tone={tone} className="snt-hud" />}
             </div>
@@ -718,6 +720,7 @@ export default function LockScreen({
       {pinBlock || (
         <div className={`ls-orb-wrapper ${clap?.pulse ? "is-clap-pulse" : ""}`} key={`orb-${clap?.pulse || 0}`}>
           <div className={`ls-hud-ring${scanning ? " is-scanning" : ""}`} />
+          <RuneRing active={Boolean(modoFa?.ativo) && !modoFa?.assistido} /* V9.6.2: selo de runas do tema Doomsday */ />
           <div className={newCheck ? "ls-reactor-hidden" : undefined}>
             {avatarNode || <LockReactor state={orbState} phase={phase} photoUrl={newCheck ? null : photoUrl} tone={tone} />}
           </div>

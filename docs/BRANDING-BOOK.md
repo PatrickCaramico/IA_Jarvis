@@ -1174,6 +1174,9 @@ No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` 
 - **Bloqueio no tema (18/12):** câmara escura com vinheta nas bordas, energia esmeralda atrás do reator, três anéis
   finos parados no fundo (dois dourados e um esmeralda), moldura com régua dourada no lugar da branca, sem o brilho
   diagonal da planta, cantos dourados, cartões laterais em placa de ferro com rótulo dourado e reator esmeralda.
+- **Runas em todo lugar (18/12):** o selo de runas gira também em volta do reator da tela de bloqueio, e o cartão da
+  missão ganha uma faixa de runas esmeralda sob o título. O rótulo "MODO FÃ · MISSÃO" usa Rajdhani em maiúsculas: na
+  Orbitron o til do "FÃ" saía pequeno e parecia "Fà".
 - **Voz no tema:** tom de "juízo final", para dar um pouco de medo sem perder o mordomo: as contagens terminam com
   uma frase sombria sorteada ("O juízo final se aproxima.", "Ninguém escapa do que já está escrito.", "As runas já
   estão acesas."...), os avisos ganham fecho próprio ("Durma enquanto ainda pode.", "Chegou a hora, senhor. Que

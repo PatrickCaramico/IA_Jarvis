@@ -221,7 +221,7 @@ async def _on_action(action: str, look: dict) -> None:
     if action == "intruso":
         text = f"Uma pessoa que não reconheço apareceu na frente do PC às {hhmm}, com a central bloqueada."
         add_event("intruso", text, photo)
-        runtime.notify("security", "🚨 Pessoa não reconhecida", text)
+        runtime.notify("security", "🚨 Pessoa não reconhecida", text + (" Toque para ver a foto." if photo else ""), photo=photo)
         await runtime.manager.broadcast({"type": "alert", "text": "Pessoa não reconhecida na frente do PC. O dono foi avisado."})
         runtime.track(speech.say_quietly("Não reconheço quem está aí. O acesso continua bloqueado e o dono foi avisado."))
     elif action == "estranho":
@@ -229,7 +229,7 @@ async def _on_action(action: str, look: dict) -> None:
         lock_log.add("camera", "lock")
         text = f"Às {hhmm}, outra pessoa estava sozinha na frente do PC com a central aberta: bloqueei a central."
         add_event("estranho", text, photo)
-        runtime.notify("security", "🔒 Central bloqueada", text)
+        runtime.notify("security", "🔒 Central bloqueada", text + (" Toque para ver a foto." if photo else ""), photo=photo)
         await speech.broadcast_access()
         if p.get("camera_guard_lock_windows"):
             await asyncio.to_thread(_lock_windows)

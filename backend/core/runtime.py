@@ -220,10 +220,14 @@ def _ensure_feed() -> None:
     _notify_ids = itertools.count(top + 1)
 
 
-def notify(kind: str, title: str, body: str) -> dict:
-    """Guarda um aviso para o celular. kind: reminder | water | trigger | fan | news | handoff (V9.6)."""
+def notify(kind: str, title: str, body: str, photo: str | None = None) -> dict:
+    """Guarda um aviso para o celular. kind: reminder | water | trigger | fan | news | handoff (V9.6) | security.
+
+    V9.6.2: photo = nome da foto de quem não foi reconhecido (data/intruders); o app abre a foto ao tocar no aviso."""
     _ensure_feed()
     item = {"id": next(_notify_ids), "ts": time.time(), "kind": kind, "title": title, "body": (body or "").strip()}
+    if photo:
+        item["photo"] = photo
     NOTIFY_FEED.append(item)
     from modules import phone_feed
 

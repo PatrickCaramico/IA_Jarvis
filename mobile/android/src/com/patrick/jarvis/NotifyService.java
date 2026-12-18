@@ -156,7 +156,7 @@ public class NotifyService extends Service {
         if (items != null && since >= 0) {
             for (int i = 0; i < items.length(); i++) {
                 JSONObject n = items.getJSONObject(i);
-                if (!MainActivity.visible) show(n.optString("title", "JARVIS"), n.optString("body", ""), n.optString("kind", ""));
+                if (!MainActivity.visible) show(n.optString("title", "JARVIS"), n.optString("body", ""), n.optString("kind", ""), n.optString("photo", ""));
             }
         }
         prefs.edit().putLong(KEY_SINCE, latest).apply();
@@ -194,18 +194,23 @@ public class NotifyService extends Service {
         if (items != null && since >= 0) {
             for (int i = 0; i < items.length(); i++) {
                 JSONObject n = items.getJSONObject(i);
-                if (!MainActivity.visible) show(n.optString("title", "JARVIS"), n.optString("body", ""), n.optString("kind", ""));
+                if (!MainActivity.visible) show(n.optString("title", "JARVIS"), n.optString("body", ""), n.optString("kind", ""), n.optString("photo", ""));
             }
         }
         prefs.edit().putLong(KEY_CLOUD_SINCE, json.optLong("latest", 0)).apply();
         getSystemService(NotificationManager.class).notify(ID_FOREGROUND, linkNotification("PC desligado · avisos pela nuvem"));
     }
 
-    private void show(String title, String body, String kind) {
+    private void show(String title, String body, String kind, String photo) {
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         // V6.5: aviso de notícia abre a janela de notícias
         if ("news".equals(kind)) open.setAction(Intent.ACTION_VIEW).setData(Uri.parse("jarvis://news"));
-        PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        // V9.6.2: aviso de pessoa não reconhecida abre direto a foto dela
+        boolean intruder = "security".equals(kind) && photo != null && !photo.isEmpty();
+        if (intruder) open.setAction(Intent.ACTION_VIEW).setData(Uri.parse("jarvis://intruso?foto=" + Uri.encode(photo)));
+        int id = nextId++;
+        // código próprio por aviso: senão dois avisos de intruso abririam a mesma foto (o último)
+        PendingIntent pi = PendingIntent.getActivity(this, intruder ? 1000 + id : 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH_ALERTS) : new Notification.Builder(this);
         b.setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
@@ -214,8 +219,9 @@ public class NotifyService extends Service {
                 .setColor(Color.parseColor("#22D3EE"))
                 .setAutoCancel(true)
                 .setContentIntent(pi);
+        if (intruder) b.setColor(Color.parseColor("#F87171"));
         if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
-        getSystemService(NotificationManager.class).notify(nextId++, b.build());
+        getSystemService(NotificationManager.class).notify(id, b.build());
     }
 
     private Notification linkNotification(String text) {
