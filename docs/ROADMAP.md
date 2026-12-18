@@ -21,6 +21,7 @@ Regras gerais para todos: comandos por voz em português, confirmação antes de
 - Saindo: checklist personalizável (chaves, carteira, celular, fone, guarda-chuva se chover), clima, trânsito até o destino do próximo compromisso, hora ideal de sair, pausar música/downloads e guardar contexto do PC.
 - Chegando: resumo curto do que aconteceu (e-mail importante, entrega, lembrete vencido, próximo compromisso), retomar música/contexto se quiser.
 - MVP: checklist + clima + resumo de chegada. Depois: localização do celular para sugerir automaticamente.
+- **Feito (V9.6.2, 18/12):** MVP em `skills/saindo_chegando.py` (checklist editável por voz, guarda-chuva pela chance de chuva, próximo compromisso, pausa e retoma da música, bloqueio e resumo de chegada). Falta: trânsito até o destino e a localização do celular.
 
 ### 2. Lista de compras inteligente
 - Comandos: “adiciona leite na lista”, “o que falta comprar?”, “comprei o leite”.

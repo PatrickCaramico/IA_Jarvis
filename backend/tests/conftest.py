@@ -84,6 +84,7 @@ _WRITABLE_SKILLS = (
     ("skills.projeto", "_PATH", "projetos.json"),  # V9.6.1
     ("skills.rotinas", "_PATH", "rotinas_agenda.json"),  # V9.6.2
     ("skills.escalacao", "_PATH", "escalacao.json"),  # V9.6.2
+    ("skills.saindo_chegando", "_PATH", "saida.json"),  # V9.6.2: saindo de casa / chegando
     ("core.missions.state", "_PATH", "missoes_jarvis.json"),  # V9.6.2: Missões do JARVIS (motor no core)
     ("skills.panorama_mercado", "_PATH", "mercado.json"),  # V9.6.2
     ("skills.tela_jarvis", "_PATH", "tela_jarvis.json"),  # V9.6.2: tela do JARVIS (monitor, toda pesquisa)
