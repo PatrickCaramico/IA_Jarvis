@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import datetime
 from typing import Optional
 
@@ -230,14 +231,102 @@ async def modo_fa_escudo(ctx: SkillContext, ligar: Optional[bool] = None, acao: 
     triggers=[
         r"^(?:jarvis\s+)?(?:eu\s+)?ja\s+(?:assisti|vi)\s+(?:o\s+filme|doomsday|vingadores(?:\s+doomsday)?|"
         r"o\s+doomsday|os\s+vingadores|doutor\s+destino)$",
+        # V9.6.3: do jeito que se fala ao sair do cinema
+        r"^(?:jarvis\s+)?(?:eu\s+)?(?:voltei\s+do\s+cinema|acabei\s+de\s+(?:assistir|ver)\s+o\s+filme|"
+        r"sai\s+do\s+cinema|assisti\s+o\s+filme)$",
     ],
-    examples=["já assisti o filme"],
+    examples=["já assisti o filme", "voltei do cinema"],
 )
 async def modo_fa_assisti(ctx: SkillContext) -> SkillResult:
     st = await asyncio.to_thread(fa.get)
-    st.update(assistido=True, ativo=False)
-    await _save(st)
-    return SkillResult(speech=f"Missão {st['titulo']} cumprida, senhor. Modo Fã desligado. O senhor sobreviveu ao juízo final.")
+    # V9.6.3: guarda quando foi (a nota de 0 a 10 vale por 2 dias) e já pergunta a nota
+    st.update(assistido=True, ativo=False, assistido_em=datetime.now().strftime("%Y-%m-%dT%H:%M"), nota=None,
+              impressao="")
+    st = await _save(st)
+    await _remember(st)
+    return SkillResult(speech=f"Missão {st['titulo']} cumprida, senhor. O senhor sobreviveu ao juízo final. "
+                              "Que nota o senhor dá ao filme, de 0 a 10?", cards=[card_pos(st)])
+
+
+def card_pos(st: dict) -> dict:
+    """V9.6.3: cartão MISSÃO CUMPRIDA (pós-sessão)."""
+    rows = [{"label": "Quando", "value": fa.quando_texto(st) or (st.get("assistido_em") or "")[:10]}]
+    if st.get("nota") is not None:
+        rows.append({"label": "Nota", "value": f"{st['nota']}/10"})
+    if st.get("impressao"):
+        rows.append({"label": "O que achou", "value": st["impressao"]})
+    return {"type": "skill", "data": {"tag": "MISSÃO CUMPRIDA", "source": st.get("titulo") or fa.TITULO_PADRAO,
+                                      "rows": rows}}
+
+
+async def _remember(st: dict) -> None:
+    """V9.6.3: vai para a memória pesquisável ("que nota eu dei pro Doomsday?")."""
+    try:
+        from modules import memory_index
+
+        await asyncio.to_thread(memory_index.add, "filme", fa.lembranca(st), st.get("titulo") or fa.TITULO_PADRAO)
+    except Exception:
+        log.exception("Modo Fã: não guardei a lembrança do filme na memória")
+
+
+_NOTA_HINT = re.compile(r"\bnota\b|^(?:10|[0-9]|zero|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\b")
+
+
+def _parse_nota(norm: str, original: str) -> Optional[dict]:
+    if not _NOTA_HINT.search(norm.removeprefix("jarvis ").strip()):
+        return None
+    st = fa.get()
+    nota = fa.parse_nota(norm, st)
+    return None if nota is None else {"nota": nota}
+
+
+@skill(
+    name="modo_fa_nota",
+    title="dar nota ao filme",
+    description="Guarda a nota de 0 a 10 que o senhor deu ao filme do Modo Fã, até 2 dias depois de assistir.",
+    permission=Permission.ACTION,
+    timeout=5,
+    parse=_parse_nota,
+    params={"type": "object", "properties": {"nota": {"type": "integer", "minimum": 0, "maximum": 10}},
+            "required": ["nota"]},
+    llm=False,
+    examples=["nota 9", "dou nota 10 pro filme"],
+)
+async def modo_fa_nota(ctx: SkillContext, nota: int) -> SkillResult:
+    st = await asyncio.to_thread(fa.get)
+    st["nota"] = int(nota)
+    st = await _save(st)
+    await _remember(st)
+    fim = "" if st.get("impressao") else " E o que o senhor achou? Diga \"achei o filme…\"."
+    return SkillResult(speech=f"Nota {st['nota']} registrada. {fa.nota_texto(st['nota'])}{fim}", cards=[card_pos(st)])
+
+
+def _parse_impressao(norm: str, original: str) -> Optional[dict]:
+    if "filme" not in norm or not ("achei" in norm or "foi" in norm):
+        return None
+    texto = fa.parse_impressao(norm, original, fa.get())
+    return None if texto is None else {"impressao": texto}
+
+
+@skill(
+    name="modo_fa_impressao",
+    title="guardar o que achou do filme",
+    description="Guarda o que o senhor achou do filme do Modo Fã, até 2 dias depois de assistir.",
+    permission=Permission.ACTION,
+    timeout=5,
+    parse=_parse_impressao,
+    params={"type": "object", "properties": {"impressao": {"type": "string", "maxLength": 200}},
+            "required": ["impressao"]},
+    llm=False,
+    examples=["achei o filme incrível"],
+)
+async def modo_fa_impressao(ctx: SkillContext, impressao: str) -> SkillResult:
+    st = await asyncio.to_thread(fa.get)
+    st["impressao"] = impressao[: fa.IMPRESSAO_MAX]
+    st = await _save(st)
+    await _remember(st)
+    fim = " E a nota, de 0 a 10?" if st.get("nota") is None else ""
+    return SkillResult(speech=f"Anotado, senhor. Fica registrado na memória da missão.{fim}", cards=[card_pos(st)])
 
 
 @service("modo_fa_marcos")
@@ -252,8 +341,10 @@ async def modo_fa_marcos() -> None:
             if due:
                 st["marcos"] = sorted(set(st["marcos"]) | set(due))
                 st = await _save(st)
-                # Vários marcos de uma vez (PC ligado depois): fala só o mais próximo da sessão
-                ultimo = min(due, key=lambda mid: dict((m[0], m[1]) for m in fa._marcos(st))[mid])
+                # Vários marcos de uma vez (PC ligado depois): fala só o mais próximo da sessão.
+                # V9.6.3: o "pos" (depois da sessão) é sempre o mais recente.
+                antes = dict((m[0], m[1]) for m in fa._marcos(st))
+                ultimo = "pos" if "pos" in due else min(due, key=lambda mid: antes[mid])
                 await watchers.deliver_alert("modo_fa", fa.marco_texto(ultimo, st))
         except Exception:
             log.exception("Modo Fã: falha ao conferir os marcos")

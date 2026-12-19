@@ -86,6 +86,14 @@ export function whenLabel(st) {
 }
 
 // Mostra o relógio? Ligado, com data, não assistido e até 3 horas depois do começo
+// V9.6.3: pós-sessão. O cartão MISSÃO CUMPRIDA fica 24 horas na central depois do "já assisti".
+export const DONE_MS = 24 * 3_600_000;
+export function showDone(st, now) {
+  if (!st?.assistido) return false;
+  const at = parseLocal(st.assistido_em);
+  return Boolean(at) && now - at >= 0 && now - at < DONE_MS;
+}
+
 export function showClock(st, now) {
   if (!st?.ativo || st?.assistido) return false;
   const t = targetOf(st);

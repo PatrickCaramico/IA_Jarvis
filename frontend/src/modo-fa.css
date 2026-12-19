@@ -356,3 +356,14 @@ html[data-missao="doomsday"]:not(#_) .fa-mini-tag { font-size: 12px; letter-spac
   html[data-missao="doomsday"]:not(#_) .fa-mini .fa-digits b { font-size: 26px; }
   .fa-final { font-size: 56px; }
 }
+
+/* V9.6.3: pós-sessão — cartão MISSÃO CUMPRIDA (24 h depois do "já assisti"), com a nota em 10 blocos */
+.fa-done .fa-tag { color: var(--fa-green); }
+.fa-nota { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin: 4px 0 6px; }
+.fa-nota b { font-family: "Orbitron", monospace; font-size: 40px; color: var(--fa-green); text-shadow: 0 0 16px rgba(var(--fa-green-rgb), 0.55); }
+.fa-nota small { font-size: 14px; color: rgba(236, 253, 245, 0.6); }
+.fa-nota-bar { display: inline-flex; gap: 3px; margin-left: 10px; align-self: center; }
+.fa-nota-bar i { width: 10px; height: 6px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); }
+.fa-nota-bar i.is-on { background: var(--fa-green); }
+.fa-hint { margin: 6px 0; font-size: 12px; color: rgba(236, 253, 245, 0.75); }
+.fa-impressao { margin: 4px auto 0; max-width: 46ch; font-size: 12px; font-style: italic; color: rgba(236, 253, 245, 0.8); }

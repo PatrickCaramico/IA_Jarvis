@@ -3,7 +3,7 @@
 // sem cinema nem assento (o bloqueio recebe o resumo público). Nos últimos 10 s, a contagem final ocupa o cartão.
 import { useEffect, useState } from "react";
 import {
-  CHECKLIST, NIVEIS, checklistDone, pad, parts, phaseOf, progress, showClock, targetOf, threatLevel, whenLabel,
+  CHECKLIST, NIVEIS, checklistDone, pad, parts, phaseOf, progress, showClock, showDone, targetOf, threatLevel, whenLabel,
 } from "../utils/modoFa.js";
 
 function useNow(active) {
@@ -96,6 +96,31 @@ export default function ModoFaClock({ st, onToggleCheck, onOff }) {
           );
         })}
       </div>
+    </section>
+  );
+}
+
+// V9.6.3: pós-sessão. Depois do "já assisti", a central mostra por 24 h a missão cumprida, a nota e o que achou.
+export function ModoFaDone({ st }) {
+  const now = new Date();
+  if (!showDone(st, now)) return null;
+  const nota = typeof st.nota === "number" ? st.nota : null;
+  return (
+    <section className="fa-card fa-done" aria-label="Modo Fã: missão cumprida">
+      <header className="fa-head"><span className="fa-tag">◈ MISSÃO CUMPRIDA</span></header>
+      <h3 className="fa-title">{st.titulo}</h3>
+      <p className="fa-when">{whenLabel(st)}{st.cinema ? ` · ${st.cinema}` : ""}</p>
+      {nota !== null ? (
+        <div className="fa-nota" aria-label={`Nota ${nota} de 10`}>
+          <b>{nota}</b><small>/10</small>
+          <span className="fa-nota-bar" aria-hidden="true">
+            {Array.from({ length: 10 }, (_, i) => <i key={i} className={i < nota ? "is-on" : ""} />)}
+          </span>
+        </div>
+      ) : (
+        <p className="fa-hint">Que nota o senhor dá? Diga “nota 9”.</p>
+      )}
+      {st.impressao ? <p className="fa-impressao">“{st.impressao}”</p> : null}
     </section>
   );
 }

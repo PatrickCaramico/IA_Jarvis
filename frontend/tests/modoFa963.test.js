@@ -34,3 +34,13 @@ test("no bloqueio, o relógio da missão fica numa placa acima das runas", () =>
 test("Configurações › Modo Fã tem a voz sombria", () => {
   assert.match(src("components/settings/ModoFaSettings.jsx"), /voz_sombria/);
 });
+
+test("pós-sessão: o cartão MISSÃO CUMPRIDA fica 24 h depois do já assisti", async () => {
+  const { showDone } = await import("../src/utils/modoFa.js");
+  const st = { assistido: true, assistido_em: "2026-12-19T13:00" };
+  assert.equal(showDone(st, new Date(2026, 11, 19, 13, 30)), true);
+  assert.equal(showDone(st, new Date(2026, 11, 20, 13, 1)), false);
+  assert.equal(showDone({ ...st, assistido: false }, new Date(2026, 11, 19, 14)), false);
+  assert.equal(showDone({ assistido: true }, new Date(2026, 11, 19, 14)), false);
+  assert.match(src("components/HudLayout.jsx"), /<ModoFaDone st=\{modoFa\}/);
+});
