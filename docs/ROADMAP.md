@@ -90,6 +90,8 @@ Regras gerais para todos: comandos por voz em português, confirmação antes de
 ### 11. Assinaturas sob controle
 - Lista do que renova, quando e quanto; aviso antes de renovar com opção “manter/cancelar depois”.
 - Total mensal de assinaturas e alerta de aumento de preço.
+- **Feito (V9.6.3, 19/12):** `skills/assinaturas.py` (cadastro mensal/anual, aumento com histórico, total por mês,
+  aviso 3 dias antes de renovar). O JARVIS não cancela nada; "cancelei" só tira da lista.
 
 ## Pessoas e memória social
 
