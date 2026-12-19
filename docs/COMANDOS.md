@@ -359,6 +359,20 @@ Sem diagnóstico e sem julgamento. O "boa noite guiado" é o protocolo que já e
 
 Lembrete (serviço `lembrete_dormir`): ligado, avisa 30 min antes do horário-alvo, só com o PC em uso e uma vez por noite.
 
+### Modo Foco — guardião da atenção (V9.6.3, skill `foco`)
+
+O pomodoro de antes continua ("liga o modo foco 25 minutos", widget ⏱ MODO FOCO na central). Novo:
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Foco em relatório por 50 minutos" / "modo foco no TCC" / "vou focar na edição do vídeo por 40 minutos" (`foco_iniciar`) | Começa o foco com a tarefa (padrão 25 min). Na central, a meta 🎯 do widget vira a tarefa. |
+| "Libera o YouTube no foco" / "volta a vigiar o YouTube no foco" (`foco_liberar`) | O que é trabalho para o senhor não conta como distração. O que está na própria tarefa ("foco em editar o vídeo do YouTube") também não. |
+
+Durante a concentração:
+- **Avisos:** os não urgentes (contas, aniversários, entregas, despensa...) esperam o fim. Remédio, vigia da câmera e PC sobrecarregado passam na hora.
+- **Distrações:** YouTube, Instagram, TikTok, Twitter, Facebook, Netflix, Twitch, Reddit e jogos contam. Se uma delas ficar mais de 1 min na frente, ele dá um toque gentil, um por vez: "Senhor, o foco agora é relatório. Faltam 18 minutos. Isso pode esperar."
+- **No fim:** um resumo com o tempo, as distrações e os avisos guardados, que voltam para a tela. Parar antes ("para o modo foco") também devolve os avisos.
+
 ### No celular (V6.0)
 
 | Onde | O que faz |

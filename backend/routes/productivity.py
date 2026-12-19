@@ -101,6 +101,7 @@ class ReminderRequest(BaseModel):
 class FocusRequest(BaseModel):
     minutes: int = 25
     break_minutes: int = 5
+    tarefa: str = ""  # V9.6.3: a meta do widget (🎯) vira a tarefa do guardião da atenção
 
 
 @router.get("/api/tasks")
@@ -301,7 +302,7 @@ async def get_focus_status() -> dict:
 
 @router.post("/api/focus/start")
 async def start_focus_session(req: FocusRequest) -> dict:
-    msg = focus.start_focus(minutes=req.minutes, break_minutes=req.break_minutes)
+    msg = focus.start_focus(minutes=req.minutes, break_minutes=req.break_minutes, tarefa=req.tarefa)
     return {"status": "ok", "message": msg, "session": focus.session.status()}
 
 

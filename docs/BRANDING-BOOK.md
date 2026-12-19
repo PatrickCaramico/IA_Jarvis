@@ -767,6 +767,10 @@ Nada pessoal: a tela continua bloqueada.
 - **Sono (V9.6.3):** cartão "SONO" com Deitar, Acordar (e o motivo) e Sono; nos registros, um dia por linha ("19/12 ·
   bem · energia 4"). Tom sem julgamento: a tendência diz "os últimos dias estão mais cansados; vale tentar deitar um
   pouco mais cedo", nunca uma bronca.
+- **Modo Foco — guardião (V9.6.3):** o widget ⏱ diz "Avisos não urgentes guardados até o fim. Se algo distrair, o
+  JARVIS lembra da meta." e, quando há, uma linha discreta "1 distração · 2 avisos guardados". O toque de distração
+  lembra a meta e o tempo, sem bronca ("Isso pode esperar."), uma vez por episódio. O resumo do fim diz o tempo, as
+  distrações e lê até 3 avisos guardados.
 - **Rotinas:** "vou dormir" e "estou saindo" (Dormir, Saindo de casa) respondem como protocolos; a fala junta
   despertador, compromisso e clima de amanhã, ou o clima agora e a lista de compras.
 - **Digital no app:** no bloqueio do app, "👆 ENTRAR COM A DIGITAL" vira o botão principal (o "🔑 ENTRAR COM PIN"
