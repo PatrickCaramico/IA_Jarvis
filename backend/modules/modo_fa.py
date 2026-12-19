@@ -49,6 +49,7 @@ DEFAULT: dict[str, Any] = {
     "inicio": "",            # quando o modo foi ligado (barra de progresso da missão)
     "marcos": [],            # marcos já avisados para ESTA sessão
     "assistido": False,
+    "voz_sombria": True,     # V9.6.3: voz mais grave e lenta enquanto o modo está ligado
 }
 
 # (id, segundos antes da sessão, janela em que ainda vale avisar)
@@ -66,22 +67,40 @@ _WEEK = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
 
 # V9.6.2: tom do tema Doomsday. O senhor pediu o JARVIS "meio de terror, pra colocar medo": frases próprias (nada
 # copiado do filme), curtas e sem perder o "senhor". Uma delas entra no fim das falas de contagem.
+# V9.6.3: "ele não tá com o tom ameaçador": as frases eram mais de suspense do que de ameaça. Agora falam como um
+# tirano de ferro que já decidiu o destino de todos (ordem, sentença, nenhuma saída), e a voz fica mais grave e
+# lenta enquanto o modo está ligado (voice_shift, usado pelo modules/tts.py).
 SOMBRIAS = (
-    "O juízo final se aproxima.",
-    "Ninguém escapa do que já está escrito.",
-    "As runas já estão acesas.",
-    "Os céus começam a escurecer.",
-    "Não haverá segunda chance.",
-    "Até os heróis vão tremer.",
-    "A contagem não para por ninguém.",
-    "O destino já escolheu o dia.",
-    "O silêncio antes da tempestade já começou.",
-    "Prepare-se. O ferro e o fogo esperam.",
+    "Ajoelhe-se. O fim já tem data marcada.",
+    "Nenhum herói estará a salvo. Nenhum.",
+    "O ferro não esquece. E o ferro não perdoa.",
+    "Cada segundo que passa é um passo para a ruína.",
+    "Quando o relógio zerar, não haverá misericórdia.",
+    "Os fracos já começaram a fugir.",
+    "O mundo vai se curvar. E o senhor, na primeira fila.",
+    "Resistir é inútil. A sentença já foi dada.",
+    "A máscara de ferro observa cada segundo.",
+    "O trono aguarda. E ele não tolera atrasos.",
 )
 
 
 def sombria(rng: Optional[random.Random] = None) -> str:
     return (rng or random).choice(SOMBRIAS)
+
+
+# V9.6.3: quanto a voz desce com o modo ligado (velocidade multiplicada e tom em Hz somado ao do estilo escolhido)
+VOZ_SOMBRIA_VELOCIDADE = 0.9
+VOZ_SOMBRIA_TOM_HZ = -10
+
+
+def voice_shift(all_prefs: Optional[dict]) -> Optional[tuple[float, int]]:
+    """(velocidade, tom em Hz) da voz sombria, ou None quando o modo está desligado, já assistido ou sem a voz."""
+    raw = (all_prefs or {}).get(KEY)
+    if not isinstance(raw, dict) or not raw.get("ativo") or raw.get("assistido"):
+        return None
+    if raw.get("voz_sombria", True) is False:
+        return None
+    return VOZ_SOMBRIA_VELOCIDADE, VOZ_SOMBRIA_TOM_HZ
 
 
 # ------------------------------------------------------------------ estado
@@ -158,6 +177,7 @@ def validate(value: Any) -> tuple[Optional[str], Optional[dict]]:
         return f"modo_fa.sair_antes_min deve ser {list(SAIR_OPCOES)}.", None
     st["ativo"] = bool(st["ativo"])
     st["assistido"] = bool(st["assistido"])
+    st["voz_sombria"] = bool(st["voz_sombria"])
     if st["ativo"] and not st["inicio"]:
         st["inicio"] = datetime.now().strftime("%Y-%m-%dT%H:%M")
     return None, {k: v for k, v in st.items() if k in DEFAULT}
@@ -246,11 +266,21 @@ def checklist_texto(st: dict) -> str:
 
 
 # ------------------------------------------------------------------ marcos
+def _sair_junto_1h(st: dict) -> bool:
+    """V9.6.3: o aviso de sair cai a até 10 min do de 1 hora (o padrão é sair 60 min antes)."""
+    sair = int(st.get("sair_antes_min") or 0)
+    return bool(sair and st.get("sessao") and abs(sair * 60 - 3600) <= 10 * 60)
+
+
 def _marcos(st: dict) -> list[tuple[str, int, int]]:
     out = list(MARCOS)
     sair = int(st.get("sair_antes_min") or 0)
     if sair and st.get("sessao"):
         out.append(("sair", sair * 60, 10 * 60))
+    # V9.6.3: antes os dois avisos chegavam no mesmo minuto, o serviço falava só o de 1 hora e o "hora de sair,
+    # leve o ingresso" se perdia. Agora vira um aviso só: o de sair, com o nível de ameaça junto.
+    if _sair_junto_1h(st):
+        out = [m for m in out if m[0] != "1h"]
     return out
 
 
@@ -260,15 +290,16 @@ def marco_texto(mid: str, st: dict) -> str:
     hora = alvo.strftime("%H:%M") if alvo and st.get("sessao") else ""
     cinema = f" no {st['cinema']}" if st.get("cinema") else ""
     textos = {
-        "30d": f"Senhor, faltam 30 dias para a missão {titulo}. O destino já escolheu o dia.",
-        "7d": f"Senhor, faltam 7 dias para a missão {titulo}. Os céus começam a escurecer. Nível de ameaça: moderado.",
+        "30d": f"Senhor, faltam 30 dias para a missão {titulo}. A sentença já foi escrita. Só falta cumpri-la.",
+        "7d": f"Senhor, faltam 7 dias para a missão {titulo}. Os céus escurecem e os fracos já fogem. "
+        "Nível de ameaça: moderado.",
         "24h": f"Senhor, a missão {titulo} começa em 24 horas" + (f", às {hora}{cinema}." if hora else ".")
-        + " Durma enquanto ainda pode.",
+        + " Durma enquanto ainda pode. Amanhã, ninguém dorme.",
         "sair": f"Senhor, hora de sair para a missão: a sessão{cinema} começa às {hora}. Leve o ingresso. "
-        "O destino não espera ninguém.",
+        "O trono não tolera atrasos." + (" Nível de ameaça: crítico." if _sair_junto_1h(st) else ""),
         "1h": f"Senhor, falta 1 hora para a missão {titulo}. As runas estão acesas e não há mais volta. "
         "Nível de ameaça: crítico.",
-        "agora": "Chegou a hora, senhor. Que comece o juízo final. Bom filme.",
+        "agora": "Chegou a hora, senhor. Ajoelhem-se todos. Que comece o juízo final. Bom filme.",
     }
     return textos.get(mid, "")
 

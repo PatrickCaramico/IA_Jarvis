@@ -200,6 +200,9 @@ ligado não é falado atrasado. Nível de ameaça: baixo (mais de 30 dias), mode
 (menos de 24 h) e máximo (última hora). Nos últimos 10 s, a contagem final ocupa o cartão. O bloqueio mostra só o
 título e a contagem, nunca o cinema, a sala nem o assento. Tudo editável em Configurações › Modo Fã 🎬. No tema Doomsday as falas de contagem terminam com uma frase sombria
 sorteada (`modules/modo_fa.SOMBRIAS`), o reator fica esmeralda e um selo de runas gira em volta dele.
+V9.6.3: com o aviso de sair 1 hora antes (o padrão), "hora de sair" e "falta 1 hora" viram um aviso só (antes o de
+sair se perdia); a voz fica mais grave e lenta com o modo ligado (Voz sombria, em Configurações › Modo Fã); o botão
+"◈ MODO FÃ" fica em Controles › Modos de ambiente.
 
 ### Rotinas por voz (V9.6.2, skill `rotinas`)
 

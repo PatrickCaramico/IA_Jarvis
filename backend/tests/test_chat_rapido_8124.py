@@ -5,7 +5,7 @@ import time
 from core import reactive_cards, runtime, session, speech, turns
 
 
-def _setup(monkeypatch, cards_delay):
+def _setup(monkeypatch, cards_delay, gate=None):
     sent = []
 
     async def fake_broadcast(event):
@@ -15,6 +15,8 @@ def _setup(monkeypatch, cards_delay):
         session.busy = False
 
     async def slow_cards(message, reply):
+        if gate is not None:
+            await gate.wait()
         await asyncio.sleep(cards_delay)
         return [{"type": "weather", "data": {"temperature": 25}}]
 
@@ -27,18 +29,26 @@ def _setup(monkeypatch, cards_delay):
 
 
 def test_local_reply_does_not_wait_for_slow_cards(monkeypatch, real_skills):
-    sent = _setup(monkeypatch, cards_delay=0.4)
+    # V9.6.3: antes media o tempo (< 0,3 s) e falhava no CI quando a máquina estava ocupada (0,5 s e 2,3 s em
+    # 17/12). Agora os cartões só ficam prontos quando o teste deixa: a resposta tem de sair ANTES disso, sem relógio.
+    state = {}
 
     async def scenario():
-        start = time.perf_counter()
-        out = await turns.handle_turn("olá", routine=False)
-        took = time.perf_counter() - start
-        await asyncio.sleep(0.6)  # deixa os cartões atrasados chegarem
-        return out, took, start
+        gate = asyncio.Event()
+        state["sent"] = _setup(monkeypatch, cards_delay=0, gate=gate)
+        out = await asyncio.wait_for(turns.handle_turn("olá", routine=False), timeout=20)
+        cards_pending = not gate.is_set()
+        gate.set()  # agora os cartões atrasados chegam
+        for _ in range(200):
+            if any(e.get("type") == "response_cards" for _, e in state["sent"]):
+                break
+            await asyncio.sleep(0.05)
+        return out, cards_pending
 
-    out, took, start = asyncio.run(scenario())
+    out, cards_pending = asyncio.run(scenario())
+    sent = state["sent"]
     assert out["source"] == "local" and out["response"].startswith("Olá")
-    assert took < 0.3  # antes esperava os 0,4 s dos cartões
+    assert cards_pending  # a resposta saiu enquanto os cartões ainda esperavam
     responses = [e for _, e in sent if e.get("type") == "response"]
     assert responses and responses[0]["cards"] == []
     late = [e for _, e in sent if e.get("type") == "response_cards"]

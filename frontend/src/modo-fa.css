@@ -331,3 +331,28 @@ html[data-missao="doomsday"] .fa-runeband {
   font: 13px "Segoe UI Historic", "Noto Sans Runic", "Segoe UI Symbol", serif; letter-spacing: 0.32em;
   color: rgba(var(--dm-emerald-rgb), 0.7); text-shadow: 0 0 8px rgba(var(--dm-emerald-rgb), 0.45);
 }
+
+/* V9.6.3: no bloqueio, o relógio da missão ficava "escondido": o anel de runas do reator (35 px para fora do orbe)
+   passava por cima das legendas DIAS/H/MIN/S e o texto sumia no fundo verde. Agora ele vira uma placa de ferro com
+   moldura dourada, acima das runas e com folga até o anel. */
+.fa-mini { position: relative; z-index: 3; }
+html[data-missao="doomsday"]:not(#_) .fa-mini {
+  margin: 10px auto 46px; padding: 8px 22px 6px; border-radius: 6px;
+  background: linear-gradient(180deg, rgba(14, 22, 18, 0.92), rgba(6, 11, 9, 0.92));
+  border: 1px solid rgba(var(--dm-gold-rgb), 0.45);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 28px rgba(var(--dm-emerald-rgb), 0.18), inset 0 0 18px rgba(0, 0, 0, 0.6);
+}
+html[data-missao="doomsday"]:not(#_) .fa-mini .fa-digits b { font-size: 32px; }
+html[data-missao="doomsday"]:not(#_) .fa-mini .fa-digits small { font-size: 10px; color: rgba(243, 226, 176, 0.8); }
+html[data-missao="doomsday"]:not(#_) .fa-mini-tag { font-size: 12px; letter-spacing: 0.2em; }
+
+/* V9.6.3: no celular (central do PC aberta no app), o relógio de 46 px passava da largura da tela. */
+@media (max-width: 520px) {
+  .fa-card { padding: 10px 10px; }
+  .fa-digits { gap: 3px; }
+  .fa-digits span { min-width: 44px; }
+  html[data-missao="doomsday"] .fa-digits b, .fa-digits b { font-size: 30px; }
+  .fa-digits i { font-size: 22px; }
+  html[data-missao="doomsday"]:not(#_) .fa-mini .fa-digits b { font-size: 26px; }
+  .fa-final { font-size: 56px; }
+}

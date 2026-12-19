@@ -36,6 +36,9 @@ export default function ModoFaSettings({ prefs, onPatch }) {
         <Toggle label="Modo Fã ligado" checked={Boolean(st.ativo) && !st.assistido}
           hint="O JARVIS entra no clima do filme: relógio da missão na central e no bloqueio, avisos de 30 dias, 7 dias, 24 horas, hora de sair, 1 hora e na hora da sessão."
           onChange={(v) => save({ ativo: v, assistido: false })} />
+        <Toggle label="Voz sombria" checked={st.voz_sombria !== false}
+          hint="Com o Modo Fã ligado, o JARVIS fala mais grave e mais devagar, no tom ameaçador do tema. (V9.6.3)"
+          onChange={(v) => save({ voz_sombria: v })} />
 
         {FIELDS.map(([key, label, ph]) => (
           <label key={key} className="block py-1">

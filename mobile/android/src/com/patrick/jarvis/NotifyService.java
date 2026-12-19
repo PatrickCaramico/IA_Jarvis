@@ -40,6 +40,7 @@ public class NotifyService extends Service {
     private static final String KEY_CLOUD_SINCE = "cloud_notify_since";
     private static final int ID_FOREGROUND = 1;
     private static final long INTERVAL_MS = 30_000;
+    private int pcFails = 0; // V9.6.3
 
     private HandlerThread thread;
     private Handler handler;
@@ -98,8 +99,16 @@ public class NotifyService extends Service {
         public void run() {
             try {
                 check();
+                pcFails = 0;
             } catch (Exception e) {
                 setLink(false);
+                // V9.6.3: o PC pode ter mudado de endereço na Wi-Fi: a cada 10 falhas (5 min), procura de novo
+                if (++pcFails % 10 == 0) {
+                    String saved = prefs.getString("url", "");
+                    Uri u = saved.isEmpty() ? null : Uri.parse(saved);
+                    String host = PcFinder.find(NotifyService.this, u);
+                    if (host != null) prefs.edit().putString("url", PcFinder.withHost(u, host)).apply();
+                }
             }
             if (!lastOk) {
                 try {

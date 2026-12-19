@@ -118,7 +118,10 @@ def test_marcos_um_por_vez_e_so_dentro_da_janela():
     assert fa.due_marcos(_st(s), now=s - timedelta(hours=23, minutes=30)) == ["24h"]
     assert fa.due_marcos(_st(s, marcos=["24h"]), now=s - timedelta(hours=23)) == []
     assert fa.due_marcos(_st(s), now=s - timedelta(hours=20)) == []  # 24h já passou há muito: não fala atrasado
-    assert set(fa.due_marcos(_st(s), now=s - timedelta(minutes=58))) == {"1h", "sair"}
+    # V9.6.3: sair 60 min antes = o mesmo minuto do aviso de 1 hora: vira um aviso só (o de sair)
+    assert fa.due_marcos(_st(s), now=s - timedelta(minutes=58)) == ["sair"]
+    assert fa.due_marcos(_st(s, sair_antes_min=90), now=s - timedelta(minutes=58)) == ["1h"]
+    assert fa.due_marcos(_st(s, sair_antes_min=90), now=s - timedelta(minutes=88)) == ["sair"]
     assert fa.due_marcos(_st(s), now=s + timedelta(minutes=1)) == ["agora"]
     assert fa.due_marcos(_st(s, ativo=False), now=s - timedelta(minutes=58)) == []
     assert "hora de sair" in fa.marco_texto("sair", _st(s)) and "Cinemark Tietê" in fa.marco_texto("sair", _st(s))
@@ -143,8 +146,9 @@ def test_servico_fala_um_marco_e_guarda(real_skills, events, monkeypatch):
 
     run(once())
     assert len(falas) == 1 and falas[0][0] == "modo_fa"
-    assert "falta 1 hora" in falas[0][1]  # 1h e "sair" juntos: fala só o mais perto da sessão
-    assert set(fa.get()["marcos"]) == {"1h", "sair"}
+    assert "hora de sair" in falas[0][1] and "Leve o ingresso" in falas[0][1]  # V9.6.3: não se perde mais
+    assert "ameaça: crítico" in falas[0][1]
+    assert set(fa.get()["marcos"]) == {"sair"}
 
 
 def test_textos():
@@ -189,9 +193,9 @@ def test_falas_sombrias_curtas_e_com_senhor(real_skills, events):
     assert status.startswith("Senhor, faltam") and any(f in status for f in fa.SOMBRIAS)
     ligar = say("liga o modo fa").speech
     assert any(f in ligar for f in fa.SOMBRIAS), ligar
-    assert say("desliga o modo fa").speech == "Modo Fã desligado, senhor. A escuridão recua, por enquanto."
+    assert say("desliga o modo fa").speech == "Modo Fã desligado, senhor. O ferro recua. Por enquanto."
     st = _st(datetime(2026, 12, 19, 10, 15))
-    assert fa.marco_texto("agora", st) == "Chegou a hora, senhor. Que comece o juízo final. Bom filme."
+    assert fa.marco_texto("agora", st) == "Chegou a hora, senhor. Ajoelhem-se todos. Que comece o juízo final. Bom filme."
     assert "Durma enquanto ainda pode" in fa.marco_texto("24h", st)
     for frase in fa.SOMBRIAS:  # curtas, sem markdown nem emoji
         assert len(frase) <= 60 and frase.endswith(".") and not any(c in frase for c in "*#_")

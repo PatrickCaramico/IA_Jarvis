@@ -95,7 +95,7 @@ async def modo_fa_ligar(ctx: SkillContext, ligar: Optional[bool] = None, acao: s
         return SkillResult(speech=speech, cards=[card(st)])
     st["ativo"] = False
     await _save(st)
-    return SkillResult(speech="Modo Fã desligado, senhor. A escuridão recua, por enquanto.")
+    return SkillResult(speech="Modo Fã desligado, senhor. O ferro recua. Por enquanto.")
 
 
 def _parse_sessao(norm: str, original: str) -> Optional[dict]:
