@@ -213,6 +213,10 @@ assisti o filme", o escudo sai sozinho.
 sozinho, "nove", só nos 10 minutos seguintes) e "achei o filme incrível…" ficam guardados no Modo Fã e na memória
 pesquisável ("que nota eu dei pro Doomsday?"). Se o senhor não disser nada, 3 horas depois da sessão o JARVIS pergunta
 como foi (uma vez, até 12 horas depois). A central mostra o cartão "◈ MISSÃO CUMPRIDA" com a nota por 24 horas.
+"Minha cena favorita foi…" (skill `modo_fa_cena`) guarda a cena no Modo Fã e na memória, nunca no roteiro. "Gera o
+roteiro do filme pro canal" / "roteiro sem spoiler para o canal" (skill `modo_fa_roteiro`) pede à IA um Shorts de 45 a
+60 s em 4 partes (título, gancho, meio, fechamento), sem spoiler, com a nota e a impressão; mostra na tela, copia para
+a área de transferência e guarda na memória. Antes de assistir, vira um roteiro de expectativa.
 
 ### Rotinas por voz (V9.6.2, skill `rotinas`)
 
