@@ -191,6 +191,37 @@ async def modo_fa_checklist(ctx: SkillContext, item: str = "") -> SkillResult:
 
 
 @skill(
+    name="modo_fa_escudo",
+    title="ligar o escudo anti-spoiler",
+    description="Liga ou desliga o escudo anti-spoiler do Modo Fã: esconde as notícias do filme até o senhor assistir.",
+    permission=Permission.ACTION,
+    timeout=5,
+    triggers=[
+        r"^(?:jarvis\s+)?(?P<acao>liga|ligue|ativa|ative|desliga|desligue|desativa|desative|tira)\s+(?:o\s+)?"
+        r"(?:escudo\s+)?anti\s*-?\s*spoilers?$",
+        r"^(?:jarvis\s+)?(?P<acao>liga|ligue|ativa|ative|desliga|desligue|desativa|desative|tira)\s+o\s+escudo"
+        r"(?:\s+(?:de|contra)\s+spoilers?)?$",
+        r"^(?:jarvis\s+)?(?P<acao>escudo)\s+anti\s*-?\s*spoilers?(?:\s+ligado)?$",
+    ],
+    params={"type": "object", "properties": {"ligar": {"type": "boolean"}, "acao": {"type": "string"}}},
+    examples=["liga o escudo anti-spoiler", "desliga o escudo anti-spoiler"],
+)
+async def modo_fa_escudo(ctx: SkillContext, ligar: Optional[bool] = None, acao: str = "") -> SkillResult:
+    """V9.6.3: até o senhor assistir, manchetes do filme somem das notícias (modules/modo_fa.sem_spoiler)."""
+    if ligar is None:
+        ligar = not acao.startswith(("desl", "desa", "tira"))
+    st = await asyncio.to_thread(fa.get)
+    st["escudo_spoiler"] = bool(ligar)
+    st = await _save(st)
+    if not ligar:
+        return SkillResult(speech="Escudo anti-spoiler desligado, senhor. As notícias do filme voltam a aparecer.")
+    if not st.get("ativo") or st.get("assistido"):
+        return SkillResult(speech="Escudo anti-spoiler ligado, senhor. Ele passa a valer quando o Modo Fã estiver ligado.")
+    return SkillResult(speech=f"Escudo anti-spoiler ligado, senhor. Nenhuma notícia de {st['titulo']} passa até o "
+                              "senhor assistir.")
+
+
+@skill(
     name="modo_fa_assisti",
     title="encerrar a missão do filme",
     description="Marca que o senhor já assistiu ao filme do Modo Fã: desliga o modo e para os avisos.",

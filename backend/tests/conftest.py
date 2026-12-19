@@ -254,3 +254,28 @@ def real_skills():
     registry.reset_for_tests()
     session.pending_action = None
     access.reset_for_tests(access.LOCKED)
+
+
+class FakeWindowsOs:
+    """V9.6.3: um "os" que diz ser Windows só para o módulo testado. Trocar o os.name do Python inteiro (como alguns
+    testes faziam) quebrava o Linux do CI: o pathlib passava a criar WindowsPath e o pytest caía (INTERNALERROR)."""
+
+    name = "nt"
+
+    def __getattr__(self, attr):
+        import os
+
+        return getattr(os, attr)
+
+
+@pytest.fixture
+def pretend_windows(monkeypatch):
+    """pretend_windows(modulo1, modulo2...): cada módulo passa a ver os.name == "nt". Devolve o os falso."""
+
+    def apply(*modules):
+        fake = FakeWindowsOs()
+        for mod in modules:
+            monkeypatch.setattr(mod, "os", fake)
+        return fake
+
+    return apply

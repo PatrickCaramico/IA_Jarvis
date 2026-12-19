@@ -22,13 +22,29 @@ def client():
         yield c
 
 
+class _FakeWindowsOs:
+    """V9.6.3: "nt" só para o código testado. Antes o teste trocava o os.name do Python inteiro: no Linux do CI o
+    pathlib passava a criar WindowsPath e o próprio pytest caía (INTERNALERROR) ao mostrar qualquer falha."""
+    name = "nt"
+
+    def __getattr__(self, attr):
+        return getattr(os, attr)
+
+
+def _pretend_windows(monkeypatch):
+    from routes import system as system_routes
+
+    monkeypatch.setattr(desligar_tudo, "os", _FakeWindowsOs())
+    monkeypatch.setattr(system_routes, "os", _FakeWindowsOs())
+
+
 @pytest.fixture
 def fake_stop(monkeypatch, tmp_path):
     bat = tmp_path / "Parar-JARVIS.bat"
     bat.write_text("@echo off\r\n", encoding="ascii")
     monkeypatch.setattr(desligar_tudo, "STOP_BAT", bat)
     monkeypatch.setattr(desligar_tudo, "DELAY_S", 0)
-    monkeypatch.setattr(os, "name", "nt")
+    _pretend_windows(monkeypatch)
     ran = []
     monkeypatch.setattr(desligar_tudo, "stop_all", lambda: ran.append(True) or True)
     return ran
@@ -65,7 +81,7 @@ def test_stop_all_roda_o_parar_solto(monkeypatch, tmp_path):
     bat = tmp_path / "Parar-JARVIS.bat"
     bat.write_text("@echo off\r\n", encoding="ascii")
     monkeypatch.setattr(desligar_tudo, "STOP_BAT", bat)
-    monkeypatch.setattr(os, "name", "nt")
+    _pretend_windows(monkeypatch)
     calls = []
     monkeypatch.setattr(desligar_tudo.subprocess, "Popen", lambda args, **kw: calls.append((args, kw)))
     assert desligar_tudo.stop_all() is True

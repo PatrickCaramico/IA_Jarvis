@@ -71,9 +71,9 @@ def test_truly_unknown_still_says_so(opened):
     assert run(tools.run("abre o programinhaxyz")) == "Não conheço esse site. Adicione em Configurações > Meus Sites."
 
 
-def test_dangerous_start_menu_shortcut_asks(opened, monkeypatch):
+def test_dangerous_start_menu_shortcut_asks(opened, monkeypatch, pretend_windows):
     started = []
-    monkeypatch.setattr(tools.os, "name", "nt")
+    pretend_windows(tools)  # V9.6.3: antes trocava o os.name do Python inteiro (quebrava o Linux do CI)
     monkeypatch.setattr(tools.os, "startfile", lambda p: started.append(p), raising=False)
     monkeypatch.setattr(tools, "_find_start_menu_app", lambda name, index=None: (
         ("windows powershell", r"C:\Menu\Windows PowerShell.lnk") if "powershell" in name else

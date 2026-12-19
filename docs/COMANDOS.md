@@ -203,6 +203,11 @@ sorteada (`modules/modo_fa.SOMBRIAS`), o reator fica esmeralda e um selo de runa
 V9.6.3: com o aviso de sair 1 hora antes (o padrão), "hora de sair" e "falta 1 hora" viram um aviso só (antes o de
 sair se perdia); a voz fica mais grave e lenta com o modo ligado (Voz sombria, em Configurações › Modo Fã); o botão
 "◈ MODO FÃ" fica em Controles › Modos de ambiente.
+**Escudo anti-spoiler (V9.6.3, skill `modo_fa_escudo`):** com o Modo Fã ligado e o filme ainda não assistido, as
+manchetes que falam do filme somem das notícias (cartões, briefing, bloqueio, avisos e o resumo da IA). Termos: as
+palavras do título e, no Doomsday, "Avengers", "Doutor Destino", "Marvel"... (`modules/modo_fa.spoiler_terms`). Por voz:
+"desliga o escudo anti-spoiler" / "liga o escudo anti-spoiler"; também em Configurações › Modo Fã. Depois do "já
+assisti o filme", o escudo sai sozinho.
 
 ### Rotinas por voz (V9.6.2, skill `rotinas`)
 

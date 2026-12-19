@@ -39,6 +39,9 @@ export default function ModoFaSettings({ prefs, onPatch }) {
         <Toggle label="Voz sombria" checked={st.voz_sombria !== false}
           hint="Com o Modo Fã ligado, o JARVIS fala mais grave e mais devagar, no tom ameaçador do tema. (V9.6.3)"
           onChange={(v) => save({ voz_sombria: v })} />
+        <Toggle label="Escudo anti-spoiler" checked={st.escudo_spoiler !== false}
+          hint="Até o senhor assistir, as notícias que falam do filme somem dos cartões, do briefing, do bloqueio e dos avisos. Por voz: “desliga o escudo anti-spoiler”. (V9.6.3)"
+          onChange={(v) => save({ escudo_spoiler: v })} />
 
         {FIELDS.map(([key, label, ph]) => (
           <label key={key} className="block py-1">

@@ -314,12 +314,12 @@ def test_servico_avisa_uma_vez_quando_a_conexao_cai(monkeypatch, sp):
     assert spotify_conexao._warned["lost"] is False
 
 
-def test_abrir_o_spotify_ja_aberto_nao_e_falha_e_tem_prazo(monkeypatch):
+def test_abrir_o_spotify_ja_aberto_nao_e_falha_e_tem_prazo(monkeypatch, pretend_windows):
     """03/12: o Windows não deixou trazer a janela para a frente e o JARVIS disse que não conseguiu abrir."""
     from modules import tools
 
     chamadas = []
-    monkeypatch.setattr(tools.os, "name", "nt")
+    pretend_windows(tools)  # V9.6.3: antes trocava o os.name do Python inteiro (quebrava o Linux do CI)
     monkeypatch.setattr(tools.subprocess, "run", lambda args, **kw: chamadas.append((args, kw)))
     tools._open_spotify_desktop()
     args, kw = chamadas[0]
