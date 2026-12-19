@@ -54,7 +54,7 @@ def _fetch(key: str, url: str, limit: int) -> list[dict]:
     limit = max(1, min(int(limit), 20))
     cached = _cache.get(key)
     if cached and time.monotonic() - cached[0] < _CACHE_TTL_SECONDS:
-        return cached[1][:limit]
+        return _shield(cached[1])[:limit]
 
     content = http_client.get_bytes(url, timeout=10)
     root = ET.fromstring(content)
@@ -82,4 +82,11 @@ def _fetch(key: str, url: str, limit: int) -> list[dict]:
 
     _cache[key] = (time.monotonic(), items)
     log.info("%d notícias coletadas (%s).", len(items), key)
-    return items[:limit]
+    return _shield(items)[:limit]
+
+
+def _shield(items: list[dict]) -> list[dict]:
+    """V9.6.3: escudo anti-spoiler do Modo Fã (o cache guarda tudo; o filtro vale na hora de entregar)."""
+    from modules import modo_fa
+
+    return modo_fa.sem_spoiler(items)

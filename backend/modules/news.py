@@ -32,4 +32,6 @@ def fetch_top_news(limit: int | None = None) -> list[dict]:
             break
 
     log.info("%d notícias coletadas.", len(news))
-    return news
+    from modules import modo_fa  # V9.6.3: escudo anti-spoiler do Modo Fã
+
+    return modo_fa.sem_spoiler(news)

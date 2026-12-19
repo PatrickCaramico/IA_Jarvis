@@ -1190,6 +1190,8 @@ No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` 
   fica numa placa de ferro com moldura dourada, acima das runas, com dígitos de 32 px.
 - **Botão na central (V9.6.3):** "◈ MODO FÃ" em Controles › Modos de ambiente liga e desliga a missão (pela voz, para
   ele falar a frase do tema). E a central abre sempre na central, não mais no Modo Desk.
+- **Escudo anti-spoiler (V9.6.3):** até o senhor assistir, as manchetes do filme somem de todo lugar onde o JARVIS
+  mostra notícias. Ligado por padrão; desliga por voz ou em Configurações › Modo Fã.
 - **No código:** `backend/modules/modo_fa.py`, `backend/skills/modo_fa.py`, `frontend/src/utils/modoFa.js`,
   `components/ModoFaClock.jsx`, `components/settings/ModoFaSettings.jsx`, `modo-fa.css`.
 

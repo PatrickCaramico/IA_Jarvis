@@ -3,7 +3,7 @@
 Definido por Patrick em 17 de dezembro de 2026.
 
 ## Ordem de prioridade
-1. **Modo Fã** — Vingadores: Doomsday, Jarvis no personagem + relógio digital de contagem regressiva até a sessão. **Feito (V9.6.2, 17/12):** relógio da missão na central e no bloqueio, sessão por voz e em Configurações, marcos, nível de ameaça, checklist e clima verde (`skills/modo_fa.py`). Ficaram para depois: radar de novidades, escudo anti-spoiler, maratona de preparação, modo pós-sessão, frases temáticas na agenda e no clima, imagem compartilhável e easter eggs.
+1. **Modo Fã** — Vingadores: Doomsday, Jarvis no personagem + relógio digital de contagem regressiva até a sessão. **Feito (V9.6.2, 17/12):** relógio da missão na central e no bloqueio, sessão por voz e em Configurações, marcos, nível de ameaça, checklist e clima verde (`skills/modo_fa.py`). **V9.6.3 (18/12):** tom de tirano e voz sombria, botão na central, escudo anti-spoiler (`modo_fa_escudo`). Ficaram para depois: radar de novidades, maratona de preparação, modo pós-sessão, frases temáticas na agenda e no clima, imagem compartilhável e easter eggs.
 2. **Itens do dia a dia** — utilidade cotidiana (detalhados abaixo).
 3. **Modo Foco** — guardião da atenção. Detalhes: `modo-foco.md` (ainda não está no projeto).
 4. **Demais ideias** — Guardião de caixa de entrada, Modo Criador/Estúdio, Guardião do PC/dados, Assistente de vagas, Segundo cérebro etc. Detalhes: `atualizacoes-produtivas.md` (ainda não está no projeto).

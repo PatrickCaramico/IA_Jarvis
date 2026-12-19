@@ -50,6 +50,7 @@ DEFAULT: dict[str, Any] = {
     "marcos": [],            # marcos já avisados para ESTA sessão
     "assistido": False,
     "voz_sombria": True,     # V9.6.3: voz mais grave e lenta enquanto o modo está ligado
+    "escudo_spoiler": True,  # V9.6.3: esconde manchetes do filme até o senhor assistir
 }
 
 # (id, segundos antes da sessão, janela em que ainda vale avisar)
@@ -178,6 +179,7 @@ def validate(value: Any) -> tuple[Optional[str], Optional[dict]]:
     st["ativo"] = bool(st["ativo"])
     st["assistido"] = bool(st["assistido"])
     st["voz_sombria"] = bool(st["voz_sombria"])
+    st["escudo_spoiler"] = bool(st["escudo_spoiler"])
     if st["ativo"] and not st["inicio"]:
         st["inicio"] = datetime.now().strftime("%Y-%m-%dT%H:%M")
     return None, {k: v for k, v in st.items() if k in DEFAULT}
@@ -319,6 +321,66 @@ def due_marcos(st: dict, now: Optional[datetime] = None) -> list[str]:
         candidatos = _marcos(st)
     return [mid for mid, antes, janela in candidatos
             if mid not in feitos and antes - janela < s <= antes]
+
+
+# ------------------------------------------------------------------ V9.6.3: escudo anti-spoiler
+# Até o senhor assistir, as manchetes que falam do filme somem das notícias (cartões, briefing, bloqueio, avisos e o
+# resumo da IA). Termos: as palavras do título e, para o Doomsday, os nomes que a imprensa usa.
+ESCUDO_EXTRAS = {
+    "doomsday": ("avengers", "doutor destino", "doctor doom", "dr. destino", "marvel", "mcu"),
+}
+_STOP = {"de", "do", "da", "dos", "das", "the", "and", "o", "a", "os", "as", "e", "parte", "part", "filme", "para", "com", "uma"}
+
+
+def _plain(text: str) -> str:
+    import unicodedata
+
+    t = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower()
+    return " ".join(re.sub(r"[^a-z0-9. ]+", " ", t).split())
+
+
+def spoiler_terms(st: dict) -> list[str]:
+    titulo = _plain(st.get("titulo") or TITULO_PADRAO)
+    terms = [w for w in titulo.replace(".", " ").split() if len(w) >= 4 and w not in _STOP]
+    for chave, extras in ESCUDO_EXTRAS.items():
+        if chave in titulo:
+            terms.extend(extras)
+    return list(dict.fromkeys(terms))
+
+
+def escudo(all_prefs: Optional[dict] = None) -> Optional[dict]:
+    """O estado do Modo Fã quando o escudo está valendo (modo ligado, filme não assistido); senão None."""
+    if all_prefs is None:
+        try:
+            from modules import prefs
+
+            all_prefs = prefs._load()
+        except Exception:  # noqa: BLE001
+            log.exception("escudo anti-spoiler: não li as preferências")
+            return None
+    raw = (all_prefs or {}).get(KEY)
+    if not isinstance(raw, dict) or not raw.get("ativo") or raw.get("assistido"):
+        return None
+    if raw.get("escudo_spoiler", True) is False:
+        return None
+    return normalize(raw)
+
+
+def is_spoiler(text: str, terms: list[str]) -> bool:
+    plain = f" {_plain(text)} "
+    return any(f" {t} " in plain or (" " in t and t in plain) for t in terms)
+
+
+def sem_spoiler(items: list[dict], all_prefs: Optional[dict] = None) -> list[dict]:
+    """Tira das notícias as que falam do filme (título ou resumo). Sem escudo, devolve igual."""
+    st = escudo(all_prefs)
+    if not st or not items:
+        return items
+    terms = spoiler_terms(st)
+    out = [it for it in items if not is_spoiler(f"{it.get('title', '')} {it.get('summary', '')}", terms)]
+    if len(out) != len(items):
+        log.info("Escudo anti-spoiler: %d manchete(s) escondida(s).", len(items) - len(out))
+    return out
 
 
 # ------------------------------------------------------------------ voz
