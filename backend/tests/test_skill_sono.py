@@ -1,0 +1,132 @@
+"""V9.6.3: sono — horário-alvo, lembrete de dormir e registro ao acordar."""
+import asyncio
+from datetime import date, datetime
+
+import pytest
+
+from core import safe_io
+from core.skills import router
+from skills import sono
+
+
+def say(phrase):
+    return asyncio.run(router.try_fast_path(phrase))
+
+
+@pytest.fixture
+def sem_agenda(monkeypatch):
+    from modules import alarms, calendar_hub, reminders
+
+    monkeypatch.setattr(alarms, "list_alarms", lambda: [])
+    monkeypatch.setattr(calendar_hub, "connected", lambda: False)
+    monkeypatch.setattr(reminders, "get_reminders", lambda only_pending=True: [])
+
+
+def test_horario_alvo():
+    assert sono.horario_alvo("07:00", 8) == "22:45"
+    assert sono.horario_alvo("06:30", 7.5) == "22:45"
+    assert sono.horario_alvo("01:00", 8) == "16:45"
+
+
+def test_acordar_pelo_despertador(monkeypatch, sem_agenda):
+    from modules import alarms
+
+    agora = datetime(2026, 12, 19, 21, 0)
+    monkeypatch.setattr(alarms, "list_alarms", lambda: [{"hora": "06:15", "proximo": "2026-12-20 06:15"}])
+    assert sono.acordar_em(agora, "07:00") == ("06:15", "o despertador")
+
+
+def test_acordar_pelo_compromisso(monkeypatch, sem_agenda):
+    from modules import reminders
+
+    agora = datetime(2026, 12, 19, 21, 0)
+    monkeypatch.setattr(reminders, "get_reminders",
+                        lambda only_pending=True: [{"data_hora": "2026-12-20 08:00", "texto": "dentista"}])
+    assert sono.acordar_em(agora, "07:00") == ("06:30", "dentista às 8h")
+    # compromisso tarde não atrasa o acordar de costume
+    monkeypatch.setattr(reminders, "get_reminders",
+                        lambda only_pending=True: [{"data_hora": "2026-12-20 15:00", "texto": "reunião"}])
+    assert sono.acordar_em(agora, "07:00") == ("07:00", "a hora de costume")
+
+
+def test_de_madrugada_o_dia_e_hoje(monkeypatch, sem_agenda):
+    from modules import alarms
+
+    agora = datetime(2026, 12, 20, 1, 0)
+    monkeypatch.setattr(alarms, "list_alarms", lambda: [{"hora": "08:00", "proximo": "2026-12-20 08:00"}])
+    assert sono.acordar_em(agora, "07:00") == ("08:00", "o despertador")
+
+
+def test_pergunta_horario(real_skills, sem_agenda):
+    r = say("que horas devo dormir?")
+    assert r.speech.startswith("Para acordar às 7h, por causa de a hora de costume, com 8 horas de sono, o ideal é "
+                               "deitar às 22h45, senhor.")
+    assert r.cards[0]["data"]["rows"][0] == {"label": "Deitar", "value": "22:45"}
+
+
+def test_config(real_skills, sem_agenda):
+    assert say("quero dormir 7 horas por noite").speech == "Combinado, senhor: 7 horas de sono por noite."
+    assert say("eu costumo acordar às 6h30").speech.endswith("conto com o acordar às 6h30.")
+    assert sono._load()["acordar"] == "06:30"
+    assert "deitar às 23h15" in say("qual o horário ideal pra dormir hoje").speech
+    assert say("liga o lembrete de dormir").speech.startswith("Lembrete de dormir ligado")
+    assert sono._load()["lembrete"] is True
+
+
+@pytest.mark.parametrize("frase", ["vou dormir", "hora de dormir", "boa noite jarvis vou dormir"])
+def test_nao_captura_o_protocolo(real_skills, frase):
+    r = say(frase)
+    assert r is None or "ideal é deitar" not in (r.speech or "")
+
+
+def test_registro_e_semana(real_skills):
+    assert say("como foi meu sono essa semana?").speech.startswith("Ainda não tenho registros de sono")
+    assert say("dormi bem").speech == "Anotado, senhor: dormiu bem. Se quiser, diga também a energia de 1 a 5."
+    assert say("minha energia hoje é 4").speech == "Anotado, senhor: dormiu bem e energia 4 de 5."
+    assert say("dormi mal, energia 2").speech == "Anotado, senhor: dormiu mal e energia 2 de 5."
+
+
+def test_resumo_semana_tendencia():
+    data = {"registros": {"2026-12-19": {"q": "mal", "energia": 2}, "2026-12-18": {"q": "mal", "energia": 2},
+                          "2026-12-17": {"q": "bem", "energia": 4}, "2026-12-16": {"q": "bem", "energia": 4}}}
+    fala, rows = sono.resumo_semana(data, date(2026, 12, 19))
+    assert fala == ("Nos últimos 4 registros, o senhor dormiu bem em 2 de 4 noites e a energia ficou em 3,0 de 5, em "
+                    "média. Os últimos dias estão mais cansados; vale tentar deitar um pouco mais cedo.")
+    assert rows[0] == {"label": "19/12", "value": "mal · energia 2"}
+
+
+def test_lembrete_devido():
+    data = {**sono.DEFAULT, "lembrete": True}
+    assert sono.lembrete_devido(data, datetime(2026, 12, 19, 22, 20), "22:45", "07:00") == (
+        "Senhor, para acordar às 7h com 8 horas de sono, o ideal é deitar às 22h45. Quando for, diga \"vou dormir\".")
+    assert sono.lembrete_devido(data, datetime(2026, 12, 19, 21, 0), "22:45", "07:00") is None  # cedo demais
+    data["avisado"] = "2026-12-19"
+    assert sono.lembrete_devido(data, datetime(2026, 12, 19, 22, 20), "22:45", "07:00") is None
+    assert sono.lembrete_devido({**sono.DEFAULT}, datetime(2026, 12, 19, 22, 20), "22:45", "07:00") is None
+
+
+def test_servico_um_aviso_por_noite(monkeypatch):
+    from core import watchers
+    from skills import tempo_de_tela
+
+    agora = datetime.now()
+    alvo_dt = agora.replace(second=0, microsecond=0)
+    safe_io.write_json(sono._PATH, {"lembrete": True})
+    monkeypatch.setattr(sono, "acordar_em", lambda a, p: ("07:00", "teste"))
+    monkeypatch.setattr(sono, "horario_alvo", lambda a, h: (alvo_dt.replace(minute=(alvo_dt.minute + 10) % 60)
+                                                           if alvo_dt.minute < 50 else alvo_dt).strftime("%H:%M"))
+    monkeypatch.setattr(tempo_de_tela, "idle_seconds", lambda: 0.0)
+    falas = []
+
+    async def deliver(kind, text):
+        falas.append(text)
+
+    async def sleep(_s):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(watchers, "deliver_alert", deliver)
+    monkeypatch.setattr(sono.asyncio, "sleep", sleep)
+    for _ in range(2):
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(sono.lembrete_dormir())
+    assert len(falas) == 1 and falas[0].startswith("Senhor, para acordar às 7h")
