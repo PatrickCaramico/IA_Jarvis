@@ -761,6 +761,9 @@ Nada pessoal: a tela continua bloqueada.
 - **Remédios e pausas (V9.6.3):** cartão "REMÉDIOS DE HOJE" ("08:00 · Losartana" à esquerda; "tomado ✓", "pendente" ou
   "mais tarde" à direita). Lembrete curto e sem julgamento ("Senhor, hora do remédio: losartana. Quando tomar, diga
   \"já tomei\"."); a pausa é sugestão, não ordem ("Que tal 5 minutos de pausa?").
+- **Assinaturas (V9.6.3):** cartão "ASSINATURAS" por ordem de renovação ("Netflix" à esquerda; "R$ 55/mês · renova
+  dia 12" à direita), fonte com o total por mês. O aviso lembra que dá tempo de cancelar, sem empurrar ("Se não usa
+  mais, dá tempo de cancelar").
 - **Rotinas:** "vou dormir" e "estou saindo" (Dormir, Saindo de casa) respondem como protocolos; a fala junta
   despertador, compromisso e clima de amanhã, ou o clima agora e a lista de compras.
 - **Digital no app:** no bloqueio do app, "👆 ENTRAR COM A DIGITAL" vira o botão principal (o "🔑 ENTRAR COM PIN"

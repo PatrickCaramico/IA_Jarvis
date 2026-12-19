@@ -333,6 +333,19 @@ Lembretes (serviço `lembretes_remedios`, a cada minuto): na hora da dose (vale 
 dormindo) e mais um 30 min depois, se não marcou. Dado de saúde: só neste PC (`data/remedios.json`); com a central
 bloqueada, o aviso diz só que há um aviso. Sem diagnóstico.
 
+### Assinaturas (V9.6.3, skill `assinaturas`)
+
+Só organização: o JARVIS não cancela nada.
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Assino Netflix, 55 reais, renova dia 12" / "minha assinatura do Spotify é 21,90 todo dia 5" / "assino Prime, 119 reais por ano, renova 10 de março" (`assinatura_cadastrar`) | Anota valor e dia da renovação (mensal ou anual). |
+| "A Netflix aumentou para 59,90" (`assinatura_aumento`) | Troca o valor, guarda o anterior e diz quanto subiu. |
+| "Quais assinaturas eu tenho?" / "quanto eu gasto com assinaturas?" (`assinaturas_consultar`) | Total por mês (anuais divididas por 12) e a próxima renovação; cartão ASSINATURAS. |
+| "Cancelei a Netflix" (`assinatura_cancelei`, crítica) | Pergunta antes e tira da lista; diz quanto economiza por mês. |
+
+Aviso (serviço `avisos_assinaturas`): 3 dias antes de renovar, das 9h às 21h, uma vez por renovação.
+
 ### No celular (V6.0)
 
 | Onde | O que faz |

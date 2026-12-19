@@ -77,6 +77,7 @@ _WRITABLE_SKILLS = (
     ("skills.entregas", "_PATH", "entregas.json"),  # V9.6.3
     ("skills.despensa", "_PATH", "despensa.json"),  # V9.6.3
     ("skills.remedios", "_PATH", "remedios.json"),  # V9.6.3
+    ("skills.assinaturas", "_PATH", "assinaturas.json"),  # V9.6.3
     ("skills.system_guard", "_PATH", "vigia_sistema.json"),
     ("skills.context_autopilot", "_PATH", "piloto_agenda.json"),
     ("skills.deep_brief", "_PATH", "dossies.json"),
