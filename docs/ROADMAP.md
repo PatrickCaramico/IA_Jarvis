@@ -28,6 +28,9 @@ Regras gerais para todos: comandos por voz em português, confirmação antes de
 - Agrupa por setor (hortifruti, frios, limpeza…), quantidades, listas por loja, itens recorrentes com sugestão quando estão acabando.
 - Sincroniza com celular para usar no mercado, com modo offline e marcar comprado com um toque.
 - MVP: lista por voz + celular. Depois: preço/promoção só dos itens da lista.
+- **Feito (V9.6.3, 18/12):** setores, quantidade, "o que falta comprar?", "o que está acabando?" pelo histórico de
+  compras e chips "Acabando?" no painel (`modules/shopping.py`, `components/ShoppingList.jsx`). Ficaram para depois:
+  listas por loja, modo offline no celular e preço/promoção.
 
 ### 3. Despensa e validade
 - Comandos: “guardei leite, vence dia 20”, “o que vence essa semana?”, “o que dá pra cozinhar com o que tem?”.

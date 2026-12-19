@@ -389,7 +389,8 @@ class ShoppingPatch(BaseModel):
 async def shopping_list() -> dict:
     from modules import shopping
 
-    return {"items": shopping.list_items()}
+    # V9.6.3: "acabando" = o que o senhor compra com frequência e já passou do ritmo (a tela oferece com um toque)
+    return {"items": shopping.list_items(), "acabando": await asyncio.to_thread(shopping.acabando)}
 
 
 @router.post("/api/shopping")
@@ -398,7 +399,7 @@ async def shopping_add(req: ShoppingAdd) -> dict:
 
     added = shopping.add(shopping._split(req.texto))  # noqa: SLF001
     await shopping.announce()
-    return {"added": added, "items": shopping.list_items()}
+    return {"added": added, "items": shopping.list_items(), "acabando": shopping.acabando()}
 
 
 @router.patch("/api/shopping/{item_id}")

@@ -157,8 +157,15 @@ O "bom dia" lê os temas de **Configurações › Geral › NOTÍCIAS DO BRIEFIN
 | "Tira o pão da lista" | Remove. |
 | "O que tem na lista de compras?" | Lê o que falta comprar. |
 | "Limpa a lista de compras" / "limpa a lista inteira" | Apaga o que já foi comprado (ou tudo). |
+| "Coloca 2 litros de leite na lista" / "1kg de carne" / "meia dúzia de ovos" (V9.6.3) | Guarda a quantidade à parte do item; repetir o item só troca a quantidade. |
+| "O que falta comprar?" (V9.6.3) | Lê a lista; com mais de 4 itens, por setor, na ordem do mercado. Lembra também até 2 itens que devem estar acabando. |
+| "O que está acabando?" / "sugere compras" (V9.6.3) | Itens comprados pelo menos 3 vezes cujo intervalo médio já passou desde a última compra. |
 
 A lista aparece no painel LISTA DE COMPRAS (no celular, logo abaixo da conversa), com caixinhas para marcar no mercado.
+V9.6.3: cada item ganha um setor (Hortifruti, Padaria, Frios e laticínios, Carnes e ovos, Mercearia, Bebidas,
+Congelados, Limpeza, Higiene, Pet ou Outros, por um dicionário simples, sem IA) e o painel agrupa por setor, com a
+quantidade num selo ao lado. Cada "comprei" (por voz ou pela caixinha) entra em `data/compras_historico.json`, e o
+painel mostra "Acabando? ＋ café" para pôr de volta com um toque.
 
 ### Rotinas em 1 comando (V6.0)
 

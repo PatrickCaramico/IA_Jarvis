@@ -739,6 +739,10 @@ Nada pessoal: a tela continua bloqueada.
 - **Lista de compras:** painel "LISTA DE COMPRAS" (rótulo com 🛒): campo "Adicionar (ex.: "leite, pão e ovos")"
   com botão ＋, itens com caixinha turquesa (22 px no celular), comprados riscados e apagados embaixo, ✕ que
   fica vermelho no hover e o chip tracejado "Limpar comprados (N)". No celular vem logo depois da conversa.
+  V9.6.3: os itens vêm agrupados por setor, com o nome do setor em turquesa, caixa alta e espaçado (0,66 rem),
+  na ordem do mercado, e "Comprados" por último; a quantidade fica num selo arredondado ao lado do item; embaixo,
+  "Acabando?" com chips "＋ café" (contorno turquesa) que põem o item de volta com um toque. Na voz, com mais de 4
+  itens a lista é lida por setor ("Hortifruti: banana. Limpeza: detergente.").
 - **Rotinas:** "vou dormir" e "estou saindo" (Dormir, Saindo de casa) respondem como protocolos; a fala junta
   despertador, compromisso e clima de amanhã, ou o clima agora e a lista de compras.
 - **Digital no app:** no bloqueio do app, "👆 ENTRAR COM A DIGITAL" vira o botão principal (o "🔑 ENTRAR COM PIN"
