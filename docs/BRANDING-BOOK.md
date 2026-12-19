@@ -771,6 +771,10 @@ Nada pessoal: a tela continua bloqueada.
   JARVIS lembra da meta." e, quando há, uma linha discreta "1 distração · 2 avisos guardados". O toque de distração
   lembra a meta e o tempo, sem bronca ("Isso pode esperar."), uma vez por episódio. O resumo do fim diz o tempo, as
   distrações e lê até 3 avisos guardados.
+- **Estúdio do canal (V9.6.3):** cartão "ESTÚDIO · IDEIAS DE VÍDEO" com a etapa em maiúsculas à esquerda (EDITADO,
+  GRAVADO, IDEIA) e o título à direita, o mais adiantado primeiro; "ESTÚDIO · TÍTULOS" e "CHECKLIST DE PUBLICAÇÃO".
+  Ao entrar no estúdio, o JARVIS fala uma vez e se cala ("Em alguns segundos eu fico em silêncio"), para não aparecer
+  na gravação.
 - **Rotinas:** "vou dormir" e "estou saindo" (Dormir, Saindo de casa) respondem como protocolos; a fala junta
   despertador, compromisso e clima de amanhã, ou o clima agora e a lista de compras.
 - **Digital no app:** no bloqueio do app, "👆 ENTRAR COM A DIGITAL" vira o botão principal (o "🔑 ENTRAR COM PIN"
