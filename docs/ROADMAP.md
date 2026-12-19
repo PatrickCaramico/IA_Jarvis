@@ -36,6 +36,8 @@ Regras gerais para todos: comandos por voz em português, confirmação antes de
 - Comandos: “guardei leite, vence dia 20”, “o que vence essa semana?”, “o que dá pra cozinhar com o que tem?”.
 - Aviso 2 dias e no dia do vencimento; lista do que está acabando alimenta a lista de compras.
 - MVP: cadastro por voz + avisos. Depois: leitura de código de barras pelo celular.
+- **Feito (V9.6.3, 18/12):** `skills/despensa.py` (guardar com validade, consultar, usei/acabou → lista de compras,
+  o que cozinhar, avisos 2 dias antes e no dia). Ficou para depois: código de barras pelo celular.
 
 ### 4. Cozinha mão-na-massa
 - Timers múltiplos nomeados por voz, conversão de medidas, receita passo a passo com “próximo passo”, substituição de ingrediente e lista de compras a partir da receita.

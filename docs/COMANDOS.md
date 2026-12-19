@@ -296,6 +296,18 @@ a memória proativa já oferece o lembrete. "Anota que o aniversário da minha m
 Sem cadastro, o JARVIS não consulta o status sozinho: o site dos Correios pede captcha e o serviço do app só atende o
 app, e ele não burla isso. Lembra (serviço `lembretes_entregas`) das encomendas a caminho há 15 e 30 dias, das 9h às 21h.
 
+### Despensa e validade (V9.6.3, skill `despensa`)
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Guardei leite, vence dia 20" / "comprei 2 iogurtes que vencem 22/12" / "o queijo vence amanhã" (`despensa_guardar`) | Anota com a validade (dia N, dd/mm, "3 de janeiro", amanhã, "daqui a 5 dias", "semana que vem"). |
+| "O que vence essa semana?" / "…hoje" / "…esse mês" / "o que tem na despensa?" (`despensa_consultar`) | Lê o que vence no período (padrão: 7 dias) ou tudo; cartão DESPENSA. |
+| "Usei o queijo" / "joguei fora o leite" / "acabou o leite" (`despensa_tirar`) | Tira da despensa; "acabou" também põe na lista de compras. Só vale para item anotado. |
+| "O que dá pra cozinhar com o que tem?" (`despensa_cozinhar`) | A IA sugere 2 pratos simples, usando primeiro o que vence antes. |
+
+Avisos (serviço `avisos_despensa`): 2 dias antes e no dia, numa frase só, das 9h às 21h, uma vez cada. "A conta de luz
+vence dia 10" continua com as contas.
+
 ### No celular (V6.0)
 
 | Onde | O que faz |
