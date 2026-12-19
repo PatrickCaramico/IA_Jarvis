@@ -51,6 +51,7 @@ export const GROUPS = {
   saindo_chegando: { label: "Saindo e chegando", icon: "🚪", order: 32 }, // V9.6.2: tô saindo / cheguei
   contas: { label: "Contas sem susto", icon: "🧾", order: 33 }, // V9.6.3: vencimentos, "paguei" e parcelas
   aniversarios: { label: "Aniversários", icon: "🎂", order: 34 }, // V9.6.3: avisos e mensagem de parabéns
+  entregas: { label: "Entregas", icon: "📦", order: 35 }, // V9.6.3: código dos Correios e rastreio oficial
   biblioteca_pdf: { label: "Biblioteca de PDFs", icon: "📚", order: 67 }, // V9.6.2
   habilidades: { label: "Central", icon: "⚡", order: 80 },
   abrir_programa: { label: "Segurança", icon: "🔐", order: 90 },
