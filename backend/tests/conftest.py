@@ -80,6 +80,7 @@ _WRITABLE_SKILLS = (
     ("skills.assinaturas", "_PATH", "assinaturas.json"),  # V9.6.3
     ("skills.sono", "_PATH", "sono.json"),  # V9.6.3
     ("skills.foco", "_PATH", "foco.json"),  # V9.6.3
+    ("skills.estudio", "_PATH", "estudio.json"),  # V9.6.3
     ("skills.system_guard", "_PATH", "vigia_sistema.json"),
     ("skills.context_autopilot", "_PATH", "piloto_agenda.json"),
     ("skills.deep_brief", "_PATH", "dossies.json"),

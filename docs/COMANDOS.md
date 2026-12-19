@@ -373,6 +373,20 @@ Durante a concentração:
 - **Distrações:** YouTube, Instagram, TikTok, Twitter, Facebook, Netflix, Twitch, Reddit e jogos contam. Se uma delas ficar mais de 1 min na frente, ele dá um toque gentil, um por vez: "Senhor, o foco agora é relatório. Faltam 18 minutos. Isso pode esperar."
 - **No fim:** um resumo com o tempo, as distrações e os avisos guardados, que voltam para a tela. Parar antes ("para o modo foco") também devolve os avisos.
 
+### Modo Criador/Estúdio (V9.6.3, skill `estudio`)
+
+Para o canal. O JARVIS não publica nada.
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Modo estúdio" / "vou gravar um vídeo" (`estudio_entrar`) | Pausa o Spotify, começa o Modo Foco "gravação" (90 min, avisos não urgentes guardados), abre o OBS se estiver instalado e, 8 s depois de falar, liga o modo silencioso. |
+| "Terminei de gravar" / "sai do modo estúdio" (`estudio_sair`) | Volta o silêncio como estava, encerra o foco e lê os avisos guardados. |
+| "Ideia de vídeo: tier list dos jogos de 2026" / "anota uma ideia de vídeo sobre o setup novo" (`estudio_ideia`) | Banco de ideias de vídeo, separado do 💡 bloco de ideias ("anota uma ideia: ..." continua lá). |
+| "Quais são minhas ideias de vídeo?" / "qual o próximo vídeo?" (`estudio_ideias`) | Lista o que está em andamento e o mais adiantado; cartão ESTÚDIO · IDEIAS DE VÍDEO. |
+| "Gravei o vídeo da tier list" / "o vídeo do setup está editado" / "publiquei o vídeo da tier list" (`estudio_etapa`) | Etapas: ideia → roteiro → gravado → editado → publicado. |
+| "Títulos para o vídeo da tier list" (`estudio_titulos`) | A IA sugere 5 títulos, a descrição e as tags; copia tudo. |
+| "Checklist de publicação" (`estudio_checklist`) | Miniatura, título, descrição, capítulos, tags, legenda, tela final e comentário fixado. |
+
 ### No celular (V6.0)
 
 | Onde | O que faz |

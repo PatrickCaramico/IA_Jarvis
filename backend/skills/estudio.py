@@ -1,0 +1,434 @@
+"""Modo Criador/Estúdio (V9.6.3, item 4 do roadmap de 17/12, pela proposta aceita pelo usuário).
+
+Para o canal do senhor:
+- "modo estúdio" / "vou gravar um vídeo": pausa o Spotify, começa o Modo Foco na gravação (os avisos não urgentes
+  esperam), abre o OBS se estiver instalado e, depois de falar, liga o modo silencioso para o JARVIS não entrar na
+  gravação. "Sai do modo estúdio" / "terminei de gravar" desfaz tudo e lê os avisos guardados.
+- Banco de ideias de vídeo com etapas (ideia -> roteiro -> gravado -> editado -> publicado):
+  "ideia de vídeo: tier list dos jogos de 2026", "quais são minhas ideias de vídeo?", "gravei o vídeo da tier list",
+  "publiquei o vídeo da tier list", "o vídeo da tier list está editado".
+- "títulos para o vídeo da tier list": a IA sugere 5 títulos, a descrição e as tags; copia tudo.
+- "checklist de publicação": o que conferir antes de publicar.
+Dados em data/estudio.json. Nada é publicado pelo JARVIS.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import re
+import subprocess
+import time
+from pathlib import Path
+from typing import Optional
+
+from config import settings
+from core import safe_io
+from core.skills import Permission, SkillContext, SkillResult, skill
+
+log = logging.getLogger("jarvis.skills.estudio")
+_PATH = settings.DATA_DIR / "estudio.json"
+ETAPAS = ["ideia", "roteiro", "gravado", "editado", "publicado"]
+MAX_IDEIAS = 60
+FOCO_MIN = 90
+SILENCIO_DEPOIS_S = 8
+OBS_PATHS = [Path(r"C:\Program Files\obs-studio\bin\64bit\obs64.exe"),
+             Path(r"C:\Program Files (x86)\obs-studio\bin\64bit\obs64.exe")]
+CHECKLIST = [
+    ("Miniatura", "rosto ou objeto grande, até 3 palavras, legível no celular"),
+    ("Título", "até 60 caracteres, com a palavra que o público procura"),
+    ("Descrição", "2 primeiras linhas contam o vídeo; links depois"),
+    ("Capítulos", "00:00 na primeira linha, um por assunto"),
+    ("Tags e hashtags", "3 hashtags no máximo"),
+    ("Legenda", "confira a automática antes de publicar"),
+    ("Tela final e cards", "aponte para o próximo vídeo"),
+    ("Comentário fixado", "uma pergunta para puxar conversa"),
+]
+
+
+def _norm(text: str) -> str:
+    from modules.quick_replies import _norm as n
+
+    return n(text or "")
+
+
+# ------------------------------------------------------------------ dados
+def _load() -> dict:
+    try:
+        data = safe_io.read_json(_PATH)
+    except FileNotFoundError:
+        data = {}
+    except (OSError, ValueError):
+        log.exception("Estúdio: não consegui ler %s", _PATH.name)
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data["ideias"] = [i for i in (data.get("ideias") or []) if isinstance(i, dict) and i.get("titulo")]
+    data.setdefault("ativo", False)
+    data.setdefault("silencio_antes", False)
+    return data
+
+
+def _save(data: dict) -> None:
+    safe_io.write_json(_PATH, data)
+
+
+def _find(data: dict, nome: str) -> Optional[dict]:
+    want = re.sub(r"^(?:o\s+|a\s+|do\s+|da\s+|de\s+|sobre\s+|video\s+)+", "", _norm(nome)).strip()
+    if not want:
+        return None
+    vivos = [i for i in data["ideias"] if i.get("etapa") != "publicado"] + \
+            [i for i in data["ideias"] if i.get("etapa") == "publicado"]
+    for i in vivos:
+        if _norm(i["titulo"]) == want:
+            return i
+    hits = [i for i in vivos if want in _norm(i["titulo"])]
+    if hits:
+        return hits[0]
+    palavras = set(want.split()) - {"de", "do", "da", "o", "a", "e", "dos", "das"}
+    melhores = [(len(palavras & set(_norm(i["titulo"]).split())), i) for i in vivos]
+    melhores = [x for x in melhores if x[0] >= max(1, len(palavras) // 2)]
+    return max(melhores, key=lambda x: x[0])[1] if melhores else None
+
+
+def _com_acento(nome_norm: str, original: str) -> str:
+    alvo = nome_norm.split()
+    toks = re.findall(r"[\wÀ-ÿ]+", original or "")
+    for i in range(len(toks)):
+        if alvo and [_norm(t) for t in toks[i:i + len(alvo)]] == alvo:
+            return " ".join(toks[i:i + len(alvo)])
+    return nome_norm
+
+
+# ------------------------------------------------------------------ modo estúdio
+def _obs_aberto() -> bool:
+    try:
+        import psutil
+
+        return any((p.info.get("name") or "").lower() == "obs64.exe" for p in psutil.process_iter(["name"]))
+    except Exception:  # noqa: BLE001
+        log.exception("Estúdio: não consegui ver se o OBS está aberto")
+        return False
+
+
+def abrir_obs() -> str:
+    """'aberto' (já estava), 'abrindo', 'sem' (não instalado) ou 'erro'."""
+    if os.name != "nt":
+        return "sem"
+    exe = next((p for p in OBS_PATHS if p.exists()), None)
+    if not exe:
+        return "sem"
+    if _obs_aberto():
+        return "aberto"
+    try:
+        # o OBS precisa abrir na própria pasta (procura os arquivos dele ali)
+        subprocess.Popen([str(exe)], cwd=str(exe.parent), creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+        return "abrindo"
+    except OSError:
+        log.exception("Estúdio: o OBS não abriu")
+        return "erro"
+
+
+async def _silenciar_depois() -> None:
+    from modules import prefs
+
+    await asyncio.sleep(SILENCIO_DEPOIS_S)
+    if (await asyncio.to_thread(_load)).get("ativo"):
+        await asyncio.to_thread(prefs.set_silent_mode, True)
+
+
+_ENTRAR = (r"^(?:jarvis\s+)?(?:(?:liga|ativa|entra\s+no|inicia)\s+(?:o\s+)?modo\s+(?:estudio|criador|gravacao)|"
+           r"modo\s+(?:estudio|criador)|vou\s+gravar\s+(?:um\s+)?video(?:\s+agora)?|hora\s+de\s+gravar)$")
+
+
+@skill(
+    name="estudio_entrar",
+    title="entrar no modo estúdio",
+    description="Prepara o PC para gravar vídeo: pausa a música, segura os avisos, abre o OBS e silencia o JARVIS.",
+    permission=Permission.ACTION,
+    timeout=12,
+    triggers=[_ENTRAR],
+    examples=["modo estúdio", "vou gravar um vídeo"],
+)
+async def estudio_entrar(ctx: SkillContext) -> SkillResult:
+    from core import runtime
+    from modules import focus, prefs, spotify
+
+    data = await asyncio.to_thread(_load)
+    if not data["ativo"]:
+        data["silencio_antes"] = bool(prefs.is_silent_mode())
+    data["ativo"] = True
+    data["desde"] = time.time()
+    await asyncio.to_thread(_save, data)
+    try:
+        if spotify.connected():
+            await asyncio.to_thread(spotify.pause)
+    except Exception:  # noqa: BLE001
+        log.exception("Estúdio: a música não pausou")
+    if not focus.holding():
+        focus.start_focus(minutes=FOCO_MIN, tarefa="gravação")
+    obs = await asyncio.to_thread(abrir_obs)
+    runtime.track(_silenciar_depois())
+    partes = ["Estúdio pronto, senhor. Música pausada e avisos guardados."]
+    if obs == "abrindo":
+        partes.append("Abrindo o OBS.")
+    elif obs == "aberto":
+        partes.append("O OBS já está aberto.")
+    partes.append("Confira microfone, luz e a cena. Em alguns segundos eu fico em silêncio; para voltar, diga "
+                  "\"terminei de gravar\".")
+    return SkillResult(speech=" ".join(partes))
+
+
+_SAIR = (r"^(?:jarvis\s+)?(?:(?:sai|sair|saia|desliga|encerra)\s+(?:do\s+)?modo\s+(?:estudio|criador|gravacao)|"
+         r"terminei\s+de\s+gravar|acabei\s+de\s+gravar|fim\s+da\s+gravacao)$")
+
+
+@skill(
+    name="estudio_sair",
+    title="sair do modo estúdio",
+    description="Sai do modo estúdio: tira o silêncio, encerra o foco da gravação e lê os avisos guardados.",
+    permission=Permission.ACTION,
+    timeout=8,
+    triggers=[_SAIR],
+    examples=["terminei de gravar", "sai do modo estúdio"],
+)
+async def estudio_sair(ctx: SkillContext) -> SkillResult:
+    from modules import focus, prefs
+
+    data = await asyncio.to_thread(_load)
+    if not data["ativo"]:
+        return SkillResult(speech="O modo estúdio não está ligado, senhor.")
+    data["ativo"] = False
+    minutos = int((time.time() - float(data.get("desde") or time.time())) // 60)
+    await asyncio.to_thread(_save, data)
+    await asyncio.to_thread(prefs.set_silent_mode, bool(data.get("silencio_antes")))
+    extra = ""
+    if focus.session.active and focus.session.tarefa == "gravação":
+        extra = focus.stop_focus().replace("Modo Foco cancelado e som desligado.", "").strip()
+    tempo = f" Foram {minutos} minutos de estúdio." if minutos >= 1 else ""
+    return SkillResult(speech=f"Fim da gravação, senhor.{tempo} Quando quiser, diga \"gravei o vídeo de\" e o nome, "
+                              f"que eu marco no banco de ideias. {extra}".strip())
+
+
+# ------------------------------------------------------------------ ideias de vídeo
+_IDEIA = re.compile(r"^(?:jarvis\s+)?(?:(?:anota|anote|salva|guarda|registra)\s+(?:uma\s+|essa\s+)?|nova\s+|tive\s+uma\s+)?"
+                    r"ideia\s+(?:de|pra|para)\s+(?:um\s+)?video\s*[:,-]?\s+(?:sobre\s+)?(?P<titulo>.{3,80})$")
+
+
+def _parse_ideia(norm: str, original: str) -> Optional[dict]:
+    m = _IDEIA.match(norm)
+    if not m:
+        return None
+    return {"titulo": _com_acento(m.group("titulo").strip(), original)}
+
+
+@skill(
+    name="estudio_ideia",
+    title="anotar ideia de vídeo",
+    description="Guarda uma ideia de vídeo para o canal no banco de ideias do estúdio.",
+    permission=Permission.ACTION,
+    timeout=5,
+    parse=_parse_ideia,
+    params={"type": "object", "properties": {"titulo": {"type": "string", "maxLength": 80}}, "required": ["titulo"]},
+    examples=["ideia de vídeo: tier list dos jogos de 2026", "anota uma ideia de vídeo sobre o setup novo"],
+)
+def estudio_ideia(ctx: SkillContext, titulo: str) -> SkillResult:
+    data = _load()
+    if _find(data, titulo) and _norm(_find(data, titulo)["titulo"]) == _norm(titulo):
+        return SkillResult(speech=f"Essa ideia já está no banco, senhor: {titulo}.")
+    if len(data["ideias"]) >= MAX_IDEIAS:
+        return SkillResult(ok=False, speech="O banco de ideias está cheio, senhor. Marque alguns vídeos como publicados.")
+    titulo = titulo[:1].upper() + titulo[1:]
+    data["ideias"].append({"titulo": titulo, "etapa": "ideia", "criado": time.strftime("%Y-%m-%d")})
+    _save(data)
+    n = sum(1 for i in data["ideias"] if i["etapa"] != "publicado")
+    total = "É a primeira do banco." if n == 1 else f"Agora são {n} no banco."
+    return SkillResult(speech=f"Ideia de vídeo anotada, senhor: {titulo}. {total}", cards=[_card(data)])
+
+
+def _card(data: dict) -> dict:
+    vivos = [i for i in data["ideias"] if i["etapa"] != "publicado"]
+    vivos.sort(key=lambda i: -ETAPAS.index(i["etapa"]))
+    rows = [{"label": i["etapa"].upper(), "value": i["titulo"]} for i in vivos[:12]]
+    pub = sum(1 for i in data["ideias"] if i["etapa"] == "publicado")
+    return {"type": "skill", "data": {"tag": "ESTÚDIO · IDEIAS DE VÍDEO", "source": f"{len(vivos)} em andamento · {pub} publicados",
+                                      "rows": rows or [{"label": "", "value": "Nenhuma ideia em andamento."}]}}
+
+
+@skill(
+    name="estudio_ideias",
+    title="ver as ideias de vídeo",
+    description="Lista as ideias de vídeo do canal e em que etapa cada uma está.",
+    permission=Permission.READ,
+    timeout=5,
+    triggers=[r"^(?:jarvis\s+)?(?:quais\s+(?:sao\s+)?)?(?:as\s+)?minhas\s+ideias\s+de\s+videos?$",
+              r"^(?:jarvis\s+)?(?:meus\s+videos|banco\s+de\s+ideias(?:\s+de\s+videos?)?|ideias\s+de\s+videos?|"
+              r"o\s+que\s+(?:eu\s+)?tenho\s+pra\s+gravar|qual\s+(?:o\s+)?proximo\s+video)$"],
+    examples=["quais são minhas ideias de vídeo?", "qual o próximo vídeo?"],
+)
+def estudio_ideias(ctx: SkillContext) -> SkillResult:
+    data = _load()
+    vivos = [i for i in data["ideias"] if i["etapa"] != "publicado"]
+    if not vivos:
+        return SkillResult(speech="O banco de ideias de vídeo está vazio, senhor. Diga, por exemplo: "
+                                  "\"ideia de vídeo: tier list dos jogos\".", cards=[_card(data)])
+    adiantado = max(vivos, key=lambda i: ETAPAS.index(i["etapa"]))
+    prox = f" O mais adiantado é {adiantado['titulo']}, {adiantado['etapa']}." if adiantado["etapa"] != "ideia" else ""
+    nomes = ", ".join(i["titulo"] for i in vivos[:4])
+    return SkillResult(speech=f"São {len(vivos)} vídeos em andamento, senhor: {nomes}{'...' if len(vivos) > 4 else ''}.{prox}",
+                       cards=[_card(data)])
+
+
+_ETAPA_VERBO = {"roteirizei": "roteiro", "escrevi o roteiro": "roteiro", "gravei": "gravado", "editei": "editado",
+                "publiquei": "publicado", "postei": "publicado", "subi": "publicado"}
+
+
+def _parse_etapa(norm: str, original: str) -> Optional[dict]:
+    verbos = "|".join(sorted(_ETAPA_VERBO, key=len, reverse=True))
+    m = re.match(rf"^(?:jarvis\s+)?(?:ja\s+)?(?P<verbo>{verbos})\s+(?:o\s+)?video\s+(?:d[oae]s?\s+|sobre\s+(?:o\s+|a\s+)?)?(?P<nome>.+)$", norm)
+    if m:
+        etapa = _ETAPA_VERBO[m.group("verbo")]
+    else:
+        m = re.match(r"^(?:jarvis\s+)?o\s+video\s+(?:d[oae]s?\s+|sobre\s+(?:o\s+|a\s+)?)?(?P<nome>.+?)\s+(?:esta|ta|foi)\s+"
+                     r"(?P<etapa>roteirizado|gravado|editado|publicado|postado)$", norm)
+        if not m:
+            return None
+        etapa = {"roteirizado": "roteiro", "postado": "publicado"}.get(m.group("etapa"), m.group("etapa"))
+    if not _find(_load(), m.group("nome")):
+        return None
+    return {"nome": m.group("nome"), "etapa": etapa}
+
+
+@skill(
+    name="estudio_etapa",
+    title="avançar a etapa de um vídeo",
+    description="Marca em que etapa está um vídeo do banco de ideias: roteiro, gravado, editado ou publicado.",
+    permission=Permission.ACTION,
+    timeout=5,
+    parse=_parse_etapa,
+    params={"type": "object", "properties": {"nome": {"type": "string"}, "etapa": {"type": "string", "enum": ETAPAS}},
+            "required": ["nome", "etapa"]},
+    examples=["gravei o vídeo da tier list", "o vídeo do setup está editado", "publiquei o vídeo da tier list"],
+)
+def estudio_etapa(ctx: SkillContext, nome: str, etapa: str) -> SkillResult:
+    data = _load()
+    i = _find(data, nome)
+    if not i:
+        return SkillResult(ok=False, speech="Não achei esse vídeo no banco de ideias, senhor.")
+    i["etapa"] = etapa
+    i[etapa] = time.strftime("%Y-%m-%d")
+    _save(data)
+    if etapa == "publicado":
+        fala = f"Parabéns, senhor: {i['titulo']} publicado."
+    else:
+        prox = ETAPAS[ETAPAS.index(etapa) + 1]
+        fala = f"Anotado, senhor: {i['titulo']} está {etapa}. Próxima etapa: {prox}."
+        if etapa == "editado":
+            fala += " Antes de publicar, peça o \"checklist de publicação\"."
+    return SkillResult(speech=fala, cards=[_card(data)])
+
+
+@skill(
+    name="estudio_checklist",
+    title="checklist de publicação",
+    description="Mostra o que conferir antes de publicar um vídeo (miniatura, título, descrição, capítulos...).",
+    permission=Permission.READ,
+    timeout=3,
+    triggers=[r"^(?:jarvis\s+)?(?:o\s+)?checklist\s+(?:de|da|pra|para)\s+(?:publicacao|publicar)(?:\s+do\s+video)?$",
+              r"^(?:jarvis\s+)?o\s+que\s+(?:eu\s+)?(?:confiro|conferir|checo)\s+antes\s+de\s+publicar(?:\s+o\s+video)?$"],
+    examples=["checklist de publicação", "o que eu confiro antes de publicar?"],
+)
+def estudio_checklist(ctx: SkillContext) -> SkillResult:
+    card = {"type": "skill", "data": {"tag": "CHECKLIST DE PUBLICAÇÃO", "source": f"{len(CHECKLIST)} itens",
+                                      "rows": [{"label": n, "value": v} for n, v in CHECKLIST]}}
+    return SkillResult(speech="Antes de publicar, senhor: miniatura legível no celular, título com a palavra que o "
+                              "público procura, descrição e capítulos, legenda conferida, tela final e um comentário "
+                              "fixado. Deixei a lista na tela.", cards=[card])
+
+
+# ------------------------------------------------------------------ títulos e descrição
+_TIT = re.compile(r"^(?:jarvis\s+)?(?:me\s+(?:da|de|sugere|sugira)\s+|sugere\s+|sugira\s+|gera\s+|cria\s+)?(?:uns\s+|alguns\s+)?"
+                  r"titulos?\s+(?:e\s+descricao\s+)?(?:para|pra|pro|do|de)\s+(?:o\s+|um\s+)?video\s+(?:d[oae]s?\s+|sobre\s+(?:o\s+|a\s+)?)?"
+                  r"(?P<tema>.{3,80})$")
+
+
+def _parse_titulos(norm: str, original: str) -> Optional[dict]:
+    m = _TIT.match(norm)
+    if not m:
+        return None
+    tema = m.group("tema").strip()
+    i = _find(_load(), tema)
+    return {"tema": i["titulo"] if i else _com_acento(tema, original)}
+
+
+def titulos_prompt(tema: str) -> str:
+    return (f"Sou criador de conteúdo no YouTube (canal de games, em português do Brasil). Vídeo sobre: {tema}. "
+            "Responda só neste formato, sem markdown:\nTÍTULOS:\n1. ...\n2. ...\n3. ...\n4. ...\n5. ...\n"
+            "DESCRIÇÃO: duas frases que contam o vídeo e convidam a assistir.\nTAGS: tag1, tag2, ... (até 10)\n"
+            "Títulos com até 60 caracteres, sem caixa alta exagerada e sem prometer o que o vídeo não tem.")
+
+
+def titulos_partes(texto: str) -> tuple[list[str], str, str]:
+    titulos, desc, tags, parte = [], "", "", ""
+    for linha in (texto or "").replace("*", "").splitlines():
+        lin = linha.strip(" -•\t")
+        if not lin:
+            continue
+        low = _norm(lin)
+        if low.startswith("titulos"):
+            parte = "t"
+            continue
+        if low.startswith("descricao"):
+            desc = lin.split(":", 1)[1].strip() if ":" in lin else ""
+            parte = "d"
+            continue
+        if low.startswith("tags"):
+            tags = lin.split(":", 1)[1].strip() if ":" in lin else ""
+            parte = ""
+            continue
+        m = re.match(r"^\d{1,2}[.)-]\s*(.+)$", lin)
+        if m and parte == "t":
+            titulos.append(m.group(1).strip().strip('"'))
+        elif parte == "d":
+            desc = f"{desc} {lin}".strip()
+    return titulos[:5], desc[:500], tags[:300]
+
+
+@skill(
+    name="estudio_titulos",
+    title="sugerir títulos de vídeo",
+    description="A IA sugere 5 títulos, a descrição e as tags de um vídeo do canal; copia tudo.",
+    permission=Permission.READ,
+    timeout=45,
+    parse=_parse_titulos,
+    params={"type": "object", "properties": {"tema": {"type": "string", "maxLength": 80}}, "required": ["tema"]},
+    llm=False,  # a IA leva alguns segundos: só pela frase direta
+    examples=["títulos para o vídeo da tier list", "me dá títulos pro vídeo sobre o setup novo"],
+)
+def estudio_titulos(ctx: SkillContext, tema: str) -> SkillResult:
+    from services import llm_orchestrator as llm
+    from skills.clipboard_ai import write_clipboard
+
+    try:
+        texto = llm.ask_text(titulos_prompt(tema), max_tokens=500)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Estúdio: a IA não sugeriu os títulos")
+        return SkillResult(ok=False, speech=llm.friendly_error(exc))
+    titulos, desc, tags = titulos_partes(texto)
+    if not titulos:
+        return SkillResult(ok=False, speech="A inteligência artificial não devolveu os títulos desta vez, senhor. "
+                                            "Tente de novo.")
+    pronto = "\n".join(f"{n}. {t}" for n, t in enumerate(titulos, 1))
+    if desc:
+        pronto += f"\n\nDescrição: {desc}"
+    if tags:
+        pronto += f"\n\nTags: {tags}"
+    copiado = write_clipboard(pronto)
+    rows = [{"label": f"Título {n}", "value": t} for n, t in enumerate(titulos, 1)]
+    if desc:
+        rows.append({"label": "Descrição", "value": desc})
+    if tags:
+        rows.append({"label": "Tags", "value": tags})
+    fim = " Já está tudo na área de transferência." if copiado else " Ficou na tela para o senhor copiar."
+    return SkillResult(speech=f"{len(titulos)} títulos prontos, senhor. O primeiro: {titulos[0]}.{fim}",
+                       cards=[{"type": "skill", "data": {"tag": "ESTÚDIO · TÍTULOS", "source": tema, "rows": rows}}])
