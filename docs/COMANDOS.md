@@ -308,6 +308,17 @@ app, e ele não burla isso. Lembra (serviço `lembretes_entregas`) das encomenda
 Avisos (serviço `avisos_despensa`): 2 dias antes e no dia, numa frase só, das 9h às 21h, uma vez cada. "A conta de luz
 vence dia 10" continua com as contas.
 
+### Cozinha (V9.6.3, skill `cozinha`)
+
+Timers com nome ("timer de 10 minutos pro arroz", "quanto falta pro arroz?") e conversão de volume ("2 xícaras em ml")
+já existiam. Novos:
+
+| Exemplo | O que faz |
+| --- | --- |
+| "2 xícaras de farinha em gramas" / "quantas gramas tem 1 xícara de açúcar" / "100 gramas de manteiga em colheres de sopa" (`cozinha_converter`) | Converte xícara, colher de sopa, colher de chá e copo em gramas (e o contrário) para farinha, açúcar, manteiga, arroz, aveia, chocolate em pó, fubá, polvilho, óleo, mel e outros. Medida caseira, aproximada. |
+| "Me ensina a receita de bolo de cenoura" / "modo receita de strogonoff" / "vamos cozinhar arroz" (`receita_comecar`) | A IA monta a receita (ingredientes e até 10 passos) e o JARVIS lê o primeiro passo; cartão RECEITA com o passo atual marcado. |
+| "Próximo passo" / "próximo" / "pronto" / "repete" / "passo anterior" / "quais os ingredientes?" / "termina a receita" (`receita_navegar`) | Só com receita em andamento (sem ela, "próximo" segue para a música). Passo com tempo sugere o timer. |
+
 ### No celular (V6.0)
 
 | Onde | O que faz |

@@ -42,6 +42,9 @@ Regras gerais para todos: comandos por voz em português, confirmação antes de
 ### 4. Cozinha mão-na-massa
 - Timers múltiplos nomeados por voz, conversão de medidas, receita passo a passo com “próximo passo”, substituição de ingrediente e lista de compras a partir da receita.
 - MVP: timers nomeados + conversão. Depois: modo receita guiado.
+- **Feito (V9.6.3, 18/12):** timers com nome e conversão de volume já existiam; `skills/cozinha.py` trouxe a conversão
+  por ingrediente e o modo receita guiado. Ficaram para depois: substituição de ingrediente e lista de compras a partir
+  da receita.
 
 ### 5. Entregas e encomendas
 - Cadastrar código de rastreio por voz/texto ou detectar em e-mail autorizado; avisar mudanças importantes (“saiu para entrega”, “entregue”).
