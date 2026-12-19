@@ -54,6 +54,7 @@ export const GROUPS = {
   entregas: { label: "Entregas", icon: "📦", order: 35 }, // V9.6.3: código dos Correios e rastreio oficial
   despensa: { label: "Despensa", icon: "🥫", order: 36 }, // V9.6.3: validade, "acabou" e o que cozinhar
   cozinha: { label: "Cozinha", icon: "🍳", order: 37 }, // V9.6.3: medidas por ingrediente e receita guiada
+  remedios: { label: "Remédios e pausas", icon: "💊", order: 38 }, // V9.6.3: "já tomei" e pausas de tela
   biblioteca_pdf: { label: "Biblioteca de PDFs", icon: "📚", order: 67 }, // V9.6.2
   habilidades: { label: "Central", icon: "⚡", order: 80 },
   abrir_programa: { label: "Segurança", icon: "🔐", order: 90 },

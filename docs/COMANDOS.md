@@ -319,6 +319,20 @@ já existiam. Novos:
 | "Me ensina a receita de bolo de cenoura" / "modo receita de strogonoff" / "vamos cozinhar arroz" (`receita_comecar`) | A IA monta a receita (ingredientes e até 10 passos) e o JARVIS lê o primeiro passo; cartão RECEITA com o passo atual marcado. |
 | "Próximo passo" / "próximo" / "pronto" / "repete" / "passo anterior" / "quais os ingredientes?" / "termina a receita" (`receita_navegar`) | Só com receita em andamento (sem ela, "próximo" segue para a música). Passo com tempo sugere o timer. |
 
+### Remédios e pausas (V9.6.3, skill `remedios`)
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Tomo losartana todo dia às 8h" / "me lembra de tomar vitamina D todo dia às 9 e às 21" (`remedio_cadastrar`) | Anota o remédio com os horários (precisa de "todo dia"; sem isso, vira lembrete comum). |
+| "Já tomei" / "já tomei a losartana" (`remedio_tomei`) | Marca a dose ainda não tomada mais perto de agora (até 4 h antes ou depois). "Tomei água" continua com a hidratação. |
+| "Já tomei a losartana hoje?" / "quais remédios eu tomo?" (`remedio_consultar`) | Diz o que falta marcar até agora, ou a lista; cartão REMÉDIOS DE HOJE. |
+| "Para de lembrar da losartana" (`remedio_parar`, crítica) | Pergunta antes. |
+| "Liga as pausas de tela" / "desliga as pausas" (`pausas_tela`) | Depois de 50 min seguidos no PC (sem parar mais que 5 min), sugere 5 minutos de pausa; uma vez por bloco. Começa desligado. |
+
+Lembretes (serviço `lembretes_remedios`, a cada minuto): na hora da dose (vale até 20 min depois, se o PC estava
+dormindo) e mais um 30 min depois, se não marcou. Dado de saúde: só neste PC (`data/remedios.json`); com a central
+bloqueada, o aviso diz só que há um aviso. Sem diagnóstico.
+
 ### No celular (V6.0)
 
 | Onde | O que faz |

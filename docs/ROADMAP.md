@@ -66,6 +66,8 @@ Regras gerais para todos: comandos por voz em português, confirmação antes de
 - Água (já existe), pausas de tela, alongamento guiado curto, remédios com confirmação “já tomei” e histórico.
 - Diário rápido de humor/energia por voz em 10 segundos; retrospectiva mostra padrões.
 - MVP: remédios + pausas. Depois: metas e gráficos.
+- **Feito (V9.6.3, 19/12):** `skills/remedios.py` (remédios com horários, lembrete na hora e 30 min depois, "já tomei",
+  consulta; pausas de tela opcionais). Ficaram para depois: alongamento guiado, diário de humor e gráficos.
 
 ### 8. Consulta preparada
 - Antes: reunir sintomas/anotações que Patrick ditou, perguntas e exames guardados; lembrete com o que levar.
