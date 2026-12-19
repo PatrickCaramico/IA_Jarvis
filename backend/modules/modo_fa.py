@@ -95,8 +95,10 @@ def sombria(rng: Optional[random.Random] = None) -> str:
 
 
 # V9.6.3: quanto a voz desce com o modo ligado (velocidade multiplicada e tom em Hz somado ao do estilo escolhido)
-VOZ_SOMBRIA_VELOCIDADE = 0.9
-VOZ_SOMBRIA_TOM_HZ = -10
+# Primeiro foi 0,9 e -10 Hz: no PC do senhor (voz Antonio, estilo natural) ficou em -13 Hz e 14% mais lenta e a voz
+# soou "estranha", meio robótica. Agora desce pouco: -5 Hz e 9% mais lenta no estilo natural; o medo fica nas frases.
+VOZ_SOMBRIA_VELOCIDADE = 0.95
+VOZ_SOMBRIA_TOM_HZ = -2
 
 
 def voice_shift(all_prefs: Optional[dict]) -> Optional[tuple[float, int]]:
