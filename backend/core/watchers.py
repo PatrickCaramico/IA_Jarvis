@@ -263,6 +263,9 @@ async def triggers_watcher_loop() -> None:
             await asyncio.sleep(60)
 
 
+FOCO_URGENTES = {"remedio", "vigia", "cpu_high", "foco"}  # V9.6.3: passam mesmo no Modo Foco
+
+
 async def deliver_alert(kind: str, text: str) -> None:
     """Entrega um aviso: registro, tela, celular e voz (fora do modo silencioso e do horário de silêncio).
 
@@ -273,6 +276,12 @@ async def deliver_alert(kind: str, text: str) -> None:
     if locked:
         hold(kind, text)
     await asyncio.to_thread(event_log.add, "trigger", kind, text)
+    # V9.6.3: no Modo Foco, o aviso que não é urgente espera o fim da concentração (modules/focus.py)
+    from modules import focus
+
+    if not locked and kind not in FOCO_URGENTES and focus.holding():
+        focus.hold(kind, text)
+        return
     await runtime.manager.broadcast({"type": "alert", "text": shown, "trigger": kind})
     runtime.notify("trigger", "Aviso do JARVIS", text)
     if not prefs.is_silent_mode() and not triggers.is_quiet(datetime.now(triggers.SP_TZ)):

@@ -57,6 +57,7 @@ export const GROUPS = {
   remedios: { label: "Remédios e pausas", icon: "💊", order: 38 }, // V9.6.3: "já tomei" e pausas de tela
   assinaturas: { label: "Assinaturas", icon: "🔁", order: 39 }, // V9.6.3: total por mês, aumento e aviso de renovação
   sono: { label: "Sono", icon: "🌙", order: 40 }, // V9.6.3: horário-alvo, lembrete e registro ao acordar
+  foco: { label: "Modo Foco", icon: "🎯", order: 41 }, // V9.6.3: guardião da atenção
   biblioteca_pdf: { label: "Biblioteca de PDFs", icon: "📚", order: 67 }, // V9.6.2
   habilidades: { label: "Central", icon: "⚡", order: 80 },
   abrir_programa: { label: "Segurança", icon: "🔐", order: 90 },

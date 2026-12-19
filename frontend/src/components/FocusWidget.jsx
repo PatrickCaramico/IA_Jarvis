@@ -15,6 +15,9 @@ export default function FocusWidget({ api, onSend }) {
     remaining_seconds: 1500,
     focus_duration: 1500,
     break_duration: 300,
+    tarefa: "",
+    distracoes: 0,
+    guardados: 0,
   });
 
   const [soundMode, setSoundMode] = useState("none"); // "none" (Mudo por padrão) | "white" | "brown" | "binaural"
@@ -37,7 +40,12 @@ export default function FocusWidget({ api, onSend }) {
           remaining_seconds: data.remaining_seconds,
           focus_duration: data.focus_duration,
           break_duration: data.break_duration,
+          // V9.6.3: guardião da atenção (tarefa, distrações e avisos guardados)
+          tarefa: data.tarefa || "",
+          distracoes: data.distracoes || 0,
+          guardados: data.guardados || 0,
         }));
+        if (data.active && data.tarefa) setCurrentGoal((g) => g || data.tarefa);
       }
     } catch {
       /* ignora erro se offline */
@@ -118,7 +126,8 @@ export default function FocusWidget({ api, onSend }) {
     try {
       await api("/api/focus/start", {
         method: "POST",
-        body: JSON.stringify({ minutes, break_minutes: 5 }),
+        // V9.6.3: a meta (🎯) vira a tarefa do guardião: ele lembra dela se algo distrair
+        body: JSON.stringify({ minutes, break_minutes: 5, tarefa: isBreak ? "" : currentGoal.trim() }),
       });
     } catch {
       /* se offline, timer local continuará normalmente */
@@ -207,11 +216,17 @@ export default function FocusWidget({ api, onSend }) {
 
         <p className="text-[11px] text-cyan-300/80 tracking-wider">
           {status.phase === "work"
-            ? "Mantenha o foco absoluto. Notificações e distrações bloqueadas."
+            ? "Avisos não urgentes guardados até o fim. Se algo distrair, o JARVIS lembra da meta."
             : status.phase === "break"
             ? "Hora de relaxar os olhos, beber água e respirar."
             : "Selecione o tempo de foco desejado para iniciar:"}
         </p>
+        {status.phase === "work" && (status.distracoes > 0 || status.guardados > 0) && (
+          <p className="focus-guard text-[10px] text-cyan-300/60 tracking-wider mt-1">
+            {status.distracoes === 1 ? "1 distração" : `${status.distracoes} distrações`} ·{" "}
+            {status.guardados === 1 ? "1 aviso guardado" : `${status.guardados} avisos guardados`}
+          </p>
+        )}
       </div>
 
       {/* Controles de Tempo (Início rápido) */}
