@@ -87,7 +87,7 @@ import { applyScanStage } from "./utils/faceScanStage.js";
 import { recheckCloseMs } from "./utils/webcamMe.js"; // V9.6.2
 import { wakeListeningUntil } from "./utils/micMode.js"; // V9.6.2: "Jarvis" ouvido pelo ouvido do PC
 import { canReloadCentral, watchNewBuild } from "./utils/newBuild.js"; // V9.6.2: central pega a versão nova sozinha
-import { nextCheckIn, shouldLeaveDesk } from "./utils/deskToCentral.js"; // V9.6.2: Desk da abertura vira central
+import { nextCheckIn, opensInDesk, shouldLeaveDesk } from "./utils/deskToCentral.js"; // V9.6.2: Desk da abertura vira central
 
 // Carregados sob demanda (otimização 4.2: pacote inicial menor)
 // V7: telas e janelas que nem sempre aparecem também saem do pacote inicial
@@ -534,13 +534,7 @@ export default function App() {
     const t = setTimeout(() => setWakeUntil(0), Math.max(0, wakeUntil - Date.now()));
     return () => clearTimeout(t);
   }, [wakeUntil]);
-  const [deskMode, setDeskMode] = useState(() => {
-    try {
-      return new URLSearchParams(window.location.search).get("desk") === "1" || localStorage.getItem("jarvis.desk") === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [deskMode, setDeskMode] = useState(opensInDesk); // V9.6.3: abre sempre na central (utils/deskToCentral.js)
   useEffect(() => {
     const onToggle = (e) => setDeskMode((cur) => {
       const next = typeof e.detail === "boolean" ? e.detail : !cur;

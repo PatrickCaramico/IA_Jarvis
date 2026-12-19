@@ -18,3 +18,10 @@ export function nextCheckIn({ openedAt, lastInputAt = 0, now }) {
   const byIdle = lastInputAt + DESK_IDLE_MS - now;
   return Math.max(1_000, byOpen, byIdle);
 }
+
+// V9.6.3 (18/12): o senhor pediu que o JARVIS abra SEMPRE na central. Antes o app do Windows abria com ?desk=1 e o
+// navegador lembrava o último Desk (localStorage "jarvis.desk"); a central só chegava depois de 3 minutos. Agora a
+// abertura é sempre na central; o Desk continua a um toque (menu, Ctrl+K ou a tecla de atalho).
+export function opensInDesk() {
+  return false;
+}

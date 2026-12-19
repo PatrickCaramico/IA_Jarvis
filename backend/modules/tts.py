@@ -173,17 +173,39 @@ def combine_rate(base: str, speed: float) -> str:
 
 def voice_params() -> tuple[str, str, str]:
     """(voz, velocidade, tom) do estilo escolhido nas preferências."""
+    all_prefs: dict = {}
     try:
         from modules import prefs
 
-        style = VOICE_STYLES.get(prefs._load().get("voice_style") or "natural") or VOICE_STYLES["natural"]
+        all_prefs = prefs._load()
+        style = VOICE_STYLES.get(all_prefs.get("voice_style") or "natural") or VOICE_STYLES["natural"]
     except Exception:  # noqa: BLE001
         style = VOICE_STYLES["natural"]
     rate = style["rate"] or settings.TTS_RATE
+    pitch = style["pitch"]
     speed = _speed_var.get()
+    # V9.6.3: Modo Fã ligado = voz mais grave e lenta (o "tom ameaçador" do tema Doomsday)
+    try:
+        from modules import modo_fa
+
+        shift = modo_fa.voice_shift(all_prefs)
+    except Exception:  # noqa: BLE001
+        log.exception("voz sombria do Modo Fã")
+        shift = None
+    if shift:
+        speed = speed * shift[0]
+        pitch = combine_pitch(pitch, shift[1])
     if speed != 1.0:
         rate = combine_rate(rate, speed)
-    return (style["voice"] or settings.TTS_VOICE, rate, style["pitch"])
+    return (style["voice"] or settings.TTS_VOICE, rate, pitch)
+
+
+def combine_pitch(base: str, delta_hz: int) -> str:
+    """"-3Hz" com -10 vira "-13Hz" (limitado a ±40 Hz, para a voz não ficar caricata)."""
+    m = re.fullmatch(r"\s*([+-]?\d+)\s*Hz\s*", str(base or "+0Hz"))
+    hz = int(m.group(1)) if m else 0
+    total = max(-40, min(40, hz + int(delta_hz)))
+    return f"{total:+d}Hz"
 
 
 def _cache_key(text: str, volume: str) -> str:

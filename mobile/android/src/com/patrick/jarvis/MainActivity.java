@@ -466,11 +466,15 @@ public class MainActivity extends Activity {
                 boolean onCloud = cur != null && CLOUD_HOST.equals(cur.getHost());
                 boolean onPc = cur != null && isHttp(currentUrl) && !onCloud;
                 if (ok) {
-                    if (!onPc || mainFrameFailed) {
+                    String now = prefs.getString(KEY_URL, saved); // V9.6.3: pode ter vindo um endereço novo
+                    Uri curPc = onPc ? cur : null;
+                    Uri nowUri = Uri.parse(now);
+                    boolean moved = curPc != null && nowUri.getHost() != null && !nowUri.getHost().equals(curPc.getHost());
+                    if (!onPc || mainFrameFailed || moved) {
                         stopCloud();
                         offlineScreen = false;
                         retryAttempt = 0;
-                        web.loadUrl(saved);
+                        web.loadUrl(now);
                     }
                 } else if (!onCloud) {
                     openCloud(web);
@@ -523,7 +527,25 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {
             }
         }
-        return false;
+        return findMovedPc();
+    }
+
+    // V9.6.3: o PC trocou de endereço na Wi-Fi (o roteador muda): procura de novo, no máximo a cada 90 s
+    private static final long FIND_EVERY_MS = 90_000;
+    private volatile long lastFind = 0;
+
+    private boolean findMovedPc() {
+        Uri saved = savedUri();
+        long now = System.currentTimeMillis();
+        if (saved == null || now - lastFind < FIND_EVERY_MS) return false;
+        lastFind = now;
+        String host = PcFinder.find(this, saved);
+        if (host == null) return false;
+        String fresh = PcFinder.withHost(saved, host);
+        prefs.edit().putString(KEY_URL, fresh).apply();
+        android.util.Log.i("JARVIS", "PC achado no endereço novo " + host);
+        runOnUiThread(() -> Toast.makeText(this, "JARVIS encontrado no novo endereço do PC (" + host + ").", Toast.LENGTH_LONG).show());
+        return frontAnswers(Uri.parse(fresh));
     }
 
     /**

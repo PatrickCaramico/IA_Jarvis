@@ -622,6 +622,7 @@ const CONTROL_SECTIONS = [
       { icon: "💼", label: "FOCO", sub: "Vol 30% · brilho 85%", cmd: "modo trabalho" },
       { icon: "⚡", label: "NORMAL", sub: "Volume e brilho padrão", cmd: "modo normal" },
       { id: "fan", icon: "⚽", label: "TORCEDOR", tone: "emerald" },
+      { id: "modofa", icon: "◈", label: "MODO FÃ", tone: "emerald", wide: true }, // V9.6.3: liga e desliga o Modo Fã pela central
       { icon: "🛡️", label: "SENTINELA", sub: "Bloqueia a central e fica ouvindo \"Jarvis\"", cmd: "modo sentinela", tone: "amber", wide: true },
     ],
   },
@@ -694,6 +695,7 @@ function HudControlsMenu({
   onOpenSettings,
   onCommand,
   fanModeEnabled = false,
+  modoFaOn = false, // V9.6.3
   api,
   placement = "down", // V6.5.5: "up" = abre para cima (rodapé do celular)
   onLock = null, // V6.5.12: BLOQUEAR (mesmo do botão do topo)
@@ -741,6 +743,10 @@ function HudControlsMenu({
     switch (item.id) {
       case "fan":
         if (onCommand) onCommand(fanModeEnabled ? "desativar modo torcedor" : "ativar modo torcedor");
+        setOpen(false);
+        break;
+      case "modofa": // V9.6.3: pela voz, para ele falar a frase do tema ao ligar e ao desligar
+        if (onCommand) onCommand(modoFaOn ? "desliga o modo fã" : "liga o modo fã");
         setOpen(false);
         break;
       case "news":
@@ -854,6 +860,9 @@ function HudControlsMenu({
     if (item.id === "fan") {
       return { label: fanModeEnabled ? "TORCEDOR · ATIVO" : "TORCEDOR", sub: fanModeEnabled ? "Desativar modo clube" : "Palmeiras", on: fanModeEnabled };
     }
+    if (item.id === "modofa") {
+      return { label: modoFaOn ? "MODO FÃ · ATIVO" : "MODO FÃ", sub: modoFaOn ? "Desligar a missão" : "Contagem da missão", on: modoFaOn };
+    }
     if (item.id === "silent") {
       return { label: "SILENCIOSO", sub: silent === null ? "…" : silent ? "Ligado · toque p/ falar" : "Desligado", on: Boolean(silent) };
     }
@@ -944,7 +953,7 @@ function HudControlsMenu({
                       );
                     }
                     const d = describe(item);
-                    const toggle = item.id === "silent" || item.id === "zen" || item.id === "fan";
+                    const toggle = item.id === "silent" || item.id === "zen" || item.id === "fan" || item.id === "modofa";
                     return (
                       <button
                         key={item.label}
@@ -1221,6 +1230,7 @@ export default function HudLayout({
             onOpenSettings={onOpenSettings}
             onCommand={onCommand}
             fanModeEnabled={fanModeEnabled}
+            modoFaOn={Boolean(modoFa?.ativo) && !modoFa?.assistido}
             api={api}
             onLock={onExit}
           />

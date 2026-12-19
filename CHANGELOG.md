@@ -2,6 +2,24 @@
 
 Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
+## 9.6.3 — 18 de dezembro de 2026
+
+**🎬 Modo Fã**
+- **Tom de tirano:** frases de ameaça ("Ajoelhe-se. O fim já tem data marcada.") e **voz sombria**, mais grave e mais lenta enquanto o modo está ligado (Configurações › Modo Fã).
+- No bloqueio, a contagem virou uma placa de ferro acima das runas (antes as runas cobriam as legendas).
+- Botão **◈ MODO FÃ** nos Controles da central (Modos de ambiente) para ligar e desligar.
+- Com o aviso de sair 1 hora antes, "hora de sair" e "falta 1 hora" viram um aviso só. Antes o "leve o ingresso" se perdia.
+- O relógio da missão cabe na tela do celular.
+
+**🖥️ Central**
+- O JARVIS abre sempre na central, não mais no Modo Desk.
+
+**📱 App do celular**
+- Quando o PC muda de endereço na Wi-Fi de casa, o app procura o JARVIS sozinho e guarda o endereço novo. Antes ele passava a achar que o JARVIS estava desligado. Os avisos do celular também procuram o PC.
+
+**🧪 Testes**
+- O teste de tempo do chat não depende mais do relógio (falhava no CI quando a máquina estava ocupada).
+
 ## 9.6.2 — 17 de dezembro de 2026
 
 **🎬 Modo Fã: Vingadores: Doomsday**
