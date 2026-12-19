@@ -1195,6 +1195,8 @@ No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` 
 - **Pós-sessão (V9.6.3):** "já assisti" encerra a missão e pergunta a nota; a central mostra por 24 h o cartão
   "◈ MISSÃO CUMPRIDA" com a nota grande em Orbitron, dez blocos verdes e o que o senhor achou entre aspas, em itálico.
   As reações à nota seguem o tirano: "Uma nota digna do trono", "O ferro aprova", "Até o Destino lamenta".
+  A cena favorita fica guardada ("fica só entre nós") e nunca entra no roteiro do canal; o roteiro sem spoiler vem
+  num cartão "ROTEIRO DO CANAL · SEM SPOILER" em quatro linhas (título, gancho, meio, fechamento).
 - **No código:** `backend/modules/modo_fa.py`, `backend/skills/modo_fa.py`, `frontend/src/utils/modoFa.js`,
   `components/ModoFaClock.jsx`, `components/settings/ModoFaSettings.jsx`, `modo-fa.css`.
 

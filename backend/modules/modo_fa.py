@@ -56,6 +56,7 @@ DEFAULT: dict[str, Any] = {
     "assistido_em": "",
     "nota": None,
     "impressao": "",
+    "cena": "",              # V9.6.3: a cena favorita (fica só aqui e na memória; nunca vai para o roteiro)
 }
 
 # (id, segundos antes da sessão, janela em que ainda vale avisar)
@@ -193,6 +194,9 @@ def validate(value: Any) -> tuple[Optional[str], Optional[dict]]:
     if not isinstance(st.get("impressao"), str) or not isinstance(st.get("assistido_em"), str):
         return "modo_fa.impressao e modo_fa.assistido_em devem ser textos.", None
     st["impressao"] = " ".join(st["impressao"].split())[:IMPRESSAO_MAX]
+    if not isinstance(st.get("cena"), str):
+        return "modo_fa.cena deve ser um texto.", None
+    st["cena"] = " ".join(st["cena"].split())[:IMPRESSAO_MAX]
     if st["ativo"] and not st["inicio"]:
         st["inicio"] = datetime.now().strftime("%Y-%m-%dT%H:%M")
     return None, {k: v for k, v in st.items() if k in DEFAULT}
@@ -418,7 +422,64 @@ def lembranca(st: dict) -> str:
         texto += f" Nota do senhor: {st['nota']} de 10."
     if st.get("impressao"):
         texto += f" O que achou: {st['impressao']}"
+    if st.get("cena"):
+        texto += f" Cena favorita: {st['cena']}"
     return texto
+
+
+def parse_cena(norm: str, original: str, st: dict, now: Optional[datetime] = None) -> Optional[str]:
+    """V9.6.3: "minha cena favorita foi quando…" (até 2 dias depois do "já assisti")."""
+    ha = _assistido_ha(st, now)
+    if ha is None or not timedelta(0) <= ha <= NOTA_JANELA:
+        return None
+    rx = r"^(?:jarvis[,\s]+)?(?:a\s+)?(?:minha\s+)?cena\s+favorita\s*(?:foi|e|é|:)?\s+(?P<c>.{3,})$"
+    if not re.match(rx, norm):
+        return None
+    m = re.match(rx, " ".join((original or "").split()), flags=re.I)
+    texto = (m.group("c") if m else re.match(rx, norm).group("c")).strip(" .")
+    return texto[:IMPRESSAO_MAX] or None
+
+
+# V9.6.3: roteiro curto para o canal de gameplays do senhor, SEM spoiler. A cena favorita não entra no pedido à
+# IA (ela não tem como saber o que é spoiler); entram o título, a nota e a impressão, que o senhor disse em voz alta.
+ROTEIRO_PARTES = ("TÍTULO", "GANCHO", "MEIO", "FECHAMENTO")
+
+
+def roteiro_prompt(st: dict) -> str:
+    titulo = st.get("titulo") or TITULO_PADRAO
+    if st.get("assistido"):
+        situacao = "O criador do canal acabou de assistir ao filme no cinema."
+        if st.get("nota") is not None:
+            situacao += f" A nota dele: {st['nota']} de 10."
+        if st.get("impressao"):
+            situacao += f" O que ele disse: \"{st['impressao']}\"."
+        objetivo = "um vídeo curto de reação, sem spoiler, para quem ainda não viu"
+    else:
+        situacao = "O criador do canal ainda vai assistir ao filme."
+        objetivo = "um vídeo curto de expectativa (hype) antes da sessão"
+    return (
+        f"Escreva o roteiro de {objetivo} sobre o filme \"{titulo}\" para um canal de gameplays do YouTube "
+        "(Shorts de 45 a 60 segundos, fala em primeira pessoa, português do Brasil, tom animado e um pouco sombrio). "
+        f"{situacao}\n"
+        "Regras: NENHUM spoiler (nada de enredo além do trailer, mortes, reviravoltas, participações surpresa ou "
+        "final). Não invente fatos sobre o filme; fale de sensações e da experiência no cinema. "
+        "Responda só com 4 linhas, exatamente neste formato, sem markdown:\n"
+        "TÍTULO: (até 60 caracteres)\nGANCHO: (1 frase para os 3 primeiros segundos)\n"
+        "MEIO: (3 a 4 frases)\nFECHAMENTO: (1 frase com chamada para comentar)"
+    )
+
+
+def roteiro_partes(texto: str) -> list[tuple[str, str]]:
+    """Separa a resposta da IA nas 4 partes (o que faltar fica de fora; sem nenhuma, o texto inteiro vira "ROTEIRO")."""
+    partes = []
+    for linha in (texto or "").replace("*", "").splitlines():
+        m = re.match(r"^\s*(T[ÍI]TULO|GANCHO|MEIO|FECHAMENTO)\s*:\s*(.+)$", linha.strip(), flags=re.I)
+        if m:
+            nome = m.group(1).upper().replace("TITULO", "TÍTULO")
+            partes.append((nome, m.group(2).strip()))
+    if not partes and (texto or "").strip():
+        partes = [("ROTEIRO", " ".join(texto.split()))]
+    return partes
 
 
 # ------------------------------------------------------------------ V9.6.3: escudo anti-spoiler

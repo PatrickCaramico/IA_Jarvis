@@ -255,6 +255,8 @@ def card_pos(st: dict) -> dict:
         rows.append({"label": "Nota", "value": f"{st['nota']}/10"})
     if st.get("impressao"):
         rows.append({"label": "O que achou", "value": st["impressao"]})
+    if st.get("cena"):
+        rows.append({"label": "Cena favorita", "value": st["cena"]})
     return {"type": "skill", "data": {"tag": "MISSÃO CUMPRIDA", "source": st.get("titulo") or fa.TITULO_PADRAO,
                                       "rows": rows}}
 
@@ -327,6 +329,82 @@ async def modo_fa_impressao(ctx: SkillContext, impressao: str) -> SkillResult:
     await _remember(st)
     fim = " E a nota, de 0 a 10?" if st.get("nota") is None else ""
     return SkillResult(speech=f"Anotado, senhor. Fica registrado na memória da missão.{fim}", cards=[card_pos(st)])
+
+
+def _parse_cena(norm: str, original: str) -> Optional[dict]:
+    if "cena favorita" not in norm:
+        return None
+    texto = fa.parse_cena(norm, original, fa.get())
+    return None if texto is None else {"cena": texto}
+
+
+@skill(
+    name="modo_fa_cena",
+    title="guardar a cena favorita do filme",
+    description="Guarda a cena favorita do filme do Modo Fã (até 2 dias depois de assistir). Não vai para o roteiro.",
+    permission=Permission.ACTION,
+    timeout=5,
+    parse=_parse_cena,
+    params={"type": "object", "properties": {"cena": {"type": "string", "maxLength": 200}}, "required": ["cena"]},
+    llm=False,
+    examples=["minha cena favorita foi quando o vilão aparece"],
+)
+async def modo_fa_cena(ctx: SkillContext, cena: str) -> SkillResult:
+    """V9.6.3: pós-sessão. A cena fica no Modo Fã e na memória ("qual foi minha cena favorita do Doomsday?")."""
+    st = await asyncio.to_thread(fa.get)
+    st["cena"] = cena[: fa.IMPRESSAO_MAX]
+    st = await _save(st)
+    await _remember(st)
+    return SkillResult(speech="Cena favorita guardada, senhor. Fica só entre nós: ela não entra no roteiro do canal. "
+                              "Quer um roteiro sem spoiler? Diga \"gera o roteiro do filme pro canal\".",
+                       cards=[card_pos(st)])
+
+
+@skill(
+    name="modo_fa_roteiro",
+    title="gerar o roteiro do filme para o canal",
+    description="Escreve um roteiro curto, sem spoiler, sobre o filme do Modo Fã para um vídeo do canal de gameplays "
+                "(título, gancho, meio e fechamento) e copia para a área de transferência.",
+    permission=Permission.ACTION,
+    timeout=45,
+    triggers=[
+        r"^(?:jarvis\s+)?(?:(?:gera|gere|cria|crie|faz|faca|faça|escreve|escreva|monta|monte)\s+)?(?:um|o)?\s*roteiro"
+        r"(?:\s+sem\s+spoilers?)?\s+(?:d[oe]|sobre\s+o)\s+(?:filme|doomsday|vingadores)"
+        r"(?:\s+sem\s+spoilers?)?(?:\s+(?:pro|para\s+o)\s+(?:meu\s+)?canal)?(?:\s+sem\s+spoilers?)?$",
+        r"^(?:jarvis\s+)?(?:(?:gera|gere|cria|crie|faz|faca|escreve|escreva|monta|monte)\s+)?(?:um|o)?\s*roteiro"
+        r"(?:\s+sem\s+spoilers?)?\s+(?:pro|para\s+o)\s+(?:meu\s+)?canal(?:\s+sobre\s+o\s+filme)?(?:\s+sem\s+spoilers?)?$",
+    ],
+    llm=False,  # a IA leva alguns segundos: só pelo caminho rápido (frase direta)
+    examples=["gera o roteiro do filme pro canal", "roteiro sem spoiler para o canal"],
+)
+def modo_fa_roteiro(ctx: SkillContext) -> SkillResult:
+    """V9.6.3: pós-sessão (ou hype antes dela). Roda numa thread: a IA leva alguns segundos."""
+    from services import llm_orchestrator as llm
+    from skills.clipboard_ai import write_clipboard
+
+    st = fa.get()
+    try:
+        texto = llm.ask_text(fa.roteiro_prompt(st), max_tokens=600)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Modo Fã: a IA não escreveu o roteiro")
+        return SkillResult(ok=False, speech=llm.friendly_error(exc))
+    partes = fa.roteiro_partes(texto)
+    if not partes:
+        return SkillResult(ok=False, speech="A inteligência artificial não devolveu o roteiro desta vez, senhor. "
+                                            "Tente de novo.")
+    pronto = "\n".join(f"{nome}: {valor}" for nome, valor in partes)
+    copiado = write_clipboard(pronto)
+    try:
+        from modules import memory_index
+
+        memory_index.add("roteiro", pronto, f"Roteiro do canal · {st.get('titulo') or fa.TITULO_PADRAO}")
+    except Exception:  # noqa: BLE001
+        log.exception("Modo Fã: não guardei o roteiro na memória")
+    fim = " Já está na área de transferência." if copiado else " Ficou na tela para o senhor copiar."
+    return SkillResult(speech=f"Roteiro pronto, senhor, sem spoilers.{fim}",
+                       cards=[{"type": "skill", "data": {"tag": "ROTEIRO DO CANAL · SEM SPOILER",
+                                                         "source": st.get("titulo") or fa.TITULO_PADRAO,
+                                                         "rows": [{"label": n, "value": v[:600]} for n, v in partes]}}])
 
 
 @service("modo_fa_marcos")
