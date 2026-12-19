@@ -1184,7 +1184,7 @@ No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` 
 - **Tom de tirano (V9.6.3, 18/12):** o senhor achou o tom "sem ameaça". As frases passaram a falar como um tirano de
   ferro que já decidiu o destino de todos ("Ajoelhe-se. O fim já tem data marcada.", "O ferro não esquece. E o ferro
   não perdoa.", "Quando o relógio zerar, não haverá misericórdia."), e a **voz sombria** deixa o JARVIS mais grave
-  (−10 Hz) e 10% mais lento enquanto o modo está ligado (Configurações › Modo Fã › Voz sombria). Desligar: "O ferro
+  (−2 Hz) e 5% mais lento enquanto o modo está ligado (Configurações › Modo Fã › Voz sombria). Desligar: "O ferro
   recua. Por enquanto."
 - **Relógio visível no bloqueio (V9.6.3):** o anel de runas passava por cima das legendas DIAS/H/MIN/S. Agora a contagem
   fica numa placa de ferro com moldura dourada, acima das runas, com dígitos de 32 px.

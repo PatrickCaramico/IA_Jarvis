@@ -23,7 +23,7 @@ def test_voz_desce_com_o_modo_ligado(monkeypatch):
     assert (rate, pitch) == ("-4%", "-3Hz")
     monkeypatch.setattr(prefs, "_load", lambda: _prefs())
     voz2, rate2, pitch2 = tts.voice_params()
-    assert voz2 == voz and rate2 == "-14%" and pitch2 == "-13Hz"
+    assert voz2 == voz and rate2 == "-9%" and pitch2 == "-5Hz"  # suave: a de -13 Hz soava robótica
 
 
 def test_combine_pitch_limita():
