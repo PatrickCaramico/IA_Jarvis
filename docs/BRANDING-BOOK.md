@@ -755,6 +755,9 @@ Nada pessoal: a tela continua bloqueada.
 - **Despensa (V9.6.3):** cartão "DESPENSA" (item com a quantidade entre parênteses à esquerda; "hoje", "amanhã",
   "dia 22/12" ou "venceu" à direita, na ordem do vencimento). Avisos juntam os itens numa frase ("Senhor, vencem
   depois de amanhã: leite e queijo.").
+- **Cozinha (V9.6.3):** cartão "RECEITA · BOLO DE CENOURA" com a linha "Ingredientes" no topo e um passo por linha, o
+  atual marcado com "▸"; fonte "passo 2 de 5". A fala sempre diz o passo e como seguir ("Diga \"próximo passo\""), e
+  a conversão avisa que é medida caseira, aproximada.
 - **Rotinas:** "vou dormir" e "estou saindo" (Dormir, Saindo de casa) respondem como protocolos; a fala junta
   despertador, compromisso e clima de amanhã, ou o clima agora e a lista de compras.
 - **Digital no app:** no bloqueio do app, "👆 ENTRAR COM A DIGITAL" vira o botão principal (o "🔑 ENTRAR COM PIN"
