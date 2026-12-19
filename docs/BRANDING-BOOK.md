@@ -764,6 +764,9 @@ Nada pessoal: a tela continua bloqueada.
 - **Assinaturas (V9.6.3):** cartão "ASSINATURAS" por ordem de renovação ("Netflix" à esquerda; "R$ 55/mês · renova
   dia 12" à direita), fonte com o total por mês. O aviso lembra que dá tempo de cancelar, sem empurrar ("Se não usa
   mais, dá tempo de cancelar").
+- **Sono (V9.6.3):** cartão "SONO" com Deitar, Acordar (e o motivo) e Sono; nos registros, um dia por linha ("19/12 ·
+  bem · energia 4"). Tom sem julgamento: a tendência diz "os últimos dias estão mais cansados; vale tentar deitar um
+  pouco mais cedo", nunca uma bronca.
 - **Rotinas:** "vou dormir" e "estou saindo" (Dormir, Saindo de casa) respondem como protocolos; a fala junta
   despertador, compromisso e clima de amanhã, ou o clima agora e a lista de compras.
 - **Digital no app:** no bloqueio do app, "👆 ENTRAR COM A DIGITAL" vira o botão principal (o "🔑 ENTRAR COM PIN"

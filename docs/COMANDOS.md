@@ -346,6 +346,19 @@ Só organização: o JARVIS não cancela nada.
 
 Aviso (serviço `avisos_assinaturas`): 3 dias antes de renovar, das 9h às 21h, uma vez por renovação.
 
+### Sono (V9.6.3, skill `sono`)
+
+Sem diagnóstico e sem julgamento. O "boa noite guiado" é o protocolo que já existia: "vou dormir".
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Que horas devo dormir?" / "qual o horário ideal pra dormir hoje?" (`sono_horario`) | Hora de acordar = despertador de amanhã; sem ele, o primeiro compromisso menos 1h30 (se for antes da hora de costume); sem nada, a hora de costume. Desconta as horas de sono e 15 min para pegar no sono. Cartão SONO. |
+| "Quero dormir 7 horas por noite" / "eu costumo acordar às 7h" / "liga o lembrete de dormir" (`sono_config`) | Ajusta as horas (padrão 8), a hora de costume (padrão 7h) e o lembrete (começa desligado). |
+| "Dormi bem" / "dormi mal, energia 2" / "minha energia hoje é 4" (`sono_registro`) | Registro do dia: como dormiu e energia de 1 a 5. |
+| "Como foi meu sono essa semana?" / "como eu estou dormindo?" (`sono_semana`) | Últimos 7 registros: noites boas, energia média e se os últimos dias estão melhores ou mais cansados. |
+
+Lembrete (serviço `lembrete_dormir`): ligado, avisa 30 min antes do horário-alvo, só com o PC em uso e uma vez por noite.
+
 ### No celular (V6.0)
 
 | Onde | O que faz |

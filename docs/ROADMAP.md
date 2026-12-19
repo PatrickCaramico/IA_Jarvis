@@ -61,6 +61,8 @@ Regras gerais para todos: comandos por voz em português, confirmação antes de
 - Calcula horário-alvo de dormir pelo primeiro compromisso de amanhã; rotina de desacelerar (luz/HUD suave, música baixa, resumo do dia em 30s).
 - Registro simples ao acordar: dormiu bem? energia de 1 a 5. Tendência semanal sem julgamentos.
 - MVP: horário-alvo + boa noite guiado. Depois: integração com relógio/celular.
+- **Feito (V9.6.3, 19/12):** `skills/sono.py` (horário-alvo pelo despertador ou primeiro compromisso, lembrete opcional
+  30 min antes, registro "dormi bem, energia 4" e tendência da semana). O boa noite guiado é o protocolo "vou dormir".
 
 ### 7. Corpo em dia
 - Água (já existe), pausas de tela, alongamento guiado curto, remédios com confirmação “já tomei” e histórico.
