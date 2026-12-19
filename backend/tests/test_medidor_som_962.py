@@ -9,6 +9,8 @@ import time
 import types
 from concurrent.futures import ThreadPoolExecutor
 
+import os
+
 import pytest
 
 from modules import palavra_jarvis
@@ -36,6 +38,7 @@ def meter(monkeypatch):
         pool.shutdown(wait=True)
 
 
+@pytest.mark.skipif(os.name != "nt", reason="V9.6.3: só no Windows (caminhos C:/ e o medidor de som do Windows)")
 def test_meter_always_runs_on_one_thread_with_com_started(meter):
     with ThreadPoolExecutor(max_workers=8) as callers:
         results = list(callers.map(lambda _: palavra_jarvis._media_playing(), range(40)))  # noqa: SLF001

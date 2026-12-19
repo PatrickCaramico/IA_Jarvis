@@ -483,6 +483,7 @@ def test_rota_abrir_ao_entrar():
     access.reset_for_tests(access.LOCKED)
 
 
+@pytest.mark.skipif(os.name != "nt", reason="V9.6.3: só no Windows (caminhos C:/ e o medidor de som do Windows)")
 def test_comando_de_abrir_app_ou_central(tmp_path):
     ligar = _ligar()
     pyw = tmp_path / "pythonw.exe"
