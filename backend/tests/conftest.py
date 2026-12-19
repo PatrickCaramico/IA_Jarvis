@@ -75,6 +75,7 @@ _WRITABLE_SKILLS = (
     ("skills.contas", "_PATH", "contas.json"),  # V9.6.3
     ("skills.aniversarios", "_PATH", "aniversarios_avisos.json"),  # V9.6.3
     ("skills.entregas", "_PATH", "entregas.json"),  # V9.6.3
+    ("skills.despensa", "_PATH", "despensa.json"),  # V9.6.3
     ("skills.system_guard", "_PATH", "vigia_sistema.json"),
     ("skills.context_autopilot", "_PATH", "piloto_agenda.json"),
     ("skills.deep_brief", "_PATH", "dossies.json"),
