@@ -4,7 +4,7 @@ import VoiceButton from "./VoiceButton.jsx";
 import HudMissions, { useDeskProgress } from "./HudMissions.jsx";
 import { missionsTag } from "../utils/hudProgress.js";
 import CountdownWidget from "./CountdownWidget.jsx";
-import ModoFaClock from "./ModoFaClock.jsx";
+import ModoFaClock, { ModoFaDone } from "./ModoFaClock.jsx";
 import RuneRing from "./RuneRing.jsx";
 import { clearQueue, onSpeakingChange, speakHere, stopHere } from "../utils/speakHere.js";
 import { BACKEND_ON_THIS_PC, setVoiceHere, voiceHere } from "../utils/api.js";
@@ -1476,6 +1476,7 @@ export default function HudLayout({
             onToggleCheck={onModoFaPatch ? (k, v) => onModoFaPatch({ checklist: { ...(modoFa?.checklist || {}), [k]: v } }) : null}
             onOff={onModoFaPatch ? () => onModoFaPatch({ ativo: false }) : null} />
         )}
+        {!briefing && <ModoFaDone st={modoFa} /* V9.6.3: pós-sessão (missão cumprida, nota) */ />}
         {!briefing && !zenMode && api && <RemindersStrip api={api} /* V9.4.2: lembretes visíveis na central */ />}
         {!briefing && <div className="hl-quote"><MotivationWidget /></div>}
         {!briefing && !busy && <VoiceHints onSay={onCommand} />}

@@ -25,6 +25,7 @@ TITULO_PADRAO = "Vingadores: Doomsday"
 ESTREIA_PADRAO = "2026-12-17"  # estreia no Brasil (nos EUA, 18/12)
 SAIR_OPCOES = (0, 30, 45, 60, 90, 120)
 TEXTO_MAX = 60
+IMPRESSAO_MAX = 200
 
 CHECKLIST = (
     ("ingresso", "Ingresso"),
@@ -51,6 +52,10 @@ DEFAULT: dict[str, Any] = {
     "assistido": False,
     "voz_sombria": True,     # V9.6.3: voz mais grave e lenta enquanto o modo está ligado
     "escudo_spoiler": True,  # V9.6.3: esconde manchetes do filme até o senhor assistir
+    # V9.6.3: pós-sessão (quando o senhor disse "já assisti", a nota de 0 a 10 e o que achou)
+    "assistido_em": "",
+    "nota": None,
+    "impressao": "",
 }
 
 # (id, segundos antes da sessão, janela em que ainda vale avisar)
@@ -180,6 +185,12 @@ def validate(value: Any) -> tuple[Optional[str], Optional[dict]]:
     st["assistido"] = bool(st["assistido"])
     st["voz_sombria"] = bool(st["voz_sombria"])
     st["escudo_spoiler"] = bool(st["escudo_spoiler"])
+    nota = st.get("nota")
+    if nota is not None and (isinstance(nota, bool) or not isinstance(nota, int) or not 0 <= nota <= 10):
+        return "modo_fa.nota deve ser um número de 0 a 10.", None
+    if not isinstance(st.get("impressao"), str) or not isinstance(st.get("assistido_em"), str):
+        return "modo_fa.impressao e modo_fa.assistido_em devem ser textos.", None
+    st["impressao"] = " ".join(st["impressao"].split())[:IMPRESSAO_MAX]
     if st["ativo"] and not st["inicio"]:
         st["inicio"] = datetime.now().strftime("%Y-%m-%dT%H:%M")
     return None, {k: v for k, v in st.items() if k in DEFAULT}
@@ -302,6 +313,8 @@ def marco_texto(mid: str, st: dict) -> str:
         "1h": f"Senhor, falta 1 hora para a missão {titulo}. As runas estão acesas e não há mais volta. "
         "Nível de ameaça: crítico.",
         "agora": "Chegou a hora, senhor. Ajoelhem-se todos. Que comece o juízo final. Bom filme.",
+        "pos": f"Senhor, a missão {titulo} já terminou. O senhor sobreviveu? Quando quiser, diga "
+        "\"já assisti o filme\" e me dê uma nota de 0 a 10.",
     }
     return textos.get(mid, "")
 
@@ -319,8 +332,91 @@ def due_marcos(st: dict, now: Optional[datetime] = None) -> list[str]:
         candidatos = [m for m in _marcos(st) if m[0] in ("30d", "7d")]
     else:
         candidatos = _marcos(st)
-    return [mid for mid, antes, janela in candidatos
-            if mid not in feitos and antes - janela < s <= antes]
+    out = [mid for mid, antes, janela in candidatos
+           if mid not in feitos and antes - janela < s <= antes]
+    # V9.6.3: pós-sessão. 3 horas depois da sessão (o filme acabou), se o senhor ainda não disse "já assisti",
+    # o JARVIS pergunta como foi. Vale até 12 horas depois; depois disso não fala atrasado.
+    if st.get("sessao") and "pos" not in feitos and -POS_ATE_S < s <= -POS_DEPOIS_S:
+        out.append("pos")
+    return out
+
+
+POS_DEPOIS_S = 3 * 3600
+POS_ATE_S = 12 * 3600
+NOTA_JANELA = timedelta(hours=48)       # "nota 9" vale até 2 dias depois do "já assisti"
+NOTA_SOLTA_JANELA = timedelta(minutes=10)  # o número sozinho ("nove") só logo depois da pergunta
+_NUMEROS = {"zero": 0, "um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6,
+            "sete": 7, "oito": 8, "nove": 9, "dez": 10}
+_NUM = r"(?P<n>10|[0-9]|" + "|".join(sorted(_NUMEROS, key=len, reverse=True)) + r")"
+
+
+def _assistido_ha(st: dict, now: Optional[datetime] = None) -> Optional[timedelta]:
+    if not st.get("assistido") or not st.get("assistido_em"):
+        return None
+    try:
+        quando = datetime.strptime(st["assistido_em"][:16], "%Y-%m-%dT%H:%M")
+    except ValueError:
+        return None
+    return (now or datetime.now()) - quando
+
+
+def nota_pendente(st: dict, now: Optional[datetime] = None) -> bool:
+    ha = _assistido_ha(st, now)
+    return ha is not None and timedelta(0) <= ha <= NOTA_JANELA and st.get("nota") is None
+
+
+def parse_nota(norm: str, st: dict, now: Optional[datetime] = None) -> Optional[int]:
+    """ "nota 9", "dou nota nove pro filme", "o filme foi nota 8", ou só "9" logo depois da pergunta."""
+    ha = _assistido_ha(st, now)
+    if ha is None or not timedelta(0) <= ha <= NOTA_JANELA:
+        return None
+    norm = norm.strip()
+    m = re.fullmatch(r"(?:jarvis\s+)?(?:(?:eu\s+)?(?:dou|daria|vou\s+dar)\s+(?:uma\s+)?|(?:o\s+)?filme\s+(?:foi|e|merece)\s+"
+                     r"(?:uma\s+)?|minha\s+)?nota\s+" + _NUM + r"(?:\s+(?:pro|para\s+o|ao)\s+filme)?", norm)
+    if not m and st.get("nota") is None and ha <= NOTA_SOLTA_JANELA:
+        m = re.fullmatch(_NUM + r"(?:\s+de\s+10)?", norm)
+    if not m:
+        return None
+    raw = m.group("n")
+    return int(raw) if raw.isdigit() else _NUMEROS[raw]
+
+
+def nota_texto(nota: int) -> str:
+    if nota >= 9:
+        return "Uma nota digna do trono, senhor."
+    if nota >= 7:
+        return "O ferro aprova, senhor."
+    if nota >= 5:
+        return "Nem o tirano ficou satisfeito, senhor."
+    return "Até o Destino lamenta, senhor."
+
+
+def parse_impressao(norm: str, original: str, st: dict, now: Optional[datetime] = None) -> Optional[str]:
+    """ "achei o filme incrível", "o filme foi uma obra-prima": o que o senhor achou (até 2 dias depois)."""
+    ha = _assistido_ha(st, now)
+    if ha is None or not timedelta(0) <= ha <= NOTA_JANELA:
+        return None
+    m = re.match(r"^(?:jarvis\s+)?(?:eu\s+)?achei\s+o\s+filme\s+(?P<o>.{3,})$", norm) or \
+        re.match(r"^(?:jarvis\s+)?o\s+filme\s+foi\s+(?!nota\b)(?P<o>.{3,})$", norm)
+    if not m:
+        return None
+    texto = re.sub(r"^(?:jarvis[,\s]+)?", "", (original or "").strip(), flags=re.I)
+    return " ".join(texto.split())[:IMPRESSAO_MAX] or m.group("o")
+
+
+def lembranca(st: dict) -> str:
+    """O texto que vai para a memória pesquisável ("que nota eu dei pro Doomsday?")."""
+    alvo = target(st)
+    quando = alvo.strftime("%d/%m/%Y às %H:%M") if alvo and st.get("sessao") else (st.get("assistido_em") or "")[:10]
+    partes = [f"Filme {st.get('titulo') or TITULO_PADRAO} assistido em {quando}"]
+    if st.get("cinema"):
+        partes.append(f"no {st['cinema']}")
+    texto = " ".join(partes) + "."
+    if st.get("nota") is not None:
+        texto += f" Nota do senhor: {st['nota']} de 10."
+    if st.get("impressao"):
+        texto += f" O que achou: {st['impressao']}"
+    return texto
 
 
 # ------------------------------------------------------------------ V9.6.3: escudo anti-spoiler

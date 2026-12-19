@@ -208,6 +208,11 @@ manchetes que falam do filme somem das notícias (cartões, briefing, bloqueio, 
 palavras do título e, no Doomsday, "Avengers", "Doutor Destino", "Marvel"... (`modules/modo_fa.spoiler_terms`). Por voz:
 "desliga o escudo anti-spoiler" / "liga o escudo anti-spoiler"; também em Configurações › Modo Fã. Depois do "já
 assisti o filme", o escudo sai sozinho.
+**Pós-sessão (V9.6.3, skills `modo_fa_assisti`, `modo_fa_nota` e `modo_fa_impressao`):** "já assisti o filme" (ou
+"voltei do cinema", "acabei de ver o filme") encerra a missão e pergunta a nota. "Nota 9" (até 2 dias depois; o número
+sozinho, "nove", só nos 10 minutos seguintes) e "achei o filme incrível…" ficam guardados no Modo Fã e na memória
+pesquisável ("que nota eu dei pro Doomsday?"). Se o senhor não disser nada, 3 horas depois da sessão o JARVIS pergunta
+como foi (uma vez, até 12 horas depois). A central mostra o cartão "◈ MISSÃO CUMPRIDA" com a nota por 24 horas.
 
 ### Rotinas por voz (V9.6.2, skill `rotinas`)
 

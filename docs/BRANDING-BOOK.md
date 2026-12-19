@@ -1192,6 +1192,9 @@ No código: `components/PowerOffButton.jsx`, `backend/modules/desligar_tudo.py` 
   ele falar a frase do tema). E a central abre sempre na central, não mais no Modo Desk.
 - **Escudo anti-spoiler (V9.6.3):** até o senhor assistir, as manchetes do filme somem de todo lugar onde o JARVIS
   mostra notícias. Ligado por padrão; desliga por voz ou em Configurações › Modo Fã.
+- **Pós-sessão (V9.6.3):** "já assisti" encerra a missão e pergunta a nota; a central mostra por 24 h o cartão
+  "◈ MISSÃO CUMPRIDA" com a nota grande em Orbitron, dez blocos verdes e o que o senhor achou entre aspas, em itálico.
+  As reações à nota seguem o tirano: "Uma nota digna do trono", "O ferro aprova", "Até o Destino lamenta".
 - **No código:** `backend/modules/modo_fa.py`, `backend/skills/modo_fa.py`, `frontend/src/utils/modoFa.js`,
   `components/ModoFaClock.jsx`, `components/settings/ModoFaSettings.jsx`, `modo-fa.css`.
 
