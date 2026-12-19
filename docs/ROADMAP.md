@@ -69,6 +69,8 @@ Regras gerais para todos: comandos por voz em português, confirmação antes de
 - Cadastro por voz: “conta de luz vence dia 10, uns 180 reais”. Avisos 3 dias, 1 dia e no dia; confirmar “paguei”.
 - Visão de parcelas: o que termina quando e quanto libera por mês; total fixo mensal estimado.
 - Só organização e lembrete — nenhuma movimentação de dinheiro.
+- **Feito (V9.6.3, 18/12):** `skills/contas.py` (cadastro, "paguei", consulta, total fixo, parcelas e avisos 3 dias /
+  véspera / no dia / 1 dia depois, das 9h às 21h).
 
 ### 10. Preço justo
 - Lista de desejos (jogos/produtos) com preço-alvo; avisar só quando cair de verdade, com histórico simples.

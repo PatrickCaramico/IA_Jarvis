@@ -257,6 +257,21 @@ Uma rotina não chama outra e não roda ação que pede "sim" (apagar, fechar pr
 | "Cheguei" / "cheguei em casa" / "voltei" / "tô em casa" | "Bem-vindo de volta, senhor." e o resumo do que aconteceu desde a saída (o mesmo do "o que eu perdi?"), com o cartão "BEM-VINDO DE VOLTA". Se havia música tocando na saída, pergunta "Quer que eu volte a música de onde parou?" e, no "sim", retoma do mesmo ponto. |
 | "Adiciona o fone no checklist de saída" / "tira a carteira do checklist de saída" / "qual é o meu checklist de saída" | Muda ou mostra o checklist (até 10 itens). |
 
+### Contas sem susto (V9.6.3, skill `contas`)
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Conta de luz vence dia 10, uns 180 reais" / "internet vence dia 20, 99,90" (`contas_cadastrar`) | Anota a conta todo mês. Se o dia deste mês já passou, começa no próximo. |
+| "Parcela do celular vence dia 5, 150 reais, faltam 8" | Parcela: some sozinha depois da última. |
+| "Paguei a conta de luz" / "já paguei a internet" (`contas_paguei`) | Marca o mês como pago; os avisos dela param. "Paguei 120 de luz" (valor logo depois) continua nas finanças. |
+| "Quais contas vencem essa semana?" / "minhas contas" / "o que tenho que pagar esse mês?" (`contas_consultar`) | Lê as pendentes do período (padrão: 7 dias) e mostra o cartão CONTAS DO MÊS. |
+| "Quanto dá minhas contas fixas?" / "quando terminam minhas parcelas?" | Total fixo do mês; o que termina quando e quanto libera por mês. |
+| "Apaga a conta de luz" (`contas_apagar`, crítica) | Pergunta antes. |
+
+Avisos (serviço `avisos_contas`): 3 dias antes, na véspera, no dia e 1 dia depois se não estiver paga, uma vez cada e só
+das 9h às 21h, pelo caminho dos outros avisos (tela, celular e voz fora do silêncio; bloqueada, só "há um aviso").
+Dados em `data/contas.json`. Só lembrete: nenhuma movimentação de dinheiro.
+
 ### No celular (V6.0)
 
 | Onde | O que faz |
