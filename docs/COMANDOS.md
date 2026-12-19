@@ -283,6 +283,19 @@ Dados em `data/contas.json`. Só lembrete: nenhuma movimentação de dinheiro.
 Avisos (serviço `avisos_aniversarios`): uma semana antes e no dia, uma vez cada, das 9h às 21h. Entre 1 e 3 dias antes,
 a memória proativa já oferece o lembrete. "Anota que o aniversário da minha mãe é…" continua com o perfil.
 
+### Entregas (V9.6.3, skill `entregas`)
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Rastreia o código AB123456785BR, é o fone" / "anota a encomenda AB 123 456 785 BR do fone" (`entrega_anotar`) | Anota o código dos Correios com um nome. Confere o dígito verificador: código mal ouvido é recusado. |
+| "Minhas encomendas" / "o que está a caminho?" (`entregas_listar`) | Lê as que estão a caminho, há quantos dias, e mostra o cartão ENCOMENDAS. |
+| "Onde está o fone?" / "rastreia minha encomenda" (`entrega_rastrear`) | Abre a página oficial de rastreio dos Correios no aparelho que pediu e copia o código. |
+| "Chegou o fone" / "recebi o fone" (`entrega_chegou`) | Encerra (some da lista; o registro fica 30 dias). |
+| "Esquece a encomenda do fone" (`entrega_esquecer`, crítica) | Pergunta antes. |
+
+Sem cadastro, o JARVIS não consulta o status sozinho: o site dos Correios pede captcha e o serviço do app só atende o
+app, e ele não burla isso. Lembra (serviço `lembretes_entregas`) das encomendas a caminho há 15 e 30 dias, das 9h às 21h.
+
 ### No celular (V6.0)
 
 | Onde | O que faz |

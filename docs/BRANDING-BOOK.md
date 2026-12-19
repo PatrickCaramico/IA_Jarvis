@@ -749,6 +749,9 @@ Nada pessoal: a tela continua bloqueada.
 - **Aniversários (V9.6.3):** cartão "ANIVERSÁRIOS" (nome à esquerda, "amanhã" / "dia 12 de março, daqui a 5 dias" à
   direita) e cartão "PARABÉNS" com a mensagem e o tom na fonte ("tom de família"). Aviso uma semana antes ("Dá tempo
   de pensar num presente.") e no dia, oferecendo escrever os parabéns.
+- **Entregas (V9.6.3):** cartão "ENCOMENDAS" (nome à esquerda, "AB123456785BR · há 3 dia(s)" à direita). "Onde está o
+  fone?" abre a página oficial dos Correios e avisa que o código já está copiado. Código mal ouvido: "Esse código não
+  confere com o padrão dos Correios, senhor. Pode repetir devagar, ou digitar na central?"
 - **Rotinas:** "vou dormir" e "estou saindo" (Dormir, Saindo de casa) respondem como protocolos; a fala junta
   despertador, compromisso e clima de amanhã, ou o clima agora e a lista de compras.
 - **Digital no app:** no bloqueio do app, "👆 ENTRAR COM A DIGITAL" vira o botão principal (o "🔑 ENTRAR COM PIN"

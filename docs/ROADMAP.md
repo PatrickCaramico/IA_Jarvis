@@ -45,6 +45,10 @@ Regras gerais para todos: comandos por voz em português, confirmação antes de
 - Cadastrar código de rastreio por voz/texto ou detectar em e-mail autorizado; avisar mudanças importantes (“saiu para entrega”, “entregue”).
 - Guardar nota fiscal/comprovante ligado ao pedido, útil para garantia e troca.
 - MVP: rastreio manual + avisos. Depois: detecção automática em e-mail.
+- **Feito (V9.6.3, 18/12):** `skills/entregas.py` (código com dígito verificador, lista, abre o rastreio oficial,
+  "chegou", lembrete aos 15 e 30 dias). Sem cadastro não há consulta automática legítima (captcha / app): o senhor
+  escolheu conferir na página oficial. Ficaram para depois: status automático (com cadastro grátis), nota fiscal ligada
+  ao pedido e detecção no e-mail.
 
 ## Saúde e bem-estar (sem diagnóstico)
 
