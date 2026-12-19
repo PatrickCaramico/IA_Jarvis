@@ -72,6 +72,7 @@ _WRITABLE = (
 # V8.11: arquivos das Skills (módulo completo, em backend/skills/)
 _WRITABLE_SKILLS = (
     ("skills.workspace", "_PATH", "workspaces.json"),
+    ("skills.contas", "_PATH", "contas.json"),  # V9.6.3
     ("skills.system_guard", "_PATH", "vigia_sistema.json"),
     ("skills.context_autopilot", "_PATH", "piloto_agenda.json"),
     ("skills.deep_brief", "_PATH", "dossies.json"),

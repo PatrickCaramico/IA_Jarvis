@@ -743,6 +743,9 @@ Nada pessoal: a tela continua bloqueada.
   na ordem do mercado, e "Comprados" por último; a quantidade fica num selo arredondado ao lado do item; embaixo,
   "Acabando?" com chips "＋ café" (contorno turquesa) que põem o item de volta com um toque. Na voz, com mais de 4
   itens a lista é lida por setor ("Hortifruti: banana. Limpeza: detergente.").
+- **Contas sem susto (V9.6.3):** cartão genérico "CONTAS DO MÊS" (fonte: "total fixo R$ …"), uma linha por conta na
+  ordem do dia: "dia 10 · R$ 180 · vence 10/01", "paga ✓" ou "atrasada"; parcelas com "até mar/27". Avisos calmos
+  ("Senhor, a conta de luz vence amanhã, uns 180 reais."), só das 9h às 21h e uma vez cada.
 - **Rotinas:** "vou dormir" e "estou saindo" (Dormir, Saindo de casa) respondem como protocolos; a fala junta
   despertador, compromisso e clima de amanhã, ou o clima agora e a lista de compras.
 - **Digital no app:** no bloqueio do app, "👆 ENTRAR COM A DIGITAL" vira o botão principal (o "🔑 ENTRAR COM PIN"
