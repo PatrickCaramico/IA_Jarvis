@@ -746,6 +746,9 @@ Nada pessoal: a tela continua bloqueada.
 - **Contas sem susto (V9.6.3):** cartão genérico "CONTAS DO MÊS" (fonte: "total fixo R$ …"), uma linha por conta na
   ordem do dia: "dia 10 · R$ 180 · vence 10/01", "paga ✓" ou "atrasada"; parcelas com "até mar/27". Avisos calmos
   ("Senhor, a conta de luz vence amanhã, uns 180 reais."), só das 9h às 21h e uma vez cada.
+- **Aniversários (V9.6.3):** cartão "ANIVERSÁRIOS" (nome à esquerda, "amanhã" / "dia 12 de março, daqui a 5 dias" à
+  direita) e cartão "PARABÉNS" com a mensagem e o tom na fonte ("tom de família"). Aviso uma semana antes ("Dá tempo
+  de pensar num presente.") e no dia, oferecendo escrever os parabéns.
 - **Rotinas:** "vou dormir" e "estou saindo" (Dormir, Saindo de casa) respondem como protocolos; a fala junta
   despertador, compromisso e clima de amanhã, ou o clima agora e a lista de compras.
 - **Digital no app:** no bloqueio do app, "👆 ENTRAR COM A DIGITAL" vira o botão principal (o "🔑 ENTRAR COM PIN"
