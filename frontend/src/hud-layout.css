@@ -1059,6 +1059,14 @@
 .shop-x { border: 0; background: none; color: rgba(201, 246, 255, 0.45); cursor: pointer; padding: 2px 6px; }
 .shop-x:hover { color: #f87171; }
 .shop-empty { margin: 0; font-size: 0.8rem; color: rgba(201, 246, 255, 0.65); }
+/* V9.6.3: lista inteligente — setores, quantidade e "acabando?" */
+.shop-list li.shop-group { display: block; padding: 0; background: none; }
+.shop-sector { margin: 6px 2px 3px; font-size: 0.66rem; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(94, 234, 212, 0.8); }
+.shop-sublist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.shop-qtd { flex: none; font-style: normal; font-size: 0.72rem; color: rgba(201, 246, 255, 0.6); border: 1px solid var(--hl-line); border-radius: 999px; padding: 1px 7px; }
+.shop-acabando { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.72rem; color: rgba(201, 246, 255, 0.65); }
+.shop-acabando button { border: 1px solid rgba(94, 234, 212, 0.35); background: rgba(94, 234, 212, 0.08); color: #e6fffb; border-radius: 999px; padding: 3px 10px; font-size: 0.72rem; cursor: pointer; }
+.shop-acabando button:disabled { opacity: 0.5; cursor: default; }
 .shop-clear { justify-self: start; border: 1px dashed rgba(201, 246, 255, 0.3); background: none; color: rgba(201, 246, 255, 0.75); border-radius: 999px; padding: 4px 12px; font-size: 0.72rem; cursor: pointer; }
 @media (max-width: 760px) { .shop-list input[type="checkbox"] { width: 22px; height: 22px; } .shop-list li { padding: 9px 10px; } .shop-add input { font-size: 16px; } }
 
