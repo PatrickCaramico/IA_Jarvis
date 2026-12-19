@@ -272,6 +272,17 @@ Avisos (serviço `avisos_contas`): 3 dias antes, na véspera, no dia e 1 dia dep
 das 9h às 21h, pelo caminho dos outros avisos (tela, celular e voz fora do silêncio; bloqueada, só "há um aviso").
 Dados em `data/contas.json`. Só lembrete: nenhuma movimentação de dinheiro.
 
+### Aniversários (V9.6.3, skill `aniversarios`)
+
+| Exemplo | O que faz |
+| --- | --- |
+| "O aniversário da Ana é 12 de março" / "aniversário da minha mãe é dia 05/05" / "a Ana faz aniversário dia 3 de abril" (`aniversario_anotar`) | Anota no perfil ("O que eu sei de você"). Dizer outra data para a mesma pessoa troca a anterior. |
+| "Próximos aniversários" / "quais aniversários tem esse mês?" / "…essa semana?" / "quando é o aniversário da Ana?" (`aniversarios_consultar`) | Lê os próximos (3, ou os do período) e mostra o cartão ANIVERSÁRIOS. |
+| "Sugere uma mensagem de parabéns pra minha mãe" / "escreve os parabéns da Ana" (`aniversario_mensagem`) | A IA escreve 2 a 3 frases no tom certo (família, amizade ou trabalho, pelo jeito de chamar a pessoa) e copia para a área de transferência. Não envia nada. |
+
+Avisos (serviço `avisos_aniversarios`): uma semana antes e no dia, uma vez cada, das 9h às 21h. Entre 1 e 3 dias antes,
+a memória proativa já oferece o lembrete. "Anota que o aniversário da minha mãe é…" continua com o perfil.
+
 ### No celular (V6.0)
 
 | Onde | O que faz |

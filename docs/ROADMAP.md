@@ -85,6 +85,8 @@ Regras gerais para todos: comandos por voz em português, confirmação antes de
 ### 12. Não esquecer ninguém
 - Aniversários e datas importantes com aviso antecipado; sugestão de mensagem no tom certo.
 - “Faz tempo que não fala com X” apenas para pessoas que Patrick marcar, sem vigiar conversas.
+- **Feito (V9.6.3, 18/12):** `skills/aniversarios.py` (anotar no perfil, consultar, aviso uma semana antes e no dia,
+  mensagem de parabéns no tom certo). Ficou para depois: "faz tempo que não fala com X".
 
 ### 13. Memória de conversas
 - “Anota que combinei com fulano de…” → depois, “o que combinei com fulano?” com data e contexto.

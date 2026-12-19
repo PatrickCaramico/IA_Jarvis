@@ -50,6 +50,7 @@ export const GROUPS = {
   o_que_perdi: { label: "O que eu perdi", icon: "🕒", order: 24 }, // V9.6.2: resumo da volta ao PC
   saindo_chegando: { label: "Saindo e chegando", icon: "🚪", order: 32 }, // V9.6.2: tô saindo / cheguei
   contas: { label: "Contas sem susto", icon: "🧾", order: 33 }, // V9.6.3: vencimentos, "paguei" e parcelas
+  aniversarios: { label: "Aniversários", icon: "🎂", order: 34 }, // V9.6.3: avisos e mensagem de parabéns
   biblioteca_pdf: { label: "Biblioteca de PDFs", icon: "📚", order: 67 }, // V9.6.2
   habilidades: { label: "Central", icon: "⚡", order: 80 },
   abrir_programa: { label: "Segurança", icon: "🔐", order: 90 },
