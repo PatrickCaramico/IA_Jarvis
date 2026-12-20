@@ -59,6 +59,7 @@ export const GROUPS = {
   sono: { label: "Sono", icon: "🌙", order: 40 }, // V9.6.3: horário-alvo, lembrete e registro ao acordar
   foco: { label: "Modo Foco", icon: "🎯", order: 41 }, // V9.6.3: guardião da atenção
   estudio: { label: "Estúdio do canal", icon: "🎬", order: 42 }, // V9.6.3: modo estúdio, ideias de vídeo e títulos
+  guardiao_dados: { label: "Guardião dos dados", icon: "🛟", order: 43 }, // V9.6.3: backup automático e disco
   biblioteca_pdf: { label: "Biblioteca de PDFs", icon: "📚", order: 67 }, // V9.6.2
   habilidades: { label: "Central", icon: "⚡", order: 80 },
   abrir_programa: { label: "Segurança", icon: "🔐", order: 90 },

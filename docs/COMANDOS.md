@@ -387,6 +387,19 @@ Para o canal. O JARVIS não publica nada.
 | "Títulos para o vídeo da tier list" (`estudio_titulos`) | A IA sugere 5 títulos, a descrição e as tags; copia tudo (ação: troca a área de transferência). O canal é só entretenimento de games: nada sobre vida profissional, carreira, tecnologia, desenvolvimento ou suporte técnico. |
 | "Checklist de publicação" (`estudio_checklist`) | Miniatura, título, descrição, capítulos, tags, legenda, tela final e comentário fixado. |
 
+### Guardião do PC e dos dados (V9.6.3, skill `guardiao_dados`)
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Faz um backup agora" / "faz backup no pendrive" (`backup_agora`) | Grava os dados do JARVIS (listas, memórias, configurações) num .zip em `C:\JARVIS-backups`, fora do OneDrive e da pasta do JARVIS, ou no pendrive. Guarda os 7 mais recentes. Ficam de fora tokens, chaves, PIN, o cofre, certificados, fotos de rosto e de intrusos, modelos de voz e caches. |
+| "Quando foi o último backup?" / "meus backups" (`backup_status`) | Quando e onde; cartão BACKUP DOS DADOS. |
+| "Abre a pasta de backups" (`backup_pasta`) | Abre no Explorador (pedido remoto só diz onde fica). |
+| "O que está ocupando o disco?" / "arquivos grandes esquecidos" (`disco_ocupando`) | Espaço livre e os arquivos de 500 MB ou mais sem uso há 30 dias em Downloads, Vídeos, Documentos e Área de Trabalho. Só mostra; nada é apagado. |
+
+Serviço `guardiao_dados` (a cada 30 min): backup automático uma vez por dia; avisa, das 9h às 21h, se o automático
+falhar e, uma vez por dia, se o disco do sistema tiver menos de 10% ou 15 GB livres. O `Backup-Dados.bat` antigo
+continua funcionando.
+
 ### No celular (V6.0)
 
 | Onde | O que faz |

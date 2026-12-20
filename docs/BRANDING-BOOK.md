@@ -776,6 +776,9 @@ Nada pessoal: a tela continua bloqueada.
   Ao entrar no estúdio, o JARVIS fala uma vez e se cala ("Em alguns segundos eu fico em silêncio"), para não aparecer
   na gravação, e só diz o que fez de verdade ("Música pausada" só se pausou; "Não encontrei o OBS instalado" quando
   falta). Com dois vídeos parecidos, pergunta "Qual deles, senhor: ...?" em vez de adivinhar.
+- **Guardião dos dados (V9.6.3):** cartões "BACKUP DOS DADOS" (Destino, Último, Guardados "3 de 7" e, se falhou,
+  "Atenção") e "ARQUIVOS GRANDES ESQUECIDOS" (nome à esquerda; "8,0 GB · Downloads" à direita; fonte "nada foi
+  apagado"). A fala sempre diz o que ficou de fora do backup e que nada foi apagado.
 - **Rotinas:** "vou dormir" e "estou saindo" (Dormir, Saindo de casa) respondem como protocolos; a fala junta
   despertador, compromisso e clima de amanhã, ou o clima agora e a lista de compras.
 - **Digital no app:** no bloqueio do app, "👆 ENTRAR COM A DIGITAL" vira o botão principal (o "🔑 ENTRAR COM PIN"
