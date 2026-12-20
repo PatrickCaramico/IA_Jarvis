@@ -29,7 +29,8 @@ from core.skills import Permission, SkillContext, SkillResult, skill
 log = logging.getLogger("jarvis.skills.estudio")
 _PATH = settings.DATA_DIR / "estudio.json"
 ETAPAS = ["ideia", "roteiro", "gravado", "editado", "publicado"]
-MAX_IDEIAS = 60
+MAX_IDEIAS = 60          # em andamento
+MAX_PUBLICADOS = 200     # histórico dos publicados (os mais antigos saem)
 FOCO_MIN = 90
 SILENCIO_DEPOIS_S = 8
 OBS_PATHS = [Path(r"C:\Program Files\obs-studio\bin\64bit\obs64.exe"),
@@ -73,22 +74,38 @@ def _save(data: dict) -> None:
     safe_io.write_json(_PATH, data)
 
 
-def _find(data: dict, nome: str) -> Optional[dict]:
+_VAZIAS = {"de", "do", "da", "o", "a", "e", "dos", "das", "no", "na", "um", "uma", "com", "pra", "para"}
+
+
+def candidatos(data: dict, nome: str) -> list[dict]:
+    """Ideias que batem com o nome dito. Revisão da Muse (PR #187): antes, uma palavra em comum bastava e o
+    "gravei o vídeo do X" podia marcar a ideia errada. Agora: título igual; senão, o nome contido no título; senão,
+    a maioria das palavras do nome no título (só as de pontuação mais alta). Mais de um = ambíguo (quem chama pergunta)."""
     want = re.sub(r"^(?:o\s+|a\s+|do\s+|da\s+|de\s+|sobre\s+|video\s+)+", "", _norm(nome)).strip()
     if not want:
-        return None
-    vivos = [i for i in data["ideias"] if i.get("etapa") != "publicado"] + \
-            [i for i in data["ideias"] if i.get("etapa") == "publicado"]
-    for i in vivos:
-        if _norm(i["titulo"]) == want:
-            return i
-    hits = [i for i in vivos if want in _norm(i["titulo"])]
-    if hits:
-        return hits[0]
-    palavras = set(want.split()) - {"de", "do", "da", "o", "a", "e", "dos", "das"}
-    melhores = [(len(palavras & set(_norm(i["titulo"]).split())), i) for i in vivos]
-    melhores = [x for x in melhores if x[0] >= max(1, len(palavras) // 2)]
-    return max(melhores, key=lambda x: x[0])[1] if melhores else None
+        return []
+    ideias = data["ideias"]
+    iguais = [i for i in ideias if _norm(i["titulo"]) == want]
+    if iguais:
+        return iguais[:1]
+    contidos = [i for i in ideias if re.search(rf"\b{re.escape(want)}\b", _norm(i["titulo"]))]
+    if contidos:
+        vivos = [i for i in contidos if i.get("etapa") != "publicado"]
+        return vivos or contidos
+    palavras = set(want.split()) - _VAZIAS
+    if not palavras:
+        return []
+    notas = [(len(palavras & set(_norm(i["titulo"]).split())), i) for i in ideias]
+    notas = [(n, i) for n, i in notas if n * 2 > len(palavras)]  # maioria das palavras
+    if not notas:
+        return []
+    topo = max(n for n, _i in notas)
+    return [i for n, i in notas if n == topo]
+
+
+def _find(data: dict, nome: str) -> Optional[dict]:
+    achados = candidatos(data, nome)
+    return achados[0] if len(achados) == 1 else None
 
 
 def _com_acento(nome_norm: str, original: str) -> str:
@@ -155,25 +172,43 @@ async def estudio_entrar(ctx: SkillContext) -> SkillResult:
     from modules import focus, prefs, spotify
 
     data = await asyncio.to_thread(_load)
-    if not data["ativo"]:
-        data["silencio_antes"] = bool(prefs.is_silent_mode())
+    # Revisão da Muse (PR #187): repetir "modo estúdio" zerava o cronômetro, agendava outro silêncio e mexia no foco.
+    if data["ativo"]:
+        return SkillResult(speech="O modo estúdio já está ligado, senhor. Para sair, diga \"terminei de gravar\".")
+    data["silencio_antes"] = bool(prefs.is_silent_mode())
     data["ativo"] = True
     data["desde"] = time.time()
     await asyncio.to_thread(_save, data)
+    # Revisão da Muse (PR #187): a fala diz só o que aconteceu de verdade (antes, sempre "música pausada").
+    musica = "sem"  # Spotify não conectado: não fala de música
     try:
         if spotify.connected():
             await asyncio.to_thread(spotify.pause)
+            musica = "pausada"
     except Exception:  # noqa: BLE001
         log.exception("Estúdio: a música não pausou")
+        musica = "erro"
     if not focus.holding():
         focus.start_focus(minutes=FOCO_MIN, tarefa="gravação")
+    guardando = focus.session.active  # a fase "work" só entra quando a tarefa do foco roda; ativo já basta
     obs = await asyncio.to_thread(abrir_obs)
     runtime.track(_silenciar_depois())
-    partes = ["Estúdio pronto, senhor. Música pausada e avisos guardados."]
+    feito = []
+    if musica == "pausada":
+        feito.append("música pausada")
+    if guardando:
+        feito.append("avisos guardados")
+    partes = ["Estúdio pronto, senhor." + (f" {' e '.join(feito).capitalize()}." if feito else "")]
+    if musica == "erro":
+        partes.append("Não consegui pausar a música; pause pelo Spotify.")
     if obs == "abrindo":
         partes.append("Abrindo o OBS.")
     elif obs == "aberto":
         partes.append("O OBS já está aberto.")
+    elif obs == "sem":
+        partes.append("Não encontrei o OBS instalado; abra o seu programa de gravação.")
+    elif obs == "erro":
+        partes.append("O OBS não abriu; abra pelo menu Iniciar.")
     partes.append("Confira microfone, luz e a cena. Em alguns segundos eu fico em silêncio; para voltar, diga "
                   "\"terminei de gravar\".")
     return SkillResult(speech=" ".join(partes))
@@ -234,10 +269,17 @@ def _parse_ideia(norm: str, original: str) -> Optional[dict]:
 )
 def estudio_ideia(ctx: SkillContext, titulo: str) -> SkillResult:
     data = _load()
-    if _find(data, titulo) and _norm(_find(data, titulo)["titulo"]) == _norm(titulo):
+    if any(_norm(i["titulo"]) == _norm(titulo) for i in data["ideias"]):
         return SkillResult(speech=f"Essa ideia já está no banco, senhor: {titulo}.")
-    if len(data["ideias"]) >= MAX_IDEIAS:
-        return SkillResult(ok=False, speech="O banco de ideias está cheio, senhor. Marque alguns vídeos como publicados.")
+    # Revisão da Muse (PR #187): o limite conta só as ideias em andamento. Antes, as publicadas também contavam e o
+    # "marque alguns vídeos como publicados" não liberava espaço. As publicadas mais antigas saem do arquivo sozinhas.
+    if sum(1 for i in data["ideias"] if i["etapa"] != "publicado") >= MAX_IDEIAS:
+        return SkillResult(ok=False, speech=f"O banco já tem {MAX_IDEIAS} vídeos em andamento, senhor. Marque alguns "
+                                            "como publicados para abrir espaço.")
+    publicados = [i for i in data["ideias"] if i["etapa"] == "publicado"]
+    if len(publicados) > MAX_PUBLICADOS:
+        velhos = {id(i) for i in sorted(publicados, key=lambda i: i.get("publicado") or "")[:len(publicados) - MAX_PUBLICADOS]}
+        data["ideias"] = [i for i in data["ideias"] if id(i) not in velhos]
     titulo = titulo[:1].upper() + titulo[1:]
     data["ideias"].append({"titulo": titulo, "etapa": "ideia", "criado": time.strftime("%Y-%m-%d")})
     _save(data)
@@ -294,7 +336,7 @@ def _parse_etapa(norm: str, original: str) -> Optional[dict]:
         if not m:
             return None
         etapa = {"roteirizado": "roteiro", "postado": "publicado"}.get(m.group("etapa"), m.group("etapa"))
-    if not _find(_load(), m.group("nome")):
+    if not candidatos(_load(), m.group("nome")):
         return None
     return {"nome": m.group("nome"), "etapa": etapa}
 
@@ -306,15 +348,29 @@ def _parse_etapa(norm: str, original: str) -> Optional[dict]:
     permission=Permission.ACTION,
     timeout=5,
     parse=_parse_etapa,
-    params={"type": "object", "properties": {"nome": {"type": "string"}, "etapa": {"type": "string", "enum": ETAPAS}},
+    params={"type": "object", "properties": {"nome": {"type": "string"}, "etapa": {"type": "string", "enum": ETAPAS},
+                                             "voltar": {"type": "boolean"}},
             "required": ["nome", "etapa"]},
     examples=["gravei o vídeo da tier list", "o vídeo do setup está editado", "publiquei o vídeo da tier list"],
 )
-def estudio_etapa(ctx: SkillContext, nome: str, etapa: str) -> SkillResult:
+def estudio_etapa(ctx: SkillContext, nome: str, etapa: str, voltar: bool = False) -> SkillResult:
+    from core import confirm
+
     data = _load()
-    i = _find(data, nome)
-    if not i:
+    achados = candidatos(data, nome)
+    if not achados:
         return SkillResult(ok=False, speech="Não achei esse vídeo no banco de ideias, senhor.")
+    if len(achados) > 1:
+        nomes = " ou ".join(i["titulo"] for i in achados[:3])
+        return SkillResult(ok=False, speech=f"Qual deles, senhor: {nomes}? Diga o nome mais completo.")
+    i = achados[0]
+    if i["etapa"] == etapa:
+        return SkillResult(speech=f"{i['titulo']} já está {etapa}, senhor.")
+    # Revisão da Muse (PR #187): voltar de etapa (ex.: publicado -> gravado) só depois do "sim"
+    if ETAPAS.index(etapa) < ETAPAS.index(i["etapa"]) and not (voltar and ctx.confirmed):
+        confirm.offer("skill", {"name": "estudio_etapa", "args": {"nome": i["titulo"], "etapa": etapa, "voltar": True}})
+        return SkillResult(speech=f"{i['titulo']} está {i['etapa']}, senhor. Volto para {etapa}? Diga sim para confirmar.",
+                           pending=True)
     i["etapa"] = etapa
     i[etapa] = time.strftime("%Y-%m-%d")
     _save(data)
@@ -365,7 +421,9 @@ def titulos_prompt(tema: str) -> str:
     return (f"Sou criador de conteúdo no YouTube (canal de games, em português do Brasil). Vídeo sobre: {tema}. "
             "Responda só neste formato, sem markdown:\nTÍTULOS:\n1. ...\n2. ...\n3. ...\n4. ...\n5. ...\n"
             "DESCRIÇÃO: duas frases que contam o vídeo e convidam a assistir.\nTAGS: tag1, tag2, ... (até 10)\n"
-            "Títulos com até 60 caracteres, sem caixa alta exagerada e sem prometer o que o vídeo não tem.")
+            "Títulos com até 60 caracteres, sem caixa alta exagerada e sem prometer o que o vídeo não tem. "
+            "Regra do canal: é só entretenimento de games. Nos títulos, na descrição e nas tags, nenhuma referência à "
+            "vida profissional do criador, carreira, tecnologia, desenvolvimento, programação ou suporte técnico.")
 
 
 def titulos_partes(texto: str) -> tuple[list[str], str, str]:
@@ -398,7 +456,7 @@ def titulos_partes(texto: str) -> tuple[list[str], str, str]:
     name="estudio_titulos",
     title="sugerir títulos de vídeo",
     description="A IA sugere 5 títulos, a descrição e as tags de um vídeo do canal; copia tudo.",
-    permission=Permission.READ,
+    permission=Permission.ACTION,  # Revisão da Muse (PR #187): chama a IA e sobrescreve a área de transferência
     timeout=45,
     parse=_parse_titulos,
     params={"type": "object", "properties": {"tema": {"type": "string", "maxLength": 80}}, "required": ["tema"]},

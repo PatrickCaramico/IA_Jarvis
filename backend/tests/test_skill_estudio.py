@@ -132,3 +132,99 @@ def test_titulos(real_skills, monkeypatch):
 def test_partes():
     t, d, g = est.titulos_partes(RESPOSTA)
     assert len(t) == 5 and d.startswith("Ranqueei") and g == "tier list, jogos 2026, games"
+
+
+# ------------------------------------------------------------------ revisão da Muse (PR #187)
+def test_banco_cheio_conta_so_em_andamento(real_skills, monkeypatch):
+    monkeypatch.setattr(est, "MAX_IDEIAS", 2)
+    est._save({"ideias": [{"titulo": f"Publicado {n}", "etapa": "publicado"} for n in range(5)]})
+    assert say("ideia de vídeo: primeira").ok
+    assert say("ideia de vídeo: segunda").ok
+    r = say("ideia de vídeo: terceira")
+    assert r.ok is False and r.speech == ("O banco já tem 2 vídeos em andamento, senhor. Marque alguns como publicados "
+                                          "para abrir espaço.")
+    say("publiquei o vídeo primeira")
+    assert say("ideia de vídeo: terceira").ok
+
+
+def test_publicados_antigos_saem(real_skills, monkeypatch):
+    monkeypatch.setattr(est, "MAX_PUBLICADOS", 3)
+    est._save({"ideias": [{"titulo": f"Velho {n}", "etapa": "publicado", "publicado": f"2026-0{n + 1}-01"}
+                          for n in range(5)]})
+    say("ideia de vídeo: nova")
+    titulos = [i["titulo"] for i in est._load()["ideias"]]
+    assert "Velho 0" not in titulos and "Velho 4" in titulos and "Nova" in titulos
+
+
+def test_ja_ligado_nao_mexe(real_skills, pc_falso):
+    async def run():
+        await router.try_fast_path("modo estúdio")
+        desde = est._load()["desde"]
+        r = await router.try_fast_path("modo estúdio")
+        return desde, r
+
+    desde, r = asyncio.run(run())
+    assert r.speech == "O modo estúdio já está ligado, senhor. Para sair, diga \"terminei de gravar\"."
+    assert est._load()["desde"] == desde and pc_falso["obs"] == 1
+
+
+def test_spotify_desconectado_e_obs_sem(real_skills, pc_falso, monkeypatch):
+    from modules import spotify
+
+    monkeypatch.setattr(spotify, "connected", lambda: False)
+    monkeypatch.setattr(est, "abrir_obs", lambda: "sem")
+    r = say("modo estúdio")
+    assert r.speech.startswith("Estúdio pronto, senhor. Avisos guardados. Não encontrei o OBS instalado")
+    assert "pausada" not in r.speech and not pc_falso["pausou"]
+
+
+def test_falha_na_pausa_e_obs_erro(real_skills, pc_falso, monkeypatch):
+    from modules import spotify
+
+    def falha():
+        raise RuntimeError("sem dispositivo")
+
+    monkeypatch.setattr(spotify, "pause", falha)
+    monkeypatch.setattr(est, "abrir_obs", lambda: "erro")
+    r = say("modo estúdio")
+    assert "pausada" not in r.speech
+    assert "Não consegui pausar a música; pause pelo Spotify." in r.speech
+    assert "O OBS não abriu; abra pelo menu Iniciar." in r.speech
+
+
+def test_casamento_ambiguo_pergunta(real_skills):
+    est._save({"ideias": [{"titulo": "Review do setup gamer", "etapa": "ideia"},
+                          {"titulo": "Review do teclado gamer", "etapa": "ideia"},
+                          {"titulo": "Tier list dos jogos de 2026", "etapa": "ideia"}]})
+    r = say("gravei o vídeo da review gamer")
+    assert r.speech == ("Qual deles, senhor: Review do setup gamer ou Review do teclado gamer? Diga o nome mais "
+                        "completo.")
+    assert all(i["etapa"] == "ideia" for i in est._load()["ideias"])
+    # uma palavra só em comum não basta mais
+    assert est.candidatos(est._load(), "jogos do ano passado retrô") == []
+
+
+def test_regressao_pede_sim(real_skills):
+    from core import confirm
+
+    est._save({"ideias": [{"titulo": "Tier list dos jogos de 2026", "etapa": "publicado"}]})
+    r = say("gravei o vídeo da tier list")
+    assert r.speech == ("Tier list dos jogos de 2026 está publicado, senhor. Volto para gravado? Diga sim para "
+                        "confirmar.")
+    assert est._load()["ideias"][0]["etapa"] == "publicado"
+    out = asyncio.run(confirm.answer("sim"))
+    assert "está gravado" in out
+    assert est._load()["ideias"][0]["etapa"] == "gravado"
+
+
+def test_mesma_etapa(real_skills):
+    est._save({"ideias": [{"titulo": "Tier list dos jogos de 2026", "etapa": "gravado"}]})
+    assert say("gravei o vídeo da tier list").speech == "Tier list dos jogos de 2026 já está gravado, senhor."
+
+
+def test_titulos_e_acao_e_regra_do_canal(real_skills):
+    from core.skills import registry
+
+    assert registry.get("estudio_titulos").permission.name == "ACTION"
+    p = est.titulos_prompt("tier list")
+    assert "só entretenimento de games" in p and "suporte técnico" in p and "carreira" in p

@@ -774,7 +774,8 @@ Nada pessoal: a tela continua bloqueada.
 - **Estúdio do canal (V9.6.3):** cartão "ESTÚDIO · IDEIAS DE VÍDEO" com a etapa em maiúsculas à esquerda (EDITADO,
   GRAVADO, IDEIA) e o título à direita, o mais adiantado primeiro; "ESTÚDIO · TÍTULOS" e "CHECKLIST DE PUBLICAÇÃO".
   Ao entrar no estúdio, o JARVIS fala uma vez e se cala ("Em alguns segundos eu fico em silêncio"), para não aparecer
-  na gravação.
+  na gravação, e só diz o que fez de verdade ("Música pausada" só se pausou; "Não encontrei o OBS instalado" quando
+  falta). Com dois vídeos parecidos, pergunta "Qual deles, senhor: ...?" em vez de adivinhar.
 - **Rotinas:** "vou dormir" e "estou saindo" (Dormir, Saindo de casa) respondem como protocolos; a fala junta
   despertador, compromisso e clima de amanhã, ou o clima agora e a lista de compras.
 - **Digital no app:** no bloqueio do app, "👆 ENTRAR COM A DIGITAL" vira o botão principal (o "🔑 ENTRAR COM PIN"

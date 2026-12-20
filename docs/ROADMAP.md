@@ -12,7 +12,8 @@ Definido por Patrick em 17 de dezembro de 2026.
 4. **Demais ideias** — Guardião de caixa de entrada, Modo Criador/Estúdio, Guardião do PC/dados, Assistente de vagas, Segundo cérebro etc. Detalhes: `atualizacoes-produtivas.md` (ainda não está no projeto).
    **Modo Criador/Estúdio feito (V9.6.3, 19/12), pela proposta aceita pelo usuário:** `skills/estudio.py` (modo estúdio
    com foco, silêncio e OBS; banco de ideias de vídeo com etapas; títulos, descrição e tags pela IA; checklist de
-   publicação). Ficou para depois: calendário de postagens.
+   publicação). Ficou para depois: calendário de postagens. Revisão da Muse (20/12): fala só do que aconteceu, estúdio
+   não religa por cima, limite só das ideias em andamento, busca de vídeo mais rígida e "sim" para voltar de etapa.
 
 ---
 
