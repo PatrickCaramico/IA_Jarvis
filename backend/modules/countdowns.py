@@ -77,8 +77,9 @@ def add(title: str, target: datetime, all_day: bool, now: Optional[datetime] = N
     return new
 
 
-def remove(countdown_id: Optional[int] = None, title_hint: str = "") -> int:
-    items = list_countdowns()
+def remove(countdown_id: Optional[int] = None, title_hint: str = "", now: Optional[datetime] = None) -> int:
+    # V9.6.3: usa o mesmo "agora" de quem pediu (antes, o relógio real: o teste quebrou quando a data passou)
+    items = list_countdowns(now)
     if countdown_id is not None:
         left = [c for c in items if c["id"] != countdown_id]
     elif title_hint:
@@ -189,7 +190,7 @@ async def handle_voice(message: str, now: Optional[datetime] = None) -> Optional
 
     if re.search(r"\b(apaga|apague|remove|remova|tira|tire|cancela|cancele|para|pare|desliga)\b.*contagem", t):
         rest = re.sub(r".*contagem regressiva\s*(?:d[aeo]s?|para|pra|ate)?\s*", "", t)
-        n = remove(title_hint=rest)
+        n = remove(title_hint=rest, now=now)
         await _announce()
         return "Contagem regressiva removida da tela." if n else "Não havia contagem regressiva na tela."
 

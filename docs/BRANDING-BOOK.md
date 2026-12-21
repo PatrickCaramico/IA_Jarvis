@@ -776,6 +776,10 @@ Nada pessoal: a tela continua bloqueada.
   Ao entrar no estúdio, o JARVIS fala uma vez e se cala ("Em alguns segundos eu fico em silêncio"), para não aparecer
   na gravação, e só diz o que fez de verdade ("Música pausada" só se pausou; "Não encontrei o OBS instalado" quando
   falta). Com dois vídeos parecidos, pergunta "Qual deles, senhor: ...?" em vez de adivinhar.
+- **Histórico de ações (V9.6.3):** aba 🕘 HISTÓRICO, roxo (#a78bfa) para não confundir com o verde da SAÚDE. Cada
+  linha: ícone de resultado (✓ verde, ✕ vermelho, ◐ amarelo), título, "hoje 14:05 · ação · pedido seu" e a frase
+  entre aspas. Só a última ação desfazível tem o botão DESFAZER; a desfeita fica apagada (opacidade 0,55). A fala
+  nunca diz que deu certo o que falhou, e a pergunta das ações sem volta traz "Isso não tem volta." antes do "Diga sim".
 - **Guardião dos dados (V9.6.3):** cartões "BACKUP DOS DADOS" (Destino, Último, Guardados "3 de 7" e, se falhou,
   "Atenção") e "ARQUIVOS GRANDES ESQUECIDOS" (nome à esquerda; "8,0 GB · Downloads" à direita; fonte "nada foi
   apagado"). A fala sempre diz o que ficou de fora do backup e que nada foi apagado.

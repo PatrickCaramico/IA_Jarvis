@@ -387,6 +387,24 @@ Para o canal. O JARVIS não publica nada.
 | "Títulos para o vídeo da tier list" (`estudio_titulos`) | A IA sugere 5 títulos, a descrição e as tags; copia tudo (ação: troca a área de transferência). O canal é só entretenimento de games: nada sobre vida profissional, carreira, tecnologia, desenvolvimento ou suporte técnico. |
 | "Checklist de publicação" (`estudio_checklist`) | Miniatura, título, descrição, capítulos, tags, legenda, tela final e comentário fixado. |
 
+### Histórico de ações e desfazer (V9.6.3, camada de confiança, skill `historico`)
+
+Toda ação pedida (skill ou função antiga) fica em `data/acoes.json` com o que foi feito, quando, por quê (pedido
+seu, confirmado com "sim", rotina aprovada, regra), o nível (consulta, ação, externa, sem volta), o resultado
+(deu certo, falhou, em parte) e se dá para desfazer. Sem senha, token, PIN nem frase com dado sensível.
+
+| Exemplo | O que faz |
+| --- | --- |
+| "O que você fez por mim hoje?" (`historico_hoje`) | Resumo das ações de hoje (sem as consultas), quantas falharam e se dá para desfazer. |
+| "Desfaz a última coisa" / "desfaz isso" (`historico_desfazer`) | Devolve os dados como estavam antes da última ação (lembrete, item de lista, nota, conta). Recusa se eles mudaram depois. Mensagem enviada e programa fechado não têm volta. |
+| "Por que você abriu esse programa?" / "por que você fez isso?" (`historico_porque`) | Quando, por quê e com que resultado. Se não achar no histórico, diz que não sabe. |
+| "Mostra só o que deu erro essa semana" / "o que deu erro hoje?" (`historico_erros`) | As ações que falharam. |
+
+Na central: aba 🕘 HISTÓRICO da Central de Agentes (busca, "só erros", consultas, retenção de 7 a 365 dias e o botão
+DESFAZER na última ação desfazível). Rotas `GET /api/acoes`, `POST /api/acoes/{id}/desfazer`, `/api/acoes/config`.
+Ação externa (`nivel="externa"`: WhatsApp, Google Agenda) e sem volta (`nivel="irreversivel"`: fechar programa) só
+existem como CRITICAL, isto é, nunca rodam sem o "sim"; a sem volta avisa "Isso não tem volta." antes.
+
 ### Guardião do PC e dos dados (V9.6.3, skill `guardiao_dados`)
 
 | Exemplo | O que faz |

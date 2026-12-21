@@ -109,6 +109,15 @@ class Skill:
     title: str = ""
     examples: list[str] = field(default_factory=list)
     module: str = ""
+    # V9.6.3 (histórico de ações): "externa" (envia, publica, apaga fora do PC) ou "irreversivel" (não tem volta).
+    # Vazio = pelo nível de permissão (leitura ou ação). Os dois exigem CRITICAL, isto é, o "sim" antes.
+    nivel: str = ""
+
+    @property
+    def nivel_acao(self) -> str:
+        if self.nivel:
+            return self.nivel
+        return "leitura" if self.permission is Permission.READ else "acao"
 
     @property
     def is_async(self) -> bool:
@@ -121,6 +130,14 @@ class Skill:
             except Exception:  # noqa: BLE001
                 pass
         return f"Confirma {self.title or self.name.replace('_', ' ')}, senhor? Diga sim para continuar."
+
+    def ask_confirmation_full(self, args: dict) -> str:
+        """V9.6.3: a pergunta do "sim"; nas irreversíveis, avisa antes que não tem volta."""
+        texto = self.ask_confirmation(args)
+        if self.nivel == "irreversivel" and "volta" not in texto.lower() and "diga sim" in texto.lower():
+            i = texto.lower().index("diga sim")
+            texto = f"{texto[:i]}Isso não tem volta. {texto[i:]}"
+        return texto
 
     def describe(self) -> dict:
         return {"name": self.name, "title": self.title or self.name.replace("_", " "), "description": self.description,
@@ -150,7 +167,7 @@ def build_skill(handler: Handler, *, name: str, description: str, permission: Pe
                 params: Optional[dict] = None, timeout: float = 10.0, triggers: Optional[list[str]] = None,
                 parse: Optional[Parser] = None, public: bool = False, llm: bool = True,
                 allow_remote: Optional[bool] = None, confirm_text: Optional[Callable[[dict], str]] = None,
-                title: str = "", examples: Optional[list[str]] = None) -> Skill:
+                title: str = "", examples: Optional[list[str]] = None, nivel: str = "") -> Skill:
     if not NAME_RE.match(name or ""):
         raise SkillDefinitionError(f'Nome inválido "{name}": use minúsculas, números e _ (2 a 48 letras).')
     if not (description or "").strip():
@@ -163,6 +180,10 @@ def build_skill(handler: Handler, *, name: str, description: str, permission: Pe
     validate_schema(params)
     if not (0 < float(timeout) <= MAX_TIMEOUT_S):
         raise SkillDefinitionError(f'Timeout de "{name}" precisa estar entre 0 e {MAX_TIMEOUT_S:.0f} s.')
+    if nivel not in ("", "externa", "irreversivel"):
+        raise SkillDefinitionError(f'"{name}": nivel deve ser "externa" ou "irreversivel".')
+    if nivel and permission is not Permission.CRITICAL:  # V9.6.3: ação externa nunca roda sem o "sim"
+        raise SkillDefinitionError(f'"{name}": ação {nivel} precisa de permission=CRITICAL (pede o "sim" antes).')
     if public and permission is Permission.CRITICAL:
         raise SkillDefinitionError(f'"{name}": ação crítica não pode ser pública (Sentinela/visitante).')
     try:
@@ -177,7 +198,7 @@ def build_skill(handler: Handler, *, name: str, description: str, permission: Pe
         timeout=float(timeout), triggers=compiled, parse=parse, public=public, llm=llm,
         allow_remote=(permission is not Permission.CRITICAL) if allow_remote is None else allow_remote,
         confirm_text=confirm_text, title=title, examples=list(examples or []),
-        module=getattr(handler, "__module__", ""),
+        module=getattr(handler, "__module__", ""), nivel=nivel,
     )
 
 

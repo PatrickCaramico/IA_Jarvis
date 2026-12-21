@@ -157,6 +157,12 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(palavra_jarvis, "_sessions", lambda: [])
     palavra_jarvis.reset_for_tests()
     device_access.reset_for_tests()  # V7.6: cache em memória dos aparelhos
+    from modules import acoes
+
+    # V9.6.3: histórico de ações e a foto dos dados para o desfazer ficam na pasta temporária
+    monkeypatch.setattr(acoes, "_PATH", base / "acoes.json")
+    monkeypatch.setattr(acoes, "PASTA", base)
+    monkeypatch.setattr(acoes, "SNAP_DIR", base / "acoes_desfazer")
     from modules import lock_key
     from skills import modo_gravar
 

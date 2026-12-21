@@ -191,6 +191,7 @@ def _confirm(args: dict) -> str:
 @skill(
     name="enviar_whatsapp",
     title="enviar a mensagem no WhatsApp",
+    nivel="externa",  # V9.6.3: sai do PC (histórico de ações)
     description=("Envia uma mensagem de WhatsApp para um contato salvo no JARVIS (nome e texto). Pergunta antes e só "
                  "envia depois do sim. Ex.: 'manda mensagem pra Ana dizendo que eu chego às 8'."),
     permission=Permission.CRITICAL,

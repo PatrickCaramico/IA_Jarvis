@@ -173,6 +173,7 @@ def conflicts(start: datetime, end: datetime, all_day: bool) -> list[str]:
 @skill(
     name="marcar_compromisso",
     title="marcar na agenda",
+    nivel="externa",  # V9.6.3: grava no Google Agenda (histórico de ações)
     description=("Marca um compromisso no Google Agenda: título, início (AAAA-MM-DDTHH:MM), duração em minutos e se é "
                  "o dia todo. Pergunta antes. Ex.: 'marca dentista quinta às 15h'."),
     permission=Permission.CRITICAL,
