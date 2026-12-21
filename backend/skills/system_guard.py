@@ -207,6 +207,7 @@ def _close_question(args: dict) -> str:
 @skill(
     name="fechar_programa",
     title="fechar o programa",
+    nivel="irreversivel",  # V9.6.3: o que não foi salvo se perde (avisa antes)
     description="Fecha um programa aberto no computador (todas as janelas dele). Pede confirmação antes.",
     permission=Permission.CRITICAL,
     timeout=15,

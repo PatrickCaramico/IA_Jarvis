@@ -20,7 +20,7 @@ from modules import (
     water,
     alarms,
 )
-from modules import access, lock_log, sentinel
+from modules import access, acoes, lock_log, sentinel
 from services.llm_orchestrator import (
     generate_jarvis_response,
     get_quota_cooldown,
@@ -615,11 +615,13 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
                                       speak=not skill_result.spoken)
         try:
             await runtime.doing("cuidando do pedido")
+            antes_legado = await asyncio.to_thread(acoes.foto)  # V9.6.3: histórico de ações (e o desfazer)
             tool_reply = await tools.run(message, name)
             turn_timing.mark("legado")
         except Exception as exc:  # noqa: BLE001
             session.busy = False
             log.exception("Falha ao executar ferramenta local")
+            await _registrar_legado(message, "", antes_legado, falhou=True)
             event_log.add(
                 "error",
                 "Falha ao executar ação local",
@@ -639,6 +641,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             return await finish_local(browser_choice.question())
         if tool_reply:
             skills_executor.notify({"kind": "phrase", "message": message})  # V9.4: o modo gravar guarda a frase
+            await _registrar_legado(message, tool_reply, antes_legado)
             if "Não consegui ler os resultados, senhor. Quer que eu use a pesquisa profunda?" in tool_reply:
                 session.pending_deep_search_query = tools.extract_search_query(message) or message
             return await finish_local(tool_reply)
@@ -825,3 +828,16 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
 
     await runtime.manager.broadcast({"type": "response", "text": text, "cards": cards})
     return {"status": "ok", "response": text, "cards": cards}
+
+
+async def _registrar_legado(message: str, reply: str, antes, falhou: bool = False) -> None:
+    """V9.6.3: o que as funções antigas (modules/tools.py) fizeram também entra no histórico de ações."""
+    try:
+        alteracoes = await asyncio.to_thread(acoes.mudancas, antes)
+        nivel = acoes.nivel_da_frase(message, alteracoes)
+        resultado = "falha" if falhou else acoes.resultado_da_fala(reply)
+        titulo = acoes.frase_segura(re.sub(r"^(?:jarvis[\s,]+)", "", message.strip(), flags=re.I))[:60] or "pedido"
+        await asyncio.to_thread(lambda: acoes.registrar(titulo=titulo, nivel=nivel, resultado=resultado,
+                                                        frase=message, alteracoes=alteracoes))
+    except Exception:  # noqa: BLE001 - o histórico nunca atrapalha o pedido
+        log.exception("Histórico: não registrei a frase atendida pelas funções antigas")

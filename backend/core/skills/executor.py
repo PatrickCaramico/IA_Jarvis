@@ -11,6 +11,7 @@ import time
 from typing import Any, Callable, Optional
 
 from core.skills import registry
+from modules import acoes
 from core.skills.base import Permission, Skill, SkillContext, SkillResult
 
 log = logging.getLogger("jarvis.skills")
@@ -120,8 +121,11 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
         confirm.offer("skill", {"name": name, "args": clean, "message": ctx.message, "origin": ctx.origin,
                                 "remote": ctx.remote})
         log.info("skill=%s origin=%s status=awaiting_confirmation", name, ctx.origin)
-        return SkillResult(speech=sk.ask_confirmation(clean), pending=True)
+        return SkillResult(speech=sk.ask_confirmation_full(clean), pending=True)
 
+    # V9.6.3: histórico de ações. Antes da ação, uma foto dos dados (para o "desfaz a última coisa" de verdade).
+    registra = ctx.depth == 0 and not sk.module.startswith("skills.historico")
+    antes = await asyncio.to_thread(acoes.foto) if registra and sk.permission is not Permission.READ else None
     started = time.monotonic()
     if ctx.depth == 0:  # V9.1.2: a central mostra a habilidade que está rodando
         from core import runtime
@@ -142,6 +146,8 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
         registry.record(name, False, ms, f"passou de {sk.timeout:.0f} s")
         log.warning("skill=%s origin=%s status=timeout ms=%d", name, ctx.origin, ms)
         _log_event("Habilidade demorou demais", f"{name}: passou de {sk.timeout:.0f} s")
+        if registra:
+            await _registrar(sk, title, clean, ctx, "falha", antes, f"passou de {sk.timeout:.0f} s")
         return SkillResult(ok=False, speech=f"{title.capitalize()} demorou demais e eu interrompi, senhor.")
     except asyncio.CancelledError:
         raise
@@ -150,10 +156,14 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
         registry.record(name, False, ms, f"{type(exc).__name__}: {exc}")
         log.exception("skill=%s origin=%s status=error ms=%d", name, ctx.origin, ms)
         _log_event("Falha em uma habilidade", f"{name}: {type(exc).__name__}: {exc}")
+        if registra:
+            await _registrar(sk, title, clean, ctx, "falha", antes, type(exc).__name__)
         return SkillResult(ok=False, speech=f"Não consegui concluir {title} agora, senhor. O detalhe ficou no log.")
 
     ms = int((time.monotonic() - started) * 1000)
     registry.record(name, True, ms)
+    if registra and not result.pending:  # V9.6.3: falhou (ok=False) entra como falha, nunca como sucesso
+        await _registrar(sk, title, clean, ctx, "sucesso" if result.ok else "falha", antes)
     if ctx.depth == 0 and result.ok and not result.pending:  # V9.4: só o que o usuário pediu (não as subchamadas)
         # V9.6: com a url aberta, para o "manda isso pro celular" levar o link junto
         notify({"kind": "skill", "name": name, "args": clean, "message": ctx.message, "origin": ctx.origin,
@@ -170,6 +180,17 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
         except Exception:  # noqa: BLE001
             log.exception("skill=%s não conseguiu abrir %s", name, result.url)
     return result
+
+
+async def _registrar(sk, title: str, args: dict, ctx: SkillContext, resultado: str, antes, detalhe: str = "") -> None:
+    """V9.6.3: grava a ação no histórico (modules/acoes.py). Nunca atrapalha o pedido se falhar."""
+    try:
+        alteracoes = await asyncio.to_thread(acoes.mudancas, antes) if antes is not None else {}
+        await asyncio.to_thread(lambda: acoes.registrar(
+            titulo=title, nivel=sk.nivel_acao, resultado=resultado, origem=ctx.origin, frase=ctx.message,
+            skill=sk.name, args=args, alteracoes=alteracoes, detalhe=detalhe))
+    except Exception:  # noqa: BLE001
+        log.exception("Histórico: não registrei %s", sk.name)
 
 
 def _log_event(title: str, detail: str) -> None:

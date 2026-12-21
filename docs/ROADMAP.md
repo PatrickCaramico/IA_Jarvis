@@ -14,6 +14,9 @@ Definido por Patrick em 17 de dezembro de 2026.
    com foco, silêncio e OBS; banco de ideias de vídeo com etapas; títulos, descrição e tags pela IA; checklist de
    publicação). Ficou para depois: calendário de postagens. Revisão da Muse (20/12): fala só do que aconteceu, estúdio
    não religa por cima, limite só das ideias em andamento, busca de vídeo mais rígida e "sim" para voltar de etapa.
+   **Camada de confiança (pedido de 20/12, antes do Segundo cérebro), recurso 1 feito:** histórico de ações e
+   desfazer de verdade (`modules/acoes.py`, `skills/historico.py`, aba 🕘 HISTÓRICO). Faltam a memória com fonte e
+   controle (recurso 2) e a central de atenção (recurso 3), cada um no seu PR.
    **Guardião do PC/dados feito (V9.6.3, 20/12), pela proposta aceita:** `skills/guardiao_dados.py` (backup diário sem
    segredos em `C:\JARVIS-backups` ou no pendrive, 7 guardados, aviso de falha e de disco cheio, arquivos grandes
    esquecidos). Ficou para depois: restaurar um backup por voz (hoje é à mão, descompactando na pasta `data`).

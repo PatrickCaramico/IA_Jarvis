@@ -46,6 +46,7 @@ _DEFAULTS: dict[str, Any] = {
     "briefing_news_themes": [],           # V6.2: temas de notícias do "bom dia" ([] = padrões, com Marvel)
     "voice_listener_enabled": True,       # V6.3: ouvido offline ("Jarvis, ..." sem o navegador)
     "skills_disabled": [],                # V8.11: Skills desligadas pelo usuário (nomes)
+    "acoes_retencao_dias": 30,            # V9.6.3: histórico de ações (dias guardados; 1 a 365)
     "always_on": True,                    # V8.12.3: sempre ligado (liga com o Windows e religa o guardião)
     "keep_awake": True,                   # V8.12.3: na tomada, o PC não suspende por inatividade (a tela apaga)
     "abrir_ao_entrar": "bloqueio",        # V9.6.2: ao entrar no Windows, abrir "nada" | "central" | "app" (a ilha) |

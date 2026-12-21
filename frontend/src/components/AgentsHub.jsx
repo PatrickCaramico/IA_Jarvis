@@ -5,10 +5,12 @@ import { CHAT_AGENTS } from "../utils/agentMention.js";
 import FinancePanel from "./FinancePanel.jsx";
 import SkillsPanel from "./SkillsPanel.jsx";
 import HealthPanel from "./HealthPanel.jsx";
+import HistoryPanel from "./HistoryPanel.jsx";
 
 const SKILLS_TAB = "habilidades"; // V8.11: aba das Skills (não é um agente de conversa)
 const HEALTH_TAB = "saude"; // V9.6.2: aba 🩺 SAÚDE (ligou com o Windows? ficou de pé? está rápido?)
-const PANEL_TABS = [SKILLS_TAB, HEALTH_TAB];
+const HISTORY_TAB = "historico"; // V9.6.3: aba 🕘 HISTÓRICO (o que o JARVIS fez, por quê, e desfazer)
+const PANEL_TABS = [SKILLS_TAB, HEALTH_TAB, HISTORY_TAB];
 
 // V6.8.3: Central de Agentes. V7.9: UMA ABA POR AGENTE, cada uma com a própria conversa (salva no PC, últimas 30
 // mensagens) — fala direto com o agente, sem passar pelo JARVIS principal. Ações simples acontecem na hora; as
@@ -172,9 +174,12 @@ export default function AgentsHub({ api, onClose, onOpenHolo, onSend, initialAge
           <button type="button" role="tab" aria-selected={tab === HEALTH_TAB} className={`agh-tab-saude${tab === HEALTH_TAB ? " is-on" : ""}`} onClick={() => setTab(HEALTH_TAB)}>
             <span aria-hidden="true">🩺</span>Saúde
           </button>
+          <button type="button" role="tab" aria-selected={tab === HISTORY_TAB} className={`agh-tab-hist${tab === HISTORY_TAB ? " is-on" : ""}`} onClick={() => setTab(HISTORY_TAB)}>
+            <span aria-hidden="true">🕘</span>Histórico
+          </button>
         </nav>
 
-        {tab === SKILLS_TAB ? <SkillsPanel api={api} onSend={onSend} /> : tab === HEALTH_TAB ? <HealthPanel api={api} onSend={onSend} /> : (
+        {tab === SKILLS_TAB ? <SkillsPanel api={api} onSend={onSend} /> : tab === HEALTH_TAB ? <HealthPanel api={api} onSend={onSend} /> : tab === HISTORY_TAB ? <HistoryPanel api={api} /> : (
         <div className={`agh-grid${tab === "financas" ? " is-fin" : ""}`} key={tab}>
           <section className="agh-col">
             <article className="agh-card">
