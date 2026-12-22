@@ -77,6 +77,8 @@ async def save_profile(req: ProfileRequest) -> dict:
 # ---------------------------------------------------------------- preferências (Fase 1 e ajustes)
 class PrefsRequest(BaseModel):
     voice_style: str | None = None  # V6.1
+    voz_baixa: str | None = None  # V9.6.3: sussurro "auto" | "sempre" | "nunca"
+    resposta_curta: bool | None = None  # V9.6.3
     briefing_news_themes: list[dict] | None = None  # V6.2
     voice_listener_enabled: bool | None = None  # V6.3: ouvido offline
     news_notify_enabled: bool | None = None  # V6.5: notícias no celular

@@ -2,22 +2,22 @@
 
 import logging
 import asyncio
-from datetime import datetime
+import re
+import time
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+from typing import Iterator
 from config import settings
 from modules import tools, prefs, reminders, focus, alarms
 from modules import access, atencao, sentinel
 from modules import tts as tts_module
 from modules.tts import generate_and_play_speech
-from core import runtime, session
+from core import confirm, runtime, session, voice_route
 
 log = logging.getLogger("jarvis.speech")
 
 
-FILLERS = [
-    "Senhor, essa informação exige uma análise mais aprofundada. Vou investigar os dados necessários e retorno com uma resposta precisa assim que concluir.",
-    "Um instante, senhor, estou verificando as informações na rede.",
-    "Estou processando a busca, senhor. Já volto com os resultados completos.",
-]
+ESPERA = "Um momento, senhor."  # V9.6.3: uma vez só por pedido (antes repetia, com frases longas)
 
 
 def canceled(turn: int) -> bool:
@@ -41,6 +41,65 @@ _final_speech: set = set()
 def only_speaking() -> bool:
     """O JARVIS está "ocupado" só porque está falando a resposta final (já dá para interromper)?"""
     return any(not t.done() for t in _final_speech)
+
+
+# V9.6.3 (interromper falando): o que está sendo falado agora, para o "Jarvis" cortar e para "repete a última coisa".
+_falando: list[dict] = []
+_ultima: dict = {"texto": "", "fim": 0.0, "inicio": 0.0}
+ECO_S = 2.5  # o microfone ainda pode estar devolvendo o fim da fala
+_NOME = re.compile(r"\b(?:jarvis|jarbas)\b", re.I)
+
+
+@contextmanager
+def _dizendo(texto: str, turno: bool) -> Iterator[None]:
+    fala = {"texto": texto, "turno": turno}
+    _falando.append(fala)
+    _ultima["inicio"] = time.monotonic()
+    confirm.falando(texto)
+    try:
+        yield
+    finally:
+        _falando.remove(fala)
+        if texto != ESPERA:
+            _ultima.update(texto=texto, fim=time.monotonic())
+
+
+def ultima_fala() -> str:
+    return _ultima["texto"]
+
+
+def _eco() -> bool:
+    """O "Jarvis" ouvido pode ser a própria voz dele? (a fala de agora, ou a que acabou de acabar, diz o nome)"""
+    if any(_NOME.search(f["texto"]) for f in _falando):
+        return True
+    return bool(_NOME.search(_ultima["texto"])) and time.monotonic() - _ultima["fim"] < ECO_S
+
+
+async def cortar_por_voz() -> dict:
+    """V9.6.3: o senhor disse "Jarvis" no meio da fala: ele se cala na hora e escuta. Não executa nem confirma nada: a
+    pergunta cortada no meio volta a ser feita se o "sim" vier depois (core/confirm.py)."""
+    if _eco():
+        return {"cortou": False, "eco": True}
+    if not _falando:
+        return {"cortou": False, "eco": False}
+    falas = list(_falando)
+    tts_module.cortar_fala()
+    for f in falas:
+        confirm.marcar_cortada(f["texto"])
+    if any(f["turno"] for f in falas):  # um aviso cortado não cancela o pedido que ele está resolvendo
+        session.turn_id += 1
+        tts_module.clear_prefetch()
+        if session.current_stop is not None:
+            session.current_stop.set()
+        for task in list(_final_speech):
+            if not task.done():
+                task.cancel()
+        session.busy = False
+    if voice_route.playing_on_device:
+        voice_route.mark_played(voice_route.playing_on_device)
+    await runtime.manager.broadcast({"type": "speech_stop"})
+    log.info("Fala cortada pela palavra \"Jarvis\".")
+    return {"cortou": True, "eco": False}
 
 
 async def interrupt() -> None:
@@ -86,10 +145,10 @@ async def speak(text: str, release_busy: bool = True, idle_after: bool = True) -
         turn_timing.voice_started()  # V9.6.1: a primeira fala do turno entra na linha de latência
         await runtime.manager.broadcast({"type": "state", "state": "speaking"})
 
-    from core import voice_route
-
     device = voice_route.current()
     session.speaking += 1
+    dizendo = _dizendo(text, turno=True)
+    dizendo.__enter__()
     try:
         if device:
             # V5.7: pedido do celular: a voz toca SÓ nele (ele busca o MP3 em /api/tts); o PC fica quieto.
@@ -121,6 +180,7 @@ async def speak(text: str, release_busy: bool = True, idle_after: bool = True) -
         # V7.4.2: mensagem em português (antes vinha o texto técnico da Microsoft, em inglês)
         await runtime.manager.broadcast({"type": "error", "message": "A voz falhou agora (o serviço de voz não respondeu). O texto ficou na tela; tente de novo em instantes."})
     finally:
+        dizendo.__exit__(None, None, None)
         session.speaking = max(0, session.speaking - 1)
         if not canceled(turn):
             if release_busy:
@@ -161,7 +221,8 @@ async def say_quietly(text: str, forcar: bool = False) -> bool:
     if prefs.is_silent_mode() and not forcar:
         return False
     try:
-        await generate_and_play_speech(text)
+        with _dizendo(text, turno=False):
+            await generate_and_play_speech(text)
         return True
     except Exception:  # noqa: BLE001
         log.exception("Falha ao falar aviso")
@@ -182,6 +243,15 @@ async def dizer_aviso(rid: str, text: str, forcar: bool = False) -> bool:
 LOCKED_ALERT = (
     "Senhor, um alarme ou lembrete que o senhor programou acabou de disparar. Libere a central para ver os detalhes."
 )
+
+
+async def falar_alarme(text: str) -> bool:
+    """V9.6.3: o alarme acorda: sai no volume normal mesmo com o JARVIS falando baixo."""
+    token = tts_module.falar_alto()
+    try:
+        return await say_quietly(text)
+    finally:
+        tts_module.reset_alto(token)
 
 
 async def announce(text: str, kind: str = "lembrete") -> None:
@@ -206,7 +276,11 @@ async def announce(text: str, kind: str = "lembrete") -> None:
         return
     # V6.7.1: os celulares com a central aberta também falam (o timer pedido na cozinha toca lá)
     await runtime.manager.broadcast({"type": "speak_everywhere", "text": text})
-    await dizer_aviso(d["id"], text, d["forcar"])
+    token = tts_module.falar_alto(atencao.fura_sussurro(kind))
+    try:
+        await dizer_aviso(d["id"], text, d["forcar"])
+    finally:
+        tts_module.reset_alto(token)
 
 
 async def announce_focus(text: str) -> None:
@@ -235,7 +309,37 @@ def night_volume() -> str:
     return "-35%" if p.get("sentinel_enabled") and p.get("sentinel_night_dim", True) else "+0%"
 
 
-tts_module.volume_provider = night_volume
+SUSSURRO = "-50%"
+
+
+def sussurro_ativo() -> bool:
+    """V9.6.3: "fala baixo", ou sozinho no horário de noite da central de atenção ("volta ao normal" vale até de manhã)."""
+    p = prefs.get_all()
+    modo = p.get("voz_baixa") or "auto"
+    if modo != "auto":
+        return modo == "sempre"
+    if not atencao._noite():  # noqa: SLF001
+        return False
+    ate = str(p.get("voz_normal_ate") or "")
+    return not (ate and atencao._agora_sp().replace(tzinfo=None).isoformat() < ate)  # noqa: SLF001
+
+
+def fim_da_noite() -> str:
+    """A próxima hora em que a noite acaba (ISO, sem fuso)."""
+    from modules import triggers
+
+    agora = atencao._agora_sp().replace(tzinfo=None)  # noqa: SLF001
+    fim = agora.replace(hour=triggers.QUIET_END, minute=0, second=0, microsecond=0)
+    return (fim if agora < fim else fim + timedelta(days=1)).isoformat()
+
+
+def volume_da_fala() -> str:
+    if tts_module.alto():
+        return "+0%"
+    return SUSSURRO if sussurro_ativo() else night_volume()
+
+
+tts_module.volume_provider = volume_da_fala
 
 
 tools.set_announcer(announce)
@@ -261,7 +365,7 @@ reminders.set_due_hook(reminder_due)
 
 
 # V5.1: alarmes avisam a tela e falam a hora; com a central bloqueada, sem o rótulo
-alarms.configure(broadcast=runtime.manager.broadcast, speak=say_quietly, is_restricted=access.is_restricted)
+alarms.configure(broadcast=runtime.manager.broadcast, speak=falar_alarme, is_restricted=access.is_restricted)
 
 # V5.6: contagens regressivas avisam as telas (widget) quando mudam
 from modules import countdowns as _countdowns  # noqa: E402
@@ -279,7 +383,7 @@ focus.set_focus_announcer(announce_focus)
 
 focus.set_ws_broadcaster(runtime.manager.broadcast)
 # frases fixas tocam do cache de voz, sem esperar nova síntese (otimização 4.2)
-tts_module.register_phrases([*FILLERS, LOCKED_ALERT, *sentinel.AWAKE_REPLIES])
+tts_module.register_phrases([ESPERA, LOCKED_ALERT, *sentinel.AWAKE_REPLIES])
 # V9.6.2: a resposta ao "Jarvis" sai na hora (cache), sem esperar a síntese
 from modules import palavra_jarvis as _palavra  # noqa: E402
 
@@ -287,28 +391,26 @@ tts_module.register_phrases([*_palavra.GREETINGS, _palavra.LOCKED_PERSONAL_REPLY
 
 
 async def filler_loop(stop: asyncio.Event) -> None:
-    """Enquanto a IA processa, avisa por voz: 'só um minutinho...' de tempos em tempos."""
+    """Pedido demorado: avisa "Um momento, senhor." uma vez só (V9.6.3: antes repetia de 20 em 20 s)."""
     if settings.FILLER_FIRST_DELAY <= 0:
         return
-    wait, n = settings.FILLER_FIRST_DELAY, 0
-    while True:
-        try:
-            await asyncio.wait_for(stop.wait(), timeout=wait)
-            return
-        except asyncio.TimeoutError:
-            pass
-        # V7.2: se a resposta chegar no meio do aviso, o aviso é cortado (antes a resposta esperava ele terminar)
-        filler = asyncio.create_task(say_quietly(FILLERS[n % len(FILLERS)]))
-        stopper = asyncio.create_task(stop.wait())
-        done, _ = await asyncio.wait({filler, stopper}, return_when=asyncio.FIRST_COMPLETED)
-        if stopper in done and not filler.done():
-            from modules import tts
+    comecou = time.monotonic()
+    try:
+        await asyncio.wait_for(stop.wait(), timeout=settings.FILLER_FIRST_DELAY)
+        return
+    except asyncio.TimeoutError:
+        pass
+    if _ultima["inicio"] >= comecou or _falando:  # a habilidade já está falando por conta própria (teste do microfone…)
+        return
+    from core import turn_timing
 
-            tts.stop_playback()
-            await asyncio.gather(filler, return_exceptions=True)
-            return
-        stopper.cancel()
-        if stop.is_set():
-            return
-        n += 1
-        wait = max(settings.FILLER_INTERVAL, 5)
+    turn_timing.avisou_demora()
+    # V7.2: se a resposta chegar no meio do aviso, o aviso é cortado (antes a resposta esperava ele terminar)
+    filler = asyncio.create_task(say_quietly(ESPERA))
+    stopper = asyncio.create_task(stop.wait())
+    done, _ = await asyncio.wait({filler, stopper}, return_when=asyncio.FIRST_COMPLETED)
+    if stopper in done and not filler.done():
+        tts_module.stop_playback()
+        await asyncio.gather(filler, return_exceptions=True)
+        return
+    stopper.cancel()

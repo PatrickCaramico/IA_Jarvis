@@ -34,6 +34,7 @@ class Turn:
     path: str = ""
     finished: bool = False
     logged: bool = False
+    avisou: bool = False  # V9.6.3: passou do prazo e ouviu "Um momento, senhor."
 
 
 _current: ContextVar[Optional[Turn]] = ContextVar("jarvis_turn_timing", default=None)
@@ -62,6 +63,13 @@ def mark(stage: str) -> None:
         t.marks[stage] = round(time.monotonic() - t.t0, 2)
 
 
+def avisou_demora() -> None:
+    t = _current.get()
+    if t is not None:
+        t.avisou = True
+        log.info("Pedido demorado: avisei \"um momento\" (turno=%s).", t.turn_id)
+
+
 def line(t: Turn) -> str:
     parts = [f"turno={t.turn_id}", f"caminho={t.path or 'local'}"]
     parts += [f"{k}={t.marks[k]:.2f}" for k in ORDER if k in t.marks]
@@ -73,7 +81,7 @@ def _emit(t: Turn) -> None:
         return
     t.logged = True
     log.info("%s (s)", line(t))
-    _recent.append({"ts": time.time(), "caminho": t.path or "local", **{k: t.marks[k] for k in ORDER if k in t.marks}})
+    _recent.append({"ts": time.time(), "caminho": t.path or "local", **({"avisou": True} if t.avisou else {}), **{k: t.marks[k] for k in ORDER if k in t.marks}})
 
 
 def finish(path: str = "") -> None:
@@ -113,6 +121,9 @@ def ultimo(validade_s: float = 1800) -> Optional[dict]:
 def summary() -> dict:
     """Médias das últimas linhas por etapa (para o Diagnóstico)."""
     out: dict = {"turnos": len(_recent)}
+    demorados = sum(1 for r in _recent if r.get("avisou"))
+    if demorados:
+        out["avisos_de_demora"] = demorados
     for k in ORDER:
         vals = [r[k] for r in _recent if k in r]
         if vals:

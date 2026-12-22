@@ -20,7 +20,7 @@ from modules import (
     water,
     alarms,
 )
-from modules import access, acoes, lock_log, sentinel
+from modules import access, acoes, lock_log, rede, sentinel
 from services.llm_orchestrator import (
     generate_jarvis_response,
     get_quota_cooldown,
@@ -30,7 +30,7 @@ from services.llm_orchestrator import (
     friendly_error,
     take_skill_cards,
 )
-from core import briefing_flow, confirm, runtime, session, speech, reactive_cards, turn_queue, turn_timing
+from core import briefing_flow, confirm, fala_curta, runtime, session, speech, reactive_cards, turn_queue, turn_timing
 from core.early_voice import EarlyVoice
 from core.skills import executor as skills_executor
 from core.skills import router as skills_router
@@ -136,10 +136,13 @@ async def handle_restricted_turn(message: str) -> dict:
 
 
 async def handle_turn(message: str, routine: bool, force_deep: bool = False) -> dict:
+    parada = session.current_stop
     timing = turn_timing.start(session.turn_id)  # V9.6.1: latência por etapa, uma linha por turno no log
     try:
         result = await _handle_turn(message, routine, force_deep)
     finally:
+        if session.current_stop is not None and session.current_stop is not parada:
+            session.current_stop.set()  # V9.6.3: acabou (por qualquer caminho): o "um momento" não sai depois
         turn_timing.finish()
         turn_timing.reset(timing)
     # V8.11.1: pedido cancelado no meio devolve a tela para "em espera". Antes, se o cancelar chegava logo no
@@ -179,12 +182,19 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     session.doing = ""
     turn = session.turn_id
     name = face.get_name()
+    detalhar = False  # V9.6.3: pediu detalhe: a voz fala a resposta inteira
+    # V9.6.3: "Um momento, senhor." (uma vez) também quando quem demora é uma habilidade, não só a IA
+    stop = asyncio.Event()
+    session.current_stop = stop
+    runtime.track(speech.filler_loop(stop))
 
     async def finish_local(reply: str, extra_cards: list | None = None, speak: bool = True) -> dict:
         """Resposta pronta (sem IA): mostra, guarda no histórico e fala.
 
         V9.6.2: speak=False quando quem respondeu (uma Skill com `spoken`) já está falando por conta própria.
         """
+
+        stop.set()
 
         def merge(found: list) -> list:
             if not extra_cards:
@@ -524,25 +534,14 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             )
 
     if norm_cmd in {
-        "repita",
-        "repete",
-        "o que voce disse",
-        "o que voce falou",
-        "pode repetir",
-        "repita por favor",
-        "repita a resposta",
-        "repita o que disse",
-    }:
-        last_assistant_turn = next(
-            (h["content"] for h in reversed(session.history) if h.get("role") == "assistant"),
-            None,
-        )
-        if last_assistant_turn:
-            return await finish_local(f"Eu disse: {last_assistant_turn}")
-        return await finish_local("Ainda não disse nada para repetir, senhor.")
-
-    if norm_cmd in {
         "mais detalhes",
+        "detalha",  # V9.6.3
+        "detalhe",
+        "pode detalhar",
+        "detalha isso",
+        "explica melhor",
+        "me explica melhor",
+        "quero detalhes",
         "detalhe mais",
         "me de mais detalhes",
         "explique melhor",
@@ -555,6 +554,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             None,
         )
         if last_assistant_turn:
+            detalhar = True
             message = (
                 f"Por favor, detalhe com mais profundidade e explique melhor o seguinte ponto: {last_assistant_turn}"
             )
@@ -720,13 +720,12 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         )
         return await finish_local(cooldown_msg)
 
-    stop = asyncio.Event()
-    session.current_stop = stop
+    if await asyncio.to_thread(rede.sem_internet):  # V9.6.3: diz o motivo já, sem esperar cada IA falhar
+        return await finish_local(rede.RECUSA)
     early = EarlyVoice()
     # V9.1.2: a central diz com o que está demorando
     await runtime.doing("fazendo a pesquisa profunda" if force_deep else
                         "pesquisando na internet com a IA" if web_search else "pensando com a inteligência artificial")
-    runtime.track(speech.filler_loop(stop))
     started_ai = time.monotonic()
 
     try:
@@ -797,10 +796,14 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     # V7.2: a voz começa a ser gerada JÁ; os cartões (clima, notícias, cotações) vêm em paralelo.
     # Antes a resposta esperava esses dados da internet antes de aparecer e de ser falada.
     cards_task = asyncio.create_task(reactive_cards.detect_reactive_cards(message, text))
+    falado = text  # V9.6.3: resposta longa: a voz fala o principal e o resto fica na tela
+    if (prefs.get_all().get("resposta_curta", True) and not confirm.pending() and not detalhar
+            and not fala_curta.pede_detalhe(quick_replies._norm(message))):
+        falado = fala_curta.resumir(text, na_tela=bool(runtime.manager.devices()))
     if early.task is not None:  # V9.0: o começo já está sendo falado; fala só o resto, em seguida
-        runtime.track(speech.speak_after(early.task, early.rest(text)))
+        runtime.track(speech.speak_after(early.task, early.rest(falado)))
     else:
-        runtime.track(speech.speak(text))
+        runtime.track(speech.speak(falado))
     try:
         cards = await asyncio.wait_for(asyncio.shield(cards_task), timeout=CARDS_WAIT_SECONDS)
     except asyncio.TimeoutError:

@@ -42,6 +42,9 @@ _DEFAULTS: dict[str, Any] = {
     "lock_unlock_greeting": "sometimes",  # V7.2: "sometimes" (1ª do dia ou após 3 h) | "always" | "off"
     "briefing_entry": {},
     "unlock_greeting": {},  # V7.2: quando foi a última saudação do desbloqueio
+    "voz_baixa": "auto",                  # V9.6.3: sussurro: "auto" (à noite) | "sempre" | "nunca"
+    "voz_normal_ate": "",                 # V9.6.3: "volta ao normal" de noite vale até esta hora (ISO)
+    "resposta_curta": True,               # V9.6.3: fala o começo e deixa o resto na tela ("pode detalhar" fala tudo)
     "voice_style": "natural",             # V6.1: natural | grave | classica | thalita | andrew
     "briefing_news_themes": [],           # V6.2: temas de notícias do "bom dia" ([] = padrões, com Marvel)
     "voice_listener_enabled": True,       # V6.3: ouvido offline ("Jarvis, ..." sem o navegador)
@@ -195,6 +198,7 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
         "auto_optimize_enabled",  # V9.3
         "lock_avatar_enabled",  # V9.4
         "avisar_ligar_desligar",  # V9.6.2
+        "resposta_curta",  # V9.6.3
     )
     for key in bools:
         if key in patch and not isinstance(patch[key], bool):
@@ -204,6 +208,8 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
     wake_error = palavra_jarvis.validate(patch)
     if wake_error:
         return wake_error
+    if "voz_baixa" in patch and patch["voz_baixa"] not in {"auto", "sempre", "nunca"}:  # V9.6.3
+        return "voz_baixa inválida. Use 'auto', 'sempre' ou 'nunca'."
     if "clap_sensitivity" in patch:
         v = patch["clap_sensitivity"]
         if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 10:

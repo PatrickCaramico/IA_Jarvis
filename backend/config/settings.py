@@ -68,7 +68,6 @@ FACE_STREAM_QUALITY = int(os.getenv("FACE_STREAM_QUALITY", "65"))  # 4.2: era 70
 
 # --- Avisos falados enquanto processa ("só um minutinho...") ---
 FILLER_FIRST_DELAY = float(os.getenv("FILLER_FIRST_DELAY", "4"))  # 0 = desligado
-FILLER_INTERVAL = float(os.getenv("FILLER_INTERVAL", "20"))
 
 # --- Notícias (Google News Brasil via RSS) ---
 NEWS_RSS_URL = os.getenv(

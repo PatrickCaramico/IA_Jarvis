@@ -116,6 +116,9 @@ class Stop(Exception):
     pass
 
 
+INTERROMPER = vl.interrupt_speech
+
+
 def _run_wake(monkeypatch, script, chunks=6, gate_attrs=None):
     import queue
 
@@ -150,9 +153,11 @@ def _run_wake(monkeypatch, script, chunks=6, gate_attrs=None):
     gate.mode, gate.wake_open, gate.device = "palavra", True, ""
     for k, v in (gate_attrs or {}).items():
         setattr(gate, k, v)
+    if vl.interrupt_speech is INTERROMPER:  # V9.6.3: o teste nunca fala com o JARVIS de verdade deste PC
+        monkeypatch.setattr(vl, "interrupt_speech", lambda: {"cortou": False, "eco": False})
     sent, woke = [], []
     sender = types.SimpleNamespace(submit=sent.append)
-    monkeypatch.setattr(vl, "notify_wake", lambda heard, conf=None: woke.append((heard, conf)))
+    monkeypatch.setattr(vl, "notify_wake", lambda heard, conf=None, *cortou: woke.append((heard, conf, *cortou)))
     monkeypatch.setattr(vl, "_in_thread", lambda fn, *args: fn(*args))
     monkeypatch.setattr(vl, "beep", lambda: None)
     try:
@@ -195,3 +200,55 @@ def test_loop_presence_from_grammar_wins_over_mishearing(monkeypatch):
               "full": [[w("árvores", 0.1, 0.6), w("cai", 0.7, 0.9)]]}  # áudio real: "Jarvis, tá aí?" -> "árvores cai"
     sent, woke = _run_wake(monkeypatch, script, chunks=3)
     assert sent == [] and woke  # não manda "cai" como pedido: responde e abre o microfone
+
+
+# ------------------------------------------------------------------ V9.6.3: "Jarvis" no meio da fala
+FALANDO = {"wake_open": False, "wake_barge_in": True}
+
+
+def _w(word, start, conf=0.95):
+    return {"word": word, "start": start, "end": start + 0.4, "conf": conf}
+
+
+def test_jarvis_corta_a_fala_e_leva_o_pedido(monkeypatch):
+    cortes = []
+    monkeypatch.setattr(vl, "interrupt_speech", lambda: cortes.append(1) or {"cortou": True, "eco": False})
+    sent, woke = _run_wake(monkeypatch, {"wake": [_w("jarbas", 0.0)],
+                                         "full": [[_w("jarbas", 0.0), _w("que", 0.5), _w("horas", 0.9), _w("sao", 1.3)]]},
+                           chunks=9, gate_attrs=FALANDO)
+    assert cortes == [1] and sent == ["que horas sao"] and not woke
+    assert sent[0].voz == {"nome": True, "conf": 0.95, "som": False}
+
+
+def test_jarvis_sozinho_corta_e_abre_o_microfone_sem_cumprimentar(monkeypatch):
+    monkeypatch.setattr(vl, "interrupt_speech", lambda: {"cortou": True, "eco": False})
+    _, woke = _run_wake(monkeypatch, {"wake": [_w("jarbas", 0.0)], "full": [[_w("jarbas", 0.0)]]}, chunks=9, gate_attrs=FALANDO)
+    assert woke == [("jarbas", 0.95, True)]  # o backend só escuta, sem "Às ordens"
+
+
+def test_a_voz_dele_dizendo_jarvis_nao_vira_pedido(monkeypatch):
+    for resposta in ({"cortou": False, "eco": True}, {}):  # eco, ou o backend não respondeu
+        monkeypatch.setattr(vl, "interrupt_speech", lambda r=resposta: r)
+        sent, woke = _run_wake(monkeypatch, {"wake": [_w("jarbas", 0.0)], "full": [[_w("jarbas", 0.0), _w("sim", 0.5)]]},
+                               chunks=9, gate_attrs=FALANDO)
+        assert not sent and not woke
+
+
+def test_voz_sem_o_nome_nao_corta_nem_vira_pedido(monkeypatch):
+    monkeypatch.setattr(vl, "interrupt_speech", lambda: 1 / 0)
+    sent, woke = _run_wake(monkeypatch, {"wake": [_w("[unk]", 0.0)], "full": [[_w("sim", 0.0)]]}, chunks=9, gate_attrs=FALANDO)
+    assert not sent and not woke
+
+
+def test_jarvis_para_cancela_sem_entrar_na_fila(monkeypatch):
+    cancelou = []
+    monkeypatch.setattr(vl, "interrupt_speech", lambda: {"cortou": True, "eco": False})
+    monkeypatch.setattr(vl, "cancel_current", lambda: cancelou.append(1))
+    sent, _ = _run_wake(monkeypatch, {"wake": [_w("jarbas", 0.0)], "full": [[_w("jarbas", 0.0), _w("para", 0.5)]]},
+                        chunks=9, gate_attrs=FALANDO)
+    assert cancelou and not sent
+
+
+def test_pedido_leva_a_menor_certeza():
+    p = vl.pedido("sim", [_w("jarbas", 0.0, 0.9), _w("sim", 0.5, 0.42)], nome=False, som=True)
+    assert p == "sim" and p.voz == {"nome": False, "conf": 0.42, "som": True}

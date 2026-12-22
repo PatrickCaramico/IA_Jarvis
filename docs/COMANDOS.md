@@ -1247,6 +1247,25 @@ O JARVIS abre o navegador com um **perfil próprio** (`data/chrome_jarvis`) e a 
   {"digitar": "#usuario", "texto": "meu.usuario"}, {"clicar": "button[type=submit]"}]}}}
 ```
 
+**Voz mais natural (V9.6.3, `skills/voz_natural.py`, `core/speech.py`, `core/fala_curta.py`, `modules/rede.py`)**
+
+| Exemplo | O que faz | Skill |
+| --- | --- | --- |
+| "Jarvis" no meio da fala dele | Ele se cala na hora e escuta: "Jarvis... que horas são?". Vale com o microfone no modo "só quando chamar". | (ouvido) |
+| "Responde curto" / "respostas completas" | Resposta longa da IA: fala o principal e deixa o resto na tela (padrão) ou fala tudo. | `voz_resposta` |
+| "Pode detalhar" / "explica melhor" | Aprofunda a última resposta e fala inteira. | (conversa) |
+| "Fala baixo" / "volta ao normal" | Sussurro. Das 22h às 7h liga sozinho; de noite, "volta ao normal" vale até de manhã. | `voz_baixa` |
+| "Repete a última coisa" | Repete a última resposta ou aviso falado. | `voz_repetir` |
+| "Não, 15 minutos" / "não, o bloco de notas" / "não, o outro" | Refaz o pedido de até 2 minutos atrás com o alvo certo e desfaz o errado quando dá. Entra no histórico. | `corrigir_pedido` |
+| "Pausa a música" / "continua a música" / "próxima música" / "música anterior" | Pelo Spotify; sem internet, pela tecla de mídia do PC. | `musica_do_pc` |
+
+- **O "sim" pela voz:** só confirma se a pergunta foi falada inteira e o "sim" foi bem ouvido. Pergunta cortada é feita de novo; com
+  som saindo da caixa, diga "Jarvis, sim" na mesma frase. O "sim" digitado e os botões não mudam.
+- **Interromper é pelo nome** porque o microfone também ouve a voz dele e a TV; se a própria fala dele disser "Jarvis", não conta.
+- **Sem internet:** seguem timer, volume, música do PC, HUD, foco, lembretes e notas, com a voz do Windows. O resto ele recusa dizendo o motivo.
+- **Pedido demorado:** "Um momento, senhor.", uma vez só; aparece em "por que você demorou para responder?".
+- Aviso crítico, com hora marcada ou com a regra "sempre me interrompe" e alarme saem no volume normal mesmo no sussurro.
+
 **HUD no segundo monitor (V9.6.3, `modules/hud.py`)** — a tela de espera da segunda tela virou uma tela ambiente que acompanha o
 momento. As abas continuam lá: passe o mouse e clique em ABAS.
 

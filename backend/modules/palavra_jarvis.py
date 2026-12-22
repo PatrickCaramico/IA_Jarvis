@@ -51,6 +51,9 @@ FACE_DECLINED_REPLY = "Tudo bem, senhor. Fico aguardando."
 # Quem fez o pedido: "ouvido" = a voz do ouvido offline (sem tela de bloqueio para escanear sozinha).
 ORIGIN: contextvars.ContextVar[str] = contextvars.ContextVar("palavra_origin", default="")
 
+# V9.6.3: como o pedido foi ouvido: {"nome": disse "Jarvis" na mesma frase, "conf": certeza, "som": saía som da caixa}.
+VOZ: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar("palavra_voz", default=None)
+
 _last_greeting = ""
 _test: dict[str, Any] = {"until": 0.0, "heard": False, "conf": None, "text": ""}
 _face_offer: dict[str, Any] = {"message": None, "expires": 0.0}
@@ -456,7 +459,7 @@ def pick_greeting() -> str:
     return _last_greeting
 
 
-async def on_wake(heard: str = "", conf: Optional[float] = None, test: bool = False) -> dict:
+async def on_wake(heard: str = "", conf: Optional[float] = None, test: bool = False, cortou: bool = False) -> dict:
     """Ouviu "Jarvis" sem pedido: responde na hora e mostra que está ouvindo (orbe, ilha e bloqueio)."""
     from core import runtime, session, speech
 
@@ -472,6 +475,9 @@ async def on_wake(heard: str = "", conf: Optional[float] = None, test: bool = Fa
     ducked = await duck() or bool(_duck["active"])  # o ouvido pode já ter baixado (/api/voice/wake/duck)
     await runtime.manager.broadcast({"type": "wake_word", "phase": "listening", "silence_s": SILENCE_S,
                                      "ducked": ducked})
+    if cortou:  # V9.6.3: o "Jarvis" cortou a fala: ele só escuta (responder "Às ordens" falaria por cima do senhor)
+        await runtime.manager.broadcast({"type": "state", "state": "listening"})
+        return {"status": "ok", "speech": ""}
     if session.busy and not speech.only_speaking():
         # pensando em outro pedido: não corta nada, só mostra que ouviu
         return {"status": "busy", "speech": ""}
