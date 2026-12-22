@@ -90,6 +90,7 @@ PERSONAL_FILES: tuple[tuple[str, str, str], ...] = (
     ("skills.remedios", "_PATH", "remedios.json"),
     ("skills.sono", "_PATH", "sono.json"),
     ("skills.estudio", "_PATH", "estudio.json"),
+    ("partida", "_PATH", "partida.json"),
     ("skills.foco", "_PATH", "foco.json"),
     ("skills.modo_gravar", "_PATH", "gravacoes.json"),
     ("skills.context_autopilot", "_PATH", "piloto_agenda.json"),
@@ -163,6 +164,7 @@ def _esquecer_o_anterior() -> None:
         "anotacoes": zera_foco, "perfil_vivo": lambda m: (
             zera_foco(m), m._usados.update(ids=[], ts=0.0), m._last_added.update(id="", texto="")),  # noqa: SLF001
         "atencao": lambda m: m._reservados.clear(),  # noqa: SLF001
+        "partida": lambda m: m.esquecer(),
         "caixa_entrada": lambda m: (m._nomes.clear(), m._citados.clear()),  # noqa: SLF001
         "skills.voz_natural": lambda m: m._ultimo.clear(),  # noqa: SLF001
         "skills.context_autopilot": lambda m: m._events_cache.update(at=0.0, items=[]),  # noqa: SLF001

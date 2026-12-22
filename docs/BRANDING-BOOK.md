@@ -786,6 +786,9 @@ Nada pessoal: a tela continua bloqueada.
 - **Modo Família (V9.6.3):** a tela de visitante com o selo 🏠 MODO FAMÍLIA e três cartões de vidro: LISTA DA CASA, PARA VER JUNTOS e
   COMBINADOS. Cada linha traz o item à esquerda e quem pôs à direita, apagado; o dia do combinado em âmbar. No HUD, só o bloco DA CASA. A resposta pessoal
   de quem mostrou o rosto abre no topo, com FECHAR, e some em 30 segundos.
+- **Companheiro de jogo (V9.6.3):** na partida, uma frase curta e só quando chamado ("Clipe marcado em 3:10, senhor."). Só a emergência
+  e o timer do senhor falam; o lembrete vai para o celular. Cartão SESSÃO DE JOGO: TEMPO, os marcadores, IDEIA e PODE VIRAR CORTE.
+  O canal é só entretenimento de games: título, descrição e tags que falem de trabalho ou tecnologia são descartados.
 - **Caixa de entrada (V9.6.3):** cartão E-MAIL com o importante primeiro ("CONTA · Enel") e o ruído numa linha por tipo. A limpeza usa
   o mesmo cartão PRÉVIA das rotinas: SAEM DA CAIXA, EXEMPLO, FICA DE FORA e VOLTA?. Aviso falado sem remetente nem assunto.
   Em visita ou no perfil de outra pessoa, o aviso de e-mail espera o dono, sem voz nem tela; só o celular dele recebe. Se a conexão cair, ele diz quantos não conferiu.
