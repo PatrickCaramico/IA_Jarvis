@@ -61,6 +61,45 @@ PERSONAL_FILES: tuple[tuple[str, str, str], ...] = (
     ("agents", "_PATH", "lugares.json"),              # V6.8: lugares do agente de rotas
     ("skills.onde_guardei", "_PATH", "objetos.json"),  # V9.6: onde cada pessoa guardou as coisas
     ("perfil_vivo", "_PATH", "perfil_vivo.json"),     # V9.6.2: o que o JARVIS sabe de cada pessoa
+    # V9.6.3 (Modo Família): estes eram um só para todos os perfis; quem entrasse via o que era do outro
+    ("familia", "_MEUS", "so_meu.json"),
+    ("acoes", "_PATH", "acoes.json"),
+    ("acoes", "PASTA", ""),                           # o "desfaz" só mexe nos arquivos da própria pessoa
+    ("acoes", "SNAP_DIR", "acoes_desfazer"),
+    ("memory_index", "_DB_PATH", "memoria_busca.db"),
+    ("atencao", "_PATH", "atencao.json"),
+    ("atencao", "_FILA_PATH", "atencao_fila.json"),
+    ("shopping", "HIST_PATH", "compras_historico.json"),
+    ("ideas", "_PATH", "ideias.json"),
+    ("agent_chat", "_PATH", "agentes_conversas.json"),
+    ("fin_control", "_PATH", "financas_controle.json"),
+    ("desk", "_PATH", "desk.json"),
+    ("desk", "_CLIP_PATH", "copiados.json"),
+    ("desk_missions", "_PATH", "missoes.json"),
+    ("holo_extra", "_PATH", "holo_salvos.json"),
+    ("rotinas_sugeridas", "_PATH", "rotinas_sugeridas.json"),
+    ("biblioteca_pdf", "_PATH", "biblioteca_pdf.json"),
+    ("biblioteca_pdf", "_DIR", "biblioteca_pdf"),
+    ("biblioteca_pdf", "_DB_PATH", "biblioteca_pdf.db"),
+    ("skills.contas", "_PATH", "contas.json"),
+    ("skills.assinaturas", "_PATH", "assinaturas.json"),
+    ("skills.aniversarios", "_PATH", "aniversarios_avisos.json"),
+    ("skills.entregas", "_PATH", "entregas.json"),
+    ("skills.despensa", "_PATH", "despensa.json"),
+    ("skills.remedios", "_PATH", "remedios.json"),
+    ("skills.sono", "_PATH", "sono.json"),
+    ("skills.estudio", "_PATH", "estudio.json"),
+    ("skills.foco", "_PATH", "foco.json"),
+    ("skills.modo_gravar", "_PATH", "gravacoes.json"),
+    ("skills.context_autopilot", "_PATH", "piloto_agenda.json"),
+    ("skills.deep_brief", "_PATH", "dossies.json"),
+    ("skills.deep_brief", "_DIR", "dossies"),
+    ("skills.rotinas", "_PATH", "rotinas_agenda.json"),
+    ("skills.tela_jarvis", "_HIST_PATH", "pesquisas_tela.json"),
+    ("skills.tempo_de_tela", "_PATH", "tempo_de_tela.json"),
+    ("skills.me_avisa", "_PATH", "vigias.json"),
+    ("skills.projeto", "_PATH", "projetos.json"),
+    ("core.missions.state", "_PATH", "missoes_jarvis.json"),
 )
 
 _lock = threading.RLock()
@@ -105,6 +144,38 @@ def _point_modules_to(profile_id: str) -> None:
             setattr(module, attr, base / filename)
 
 
+def _esquecer_o_anterior() -> None:
+    """V9.6.3: o que ficou na memória do programa também é da pessoa que saiu: a conversa (iria para a IA), o "sim"
+    pendente, o último pedido, a agenda e a música já lidas."""
+    from core import session
+
+    session.history.clear()
+    session.pending_action = None
+    session.pending_deep_search_query = None
+    session.last_search_query = ""
+
+    def zera_foco(m) -> None:
+        m._foco.update(id=type(m._foco["id"])(), ts=0.0)  # noqa: SLF001
+
+    limpezas = {
+        "hud": lambda m: m._cache.clear(),  # noqa: SLF001
+        # familia._foco fica: é um item da casa, e quem mostra o rosto precisa dele para "isso é só meu"
+        "anotacoes": zera_foco, "perfil_vivo": lambda m: (
+            zera_foco(m), m._usados.update(ids=[], ts=0.0), m._last_added.update(id="", texto="")),  # noqa: SLF001
+        "atencao": lambda m: m._reservados.clear(),  # noqa: SLF001
+        "caixa_entrada": lambda m: (m._nomes.clear(), m._citados.clear()),  # noqa: SLF001
+        "skills.voz_natural": lambda m: m._ultimo.clear(),  # noqa: SLF001
+        "skills.context_autopilot": lambda m: m._events_cache.update(at=0.0, items=[]),  # noqa: SLF001
+        "skills.modo_gravar": lambda m: setattr(m, "_state", None),
+        "skills.tempo_de_tela": lambda m: m._pending.clear(),  # noqa: SLF001
+    }
+    for nome, limpa in limpezas.items():
+        try:
+            limpa(module_of(nome))
+        except Exception:  # noqa: BLE001 - um módulo com problema não impede a troca, mas o motivo fica no log
+            log.exception("Troca de perfil: não consegui limpar a memória de %s", nome)
+
+
 def active_id() -> str:
     return _active
 
@@ -122,6 +193,7 @@ def activate(profile_id: str) -> str:
         if profile_id != _active:
             _point_modules_to(profile_id)
             _active = profile_id
+            _esquecer_o_anterior()
             log.info("Perfil ativo: %s", profile_id)
         return _active
 

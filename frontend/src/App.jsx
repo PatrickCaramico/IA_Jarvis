@@ -1012,6 +1012,9 @@ export default function App() {
         setDevices(items);
         break;
       }
+      case "familia": // V9.6.3: mudou o que é da casa; a tela busca de novo
+        window.dispatchEvent(new Event("jarvis-familia"));
+        break;
       case "access_state":
         setAccessInfo(msg);
         break;
@@ -1053,6 +1056,7 @@ export default function App() {
         break;
       case "sentinel_reply":
         setSentinelReply(msg.text || "");
+        if (screenRef.current === "guest") setGuestReply(msg.text || ""); // V9.6.3: a resposta ao pedido por voz também aparece
         if (msg.card) setLockAnswer({ question: msg.question || "", card: msg.card, at: Date.now() }); // V6.5.8
         // V9.5.1: "abre o clima" no bloqueio abre a janela do cartão (LockCards ouve este evento)
         if (msg.open) window.dispatchEvent(new CustomEvent("jarvis-lock-open-card", { detail: msg.open }));
@@ -3054,7 +3058,19 @@ export default function App() {
     if (accessInfo.effective === "locked" && screenRef.current === "main") {
       returnToWaiting(false); // ex.: "Jarvis, bloquear", reverificação falhou ou backend reiniciou
     }
-  }, [accessInfo, returnToWaiting]);
+    // V9.6.3: "modo família" pela voz troca a tela; o rosto conferido (sem ser só para um pedido) entra na central
+    const naVisita = screenRef.current === "guest";
+    if (accessInfo.familia === "ligada" && ["main", "lock"].includes(screenRef.current)) {
+      Promise.resolve(returnToWaiting(false)).then(() => {
+        setGuestReply("");
+        setScreen("guest");
+      });
+    } else if (naVisita && accessInfo.effective === "unlocked" && !accessInfo.familia) {
+      enterMainRef.current(undefined, { resume: true });
+    } else if (naVisita && accessInfo.effective === "locked") {
+      setScreen("lock");
+    }
+  }, [accessInfo, screen, returnToWaiting]); // screen: recarregar a página com o modo família ligado volta para ele
 
   useEffect(() => {
     const onDenied = (e) => {
@@ -3595,7 +3611,8 @@ export default function App() {
         onToggleMic={toggleMic}
         onExit={exitGuest}
         onAsk={guestSend}
-        reply={guestReply}
+        reply={accessInfo?.familia === "pausada" ? response : guestReply}
+        familia={accessInfo?.familia || ""}
       />
     );
   }

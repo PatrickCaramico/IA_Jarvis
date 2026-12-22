@@ -22,13 +22,14 @@ def _remote() -> bool:
     return voice_route.is_remote()
 
 
-async def try_fast_path(message: str, user_name: str = "", public_only: bool = False) -> Optional[SkillResult]:
+async def try_fast_path(message: str, user_name: str = "", public_only: bool = False,
+                        casa: bool = False) -> Optional[SkillResult]:
     """Se a frase bate com o gatilho de alguma skill, executa e devolve o resultado (sem IA). Senão, None."""
     norm = _norm(message)
     if not norm:
         return None
     try:
-        hit = registry.match(norm, message, public_only=public_only)
+        hit = registry.match(norm, message, public_only=public_only, casa=casa)
     except Exception:  # noqa: BLE001 - o catálogo nunca derruba a conversa
         log.exception("Falha ao procurar skill")
         return None

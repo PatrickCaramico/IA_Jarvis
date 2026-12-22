@@ -1264,6 +1264,27 @@ O JARVIS abre o navegador com um **perfil próprio** (`data/chrome_jarvis`) e a 
 - **Privacidade:** o texto do e-mail aparece na tela, mas não entra na memória, no histórico, no log nem na IA. Em visita, nada é dito.
 - Remetente que entrou em 3 limpezas: ele pergunta uma vez se pode tratar como ruído.
 
+**Modo Família (V9.6.3, `modules/familia.py`, `skills/familia.py`)**
+
+| Exemplo | O que faz | Skill |
+| --- | --- | --- |
+| "Modo família" / "sai do modo família" | Liga: só o que é da casa, e todo pedido vale como visita. Sair confere o rosto (ou PIN na tela). | `familia_ligar`, `familia_sair` |
+| "Adiciona leite na lista da casa" / "a gente quer ver Duna" / "a gente combinou pizza no sábado" | Põe na lista da casa, nos filmes para ver juntos ou nos combinados. Com o modo família ligado, "na lista" basta. | `familia_por` |
+| "O que tem na lista da casa?" / "mostra os filmes que a gente quer ver" / "o que a gente combinou para o fim de semana?" | Mostra os itens com quem pôs cada um. | `familia_ver` |
+| "Troca leite por leite desnatado na lista da casa" / "tira o pão da lista da casa" / "compramos o leite" / "a gente já viu Duna" | Qualquer um da casa corrige; a tela mostra quem corrigiu. | `familia_mudar` |
+| "Isso é só meu" | Tira da casa, na hora, o último item e guarda só no perfil de quem pôs. | `familia_so_meu` |
+| "Compartilha o leite com a casa" | Leva um item seu para a casa (um por vez). | `familia_compartilhar` |
+| "Guarda uma surpresa para a Lara: jantar no sábado" / "o que é só meu?" | Fica só no seu perfil. Ele mostra na tela e não lê em voz alta. | `familia_surpresa`, `familia_meus` |
+| "Tem surpresa para mim?" | A resposta é sempre a mesma, com ou sem surpresa. | `familia_tem_surpresa` |
+| "Limpa a lista da casa" / "limpa os combinados" | Mostra o que sai e apaga só aquilo depois do "sim". Precisa do rosto. | `familia_limpar` |
+
+- **Quem fala:** a voz não identifica ninguém. Com o modo família ligado, algo pessoal faz ele perguntar se confere o rosto; vale o
+  perfil da pessoa reconhecida, só para aquele pedido, e 8 segundos depois da conversa a casa volta a ser visita.
+- **Cada perfil tem os próprios** arquivos: memória, conversas, histórico (e o desfazer), avisos guardados, contas, remédios, notas etc.
+  (`modules/profiles.PERSONAL_FILES`). O e-mail do `.env` e o celular são do dono: não abrem nem recebem aviso pessoal de outro perfil.
+- **Combinado sem data** vale 30 dias. Item posto com o modo família ligado aparece como "alguém da casa".
+- O perfil da outra pessoa é criado na tela de bloqueio, com a foto dela e o PIN do dono.
+
 **Voz mais natural (V9.6.3, `skills/voz_natural.py`, `core/speech.py`, `core/fala_curta.py`, `modules/rede.py`)**
 
 | Exemplo | O que faz | Skill |

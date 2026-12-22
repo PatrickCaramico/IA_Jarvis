@@ -27,7 +27,16 @@ _ACTION_WORDS = (
 _NOISE_WORDS = ("newsletter", "promo", "oferta", "desconto", "noreply-marketing", "no-reply@marketing")
 
 
+def do_dono() -> bool:
+    """V9.6.3: a conta do .env é do dono do PC; em outro perfil o e-mail dele não existe."""
+    from modules import profiles
+
+    return profiles.is_owner_active()
+
+
 def configured() -> bool:
+    if not do_dono():
+        return False
     return bool(settings.EMAIL_IMAP_HOST and settings.EMAIL_IMAP_USER and settings.EMAIL_IMAP_PASSWORD)
 
 

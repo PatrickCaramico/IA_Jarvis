@@ -30,6 +30,8 @@ ERROS = (imaplib.IMAP4.error, OSError)
 
 
 def _indisponivel() -> Optional[SkillResult]:
+    if not email_triage.do_dono():
+        return SkillResult(ok=False, speech="O e-mail conectado é do dono da casa, então não abro neste perfil.")
     if not email_triage.configured():
         return SkillResult(ok=False, speech="O e-mail ainda não está conectado, senhor. O passo a passo está na tela.", cards=[{
             "type": "skill", "data": {"tag": "CONECTAR O E-MAIL", "source": "uma vez só", "rows": [

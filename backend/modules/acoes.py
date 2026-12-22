@@ -108,7 +108,20 @@ def _vigiados() -> list[Path]:
         arquivos = [p for p in PASTA.glob("*.json") if p.is_file()]
     except OSError:
         return []
+    da_casa = _da_casa()  # V9.6.3: fica fora da pasta de quem não é o dono, mas o "desfaz" também vale para ela
+    if da_casa.is_file() and da_casa not in arquivos:
+        arquivos.append(da_casa)
     return [p for p in arquivos if p.name not in FORA and not FORA_RX.search(p.name)]
+
+
+def _da_casa() -> Path:
+    from modules import familia
+
+    return familia._PATH  # noqa: SLF001
+
+
+def _destino(nome: str) -> Path:
+    return _da_casa() if nome == _da_casa().name else PASTA / nome
 
 
 def foto() -> dict[str, Optional[bytes]]:
@@ -133,7 +146,7 @@ def mudancas(antes: dict[str, Optional[bytes]]) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for nome in set(antes) | set(agora):
         a, d = antes.get(nome), agora.get(nome)
-        if nome not in agora and (PASTA / nome).exists():
+        if nome not in agora and _destino(nome).exists():
             continue  # cresceu além do limite: não dá para comparar, fica fora
         if a != d:
             out[nome] = {"antes": a.decode("utf-8", "surrogateescape") if a is not None else None, "depois": _h(d)}
@@ -315,7 +328,7 @@ def desfazer(ident: Optional[str] = None) -> tuple[bool, str]:
                 return False, (f"Depois de \"{alvo['titulo']}\", esses dados mudaram de novo, senhor. Desfazer agora "
                                "apagaria o que veio depois; desfaça primeiro as ações mais recentes.")
         for nome, info in alteracoes.items():
-            destino = PASTA / nome
+            destino = _destino(nome)
             try:
                 if info.get("antes") is None:
                     destino.unlink(missing_ok=True)

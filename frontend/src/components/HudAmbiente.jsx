@@ -61,6 +61,7 @@ function Pequeno({ b, now }) {
   if (b.tipo === "compromisso") return <div className="hudx-item"><small>PRÓXIMO</small><b>{b.titulo}</b><span>{eventWhen(b.em, now)}</span></div>;
   if (b.tipo === "clima") return <div className="hudx-item"><small>CLIMA</small><b>{b.temp}°</b><span>{b.texto} · {b.min}° a {b.max}°</span></div>;
   if (b.tipo === "musica") return <div className="hudx-item"><small>TOCANDO</small><b>{b.titulo}</b><span>{b.artista}</span></div>;
+  if (b.tipo === "casa") return <div className="hudx-item"><small>DA CASA</small>{b.n > 0 && <b>{b.n === 1 ? "1 item na lista" : `${b.n} itens na lista`}</b>}{b.plano && <span>{b.plano}</span>}</div>;
   if (b.tipo === "avisos") return <div className="hudx-item hudx-held"><small>AVISOS</small><b>{heldText(b.n)}</b>{b.titulo && <span>{b.titulo}</span>}</div>;
   if (b.tipo === "placar") return <div className="hudx-item"><small>JOGO</small><Placar b={b} now={now} /></div>;
   return null;

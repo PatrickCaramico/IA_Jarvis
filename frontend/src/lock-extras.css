@@ -254,6 +254,14 @@
 .gs-track { margin: 10px 0; font-family: "Rajdhani", sans-serif; font-size: 1rem; min-height: 2.4em; }
 .gs-controls { display: flex; gap: 8px; }
 .gs-controls button { font-size: 1.1rem; }
+/* V9.6.3: Modo Família */
+.gs-family .gs-card { min-width: 0; }
+.gs-family-list { list-style: none; margin: 10px 0 0; padding: 0; max-height: 30vh; overflow-y: auto; font-family: "Rajdhani", sans-serif; }
+.gs-family-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-bottom: 1px solid rgba(79, 220, 255, 0.12); font-size: 1.05rem; }
+.gs-family-list li > span { min-width: 0; overflow-wrap: anywhere; }
+.gs-family-list em { font-style: normal; color: #fbbf24; }
+.gs-family-list small { flex: none; max-width: 45%; text-align: right; opacity: 0.65; }
+.gs-family-empty, .gs-family-error { margin: 10px 0 0; font-family: "Rajdhani", sans-serif; opacity: 0.65; }
 
 /* ---------- Recipiente de água (seção 18) ---------- */
 .wv-root { position: relative; display: flex; flex-direction: column; align-items: center; color: #38bdf8; }

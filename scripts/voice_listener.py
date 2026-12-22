@@ -80,6 +80,11 @@ log = logging.getLogger("jarvis.ouvido")
 
 
 # ------------------------------------------------------------------ partes puras (testadas)
+def _para_o_log(command: str) -> str:
+    """V9.6.3: a surpresa não fica escrita no registro, que qualquer pessoa do PC abre."""
+    return "(surpresa: texto omitido)" if "surpresa" in command.lower() else command
+
+
 def _norm(word: str) -> str:
     word = unicodedata.normalize("NFKD", word.lower())
     return "".join(c for c in word if not unicodedata.combining(c))
@@ -810,9 +815,9 @@ def _listen(test, sd, model, gate, sender, new_recognizers, new_stop_recognizer,
                 log.info("Ativação ouvida; aguardando o pedido.")
                 continue
             awaiting_until = 0.0
-            log.info("Pedido: %s", command)
+            log.info("Pedido: %s", _para_o_log(command))
             if test:
-                print(f"PEDIDO: {command}")
+                print(f"PEDIDO: {_para_o_log(command)}")
                 continue
             if gate.busy and is_stop_phrase(f"jarvis {command}"):  # V8.11: "Jarvis, para" com ele pensando
                 threading.Thread(target=cancel_current, name="ouvido-parar", daemon=True).start()
@@ -856,9 +861,9 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
             pass
 
     def deliver(command: str, words: list[dict], nome: bool, cortou: bool = False) -> None:
-        log.info("Pedido: %s", command)
+        log.info("Pedido: %s", _para_o_log(command))
         if test:
-            print(f"PEDIDO: {command}")
+            print(f"PEDIDO: {_para_o_log(command)}")
             return
         if (cortou or gate.busy) and is_stop_phrase(f"jarvis {command}"):  # V9.6.3: "Jarvis, para": cala e cancela, sem entrar na fila
             _in_thread(cancel_current)

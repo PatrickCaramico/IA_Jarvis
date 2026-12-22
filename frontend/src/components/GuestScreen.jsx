@@ -3,10 +3,11 @@ import ArcReactorHUD from "./ArcReactorHUD.jsx";
 import WeatherWidget from "./WeatherWidget.jsx";
 import { startPolling } from "../hooks/usePolling.js";
 import useNow from "../hooks/useNow.js";
+import FamilyBoard from "./FamilyBoard.jsx";
 
 // Modo visitante (seção 17.6): só relógio, clima e controles de música.
 // O backend bloqueia (403) todas as rotas pessoais enquanto este modo estiver ativo.
-export default function GuestScreen({ api, jarvisState, listening, interim, onToggleMic, onExit, onAsk, reply }) {
+export default function GuestScreen({ api, jarvisState, listening, interim, onToggleMic, onExit, onAsk, reply, familia = "" }) {
   const now = useNow();
   const [track, setTrack] = useState("");
   const [musicError, setMusicError] = useState("");
@@ -41,9 +42,10 @@ export default function GuestScreen({ api, jarvisState, listening, interim, onTo
       <div className="ls-bracket ls-bracket-br" aria-hidden="true" />
 
       <header className="gs-head">
-        <span className="gs-badge">👤 MODO VISITANTE</span>
-        <button type="button" className="ls-chip" onClick={onExit}>SAIR DO MODO VISITANTE</button>
+        <span className="gs-badge">{familia ? "🏠 MODO FAMÍLIA" : "👤 MODO VISITANTE"}</span>
+        <button type="button" className="ls-chip" onClick={onExit}>{familia ? "SAIR DO MODO FAMÍLIA" : "SAIR DO MODO VISITANTE"}</button>
       </header>
+      {familia && <FamilyBoard api={api} />}
 
       <div className="gs-grid">
         <section className="gs-card gs-clock">
@@ -63,7 +65,7 @@ export default function GuestScreen({ api, jarvisState, listening, interim, onTo
               setText("");
             }}
           >
-            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Pergunte as horas, o clima..." aria-label="Pergunta" />
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder={familia ? "Adiciona leite na lista da casa..." : "Pergunte as horas, o clima..."} aria-label="Pergunta" />
             <button type="submit">ENVIAR</button>
             <button type="button" onClick={onToggleMic} className={listening ? "on" : ""} aria-label="Falar">🎙</button>
           </form>
@@ -84,7 +86,7 @@ export default function GuestScreen({ api, jarvisState, listening, interim, onTo
           </div>
         </section>
       </div>
-      <footer className="ls-footer"><span>ACESSO RESTRITO · DADOS PESSOAIS PROTEGIDOS · ESPAÇO = FALAR</span></footer>
+      {!familia && <footer className="ls-footer"><span>ACESSO RESTRITO · DADOS PESSOAIS PROTEGIDOS · ESPAÇO = FALAR</span></footer>}
     </div>
   );
 }
