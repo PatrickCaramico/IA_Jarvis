@@ -1,4 +1,7 @@
-"""Memória local do JARVIS: fatos, preferências e contexto recente."""
+"""Memória local do JARVIS: a conversa recente e a porta de entrada das memórias.
+
+V9.6.3 (camada de confiança, recurso 2): os fatos não ficam mais aqui. Eles moram só no perfil vivo
+(modules/perfil_vivo.py), com fonte, validade e privacidade; remember/facts/forget/get_memory repassam para lá."""
 import json
 from datetime import datetime
 from typing import Any, Optional
@@ -32,34 +35,82 @@ def _save(data: dict[str, Any]) -> None:
     safe_io.write_json(_PATH, data)  # V8.11: gravação atômica
 
 
-def get_memory() -> dict[str, Any]:
-    return _load()
-
-
-def remember(text: str, category: str = "facts", source: str = "") -> dict[str, Any]:
+def listas_antigas() -> list[dict[str, Any]]:
+    """O que versões anteriores deixaram em memoria.json (o perfil vivo importa e depois limpa)."""
     data = _load()
-    if category not in {"facts", "routine"}:
-        category = "facts"
-    item = {"text": text.strip(), "created_at": datetime.now().isoformat(timespec="seconds")}
-    if source:
-        item["source"] = source  # V6.7.3: "auto" = aprendido sozinho nas conversas
-    if item["text"] and item["text"] not in [x.get("text") for x in data[category]]:
-        data[category].append(item)
-        data[category] = data[category][-100:]
-        _save(data)
-        from modules import desk
-
-        desk.xp_quietly("memoria")  # V8.0: XP do Modo Desk
-    return item
+    out = [dict(x) for x in data["facts"] if isinstance(x, dict)]
+    out += [{**x, "category": "rotina"} for x in data["routine"] if isinstance(x, dict)]
+    out += [{"text": f"{k}: {v}", "category": "jarvis"} for k, v in (data["preferences"] or {}).items() if v]
+    return out
 
 
-def set_preference(key: str, value: str) -> None:
+def limpar_listas_antigas() -> None:
     data = _load()
-    data["preferences"][key] = value.strip()
+    data.update(facts=[], routine=[], preferences={})
     _save(data)
 
 
+def get_memory() -> dict[str, Any]:
+    """A conversa recente (daqui) e os fatos (do perfil vivo), no formato de sempre."""
+    from modules import perfil_vivo
+
+    fatos = perfil_vivo.facts()
+    data = _load()
+
+    def item(f: dict) -> dict:
+        return {"text": f["texto"], "created_at": f.get("criado_em", ""), "source": f["origem"].get("como", "")}
+
+    data["facts"] = [item(f) for f in fatos if f.get("categoria") != "rotina"]
+    data["routine"] = [item(f) for f in fatos if f.get("categoria") == "rotina"]
+    return data
+
+
+def remember(text: str, category: str = "facts", source: str = "", phrase: str = "") -> dict[str, Any]:
+    """Guarda no perfil vivo. `status` no item: novo | confirmado | credencial | bloqueado | vazio | sensivel."""
+    from modules import perfil_vivo
+
+    how = {"auto": "conversa", "missao": "missao"}.get(source, "dito")
+    fact, status = perfil_vivo.add(text, category="rotina" if category == "routine" else None, phrase=phrase, how=how,
+                                   confidence=1.0 if how == "missao" else None)
+    if status == "novo":
+        from modules import desk
+
+        desk.xp_quietly("memoria")  # V8.0: XP do Modo Desk
+    return {"text": fact["texto"] if fact else text.strip(), "status": status,
+            "created_at": fact["criado_em"] if fact else ""}
+
+
+def set_preference(key: str, value: str) -> None:
+    from modules import perfil_vivo
+
+    perfil_vivo.add(f"{key}: {value.strip()}", category="jarvis", how="dito")
+
+
+def esquecer_conversas(gone: list[dict[str, Any]]) -> None:
+    """V9.6.3: tira da conversa guardada (e da sessão aberta) as trocas que falam de um fato apagado."""
+    from core import session
+    from modules import perfil_vivo
+
+    def fala(text: str) -> bool:
+        return any(perfil_vivo.fala_de(f, text) for f in gone)
+
+    data = _load()
+    left = [c for c in data["conversation"] if not fala(f"{c.get('user', '')} . {c.get('assistant', '')}")]
+    if len(left) != len(data["conversation"]):
+        data["conversation"] = left
+        _save(data)
+    session.history[:] = [h for h in session.history if not fala(str(h.get("content") or ""))]
+
+
 def add_conversation(user: str, assistant: str) -> None:
+    from modules import perfil_vivo
+
+    if perfil_vivo.recem_apagado(f"{user} . {assistant}"):
+        # V9.6.3: o próprio "esquece que ..." (e o "Esqueci: ...") traria de volta para a busca o que acabou de sair
+        from core import session
+
+        session.history[:] = [h for h in session.history if not perfil_vivo.recem_apagado(str(h.get("content") or ""))]
+        user, assistant = "(pedido para esquecer uma memória)", "Feito, senhor."
     data = _load()
     data["conversation"].append({"user": user, "assistant": assistant, "at": datetime.now().isoformat(timespec="seconds")})
     data["conversation"] = data["conversation"][-20:]
@@ -96,39 +147,23 @@ _BOOT = datetime.now().isoformat(timespec="seconds")
 
 
 def forget(text: str) -> int:
-    """Esquece memórias que contêm `text` (sem diferenciar maiúsculas). Devolve quantas saíram."""
-    import unicodedata
+    """Esquece as memórias que falam de `text`. Devolve quantas saíram."""
+    from modules import perfil_vivo
 
-    def plain(s: str) -> str:
-        return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
-
-    words = [w for w in plain(text).split() if w not in {"o", "a", "os", "as", "do", "da", "de", "meu", "minha", "que", "sobre"}]
-    needle = " ".join(words)
-    if not needle:
-        return 0
-    data = _load()
-    before = len(data["facts"])
-    data["facts"] = [x for x in data["facts"] if needle not in plain(x.get("text", ""))]
-    removed = before - len(data["facts"])
-    if removed:
-        _save(data)
-    return removed
+    return len(perfil_vivo.forget(text))
 
 
 def facts(limit: int = 10) -> list[str]:
-    return [x["text"] for x in _load()["facts"][-limit:]]
+    """Os fatos que podem sair daqui (nuvem, missões): sem os vencidos e sem os privados."""
+    from modules import perfil_vivo
+
+    return [f["texto"] for f in perfil_vivo.validos() if not f.get("privada")][-limit:]
 
 
 def prompt_context() -> str:
     data = _load()
     parts = []
-    if data["facts"]:
-        parts.append("Memórias do usuário (ele te contou; use com naturalidade quando ajudar, sem listar): "
-                     + "; ".join(x["text"] for x in data["facts"][-30:]))
-    if data["preferences"]:
-        parts.append("Preferências: " + "; ".join(f"{k}={v}" for k, v in data["preferences"].items()))
-    if data["routine"]:
-        parts.append("Rotinas conhecidas: " + "; ".join(x["text"] for x in data["routine"][-10:]))
+    # V9.6.3: os fatos entram pelo perfil vivo (perfil_vivo.prompt_context), que respeita validade e privacidade
     # V4.5: o que foi conversado nas sessões anteriores (o histórico da sessão atual já vai junto)
     previous = [c for c in data["conversation"] if c.get("at", "") < _BOOT][-6:]
     if previous:
@@ -164,7 +199,13 @@ def handle_voice(norm: str, original: str) -> Optional_str:
         fact = (raw[1] if len(raw) > 1 else m.group(1)).strip().rstrip(".!")
         if not fact:
             return None
-        remember(fact[0].upper() + fact[1:])
+        status = remember(fact[0].upper() + fact[1:], phrase=original)["status"]
+        if status == "credencial":
+            return "Senha, documento ou dado de banco eu não guardo na memória, senhor. Para isso, use o cofre nas Configurações."
+        if status == "bloqueado":
+            return "O senhor pediu para eu não guardar esse assunto, então não anotei."
+        if status == "vazio":
+            return None
         return f"Guardado na memória, senhor: {fact}. Vou lembrar disso nas próximas conversas."
     if _RECALL_RE.match(norm):
         items = facts(12)
@@ -174,6 +215,11 @@ def handle_voice(norm: str, original: str) -> Optional_str:
                 "não guarde, diga esqueça e o assunto.")
     m = _FORGET_RE.match(norm)
     if m:
+        from modules import perfil_vivo
+
+        achados = perfil_vivo.achar(m.group(1))
+        if len(achados) > perfil_vivo.LOTE:  # V9.6.3: apagar em lote mostra antes e espera o "sim"
+            return perfil_vivo.perguntar_lote(m.group(1), achados)
         removed = forget(m.group(1))
         return (f"Pronto, esqueci {removed} memória{'s' if removed != 1 else ''} sobre isso, senhor."
                 if removed else "Não achei nada sobre isso na memória, senhor.")

@@ -11,6 +11,9 @@ recusa antes de chegar aqui. O celular segue as mesmas regras de hoje (chave do 
 - POST   /api/perfil/{id}/bloquear       apaga e "não guardar mais isso"
 - POST   /api/perfil/bloqueios           {texto} bloqueia um assunto
 - DELETE /api/perfil/bloqueios/{id}      libera o assunto de novo
+- PATCH  /api/perfil/{id}/ajustes        {validade?, privada?, tipo?} (V9.6.3; não conta como confirmação)
+- GET    /api/perfil/exportar            tudo o que está guardado, em JSON (V9.6.3)
+- POST   /api/perfil/apagar-tudo         {confirmar: "APAGAR TUDO"} apaga tudo, sem volta (V9.6.3)
 - POST   /api/perfil/sugestoes           {ligado} liga/desliga as sugestões proativas (ligar limpa os "nunca")
 """
 from __future__ import annotations
@@ -38,6 +41,16 @@ class FactPatch(BaseModel):
     categoria: Optional[str] = None
 
 
+class AjusteIn(BaseModel):
+    validade: Optional[dict] = None
+    privada: Optional[bool] = None
+    tipo: Optional[str] = None
+
+
+class ApagarTudoIn(BaseModel):
+    confirmar: str
+
+
 class BlockIn(BaseModel):
     texto: str
 
@@ -51,7 +64,9 @@ def _snapshot(q: str = "") -> dict:
     state = perfil_vivo.proactive_state()
     return {
         "categorias": [{"id": k, "rotulo": v[0], "icone": v[1]} for k, v in perfil_vivo.CATEGORIES.items()],
-        "grupos": perfil_vivo.grouped(q),
+        "tipos": [{"id": k, "rotulo": v} for k, v in perfil_vivo.TIPOS.items()],
+        "grupos": [{**g, "fatos": [{**f, "vencida": perfil_vivo.vencida(f)} for f in g["fatos"]]}
+                   for g in perfil_vivo.grouped(q)],
         "total": len(perfil_vivo.facts()),
         "bloqueios": perfil_vivo.blocks(),
         "pendencias": [p for p in perfil_vivo.pendings() if p.get("status") != "resolvida"][-12:],
@@ -75,6 +90,31 @@ async def add_fact(req: FactIn) -> dict:
     if not fact:
         raise HTTPException(status_code=400, detail="Escreva um fato com pelo menos 4 letras.")
     return {"status": status, "fato": fact, **(await asyncio.to_thread(_snapshot))}
+
+
+@router.get("/api/perfil/exportar")
+async def exportar() -> dict:
+    return await asyncio.to_thread(perfil_vivo.exportar)
+
+
+@router.post("/api/perfil/apagar-tudo")
+async def apagar_tudo(req: ApagarTudoIn) -> dict:
+    if req.confirmar != "APAGAR TUDO":
+        raise HTTPException(status_code=400, detail="Escreva APAGAR TUDO para confirmar.")
+    n = await asyncio.to_thread(perfil_vivo.apagar_tudo)
+    return {"apagadas": n, **(await asyncio.to_thread(_snapshot))}
+
+
+@router.patch("/api/perfil/{fact_id}/ajustes")
+async def ajustar_fact(fact_id: str, req: AjusteIn) -> dict:
+    try:
+        fact = await asyncio.to_thread(lambda: perfil_vivo.ajustar(fact_id, validade=req.validade, privada=req.privada,
+                                                                   tipo=req.tipo))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not fact:
+        raise HTTPException(status_code=404, detail="Esse fato não existe mais.")
+    return {"fato": fact, **(await asyncio.to_thread(_snapshot))}
 
 
 @router.patch("/api/perfil/{fact_id}")

@@ -405,6 +405,26 @@ DESFAZER na última ação desfazível). Rotas `GET /api/acoes`, `POST /api/acoe
 Ação externa (`nivel="externa"`: WhatsApp, Google Agenda) e sem volta (`nivel="irreversivel"`: fechar programa) só
 existem como CRITICAL, isto é, nunca rodam sem o "sim"; a sem volta avisa "Isso não tem volta." antes.
 
+### Memória com fonte e controle (V9.6.3, camada de confiança, skill `memoria_controle`)
+
+Uma memória só: o "lembre que ...", o que o senhor conta de si, as missões e o aprendizado sozinho ficam no perfil vivo
+(`data/perfil_vivo.json`), cada um com fonte, data, última confirmação, tipo, validade e privacidade. "Isso" é a memória
+que acabou de ser dita ou usada na resposta; se não der para saber qual, ele pergunta.
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Por que você sabe disso?" / "de onde você tirou isso?" (`memoria_fonte`) | Quando e como soube, com a frase dita. Sem registro, diz que não sabe e oferece confirmar ou apagar. |
+| "Isso mudou: agora é às 19h" (`memoria_corrigir`) | Troca no mesmo fato; a versão antiga sai. |
+| "Esquece esse assunto" / "esquece isso" (`memoria_esquecer_isso`) | Apaga também da busca, das conversas guardadas e das frases do histórico. Mais de 3 de uma vez: mostra antes e espera o "sim". |
+| "O que você lembra sobre a Ana?" (`memoria_sobre`) | O que sabe do assunto; a vencida vira pergunta. |
+| "Isso vale só até sexta" / "reconfirma isso a cada 30 dias" / "isso vale para sempre" (`memoria_validade`) | Validade. Vencida, não é afirmada: ele pergunta antes. |
+| "Isso ainda vale" (`memoria_confirmar`) | Confirma a memória. |
+| "Isso é particular" / "isso não é mais privado" (`memoria_privada`) | Privada: só é usada quando perguntam dela e não vai para a nuvem. Saúde, religião, política e finanças já nascem privadas. |
+| "Apaga todas as minhas memórias" (`memoria_apagar_tudo`) | Pede o "sim", sem volta e sem cópia para desfazer. |
+
+Bloqueado ou no modo visitante (use-o como modo família), nenhuma memória é mostrada nem falada. Na tela: Configurações ›
+O que eu sei de você (tipo, validade, 🔒, exportar e apagar tudo).
+
 ### Guardião do PC e dos dados (V9.6.3, skill `guardiao_dados`)
 
 | Exemplo | O que faz |

@@ -61,6 +61,7 @@ export const GROUPS = {
   estudio: { label: "Estúdio do canal", icon: "🎬", order: 42 }, // V9.6.3: modo estúdio, ideias de vídeo e títulos
   guardiao_dados: { label: "Guardião dos dados", icon: "🛟", order: 43 }, // V9.6.3: backup automático e disco
   historico: { label: "Histórico de ações", icon: "🕘", order: 44 }, // V9.6.3: o que fiz, por quê e desfazer
+  memoria_controle: { label: "Memória com fonte", icon: "🧠", order: 45 }, // V9.6.3: de onde sei, corrigir, validade
   biblioteca_pdf: { label: "Biblioteca de PDFs", icon: "📚", order: 67 }, // V9.6.2
   habilidades: { label: "Central", icon: "⚡", order: 80 },
   abrir_programa: { label: "Segurança", icon: "🔐", order: 90 },

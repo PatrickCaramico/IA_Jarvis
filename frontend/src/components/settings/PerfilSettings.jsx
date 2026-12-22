@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Note, Section, Toggle } from "./SettingsControls.jsx";
 import {
-  VOICE_HINTS, confidenceLabel, countFacts, filterGroups, originText, pendingStatus, saidWhen, validateFact,
+  VOICE_HINTS, WIPE_WORDS, confidenceLabel, countFacts, filterGroups, originText, pendingStatus, saidWhen, validateFact,
+  validityPatch, validityText,
 } from "../../utils/perfilVivo.js";
 
 const TONE = { ok: "text-emerald-300", high: "text-cyan-200", mid: "text-amber-200", low: "text-rose-200" };
@@ -17,6 +18,8 @@ export default function PerfilSettings({ api }) {
   const [editing, setEditing] = useState(null); // {id, texto, categoria}
   const [newText, setNewText] = useState("");
   const [newCat, setNewCat] = useState("");
+  const [dating, setDating] = useState(null); // V9.6.3: id do fato que está escolhendo a data de validade
+  const [wipe, setWipe] = useState("");
   const [asking, setAsking] = useState(null); // id do fato que pede confirmação de "não guardar mais"
 
   const call = async (path, opts) => {
@@ -58,7 +61,32 @@ export default function PerfilSettings({ api }) {
   const unblock = (id) => call(`/api/perfil/bloqueios/${encodeURIComponent(id)}`, { method: "DELETE" });
   const suggestions = (on) => call("/api/perfil/sugestoes", { method: "POST", body: JSON.stringify({ ligado: on }) });
 
+  // V9.6.3: validade, privacidade e tipo (não contam como confirmação)
+  const adjust = (id, body) => call(`/api/perfil/${encodeURIComponent(id)}/ajustes`, { method: "PATCH", body: JSON.stringify(body) });
+  const pickValidity = (id, kind) => {
+    if (kind === "ate") return setDating(id);
+    setDating(null);
+    return adjust(id, validityPatch(kind));
+  };
+  const pickDate = async (id, date) => {
+    const body = validityPatch("ate", date);
+    if (body && await adjust(id, body)) setDating(null);
+  };
+  const exportAll = async () => {
+    const res = await call("/api/perfil/exportar");
+    if (!res) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(res, null, 2)], { type: "application/json" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: `jarvis-memorias-${res.exportado_em.slice(0, 10)}.json` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const wipeAll = async () => {
+    const res = await call("/api/perfil/apagar-tudo", { method: "POST", body: JSON.stringify({ confirmar: wipe }) });
+    if (res) setWipe("");
+  };
+
   const cats = data?.categorias || [];
+  const types = data?.tipos || [];
   const input = "rounded border border-cyan-500/30 bg-black/60 p-1.5 text-xs text-cyan-100";
 
   return (
@@ -109,15 +137,34 @@ export default function PerfilSettings({ api }) {
                 <div className="text-[10px] text-cyan-400/70">
                   <span className={TONE[conf.tone]}>{conf.text}</span> · {originText(f)}
                   {f.aniversario && <span> · 🎂 aviso uns dias antes</span>}
+                  {validityText(f) && <span className={f.vencida ? "text-amber-200" : ""}> · {validityText(f)}</span>}
+                  {f.privada && <span> · 🔒 privada</span>}
                 </div>
                 {!isEditing && (
                   <div className="flex flex-wrap gap-1 pt-0.5">
-                    {!f.confirmado_em && (
-                      <button type="button" onClick={() => ok(f.id)} className={`${BTN} border-emerald-400/50 text-emerald-200`}>✓ ESTÁ CERTO</button>
+                    {(!f.confirmado_em || f.vencida) && (
+                      <button type="button" onClick={() => ok(f.id)} className={`${BTN} border-emerald-400/50 text-emerald-200`}>{f.vencida ? "✓ AINDA VALE" : "✓ ESTÁ CERTO"}</button>
                     )}
                     <button type="button" onClick={() => setEditing({ id: f.id, texto: f.texto, categoria: f.categoria })}
                       className={`${BTN} border-cyan-500/40 text-cyan-200`}>EDITAR</button>
                     <button type="button" onClick={() => del(f.id)} className={`${BTN} border-cyan-500/40 text-cyan-200 hover:border-rose-400/70`}>APAGAR</button>
+                    <select value={f.tipo} onChange={(e) => adjust(f.id, { tipo: e.target.value })} aria-label="Tipo da memória"
+                      className={`${BTN} border-cyan-500/40 bg-black/60 text-cyan-200`}>
+                      {types.map((t) => <option key={t.id} value={t.id}>{t.rotulo}</option>)}
+                    </select>
+                    <select value={dating === f.id ? "ate" : f.validade?.tipo === "reconfirmar" ? String(f.validade.dias) : f.validade?.tipo || "permanente"}
+                      onChange={(e) => pickValidity(f.id, e.target.value)} aria-label="Validade da memória"
+                      className={`${BTN} border-cyan-500/40 bg-black/60 text-cyan-200`}>
+                      <option value="permanente">Sem prazo</option>
+                      <option value="ate">Vale até…</option>
+                      {[...new Set([30, 90, 180, 365, ...(f.validade?.dias ? [f.validade.dias] : [])])].map((d) => <option key={d} value={d}>Reconfirmar em {d} dias</option>)}
+                    </select>
+                    {(dating === f.id || f.validade?.tipo === "ate") && (
+                      <input type="date" value={dating === f.id ? undefined : f.validade?.data} onChange={(e) => pickDate(f.id, e.target.value)}
+                        aria-label="Vale até" className={`${BTN} border-cyan-500/40 bg-black/60 text-cyan-200`} />
+                    )}
+                    <button type="button" onClick={() => adjust(f.id, { privada: !f.privada })} aria-pressed={!!f.privada}
+                      className={`${BTN} border-cyan-500/40 text-cyan-200`}>{f.privada ? "🔒 PRIVADA" : "🔓 NORMAL"}</button>
                     {asking === f.id ? (
                       <>
                         <button type="button" onClick={() => block(f.id)} className={`${BTN} border-rose-400/70 text-rose-200`}>APAGAR E NÃO GUARDAR MAIS</button>
@@ -179,6 +226,20 @@ export default function PerfilSettings({ api }) {
           <Note>Esses assuntos não são guardados, nem pelo que eu aprendo sozinho nas conversas.</Note>
         </Section>
       )}
+
+      <Section title="EXPORTAR E APAGAR">
+        <Note>
+          Memória vencida não é afirmada: eu pergunto antes. A privada só é usada quando o senhor pergunta dela e não vai
+          para a nuvem; saúde, religião, política e finanças já nascem privadas.
+        </Note>
+        <button type="button" onClick={exportAll} disabled={!total} className={`${BTN} border-cyan-500/40 text-cyan-200 disabled:opacity-40`}>EXPORTAR TUDO</button>
+        <Note tone="warn">Apagar tudo não tem volta. Para confirmar, escreva {WIPE_WORDS}. Os backups dos últimos dias ainda guardam uma cópia até serem trocados.</Note>
+        <div className="flex flex-wrap gap-2">
+          <input value={wipe} onChange={(e) => setWipe(e.target.value)} placeholder={WIPE_WORDS} aria-label="Escreva APAGAR TUDO para confirmar"
+            className={`${input} min-w-0 flex-1`} />
+          <button type="button" onClick={wipeAll} disabled={wipe !== WIPE_WORDS} className={`${BTN} border-rose-400/70 text-rose-200 disabled:opacity-40`}>APAGAR TUDO</button>
+        </div>
+      </Section>
 
       <Section title="POR VOZ">
         <Note>{VOICE_HINTS.map((h) => `“${h}”`).join(" · ")}</Note>

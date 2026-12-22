@@ -69,15 +69,37 @@ def add_conversation(user: str, assistant: str) -> None:
         log.exception("Não consegui guardar a conversa na memória pesquisável")
 
 
+def esquecer(gone: list[dict]) -> int:
+    """V9.6.3: apaga da busca as conversas e pesquisas que falam de um fato esquecido."""
+    from modules import perfil_vivo
+
+    n = 0
+    with _lock:
+        con = _connect()
+        try:
+            for f in gone:
+                buscas = [f'"{t}"' for t in perfil_vivo._trechos(f)]  # noqa: SLF001
+                palavras = perfil_vivo.tokens(f["texto"])
+                if len(palavras) >= 3:
+                    buscas.append(" AND ".join(f'"{w}"' for w in sorted(palavras)))
+                for q in buscas:
+                    n += con.execute("DELETE FROM docs WHERE rowid IN (SELECT rowid FROM docs WHERE docs MATCH ? "
+                                     "AND kind IN ('conversa', 'pesquisa', 'memoria'))", (q,)).rowcount
+            con.commit()
+        finally:
+            con.close()
+    return n
+
+
 # ------------------------------------------------------------------ retratos (reindexados quando mudam)
 def _snapshot_sources() -> dict:
-    from modules import desk, memory, reminders, tasks
+    from modules import desk, perfil_vivo, reminders, tasks
 
-    def mem_docs():
-        data = memory.get_memory()
-        out = [(f.get("text", ""), f.get("text", ""), f.get("created_at", "")) for f in data.get("facts", []) + data.get("routine", [])]
-        out += [(f"{k}: {v}", f"{k}: {v}", "") for k, v in (data.get("preferences") or {}).items()]
-        return out
+    perfil_vivo.facts()  # traz o que ainda estiver na memória antiga antes de olhar a data do arquivo
+
+    def mem_docs():  # V9.6.3: a memória é uma só (perfil vivo); a vencida aparece com o aviso
+        return [(f["texto"], f["texto"] + (" (venceu: confirmar se ainda vale)" if perfil_vivo.vencida(f) else ""),
+                 f.get("criado_em", "")) for f in perfil_vivo.facts()]
 
     def task_docs():
         return [(t.get("texto", ""), t.get("texto", "") + (" (feita)" if t.get("concluida") else ""), t.get("criada_em", "") or "")
@@ -91,7 +113,7 @@ def _snapshot_sources() -> dict:
         return [(i["texto"][:120], i["texto"], i.get("em", "")) for i in desk.clips().get("itens", [])]
 
     return {
-        "memoria": (memory._PATH, mem_docs),
+        "memoria": (perfil_vivo._PATH, mem_docs),
         "tarefa": (tasks._TASKS_PATH, task_docs),
         "lembrete": (reminders._REMINDERS_PATH, rem_docs),
         "copiado": (desk._CLIP_PATH, clip_docs),

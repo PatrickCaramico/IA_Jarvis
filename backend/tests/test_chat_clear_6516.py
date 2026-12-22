@@ -14,7 +14,7 @@ def test_clear_today_keeps_older_and_facts():
     assert memory.clear_conversation("today") == 1
     left = memory.get_memory()
     assert [c["user"] for c in left["conversation"]] == ["antiga"]
-    assert left["facts"][0]["text"] == "gosto de café"
+    assert left["facts"][0]["text"] == "Gosto de café"  # V9.6.3: mora no perfil vivo
 
 
 def test_clear_all():
