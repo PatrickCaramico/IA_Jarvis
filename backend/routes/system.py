@@ -26,7 +26,7 @@ class VozOuvida(BaseModel):
     """V9.6.3: como o ouvido offline ouviu o pedido (o "sim" mal ouvido não confirma nada)."""
 
     nome: bool = True
-    conf: float = 1.0
+    conf: float | None = None  # sem a confiança, o "sim" não confirma (antes valia 1,0)
     som: bool = False
 
 
@@ -528,6 +528,7 @@ async def connected_devices() -> dict:
 
 class TtsRequest(BaseModel):
     text: str
+    alto: bool = False  # V9.6.3: emergência, timer e alarme não saem em sussurro no celular
 
 
 @router.post("/api/tts")
@@ -543,6 +544,7 @@ async def tts_audio(req: TtsRequest):
         raise HTTPException(status_code=400, detail="Nada para falar.")
     fd, path = tempfile.mkstemp(suffix=".mp3", prefix="jarvis_dev_")
     os.close(fd)
+    volume = tts_module.falar_alto(req.alto)
     try:
         await tts_module._synthesize(text, path)  # noqa: SLF001
         with open(path, "rb") as f:
@@ -551,6 +553,7 @@ async def tts_audio(req: TtsRequest):
         log.warning("Voz para o aparelho falhou: %s", exc)
         raise HTTPException(status_code=503, detail="Não consegui gerar a voz agora.") from exc
     finally:
+        tts_module.reset_alto(volume)
         try:
             os.remove(path)
         except OSError:

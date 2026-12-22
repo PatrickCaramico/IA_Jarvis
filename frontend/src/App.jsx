@@ -955,7 +955,7 @@ export default function App() {
         break;
       case "speak_on_device":
         // V5.7: a resposta a um pedido DESTE aparelho: a voz toca aqui (o PC ficou em silêncio)
-        if (msg.client_id && msg.client_id === clientId() && msg.text) enqueueHere(msg.text, msg.say_id);
+        if (msg.client_id && msg.client_id === clientId() && msg.text) enqueueHere(msg.text, msg.say_id, Boolean(msg.alto));
         break;
       case "reminder_due": // V9.5.6: lembrete venceu: aviso que fica na tela até OK/ADIAR, com sinal
         soundManager.playAlert();
@@ -995,7 +995,7 @@ export default function App() {
       case "speak_everywhere":
         // V6.7.1: aviso para todos (timer, lembrete, "avisa em todos os aparelhos"): fala também aqui,
         // nos aparelhos que não são o PC (o PC já falou na caixa de som dele)
-        if (msg.text && !BACKEND_ON_THIS_PC && voiceHere()) enqueueHere(msg.text);
+        if (msg.text && !BACKEND_ON_THIS_PC && voiceHere()) enqueueHere(msg.text, null, Boolean(msg.alto));
         break;
       case "countdowns":
         setCountdowns(Array.isArray(msg.items) ? msg.items : []); // V5.6: widget de contagem regressiva

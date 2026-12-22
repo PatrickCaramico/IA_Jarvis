@@ -127,12 +127,17 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
         confirm.offer("skill", {"name": name, "args": clean, "message": ctx.message, "origin": ctx.origin,
                                 "remote": ctx.remote})
         log.info("skill=%s origin=%s status=awaiting_confirmation", name, ctx.origin)
-        return SkillResult(speech=sk.ask_confirmation_full(clean), pending=True)
+        pergunta = sk.ask_confirmation_full(clean)
+        confirm.registrar(pergunta)
+        return SkillResult(speech=pergunta, pending=True)
 
     # V9.6.3: histórico de ações. Antes da ação, uma foto dos dados (para o "desfaz a última coisa" de verdade).
     registra = ctx.depth == 0 and not sk.module.startswith("skills.historico")
     antes = await asyncio.to_thread(acoes.foto) if registra and sk.permission is not Permission.READ else None
     marca = acoes.vigiar_registro() if registra else {}
+    from core import confirm, session
+
+    pendencia = session.pending_action
     started = time.monotonic()
     if ctx.depth == 0:  # V9.1.2: a central mostra a habilidade que está rodando
         from core import runtime
@@ -148,6 +153,7 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
             result = SkillResult(speech=result)
         elif not isinstance(result, SkillResult):
             raise TypeError(f"a skill devolveu {type(result).__name__} (esperado SkillResult ou texto)")
+        confirm.registrar(result.speech, pendencia)  # V9.6.3: a skill fez uma pergunta: o "sim" é para ela
     except asyncio.TimeoutError:
         ms = int((time.monotonic() - started) * 1000)
         registry.record(name, False, ms, f"passou de {sk.timeout:.0f} s")
@@ -174,7 +180,7 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
     if ctx.depth == 0 and result.ok and not result.pending:  # V9.4: só o que o usuário pediu (não as subchamadas)
         # V9.6: com a url aberta, para o "manda isso pro celular" levar o link junto
         notify({"kind": "skill", "name": name, "args": clean, "message": ctx.message, "origin": ctx.origin,
-                "url": result.url or ""})
+                "url": result.url or "", "acao": marca.get("id")})
     log.info("skill=%s origin=%s permission=%s status=ok ms=%d", name, ctx.origin, sk.permission.value, ms)
     if result.url:
         try:

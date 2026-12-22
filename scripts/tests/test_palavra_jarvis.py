@@ -252,3 +252,5 @@ def test_jarvis_para_cancela_sem_entrar_na_fila(monkeypatch):
 def test_pedido_leva_a_menor_certeza():
     p = vl.pedido("sim", [_w("jarbas", 0.0, 0.9), _w("sim", 0.5, 0.42)], nome=False, som=True)
     assert p == "sim" and p.voz == {"nome": False, "conf": 0.42, "som": True}
+    assert vl.pedido("sim", [], nome=True, som=False).voz["conf"] is None  # V9.6.3: não sei não é certeza
+    assert vl.pedido("sim", [{"word": "sim"}], nome=True, som=False).voz["conf"] == 0.0

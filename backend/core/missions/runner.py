@@ -272,10 +272,12 @@ async def _settle(m: dict, i: int, res, used_alt: bool) -> str:
             await _persist(m)
             return "stop" if m.get("status") == PAUSED else "failed"
         confirm.offer("mission", {"mission_id": m["id"], "step": i, "inner": inner, "alt": used_alt})
+        pergunta = f"Passo {i + 1} da missão: {res.speech}"
+        confirm.registrar(pergunta)
         step["status"], step["nota"] = S_WAITING, _note(res.speech)
         m["status"] = WAITING
         await _persist(m)
-        await _say(f"Passo {i + 1} da missão: {res.speech}")
+        await _say(pergunta)
         return "waiting"
     if res.ok:
         step["status"], step["nota"] = S_OK, _note(res.speech or "Feito.")

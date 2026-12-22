@@ -449,9 +449,9 @@ class Pedido(str):
 
 def pedido(texto: str, palavras: list[dict], nome: bool, som: bool) -> Pedido:
     ditas = {_norm(p) for p in texto.split()}
-    confs = [float(w.get("conf", 1.0)) for w in palavras or [] if _norm(str(w.get("word", ""))) in ditas]
+    confs = [float(w.get("conf") or 0.0) for w in palavras or [] if _norm(str(w.get("word", ""))) in ditas]
     p = Pedido(texto)
-    p.voz = {"nome": nome, "conf": round(min(confs), 2) if confs else 1.0, "som": som}
+    p.voz = {"nome": nome, "conf": round(min(confs), 2) if confs else None, "som": som}
     return p
 
 

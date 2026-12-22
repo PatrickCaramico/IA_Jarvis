@@ -20,6 +20,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import wave
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Awaitable, Callable, Optional
@@ -320,9 +322,45 @@ def _play_audio_blocking(path: str) -> None:
 _corte = 0
 
 
+# V9.6.3 (eco): quando o nome "Jarvis" sai (ou vai sair) da caixa de som. O ouvido só desconfia da própria voz perto desses
+# instantes; antes, uma resposta com o nome em qualquer ponto não podia ser interrompida nunca.
+_NOME = re.compile(r"\b(?:jarvis|jarbas)\b", re.I)
+_nomes_no_ar: list[tuple[float, float]] = []  # (de, até), em time.monotonic()
+ECO_ANTES_S, ECO_DEPOIS_S = 0.7, 2.5  # o ouvido só avisa quando a palavra (e a pausa depois dela) acabou
+
+
+def _duracao(path: str) -> float:
+    """Quanto o áudio dura (WAV da voz do Windows, ou o MP3 de 48 kbit/s da Microsoft)."""
+    try:
+        with open(path, "rb") as f:
+            wav = f.read(4) == b"RIFF"
+        if wav:
+            with wave.open(path, "rb") as w:
+                return w.getnframes() / float(w.getframerate() or 1)
+        return os.path.getsize(path) * 8 / 48000
+    except (OSError, EOFError, wave.Error):
+        return 0.0
+
+
+def marcar_nomes(texto: str, dur: float, agora: float) -> None:
+    """Um pedaço da fala vai tocar: calcula em que segundo ele diz o nome (pela posição no texto)."""
+    _nomes_no_ar[:] = [n for n in _nomes_no_ar if n[1] >= agora]
+    folga = 0.1 * dur  # a posição é uma estimativa: quanto mais longo o pedaço, maior o erro possível
+    for m in _NOME.finditer(texto):
+        t = agora + dur * m.start() / max(1, len(texto))
+        _nomes_no_ar.append((t - ECO_ANTES_S - folga, t + ECO_DEPOIS_S + folga))
+
+
+def nome_no_ar(agora: float | None = None) -> bool:
+    agora = time.monotonic() if agora is None else agora
+    return any(de <= agora <= ate for de, ate in _nomes_no_ar)
+
+
 def cortar_fala() -> None:
     global _corte
     _corte += 1
+    agora = time.monotonic()
+    _nomes_no_ar[:] = [n for n in _nomes_no_ar if n[0] <= agora]  # o que não chegou a tocar não faz eco
     stop_playback()
 
 
@@ -539,7 +577,7 @@ async def generate_and_play_speech(
     try:
         async with _playback_lock:
             started = False
-            for task, path in zip(tasks, paths):
+            for task, path, trecho in zip(tasks, paths, chunks):
                 await task
                 if corte != _corte:  # V9.6.3: "Jarvis" no meio da fala: os pedaços que faltam não tocam
                     break
@@ -547,6 +585,7 @@ async def generate_and_play_speech(
                     started = True
                     if on_playback_start:
                         await on_playback_start()
+                marcar_nomes(trecho, await asyncio.to_thread(_duracao, path), time.monotonic())
                 await asyncio.to_thread(_play_audio_blocking, path)
                 if path != paths[-1]:
                     await asyncio.sleep(PAUSE_BETWEEN_CHUNKS)

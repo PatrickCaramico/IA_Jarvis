@@ -116,10 +116,45 @@ def test_a_propria_voz_dizendo_jarvis_nao_corta(mudo, monkeypatch):
             durante = await speech.cortar_por_voz()
         return durante, await speech.cortar_por_voz()
 
+    tts.marcar_nomes("Para confirmar, diga Jarvis, sim.", 2.0, time.monotonic() - 1.4)  # o nome acabou de sair da caixa
     durante, logo_depois = asyncio.run(cena())
     assert durante["eco"] and logo_depois["eco"] and not durante["cortou"]
-    speech._ultima["fim"] = time.monotonic() - 10
+    tts._nomes_no_ar.clear()
     assert asyncio.run(speech.cortar_por_voz()) == {"cortou": False, "eco": False}
+
+
+def test_so_o_trecho_que_toca_faz_eco(monkeypatch):
+    """Item 12: "Jarvis" no começo ou no fim de uma resposta longa não impede de cortar o meio."""
+    texto = "Jarvis é o meu nome. " + "Uma explicação comprida sobre outro assunto. " * 6 + "Assina, Jarvis."
+    tts.marcar_nomes(texto, 20.0, 100.0)
+    assert tts.nome_no_ar(100.5) and tts.nome_no_ar(120.0)
+    assert not tts.nome_no_ar(109.0)
+    monkeypatch.setattr(tts.time, "monotonic", lambda: 109.0)
+    monkeypatch.setattr(tts, "stop_playback", lambda: None)
+    tts.cortar_fala()  # o fim não chegou a tocar: também não faz eco
+    assert not tts.nome_no_ar(120.0)
+
+
+def test_eco_na_fala_que_toca_de_verdade(monkeypatch, tmp_path):
+    vistos = []
+
+    async def sintetiza(text, path):
+        with open(path, "wb") as f:
+            f.write(b"x" * 60_000)  # 10 s de MP3 a 48 kbit/s
+
+    monkeypatch.setattr(tts, "_synthesize", sintetiza)
+    monkeypatch.setattr(tts, "_split_chunks", lambda t: ["Sem o nome aqui.", "Diga Jarvis."])
+    monkeypatch.setattr(tts, "_play_audio_blocking", lambda p: vistos.append(bool(tts._nomes_no_ar)))
+    tts._nomes_no_ar.clear()
+    asyncio.run(tts.generate_and_play_speech("qualquer coisa"))
+    assert vistos == [False, True]
+    tts._nomes_no_ar.clear()
+
+
+def test_na_voz_do_celular_vale_a_fala_inteira(mudo):
+    with speech._dizendo("Diga Jarvis.", turno=True, aparelho=True):
+        assert speech._eco()
+    assert speech._eco()
 
 
 def test_wake_depois_do_corte_so_escuta(mudo):
@@ -144,6 +179,8 @@ def oferta(monkeypatch, mudo):
 
 
 def _dita(texto, cortada=False):
+    if texto.startswith("Apago"):
+        confirm.registrar(texto)
     confirm.falando(texto)
     if cortada:
         confirm.marcar_cortada(texto)
@@ -166,13 +203,55 @@ def test_sim_para_outra_pergunta_nao_confirma(oferta, pela_voz):
 
 def test_sim_mal_ouvido_ou_da_tv_nao_confirma(oferta, pela_voz):
     _dita("Apago 12 arquivos, senhor?")
-    pela_voz.update(conf=0.5)
-    assert asyncio.run(confirm.answer("sim")) == confirm.NAO_OUVI
+    de_novo = f"{confirm.NAO_OUVI} Apago 12 arquivos, senhor?"
+    for conf in (0.5, 0.0, None):  # item 9: zero ou sem confiança é dúvida, não certeza
+        pela_voz.update(conf=conf)
+        assert asyncio.run(confirm.answer("sim")) == de_novo
+    pela_voz.pop("conf")
+    assert asyncio.run(confirm.answer("sim")) == de_novo
     pela_voz.update(conf=0.95, nome=False, som=True)  # "sim" solto com vídeo tocando
-    assert asyncio.run(confirm.answer("sim")) == confirm.NAO_OUVI
+    assert asyncio.run(confirm.answer("sim")) == de_novo
     assert not oferta and confirm.pending()
     pela_voz.update(nome=True)  # "Jarvis, sim"
     assert asyncio.run(confirm.answer("sim")) == "feito"
+
+
+def test_sim_sem_pergunta_registrada_nao_confirma(oferta, pela_voz):
+    """Item 10: a primeira fala com "?" era tomada como a pergunta, mesmo sendo a de um aviso."""
+    _dita("Quer que eu detalhe a previsão?")
+    assert asyncio.run(confirm.answer("sim")) == confirm.SEM_PERGUNTA and not oferta
+    _dita("Apago 12 arquivos, senhor?")
+    assert asyncio.run(confirm.answer("sim")) == "feito"
+
+
+def test_aviso_entre_a_oferta_e_a_pergunta(oferta, pela_voz):
+    confirm.registrar("Apago 12 arquivos, senhor?")
+    confirm.falando("Vai chover. Quer levar o guarda-chuva?")
+    assert "Apago 12 arquivos" in asyncio.run(confirm.answer("sim")) and not oferta  # a dele ainda não foi dita
+    confirm.falando("Apago 12 arquivos, senhor?")
+    assert asyncio.run(confirm.answer("sim")) == "feito"
+
+
+def test_toda_pergunta_de_habilidade_fica_registrada(real_skills, mudo, monkeypatch):
+    from core.skills import SkillContext, SkillResult, executor
+
+    def pergunta(ctx, **k):
+        confirm.offer("skill", {"name": "x", "args": {}})
+        return SkillResult(speech="Fecho o navegador, senhor?")
+
+    monkeypatch.setattr(registry.get("voz_repetir"), "handler", pergunta)
+    asyncio.run(executor.execute("voz_repetir", {}, SkillContext(message="repete")))
+    assert confirm.pending()["pergunta"] == "Fecho o navegador, senhor?"
+    antes = confirm.pending()
+    confirm.registrar("Outra coisa?", antes)  # pendência que já existia: a resposta de agora não é a pergunta dela
+    assert confirm.pending()["pergunta"] == "Fecho o navegador, senhor?"
+
+
+def test_no_silencioso_a_pergunta_foi_lida_na_tela(oferta, pela_voz):
+    prefs.set_silent_mode(True)
+    confirm.registrar("Apago 12 arquivos, senhor?")
+    assert asyncio.run(confirm.answer("sim")) == "feito"
+    prefs.set_silent_mode(False)
 
 
 def test_nao_vale_sempre_e_o_sim_digitado_tambem(oferta, pela_voz):
@@ -296,8 +375,46 @@ def test_rede_confere_uma_vez_e_guarda(monkeypatch):
     spec.loader.exec_module(r)
     chamadas = []
     monkeypatch.setattr(r, "_conecta", lambda h, p: chamadas.append(h) and False)
-    assert r.sem_internet() and r.sem_internet() and len(chamadas) == len(r.ALVOS)
+    monkeypatch.setattr(r, "_pelo_proxy", lambda: False)
+    assert r.sem_internet() and r.sem_internet() and len(chamadas) == len(r.ALVOS) + len(r.ALVOS_IA)
     assert r.fora_recente()
+
+
+def _rede_de_verdade():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("rede_teste", rede.__file__)  # o conftest troca o sem_internet do módulo
+    r = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(r)
+    return r
+
+
+def test_firewall_que_deixa_a_ia_passar_nao_e_sem_internet(monkeypatch):
+    """Item 14."""
+    r = _rede_de_verdade()
+    monkeypatch.setattr(r, "_pelo_proxy", lambda: False)
+    monkeypatch.setattr(r, "_conecta", lambda h, p: h == "api.groq.com")
+    assert not r.sem_internet()
+
+
+def test_rede_que_so_sai_pelo_proxy_nao_e_sem_internet(monkeypatch):
+    import io
+    import urllib.error
+
+    r = _rede_de_verdade()
+    monkeypatch.setattr(r, "_conecta", lambda h, p: False)
+    monkeypatch.setattr(r.urllib.request, "getproxies", lambda: {"https": "http://proxy:8080"})
+    monkeypatch.setattr(r.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(b""))
+    assert not r.sem_internet()
+
+    def fora(*a, **k):
+        raise urllib.error.HTTPError("u", 502, "x", {}, None)
+
+    r._cache["em"] = 0.0
+    monkeypatch.setattr(r.urllib.request, "urlopen", fora)  # o proxy responde que não alcança a internet
+    assert r.sem_internet()
+    monkeypatch.setattr(r.urllib.request, "getproxies", dict)
+    assert not r._pelo_proxy()
 
 
 # ------------------------------------------------------------------ sussurro
@@ -332,6 +449,51 @@ def test_fala_baixo_de_dia(monkeypatch, real_skills):
     assert speech.volume_da_fala() == speech.SUSSURRO
     asyncio.run(router.try_fast_path("volta ao normal"))
     assert speech.volume_da_fala() == "+0%"
+
+
+@pytest.mark.parametrize("antes", ["nunca", "auto"])
+def test_volta_ao_normal_devolve_a_escolha_das_configuracoes(monkeypatch, real_skills, antes):
+    from core.skills import router
+
+    _hora(monkeypatch, 14)
+    prefs.update({"voz_baixa": antes})
+    asyncio.run(router.try_fast_path("fala baixo"))
+    asyncio.run(router.try_fast_path("fala baixo"))  # repetir não faz esquecer a escolha
+    asyncio.run(router.try_fast_path("volta ao normal"))
+    assert prefs.get_all()["voz_baixa"] == antes
+    _hora(monkeypatch, 23)
+    assert (speech.volume_da_fala() == speech.SUSSURRO) == (antes == "auto")
+
+
+def test_alarme_fala_no_modo_silencioso(mudo):
+    prefs.set_silent_mode(True)
+    assert asyncio.run(speech.falar_alarme("Hora de acordar.")) and mudo["falas"] == [("Hora de acordar.", "+0%")]
+    assert not asyncio.run(speech.say_quietly("Fala comum."))
+    prefs.set_silent_mode(False)
+
+
+def test_no_celular_so_o_que_nao_e_emergencia_sai_baixo(monkeypatch, mudo):
+    from routes import system
+
+    prefs.update({"voz_baixa": "sempre"})
+    volumes = []
+
+    async def sintetiza(text, path):
+        volumes.append(tts._current_volume())
+        with open(path, "wb") as f:
+            f.write(b"mp3")
+
+    monkeypatch.setattr(tts, "_synthesize", sintetiza)
+
+    async def cena():
+        await system.tts_audio(system.TtsRequest(text="Oi, senhor."))
+        await system.tts_audio(system.TtsRequest(text="Timer terminou.", alto=True))
+        await system.tts_audio(system.TtsRequest(text="Oi, senhor."))
+        await speech.announce("Timer terminou, senhor.", "lembrete")
+
+    asyncio.run(cena())
+    assert volumes == [speech.SUSSURRO, "+0%", speech.SUSSURRO]
+    assert next(e for e in mudo["sent"] if e["type"] == "speak_everywhere")["alto"] is True
 
 
 def test_emergencia_e_alarme_nao_sussurram(monkeypatch, mudo, real_skills):
@@ -469,6 +631,59 @@ def test_correcao_desfaz_a_acao_anterior(ia, monkeypatch, tmp_path):
     voz_natural._ultimo["args"] = {"item": "leite"}
     _turno("não, era café")
     assert [i["texto"] for i in shopping._load()] == ["Café"]
+
+
+def _compras(monkeypatch, tmp_path):
+    from modules import shopping
+
+    monkeypatch.setattr(acoes, "PASTA", tmp_path)
+    monkeypatch.setattr(shopping, "_PATH", tmp_path / "compras.json")
+    monkeypatch.setattr(shopping, "HIST_PATH", tmp_path / "compras_historico.json")
+    _turno("coloca leite na lista de compras")
+    voz_natural._ultimo["args"] = {"item": "leite"}
+    return lambda: [i["texto"] for i in shopping._load()]
+
+
+@pytest.mark.parametrize("como", ["falha", "excecao", "sim"])
+def test_correcao_que_nao_da_certo_mantem_o_anterior(ia, monkeypatch, tmp_path, como):
+    """Item 11: antes o leite saía da lista e o café não entrava."""
+    lista = _compras(monkeypatch, tmp_path)
+    ident = voz_natural._ultimo["acao"]
+    assert ident and acoes.por_id(ident)["reversivel"]
+
+    async def nao_da(ctx, nome, args, frase):
+        assert lista() == []
+        if como == "excecao":
+            raise RuntimeError("quebrou")
+        return voz_natural.SkillResult(ok=como != "falha", pending=como == "sim", speech="Não deu, senhor."), False
+
+    monkeypatch.setattr(voz_natural, "_refazer_pedido", nao_da)
+    _turno("não, era café")
+    assert lista() == ["Leite"]
+    e = acoes.por_id(ident)
+    assert not e["desfeito"] and acoes.desfazer(ident)[0] and lista() == []  # e o desfazer dele continua valendo
+
+
+def test_correcao_desfaz_o_pedido_certo_e_nao_outro_igual(ia, monkeypatch, tmp_path):
+    lista = _compras(monkeypatch, tmp_path)
+    certo = voz_natural._ultimo["acao"]
+    outro = acoes.registrar(titulo="outra", nivel="acao", resultado="sucesso", frase="coloca leite na lista de compras")
+    _turno("não, era café")
+    assert lista() == ["Café"] and acoes.por_id(certo)["desfeito"] and not acoes.por_id(outro)["desfeito"]
+
+
+def test_correcao_do_timer_so_mexe_no_timer_do_pedido(ia):
+    tools._timers.clear()
+
+    async def cena():
+        await turns.handle_turn("coloca um timer de 5 minutos", routine=False)
+        await turns.handle_turn("coloca um timer de 10 minutos", routine=False)
+        await turns.handle_turn("coloca um timer de 20 minutos", routine=False)
+        await turns.handle_turn("não, 15 minutos", routine=False)
+        return sorted(j["total_seconds"] for j in tools._timers.values())
+
+    assert asyncio.run(cena()) == [300, 600, 900]
+    tools._timers.clear()
 
 
 def test_o_outro_com_duas_opcoes_e_pergunta_quando_nao_sabe(real_skills, mudo):
