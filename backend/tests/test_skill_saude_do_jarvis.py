@@ -346,7 +346,7 @@ def test_aviso_de_dois_dias_sem_ligar_uma_vez_so(real_skills, logs, monkeypatch)
     async def fake_broadcast(event):
         events.append(event)
 
-    monkeypatch.setattr(runtime, "notify", lambda kind, title, body: sent.append((kind, title, body)))
+    monkeypatch.setattr(runtime, "notify", lambda kind, title, body, **k: sent.append((kind, title, body)))
     monkeypatch.setattr(runtime.manager, "broadcast", fake_broadcast)
     two_bad = [t.timestamp() for t in LOGONS[:2]]
     monkeypatch.setattr(saude, "windows_logons", lambda days=14: two_bad)
@@ -367,7 +367,7 @@ def test_aviso_de_dois_dias_sem_ligar_uma_vez_so(real_skills, logs, monkeypatch)
 
 def test_sem_aviso_quando_o_ultimo_dia_ligou(real_skills, logs, monkeypatch):
     sent = []
-    monkeypatch.setattr(runtime, "notify", lambda *a: sent.append(a))
+    monkeypatch.setattr(runtime, "notify", lambda *a, **k: sent.append(a))
     asyncio.run(skill_mod._check())
     assert sent == []
     assert saude.failed_two_days(report()) is None

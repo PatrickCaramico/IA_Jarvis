@@ -128,7 +128,7 @@ def test_privado_nao_aparece_em_nenhum_contexto(pc, em_foco, monkeypatch, ctx, a
     estudio._save({**estudio._load(), "ativo": True, "desde": time.time(), "marcas": [{"seg": 3, "nota": SEGREDO}]})  # noqa: SLF001
     hud.mudar(placar=True)
     tela = json.dumps(hud.montar(), ensure_ascii=False).lower()
-    for proibido in ("4821", "ana", "losartana", "remédio", "whatsapp"):
+    for proibido in ("senha do banco", "ana", "losartana", "remédio", "whatsapp"):
         assert proibido not in tela.replace("semana", "")
 
 

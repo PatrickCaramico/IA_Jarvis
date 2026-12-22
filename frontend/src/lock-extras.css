@@ -255,6 +255,7 @@
 .gs-controls { display: flex; gap: 8px; }
 .gs-controls button { font-size: 1.1rem; }
 /* V9.6.3: Modo Família */
+.gs-personal { display: grid; gap: 10px; justify-items: start; max-height: 45vh; overflow-y: auto; }
 .gs-family .gs-card { min-width: 0; }
 .gs-family-list { list-style: none; margin: 10px 0 0; padding: 0; max-height: 30vh; overflow-y: auto; font-family: "Rajdhani", sans-serif; }
 .gs-family-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-bottom: 1px solid rgba(79, 220, 255, 0.12); font-size: 1.05rem; }

@@ -117,7 +117,7 @@ def auto(monkeypatch):
     import routes.system as rs
 
     monkeypatch.setattr(runtime.manager, "broadcast", fake_broadcast)
-    monkeypatch.setattr(runtime, "notify", lambda kind, title, body: notes.append(body))
+    monkeypatch.setattr(runtime, "notify", lambda kind, title, body, **k: notes.append(body))
     monkeypatch.setattr(speech, "say_quietly", fake_say)
     monkeypatch.setattr(rs, "perform_update", fake_update)
     monkeypatch.setattr(auto_update, "enabled", lambda: True)

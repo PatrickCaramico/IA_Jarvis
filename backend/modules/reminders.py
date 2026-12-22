@@ -51,8 +51,8 @@ def _load_reminders() -> list[dict]:
         return []
 
 
-def _save_reminders(rems: list[dict]) -> None:
-    _REMINDERS_PATH.write_text(json.dumps(rems, ensure_ascii=False, indent=2), encoding="utf-8")
+def _save_reminders(rems: list[dict], caminho=None) -> None:
+    (caminho or _REMINDERS_PATH).write_text(json.dumps(rems, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def when_norm(text: str) -> str:
@@ -145,6 +145,18 @@ def clear_reminders() -> int:
 
 
 async def check_pending_reminders() -> None:
+    from modules import profiles
+
+    # V9.6.3: os lembretes lidos são de quem está na central agora; se a pessoa trocar no meio da fala, o aviso continua
+    # sendo dela (não vai para o celular do dono) e a gravação volta para o arquivo dela
+    token = profiles.ORIGEM.set(profiles.active_id())
+    try:
+        await _check_pending(_REMINDERS_PATH)
+    finally:
+        profiles.ORIGEM.reset(token)
+
+
+async def _check_pending(caminho) -> None:
     """Verifica e dispara lembretes agendados cuja data e hora já chegaram."""
     rems = _load_reminders()
     agora = datetime.now()
@@ -191,7 +203,7 @@ async def check_pending_reminders() -> None:
                 log.warning("Lembrete com data inválida (%r): %s", r.get("data_hora"), r.get("texto"))
 
     if alterado:
-        _save_reminders(rems)
+        _save_reminders(rems, caminho)
 
 
 async def reminder_worker_loop() -> None:

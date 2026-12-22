@@ -12,10 +12,12 @@ Regras:
 """
 from __future__ import annotations
 
+import contextvars
 import logging
 import threading
 import time
-from typing import Optional
+from contextlib import contextmanager
+from typing import Iterator, Optional
 
 from config import settings
 
@@ -27,7 +29,10 @@ _lock = threading.Lock()
 _state = LOCKED
 _since = time.time()
 _method: Optional[str] = None
-_familia_pausada = False  # V9.6.3: o rosto liberou um pedido e a casa volta ao modo família em seguida
+_familia_pausada = False  # V9.6.3: o rosto liberou UM pedido; para qualquer outra voz ou tela, continua o modo família
+# V9.6.3: só o que roda dentro do pedido que mostrou o rosto enxerga a central liberada. Antes a liberação valia para o PC
+# inteiro por 8 segundos, e quem falasse nesse intervalo era atendido como a pessoa reconhecida.
+_no_pedido: contextvars.ContextVar[bool] = contextvars.ContextVar("pedido_com_rosto", default=False)
 
 
 def _has_credentials() -> bool:
@@ -47,13 +52,18 @@ def enforcement_active() -> bool:
     return enforce and _has_credentials()
 
 
+def _de_fora() -> bool:
+    """Há um pedido liberado pelo rosto em andamento, e quem pergunta não faz parte dele."""
+    return _familia_pausada and not _no_pedido.get()
+
+
 def get_state() -> str:
-    return _state
+    return GUEST if _de_fora() else _state
 
 
 def effective_state() -> str:
     """Estado que vale para as regras: sem credenciais (ou sem bloqueio real), conta como liberado."""
-    if _state == GUEST:
+    if _state == GUEST or _de_fora():
         return GUEST
     if _state == LOCKED and not enforcement_active():
         return UNLOCKED
@@ -65,21 +75,22 @@ def is_restricted() -> bool:
 
 
 def snapshot() -> dict:
+    """O que as telas recebem. Durante o pedido com rosto, elas continuam no modo família."""
     return {
-        "state": _state,
-        "effective": effective_state(),
+        "state": GUEST if _familia_pausada else _state,
+        "effective": GUEST if _familia_pausada else effective_state(),
         "since": _since,
-        "method": _method,
+        "method": "familia" if _familia_pausada else _method,
         "enforced": enforcement_active(),
-        "familia": familia(),
+        "familia": "ligada" if _familia_pausada else familia(),
     }
 
 
-def _set(state: str, method: Optional[str] = None) -> dict:
+def _set(state: str, method: Optional[str] = None, so_o_pedido: bool = False) -> dict:
     global _state, _since, _method, _familia_pausada
     with _lock:
         _state = state
-        _familia_pausada = False
+        _familia_pausada = so_o_pedido
         _since = time.time()
         _method = method
     log.info("Estado de acesso: %s (%s)", state, method or "-")
@@ -95,7 +106,8 @@ def _set(state: str, method: Optional[str] = None) -> dict:
 
 
 def unlock(method: str) -> dict:
-    return _set(UNLOCKED, method)
+    # V9.6.3: o rosto pedido para um pedido do modo família libera só aquele pedido
+    return _set(UNLOCKED, method, so_o_pedido=_no_pedido.get() and familia() == "ligada")
 
 
 def lock(reason: str = "manual") -> dict:
@@ -176,15 +188,27 @@ def enter_family() -> dict:
 
 
 def familia() -> str:
-    """"ligada", "pausada" (o rosto liberou um pedido; volta sozinha) ou ""."""
-    if _state == GUEST and _method == "familia":
+    """"ligada", "pausada" (só para quem está dentro do pedido que mostrou o rosto) ou ""."""
+    if (_state == GUEST and _method == "familia") or _de_fora():
         return "ligada"
-    return "pausada" if _state == UNLOCKED and _familia_pausada else ""
+    return "pausada" if _familia_pausada else ""
 
 
-def pausar_familia(pausada: bool = True) -> None:
-    global _familia_pausada
-    _familia_pausada = pausada and _state == UNLOCKED
+def em_pedido() -> bool:
+    """Há um pedido liberado pelo rosto em andamento (o perfil dessa pessoa está ativo)."""
+    return _familia_pausada
+
+
+@contextmanager
+def pedido_com_rosto() -> Iterator[None]:
+    """Tudo o que roda aqui dentro pode ser liberado pelo rosto; ao sair, a casa volta a ser visita."""
+    tok = _no_pedido.set(True)
+    try:
+        yield
+    finally:
+        _no_pedido.reset(tok)
+        if _familia_pausada:
+            enter_family()
 
 
 def exit_guest() -> dict:

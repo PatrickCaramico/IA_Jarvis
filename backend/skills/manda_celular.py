@@ -140,7 +140,10 @@ def manda_pro_celular(ctx: SkillContext, texto: str = "", titulo: str = "") -> S
 
 def _send(title: str, body: str) -> SkillResult:
     from core import runtime
+    from modules import profiles
 
+    if not profiles.is_owner_active():  # V9.6.3: o celular pareado é do dono da casa
+        return SkillResult(ok=False, speech="O celular pareado é do dono da casa, então não mandei. A resposta continua aqui na tela.")
     try:
         runtime.notify("handoff", title, body)
     except Exception:  # noqa: BLE001 - nunca dizer "enviado" se não saiu

@@ -301,7 +301,7 @@ def test_announce_goes_to_screen_phone_log_and_voice(monkeypatch):
         spoken.append(text)
 
     monkeypatch.setattr(runtime.manager, "broadcast", broadcast)
-    monkeypatch.setattr(runtime, "notify", lambda kind, title, body: notes.append((kind, title, body)))
+    monkeypatch.setattr(runtime, "notify", lambda kind, title, body, **k: notes.append((kind, title, body)))
     monkeypatch.setattr(speech, "say_quietly", say_quietly)
     monkeypatch.setattr(event_log, "add", lambda kind, msg, detail="": logged.append((kind, msg)))
 

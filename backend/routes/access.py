@@ -197,7 +197,8 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
         await runtime.manager.send_local({"type": "face_scan_end", "verified": result["verified"], "mode": mode})
         # V9.6.2: o cartão "sobre você" ao lado do rosto, só quando quem a câmera viu é o DONO (comparado com a foto
         # dele; o login com várias pessoas diz qual perfil foi). Vai em paralelo para não atrasar a saudação.
-        if result["verified"]:
+        # V9.6.3: no modo família há mais gente vendo a tela: sem o cartão
+        if result["verified"] and not access.familia():
             runtime.track(_send_face_card(mode, result.get("profile_id") if refs else None))
         await speech.broadcast_access()
         # Libera busy ao final da fala de feedback

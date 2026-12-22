@@ -104,7 +104,7 @@ def test_soft_alert_is_screen_only(real_skills, monkeypatch, ram):
         said.append(text)
 
     monkeypatch.setattr(runtime.manager, "broadcast", fake_broadcast)
-    monkeypatch.setattr(runtime, "notify", lambda kind, title, body: notified.append(body))
+    monkeypatch.setattr(runtime, "notify", lambda kind, title, body, **k: notified.append(body))
     monkeypatch.setattr(speech, "say_quietly", fake_say)
     asyncio.run(sg._alert("ram_suave", 30, ram))
     assert notified and notified[0].startswith("Senhor, a memória está em 87% há alguns minutos. O Google Chrome")

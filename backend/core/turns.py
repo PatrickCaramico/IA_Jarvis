@@ -71,13 +71,13 @@ async def handle_restricted_turn(message: str) -> dict:
         return face_turn
     if session.busy and speech.only_speaking():
         await speech.interrupt()
-    if session.busy:
+    if session.busy or access.em_pedido():  # V9.6.3: o pedido de quem mostrou o rosto termina antes do de outra pessoa
         # ocupado de verdade (escaneando o rosto, outro pedido): espera um pouco antes de desistir
         for _ in range(12):
             await asyncio.sleep(0.25)
-            if not session.busy:
+            if not session.busy and not access.em_pedido():
                 break
-    if session.busy:
+    if session.busy or access.em_pedido():
         reply = "Um instante, senhor. Ainda estou terminando o pedido anterior."
         await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "question": message, "card": None,
                                          "requires_unlock": False, "access": access.effective_state()})

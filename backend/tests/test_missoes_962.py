@@ -496,7 +496,7 @@ def test_manda_pro_celular_aceita_o_texto_da_missao(real_skills, monkeypatch):
 
     sent = []
     monkeypatch.setattr(manda_celular, "_has_phone", lambda: True)
-    monkeypatch.setattr(runtime, "notify", lambda kind, title, body: sent.append((kind, title, body)) or {})
+    monkeypatch.setattr(runtime, "notify", lambda kind, title, body, **k: sent.append((kind, title, body)) or {})
     res = asyncio.run(executor.execute("manda_pro_celular", {"texto": "**Resumo** do dossiê.", "titulo": "Dossiê: sol"},
                                        SkillContext(origin="mission", depth=1)))
     assert res.ok and res.speech == "Enviado para o seu celular, senhor."

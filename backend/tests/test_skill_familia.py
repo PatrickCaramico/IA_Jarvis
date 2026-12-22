@@ -29,7 +29,9 @@ def casa(real_skills, tmp_path, monkeypatch):
     monkeypatch.setattr(profiles, "_active", profiles.OWNER_ID)
     monkeypatch.setattr(familia, "_PATH", tmp_path / "familia.json")
     profiles._point_modules_to(profiles.OWNER_ID)
-    monkeypatch.setattr(familia, "_foco", {"id": 0, "ts": 0.0})
+    monkeypatch.setattr(familia, "_foco", {})
+    monkeypatch.setattr(familia, "_postos", [])
+    monkeypatch.setattr(familia, "_a_guardar", {"id": 0, "ts": 0.0})
 
     class Hoje(date):
         @classmethod
@@ -236,6 +238,39 @@ def test_aviso_pessoal_da_lara_nao_vai_para_o_celular_do_dono(casa, monkeypatch)
     assert len(runtime.NOTIFY_FEED) == antes
 
 
+@pytest.mark.parametrize("tipo", ["reminder", "trigger", "water", "fan", "news", "handoff"])
+def test_celular_do_dono_decide_pela_origem_do_aviso(casa, monkeypatch, tipo):
+    from modules import phone_feed
+
+    monkeypatch.setattr(phone_feed, "save", lambda itens: None)
+    entra("lara")
+    assert runtime.notify(tipo, "t", "x")["id"] == 0
+    assert runtime.notify(tipo, "t", "x", perfil=profiles.OWNER_ID)["id"]  # era do dono, disparou com a Lara na central
+    assert runtime.notify("security", "t", "x")["id"]
+    access.lock()
+    assert runtime.notify(tipo, "t", "x", perfil="lara")["id"] == 0
+
+
+def test_timer_da_lara_que_acaba_com_o_dono_na_central(casa, monkeypatch):
+    from modules import phone_feed, tools
+
+    monkeypatch.setattr(phone_feed, "save", lambda itens: None)
+    monkeypatch.setattr(tools, "_TIMERS_PATH", casa.dir / "timers.json")
+    monkeypatch.setattr(atencao, "contexto", lambda: "livre")
+    antes = [n["id"] for n in runtime.NOTIFY_FEED]
+
+    async def cena():
+        entra("lara")
+        tools._start_timer(0.05, "presente do Patrick")
+        assert json.loads((casa.dir / "timers.json").read_text(encoding="utf-8"))[0]["perfil"] == "lara"
+        entra(profiles.OWNER_ID)
+        await asyncio.sleep(0.6)
+
+    asyncio.run(cena())
+    assert any("presente" in str(t.get("text")) for t in casa.telas), casa.telas
+    assert [n["id"] for n in runtime.NOTIFY_FEED] == antes
+
+
 # ------------------------------------------------------------------ na dúvida, visita
 def test_modo_familia_e_visita_com_o_que_e_da_casa(casa):
     assert "Modo família ligado" in diz("modo família").speech
@@ -272,7 +307,6 @@ def _rosto(monkeypatch, pid):
         return {"verified": True}
 
     monkeypatch.setattr(palavra_jarvis, "_verify", verifica)
-    monkeypatch.setattr(familia, "QUIETO_S", 1)
 
 
 async def _ate(cond):
@@ -283,28 +317,96 @@ async def _ate(cond):
     raise AssertionError("não chegou lá")
 
 
-def test_pessoal_pede_o_rosto_vale_o_perfil_reconhecido_e_volta(casa, monkeypatch):
+async def _fim_das_tarefas():
+    for _ in range(300):
+        if not runtime.background_tasks:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("tarefas não terminaram")
+
+
+def familia_e_sim(monkeypatch, pedido, pid, depois=()):
+    """Pede algo pessoal no modo família, diz "sim" ao rosto e, depois, cada frase de `depois`."""
+    _rosto(monkeypatch, pid)
+
+    async def cena():
+        r = await turns.handle_restricted_turn(pedido)
+        await _fim_das_tarefas()
+        assert r["action"] == "face_offer", r
+        for frase in ("sim", *depois):
+            session.busy = False
+            r = await turns.handle_turn(frase, routine=False)
+            await _fim_das_tarefas()
+        return r
+
+    return asyncio.run(cena())
+
+
+def test_o_rosto_libera_so_o_pedido_que_pediu(casa, monkeypatch):
     _rosto(monkeypatch, "lara")
-    real = familia.voltar_depois
-    monkeypatch.setattr(familia, "voltar_depois", lambda: real(0.02))
-    vistos = []
+    vistos, de_fora = [], []
+    access.enter_family()
+    diz_casa = "adiciona leite na lista"
 
     async def turno(msg, routine=False):
-        vistos.append((msg, profiles.active_id(), access.familia()))
-
-    access.enter_family()
+        vistos.append((msg, profiles.active_id(), access.familia(), access.is_restricted()))
+        await asyncio.to_thread(lambda: vistos.append(access.effective_state()))  # as skills rodam em outra thread
+        await meio.wait()
 
     async def cena():
         await turns.handle_restricted_turn("lê minha agenda de amanhã")
         monkeypatch.setattr(turns, "handle_turn", turno)
         session.busy = False
         await turns.handle_restricted_turn("sim")
-        await _ate(lambda: vistos)
-        await _ate(lambda: access.familia() == "ligada")
+        await _ate(lambda: len(vistos) == 2)
+        # outra voz e outra tela, com o pedido da Lara ainda rodando
+        session.busy = False
+        de_fora.append((access.effective_state(), access.get_state(), access.familia(), access.snapshot()["effective"],
+                        access.is_allowed("GET", "/api/tasks"), familia.quem_fala()))
+        r = await turns.handle_restricted_turn(diz_casa)
+        assert r["status"] == "busy"
+        meio.set()
+        await _fim_das_tarefas()
 
+    meio = asyncio.Event()
     asyncio.run(cena())
-    assert vistos == [("lê minha agenda de amanhã", "lara", "pausada")]
-    assert profiles.active_id() == profiles.OWNER_ID and access.is_restricted()
+    assert vistos == [("lê minha agenda de amanhã", "lara", "pausada", False), access.UNLOCKED]
+    assert de_fora == [(access.GUEST, access.GUEST, "ligada", access.GUEST, False, "")]
+    assert access.familia() == "ligada" and profiles.active_id() == profiles.OWNER_ID  # acabou o pedido, acabou a liberação
+    assert not any(t.get("type") == "access_state" and t["effective"] == access.UNLOCKED for t in casa.telas)
+    session.busy = False
+    r = asyncio.run(turns.handle_restricted_turn("lê minha agenda de amanhã"))  # o próximo pede o rosto de novo
+    assert r["action"] == "face_offer" and access.is_restricted()
+
+
+def test_sair_pelo_rosto_libera_a_central_de_verdade(casa, monkeypatch):
+    _rosto(monkeypatch, profiles.OWNER_ID)
+    access.enter_family()
+    assert asyncio.run(palavra_jarvis.check_face_and_resume(None))
+    assert access.familia() == "" and not access.is_restricted()
+
+
+@pytest.mark.parametrize("frase", ["guarda uma surpresa para a Lara: anel", "guarda uma surpresa para minha esposa: anel",
+                                   "me lembra de comprar o anel da Lara amanhã às 10"])
+def test_quem_vai_receber_mostra_o_rosto_e_nada_e_guardado(casa, monkeypatch, frase):
+    from modules import memory, reminders
+
+    access.enter_family()
+    familia_e_sim(monkeypatch, frase, "lara")
+    assert casa.falas[-1] == palavra_jarvis.NAO_E_DE_QUEM_PEDIU
+    assert "anel" not in json.dumps([casa.falas, casa.telas], ensure_ascii=False).lower()
+    for pid in ("lara", profiles.OWNER_ID):
+        entra(pid)
+        assert familia.meus() == [] and reminders.get_reminders() == [] and "anel" not in json.dumps(memory.last_exchange() or {})
+        access.lock()
+
+
+def test_quem_pediu_mostra_o_rosto_e_a_surpresa_diz_em_que_perfil_ficou(casa, monkeypatch):
+    access.enter_family()
+    familia_e_sim(monkeypatch, "guarda uma surpresa para a Lara: anel", profiles.OWNER_ID)
+    assert "perfil de Patrick" in casa.falas[-1] and access.familia() == "ligada"
+    entra(profiles.OWNER_ID)
+    assert [i["texto"] for i in familia.meus()] == ["Anel"]
 
 
 def test_rosto_nao_reconhecido_continua_visita(casa, monkeypatch):
@@ -314,25 +416,69 @@ def test_rosto_nao_reconhecido_continua_visita(casa, monkeypatch):
     assert access.familia() == "ligada"
 
 
-def test_volta_espera_a_pergunta_pendente_e_o_sim_dela_nao_sobra(casa, monkeypatch):
-    monkeypatch.setattr(familia, "QUIETO_S", 1)
-    access.unlock("face")
-    access.pausar_familia()
-    confirm.offer("skill", {"name": "familia_apagar", "args": {"previa": "x"}})
-
-    async def cena():
-        t = asyncio.create_task(familia.voltar_depois(0.01))
-        await asyncio.sleep(0.1)
-        assert access.familia() == "pausada"
-        monkeypatch.setattr(familia, "PAUSA_MAX_S", 0)
-        session.pending_action = None
-        await asyncio.wait_for(t, 3)
-
-    asyncio.run(cena())
-    assert access.familia() == "ligada"
-    confirm.offer("skill", {"name": "x"})
+def test_o_sim_da_limpeza_so_vale_para_quem_ouviu_a_pergunta(casa, monkeypatch):
+    diz("adiciona leite na lista da casa")
     access.enter_family()
-    assert confirm.pending() is None
+    familia_e_sim(monkeypatch, "limpa a lista da casa", profiles.OWNER_ID)
+    assert "Posso apagar?" in casa.falas[-1] and confirm.pending() is None and confirm.guardada()["pid"] == profiles.OWNER_ID
+
+    async def sim():
+        session.busy = False
+        await turns.handle_turn("sim", routine=False)
+        await _fim_das_tarefas()
+
+    _rosto(monkeypatch, "lara")
+    asyncio.run(sim())
+    assert casa.falas[-1] == palavra_jarvis.NAO_E_DE_QUEM_PEDIU and familia.itens()
+    familia_e_sim(monkeypatch, "limpa a lista da casa", profiles.OWNER_ID, depois=["sim"])
+    assert "1 item saiu" in casa.falas[-1] and not familia.itens()
+
+
+def test_nao_cancela_sem_rosto_e_outro_pedido_derruba_a_pergunta(casa, monkeypatch):
+    diz("adiciona leite na lista da casa")
+    access.enter_family()
+    r = familia_e_sim(monkeypatch, "limpa a lista da casa", profiles.OWNER_ID, depois=["não"])
+    assert "Não mexi" in r["response"] and confirm.guardada() is None and familia.itens()
+    familia_e_sim(monkeypatch, "limpa a lista da casa", profiles.OWNER_ID)
+    pede("lê minha agenda de amanhã")
+    assert confirm.guardada() is None
+
+
+def test_previa_de_um_perfil_nao_serve_para_outro(casa):
+    diz("adiciona leite na lista da casa")
+    diz("limpa a lista da casa")
+    acao = confirm.pending()
+    entra("lara")
+    session.pending_action = acao
+    assert "não foi para você" in asyncio.run(confirm.answer("sim")) and familia.itens()
+
+
+def test_o_que_mudou_ou_foi_feito_depois_da_previa_nao_e_apagado(casa):
+    diz("adiciona leite, pão e café na lista da casa")
+    diz("limpa a lista da casa")
+    acao = confirm.pending()
+    diz("troca leite por leite desnatado na lista da casa")
+    diz("compramos o pão")
+    session.pending_action = acao
+    assert asyncio.run(confirm.answer("sim")) == "1 item saiu, senhor. 2 mudaram depois da pergunta e ficaram."
+    assert [i["texto"] for i in familia.itens()] == ["Leite desnatado"] and len(familia.itens(com_feitos=True)) == 2
+
+
+def test_pela_voz_o_sim_vale_so_para_os_itens_falados(casa, monkeypatch):
+    diz("adiciona a1, b2, c3, d4, e5, f6 e g7 na lista da casa".replace("a1", "arroz").replace("b2", "feijão").replace("c3", "café")
+        .replace("d4", "sal").replace("e5", "açúcar").replace("f6", "queijo").replace("g7", "uva"))
+    assert "7 itens" in diz("limpa a lista da casa").speech  # escrito: a lista inteira está no cartão
+    tok = palavra_jarvis.ORIGIN.set("ouvido")
+    try:
+        r = diz("limpa a lista da casa")
+        assert "5 itens" in r.speech and "Os outros 2 eu pergunto depois" in r.speech and "Queijo" not in r.speech
+        acao = confirm.pending()
+    finally:
+        palavra_jarvis.ORIGIN.reset(tok)
+    session.pending_action = acao
+    fala = asyncio.run(confirm.answer("sim"))
+    assert "5 itens saíram" in fala and "Queijo e Uva. Posso apagar?" in fala and len(familia.itens()) == 2
+    assert "2 itens saíram" in asyncio.run(confirm.answer("sim")) and not familia.itens()
 
 
 def test_sair_do_modo_familia_pede_o_rosto(casa):
@@ -358,7 +504,7 @@ def test_so_meu_sai_da_casa_na_hora_e_fica_com_o_autor(casa):
 def test_so_quem_pos_pode_guardar_para_si(casa):
     diz("adiciona vinho na lista da casa")
     entra("lara")
-    familia.focar(familia.itens()[0]["id"])
+    diz("o que tem na lista da casa?")
     assert "Patrick" in diz("isso é só meu").speech and len(familia.itens()) == 1
 
 
@@ -369,8 +515,93 @@ def test_so_meu_sem_saber_quem_fala_esconde_e_pede_o_rosto(casa):
     assert not familia.itens() and familia.meus() == [] and "inho" not in json.dumps(familia.para_tela())
     assert palavra_jarvis.face_pending() == "isso é só meu"
     entra("lara")  # o rosto era o dela: o pedido é repetido no perfil dela
+    assert "recuperar dizendo o nome" in diz("isso é só meu").speech
+    assert [i["texto"] for i in familia.meus()] == ["Vinho"]
+    # sem prova de quem pôs, o original continua recuperável: se era do Patrick, ele não o perdeu
+    access.lock()
+    entra(profiles.OWNER_ID)
+    assert "Recuperado" in diz("recupera o vinho escondido").speech
+    assert [i["texto"] for i in familia.meus()] == ["Vinho"]
+
+
+def test_item_com_autor_so_sai_com_o_rosto_dele(casa, monkeypatch):
+    diz("adiciona vinho na lista da casa")
+    access.enter_family()
+    assert "Patrick" in pede("o vinho é só meu")["response"]
+    assert familia.itens() and palavra_jarvis.face_pending() == "isso é só meu"
+    entra("lara")
+    assert "Só quem pôs" in diz("isso é só meu").speech and familia.itens() and familia.meus() == []
+
+
+def test_dois_itens_de_quem_nao_se_sabe_pergunta_qual(casa):
+    access.enter_family()
+    pede("adiciona vinho na lista")
+    pede("adiciona sabão na lista")  # pode ter sido outra pessoa
+    assert "Diga o nome" in pede("isso é só meu")["response"] and len(familia.itens()) == 2
+    assert "saiu da casa" in pede("o vinho é só meu")["response"]
+    assert [i["texto"] for i in familia.itens()] == ["Sabão"]
+
+
+def test_o_foco_de_um_nao_e_trocado_pelo_do_outro(casa):
+    diz("adiciona vinho na lista da casa")
+    entra("lara")
+    diz("adiciona sabão na lista da casa")
+    entra(profiles.OWNER_ID)
+    assert "só no perfil" in diz("isso é só meu").speech and [i["texto"] for i in familia.meus()] == ["Vinho"]
+
+
+def test_escondido_sem_dono_so_some_depois_do_aviso(casa, monkeypatch):
+    from core import watchers
+    from skills import familia as sk
+
+    avisos = []
+
+    async def entrega(kind, texto, **k):
+        avisos.append((kind, texto))
+        return "tela"
+
+    monkeypatch.setattr(watchers, "deliver_alert", entrega)
+    access.enter_family()
+    pede("adiciona vinho na lista")
+    pede("isso é só meu")
+    assert not asyncio.run(sk.avisar_uma_vez())  # ainda falta quase uma semana
+    r = pede("tem item escondido?")["response"]
+    assert "1 item" in r and "inho" not in r
+    d = familia._load()
+    d["sem_dono"][0]["escondido_em"] -= 8 * 86400
+    familia._save(d)
+    assert familia.escondidos()  # passou da semana (PC desligado), mas ninguém foi avisado
+    assert asyncio.run(sk.avisar_uma_vez()) and not asyncio.run(sk.avisar_uma_vez())
+    assert len(avisos) == 1 and avisos[0][0] == "familia" and "inho" not in avisos[0][1]
+    d = familia._load()
+    d["sem_dono"][0]["avisado_em"] -= 86401
+    familia._save(d)
+    assert familia.escondidos() == []
+
+
+def test_a_copia_do_desfazer_nao_leva_o_que_foi_escondido(casa):
+    access.enter_family()
+    pede("adiciona vinho na lista")
+    pede("isso é só meu")
+    entra("lara")
+    diz("adiciona leite na lista da casa")
+    diz("compramos o leite")
+    pasta = casa.dir / "perfis" / "lara"
+    tudo = "".join(p.read_text(encoding="utf-8") for p in [pasta / "acoes.json", *(pasta / "acoes_desfazer").glob("*.json")])
+    assert "eite" in tudo and "inho" not in tudo
+    assert acoes.desfazer()[0] and [i["texto"] for i in familia.itens()] == ["Leite"]  # o feito voltou, uma vez só
+    assert len(familia.itens(com_feitos=True)) == 1 and len(familia._load()["sem_dono"]) == 1
+
+
+def test_o_que_vira_so_meu_sai_do_historico_e_das_copias_dos_outros(casa):
+    diz("adiciona vinho na lista da casa")
+    entra("lara")
+    diz("adiciona leite na lista da casa")  # a cópia da Lara leva o vinho, que era da casa
+    entra(profiles.OWNER_ID)
     diz("isso é só meu")
-    assert [i["texto"] for i in familia.meus()] == ["Vinho"] and not familia._load()["sem_dono"]
+    for f in casa.dir.rglob("*.json"):
+        if f.name == "acoes.json" or f.parent.name == "acoes_desfazer":
+            assert "inho" not in f.read_text(encoding="utf-8"), f
 
 
 # ------------------------------------------------------------------ surpresa
@@ -409,15 +640,19 @@ def test_surpresa_dita_no_modo_familia_nao_e_repetida_na_tela(casa):
     assert not (casa.dir / "so_meu.json").exists()
 
 
-def test_o_ouvido_nao_escreve_a_surpresa_no_registro():
+def test_o_ouvido_nao_escreve_o_pedido_no_registro():
     import sys
     from pathlib import Path
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
     import voice_listener
 
-    assert "anel" not in voice_listener._para_o_log("guarda uma surpresa para a Lara: anel")
-    assert voice_listener._para_o_log("que horas são") == "que horas são"
+    assert voice_listener._para_o_log("a gente combinou senha do banco 48213377") == "(7 palavras)"
+    assert voice_listener._para_o_log("guarda") == "(1 palavra)"
+    fonte = Path(voice_listener.__file__).read_text(encoding="utf-8")
+    for linha in fonte.splitlines():  # nenhum registro novo pode levar o texto
+        if "log." in linha and any(v in linha for v in ("command)", "text)", 'res.get("text"')):
+            assert "_para_o_log(" in linha, linha
 
 
 # ------------------------------------------------------------------ HUD

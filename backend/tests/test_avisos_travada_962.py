@@ -122,7 +122,7 @@ def test_escalacao_com_central_travada_fica_guardada(capture, monkeypatch):
     monkeypatch.setattr(access, "is_restricted", lambda: True)
     monkeypatch.setattr(escalacao, "card", lambda lineup: {"type": "lineup", "data": {}})
     monkeypatch.setattr(escalacao, "plain_lineup", lambda lineup: "Titulares")
-    monkeypatch.setattr(runtime, "notify", lambda *a: None)
+    monkeypatch.setattr(runtime, "notify", lambda *a, **k: None)
     run(escalacao._announce({"name": "Palmeiras"}, {"team": "palmeiras"}))
     _flush()
     held = watchers.take_held()
