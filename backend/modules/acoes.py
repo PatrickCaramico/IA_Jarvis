@@ -164,7 +164,7 @@ def esquecer_frases(gone: list[dict]) -> None:
         entradas = _load()
         mudou = False
         for e in entradas:
-            for campo in ("titulo", "frase"):
+            for campo in ("titulo", "frase", "detalhe"):
                 if fala(e.get(campo) or ""):
                     e[campo], mudou = APAGADA, True
             if any(fala(v) for v in (e.get("args") or {}).values()):

@@ -458,12 +458,12 @@ que acabou de ser dita ou usada na resposta; se não der para saber qual, ele pe
 | Exemplo | O que faz |
 | --- | --- |
 | "Por que você sabe disso?" / "de onde você tirou isso?" (`memoria_fonte`) | Quando e como soube, com a frase dita. Sem registro, diz que não sabe e oferece confirmar ou apagar. |
-| "Isso mudou: agora é às 19h" (`memoria_corrigir`) | Troca no mesmo fato; a versão antiga sai. |
-| "Esquece esse assunto" / "esquece isso" (`memoria_esquecer_isso`) | Apaga também da busca, das conversas guardadas e das frases do histórico. Mais de 3 de uma vez: mostra antes e espera o "sim". |
+| "Isso mudou: agora é às 19h" (`memoria_corrigir`) | Troca no mesmo fato; a versão antiga sai. O prazo continua o mesmo, e ele diz qual; se já tinha passado, avisa que ficou sem prazo. |
+| "Esquece esse assunto" / "esquece isso" (`memoria_esquecer_isso`) | Apaga também da busca, das conversas guardadas e das frases do histórico. Mais de 3 de uma vez: mostra uma amostra, espera o "sim" e apaga só as que estavam na pergunta. |
 | "O que você lembra sobre a Ana?" (`memoria_sobre`) | O que sabe do assunto; a vencida vira pergunta. |
-| "Isso vale só até sexta" / "reconfirma isso a cada 30 dias" / "isso vale para sempre" (`memoria_validade`) | Validade. Vencida, não é afirmada: ele pergunta antes. |
+| "Isso vale só até sexta" / "reconfirma isso a cada 30 dias" / "isso vale para sempre" (`memoria_validade`) | Validade. Vencida, não é afirmada: ele pergunta antes. O "a cada 30 dias" conta de quando foi pedido ou da última confirmação. |
 | "Isso ainda vale" (`memoria_confirmar`) | Confirma a memória. |
-| "Isso é particular" / "isso não é mais privado" (`memoria_privada`) | Privada: só é usada quando perguntam dela e não vai para a nuvem. Saúde, religião, política e finanças já nascem privadas. |
+| "Isso é particular" / "isso não é mais privado" (`memoria_privada`) | Privada: só vai para a IA quando a pergunta é mesmo sobre ela (uma palavra em comum não basta), não aparece na busca e não vai para a nuvem. Saúde, religião, política e finanças já nascem privadas. |
 | "Apaga todas as minhas memórias" (`memoria_apagar_tudo`) | Pede o "sim", sem volta e sem cópia para desfazer. |
 
 Bloqueado ou no modo visitante (use-o como modo família), nenhuma memória é mostrada nem falada. Na tela: Configurações ›

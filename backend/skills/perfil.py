@@ -189,7 +189,8 @@ def anotar_sobre_mim(ctx: SkillContext, fato: str, categoria: str = "") -> Skill
         return SkillResult(ok=False, speech="Não entendi o que anotar, senhor. Pode repetir?")
     label = perfil_vivo.CATEGORIES.get(saved["categoria"], ("Outros",))[0].lower()
     if status == "confirmado":
-        return SkillResult(speech=f"Eu já sabia, senhor, e agora está confirmado: {_lower_first(saved['texto'])}.")
+        return SkillResult(speech=f"Eu já sabia, senhor, e agora está confirmado: {_lower_first(saved['texto'])}."
+                                  + (" O prazo antigo já tinha passado, então ela ficou sem prazo." if saved.get("prazo_saiu") else ""))
     extra = ""
     if saved.get("aniversario"):
         extra = " Aviso uns dias antes do aniversário."

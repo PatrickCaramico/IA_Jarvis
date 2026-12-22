@@ -99,7 +99,8 @@ def _snapshot_sources() -> dict:
 
     def mem_docs():  # V9.6.3: a memória é uma só (perfil vivo); a vencida aparece com o aviso
         return [(f["texto"], f["texto"] + (" (venceu: confirmar se ainda vale)" if perfil_vivo.vencida(f) else ""),
-                 f.get("criado_em", "")) for f in perfil_vivo.facts()]
+                 f.get("criado_em", "")) for f in perfil_vivo.facts()
+                if not f.get("privada") and not perfil_vivo.is_credential(f["texto"])]  # essas ficam fora da busca
 
     def task_docs():
         return [(t.get("texto", ""), t.get("texto", "") + (" (feita)" if t.get("concluida") else ""), t.get("criada_em", "") or "")
@@ -144,7 +145,7 @@ def refresh() -> int:
         con = _connect()
         try:
             for kind, (path, fetch) in _snapshot_sources().items():
-                stamp = _stamp(path)
+                stamp = _stamp(path) + (":sem-privada" if kind == "memoria" else "")  # refaz o índice que tinha as privadas
                 row = con.execute("SELECT stamp FROM sources WHERE kind = ?", (kind,)).fetchone()
                 if row and row[0] == stamp:
                     continue
@@ -185,6 +186,8 @@ def search(text: str, limit: int = 8, kinds: Optional[list[str]] = None, todas: 
     limit = max(1, min(50, int(limit)))
     kinds = [k for k in (kinds or []) if k in KINDS]
     results: list[dict] = []
+    from modules import perfil_vivo
+
     with _lock:
         con = _connect()
         try:
@@ -192,10 +195,11 @@ def search(text: str, limit: int = 8, kinds: Optional[list[str]] = None, todas: 
                 q = fts_query(text, mode)
                 if not q:
                     return []
-                sql = ("SELECT kind, title, snippet(docs, 2, '[', ']', '…', 14), at, bm25(docs) FROM docs "
+                sql = ("SELECT kind, title, snippet(docs, 2, '[', ']', '…', 14), at, title || ' ' || body FROM docs "
                        "WHERE docs MATCH ?" + (f" AND kind IN ({','.join('?' * len(kinds))})" if kinds else "") +
                        " ORDER BY bm25(docs) LIMIT ?")
-                rows = con.execute(sql, (q, *kinds, limit)).fetchall()
+                # a conversa em que o senhor contou algo privado também não aparece na busca
+                rows = [r for r in con.execute(sql, (q, *kinds, limit + 20)).fetchall() if not perfil_vivo.cita_privada(r[4])][:limit]
                 if rows:
                     results = [{"kind": k, "label": KIND_LABEL.get(k, k), "title": t, "snippet": s, "at": a} for k, t, s, a, _ in rows]
                     break
