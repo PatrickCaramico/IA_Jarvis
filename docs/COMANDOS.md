@@ -1265,8 +1265,9 @@ O JARVIS abre o navegador com um **perfil próprio** (`data/chrome_jarvis`) e a 
 - **Limites:** lê os 600 e-mails mais recentes do período e diz quantos ficaram de fora. A conferência de novos não pula nenhum.
 - **Conexão caiu na limpeza:** ele confere as duas pastas antes de dizer o que moveu. Se não der, avisa quantos não conferiu, deixa
   o desfazer pronto e confere antes de limpar de novo.
-- **Privacidade:** o texto do e-mail aparece na tela, mas não entra na memória, no histórico, no log nem na IA. Em visita ou bloqueada, nada é
-  dito nem mostrado: o celular do dono recebe um aviso sem remetente, e a central avisa quando liberar.
+- **Privacidade:** o texto do e-mail aparece na tela, mas não entra na memória, no histórico, no log nem na IA. Em visita, bloqueada
+  ou com o perfil de outra pessoa ativo, nada é dito nem mostrado: o celular do dono recebe um aviso sem remetente, uma vez, e a central
+  avisa quando ele voltar.
 - Remetente que saiu da caixa em 3 limpezas (só a prévia não conta): ele pergunta uma vez se pode tratar como ruído.
 
 **Modo Família (V9.6.3, `modules/familia.py`, `skills/familia.py`)**

@@ -100,6 +100,7 @@ def imap(monkeypatch, real_skills, tmp_path):
         yield s
 
     monkeypatch.setattr(email_triage, "configured", lambda: True)
+    monkeypatch.setattr(email_triage, "conectado", lambda: True)
     monkeypatch.setattr(email_triage, "conectar", conectar)
     monkeypatch.setattr(acoes, "PASTA", tmp_path)
     caixa.reset_for_tests()
@@ -202,6 +203,7 @@ def test_nao_configurado_e_sem_internet(real_skills, monkeypatch):
     r = diz("como está meu e-mail?")
     assert not r.ok and "não está conectado" in r.speech and r.cards
     monkeypatch.setattr(email_triage, "configured", lambda: True)
+    monkeypatch.setattr(email_triage, "conectado", lambda: True)
     monkeypatch.setattr(rede, "sem_internet", lambda: True)
     assert diz("como está meu e-mail?").speech == rede.RECUSA
 
@@ -598,6 +600,67 @@ def test_em_visita_o_aviso_espera_sem_voz_nem_tela(imap, monkeypatch, como):
     assert len(celular) == 1  # o celular já tinha recebido
     asyncio.run(roda())
     assert len(falas) == 1
+
+
+@pytest.fixture
+def outra_pessoa(imap, monkeypatch):
+    """O perfil da Lara ativo, com o runtime.notify de verdade (a trava de origem do #206) e um e-mail de conta novo."""
+    from collections import deque
+
+    from core import runtime
+    from modules import phone_feed, profiles
+
+    asyncio.run(sk.rodada(CEDO))
+    feed, falas, telas = deque(), [], []
+
+    async def fala(texto, *a, **k):
+        falas.append(texto)
+        return True
+
+    async def tela(ev):
+        telas.append(ev)
+
+    monkeypatch.setattr(runtime, "_ensure_feed", lambda: None)
+    monkeypatch.setattr(runtime, "NOTIFY_FEED", feed)
+    monkeypatch.setattr(phone_feed, "save", lambda itens: None)
+    monkeypatch.setattr(runtime.manager, "broadcast", tela)
+    monkeypatch.setattr(speech, "say_quietly", fala)
+    monkeypatch.setattr(atencao, "contexto", lambda: "livre")
+    monkeypatch.setattr(profiles, "_active", "lara")
+    imap.chega("Enel <fatura@enel.com>", "Sua fatura chegou")
+    return feed, falas, telas
+
+
+@pytest.mark.parametrize("visita", [True, False])
+def test_com_outro_perfil_o_celular_do_dono_recebe_uma_vez(outra_pessoa, monkeypatch, visita):
+    from modules import profiles
+
+    feed, falas, telas = outra_pessoa
+    antes = caixa.estado()["ultimo"]
+    monkeypatch.setattr(access, "is_restricted", lambda: visita)
+
+    async def roda():
+        await sk.rodada(CEDO)
+        await asyncio.sleep(0.05)
+
+    asyncio.run(roda())
+    asyncio.run(roda())
+    assert len(feed) == 1 and "Enel" not in str(feed)
+    assert not falas and not telas and caixa.estado()["ultimo"] == antes
+    monkeypatch.setattr(profiles, "_active", profiles.OWNER_ID)
+    monkeypatch.setattr(access, "is_restricted", lambda: False)
+    asyncio.run(roda())
+    assert len(falas) == 1 and len(feed) == 1 and caixa.estado()["ultimo"] > antes
+
+
+def test_com_outro_perfil_vale_a_regra_do_dono(outra_pessoa, monkeypatch, tmp_path):
+    from core import safe_io
+
+    feed, _, _ = outra_pessoa
+    monkeypatch.setattr(atencao.settings, "DATA_DIR", tmp_path)
+    safe_io.write_json(tmp_path / "atencao.json", {"regras": {"email": "resumo"}})
+    asyncio.run(sk.rodada(CEDO))
+    assert not feed and not caixa.estado().get("celular")
 
 
 def test_travou_entre_a_conferencia_e_a_entrega(imap, monkeypatch):

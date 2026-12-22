@@ -35,8 +35,11 @@ def do_dono() -> bool:
 
 
 def configured() -> bool:
-    if not do_dono():
-        return False
+    return do_dono() and conectado()
+
+
+def conectado() -> bool:
+    """A conta está no .env, seja quem for que está na central (a conferência de fundo avisa o celular do dono)."""
     return bool(settings.EMAIL_IMAP_HOST and settings.EMAIL_IMAP_USER and settings.EMAIL_IMAP_PASSWORD)
 
 

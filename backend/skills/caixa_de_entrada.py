@@ -403,10 +403,10 @@ def texto_aviso(msgs: list[dict]) -> str:
 
 async def _so_no_celular(msgs: list[dict]) -> None:
     from core import runtime
-    from modules import atencao
+    from modules import atencao, profiles
 
-    if msgs and atencao.regra_de("email") not in ("resumo", "descartar"):
-        runtime.notify("trigger", "Aviso do JARVIS", texto_aviso(msgs))
+    if msgs and atencao.regra_do_dono("email") not in ("resumo", "descartar"):
+        runtime.notify("trigger", "Aviso do JARVIS", texto_aviso(msgs), perfil=profiles.OWNER_ID)  # a caixa é dele, não de quem está na central
         await asyncio.to_thread(caixa.anotar_estado, celular=max(m["uid"] for m in msgs))
 
 
@@ -415,13 +415,13 @@ async def rodada(agora: Optional[datetime] = None) -> None:
     from core.skills import registry
     from modules import access, atencao
 
-    if not email_triage.configured() or not registry.is_enabled("caixa_resumo") or await asyncio.to_thread(rede.sem_internet):
+    if not email_triage.conectado() or not registry.is_enabled("caixa_resumo") or await asyncio.to_thread(rede.sem_internet):
         return
     msgs = await asyncio.to_thread(caixa.novos)
     avisar = [m for m in msgs if caixa.interrompe(m)]
     no_celular = int(caixa.estado().get("celular") or 0)
-    if access.is_restricted():
-        # em visita ou bloqueada: nada de voz nem de tela, e o marcador fica onde está, para o aviso sair quando liberar.
+    if access.is_restricted() or not email_triage.do_dono():
+        # em visita, bloqueada ou com o perfil de outra pessoa: nada de voz nem de tela, e o marcador fica onde está, para o aviso sair quando liberar.
         # Só o celular do dono recebe já, uma vez por e-mail (antes a caixa de som dizia que havia um aviso)
         await _so_no_celular([m for m in avisar if m["uid"] > no_celular])
         return
@@ -438,6 +438,8 @@ async def rodada(agora: Optional[datetime] = None) -> None:
     hora, hoje, est = caixa.hora_do_resumo(), agora.strftime("%Y-%m-%d"), caixa.estado()
     if hora and agora.strftime("%H:%M") >= hora and est.get("resumo_em") != hoje:
         dia = await asyncio.to_thread(caixa.ler, 1)
+        if not email_triage.do_dono():
+            return  # o perfil trocou durante a leitura: o resumo espera o dono
         imp = [m for m in dia if caixa.importante(m)]
         if dia:
             por = Counter(_rotulo(m) for m in sorted(imp, key=_ordem))
