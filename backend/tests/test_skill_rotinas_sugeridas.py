@@ -160,7 +160,9 @@ def test_a_sugestao_por_horario_tem_a_mesma_memoria():
 def rodada(agora=None):
     async def go():
         r = await sk.rodada(agora)
-        await asyncio.sleep(0.02)
+        # espera a pergunta terminar (voz + registro em thread); um tempo fixo falhava com o CI carregado
+        while outras := asyncio.all_tasks() - {asyncio.current_task()}:
+            await asyncio.wait_for(asyncio.gather(*outras), 10)
         return r
     return asyncio.run(go())
 
