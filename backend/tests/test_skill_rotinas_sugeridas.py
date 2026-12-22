@@ -160,7 +160,9 @@ def test_a_sugestao_por_horario_tem_a_mesma_memoria():
 def rodada(agora=None):
     async def go():
         r = await sk.rodada(agora)
-        await asyncio.sleep(0.02)
+        # espera a pergunta terminar (voz + registro em thread); um tempo fixo falhava com o CI carregado
+        while outras := asyncio.all_tasks() - {asyncio.current_task()}:
+            await asyncio.wait_for(asyncio.gather(*outras), 10)
         return r
     return asyncio.run(go())
 
@@ -178,6 +180,47 @@ def test_nunca_no_meio_do_foco_ou_da_gravacao(monkeypatch, pc, ctx):
     historico([1, 2, 3])
     monkeypatch.setattr(atencao, "contexto", lambda: ctx)
     assert rodada() == "" and pc["voz"] == [] and confirm.pending() is None and sug._load()["sugeridas"] == []  # noqa: SLF001
+
+
+@pytest.mark.parametrize("ctx", ["foco", "silencio", "noite", "jogo"])
+def test_contexto_que_muda_antes_da_entrega_nao_gasta_a_sugestao(monkeypatch, pc, ctx):
+    historico([1, 2, 3])
+    monkeypatch.setattr(atencao, "pode_oferecer", lambda _k: True)  # livre na checagem...
+    monkeypatch.setattr(atencao, "contexto", lambda: ctx)  # ...e já não na entrega
+    assert rodada() not in ("", "falar") and pc["voz"] == [] and confirm.pending() is None
+    assert sug._load()["sugeridas"] == [] and sk._ultima["chaves"] == []  # noqa: SLF001
+    assert "Salvo assim" not in str(pc["tela"]) + str(atencao.retidos())
+    assert sug.para_sugerir(None)
+
+
+def test_voz_que_falha_nao_gasta_a_sugestao(monkeypatch, pc):
+    async def muda(*_a, **_k):
+        return False
+
+    historico([1, 2, 3])
+    monkeypatch.setattr(speech, "say_quietly", muda)
+    rodada()
+    assert sug._load()["sugeridas"] == [] and confirm.pending() is None  # noqa: SLF001
+
+
+@pytest.mark.parametrize("frase, dona", [("modo estudo", "Estudo"), ("vou dormir", "Dormir"), ("estou saindo", "Saindo"),
+                                         ("protocolo dormir", "Dormir"), ("bora ler", "Estudo")])
+def test_frase_que_ja_chama_outra_rotina_e_recusada(frase, dona):
+    salva("estudo", aliases=["bora ler"])
+    prefs.update({"protocols": {**{k: dict(v) for k, v in protocols.DEFAULT_PROTOCOLS.items()}, **prefs.get_all()["protocols"]}})
+    historico([1, 2, 3])
+    pedir("que rotinas você sugere?")
+    r = pedir(f"quando eu disser {frase}")
+    assert not r.ok and f"já chama a rotina {dona}" in r.speech and rotina_previa.ativa()[1]["frases"] == []
+    assert "salva" in sim()  # a prévia continuou valendo
+
+
+def test_frase_tomada_entre_a_previa_e_o_sim_nao_salva():
+    historico([1, 2, 3])
+    pedir("que rotinas você sugere?")
+    pedir("quando eu disser bora gravar agora")
+    salva("estudo", aliases=["bora gravar agora"])
+    assert "já chama a rotina Estudo" in sim() and "preparar gravacao" not in prefs.get_all()["protocols"]
 
 
 def test_para_de_sugerir_coisas_vale_para_as_rotinas(pc):
@@ -305,13 +348,118 @@ def test_mudou_depois_do_sim_pede_previa_de_novo_e_nao_roda_sozinha(pc):
     asyncio.run(rotinas._run_and_tell("estudo", "Estudo", "no horário"))  # noqa: SLF001
     assert pc["feito"] == []
     r = pedir("roda o modo estudo todo dia às 9h")
-    assert "Ela faz: abrir bloco e volume em 20" in r.speech and not rotina_previa.sem_ok(prefs.get_all()["protocols"]["estudo"])
+    assert r.pending and "abrir bloco e volume em 20" in r.speech and "todo dia às 9h, senhor?" in r.speech
+    assert "schedule" not in prefs.get_all()["protocols"]["estudo"]  # nada gravado antes do sim
+    assert "vai rodar sozinha" in sim()
+    p = prefs.get_all()["protocols"]["estudo"]
+    assert p["schedule"]["time"] == "09:00" and not rotina_previa.sem_ok(p)
+    asyncio.run(rotinas._run_and_tell("estudo", "Estudo", "no horário"))  # noqa: SLF001
+    assert pc["feito"] == ["abrir bloco"]
+
+
+# ------------------------------------------------------------------ revisão do PR #199: rodar sozinha só com o sim
+EXTERNO = [{"action": "command", "value": "manda o aviso"}, {"action": "volume", "value": 20}]
+
+
+@pytest.fixture
+def sai_do_pc(monkeypatch):
+    original = rotina_previa.analisar
+    monkeypatch.setattr(rotina_previa, "analisar", lambda s: {**original(s), **({"grupo": "enviar"} if s.get("value") == "manda o aviso" else {})})
+
+
+@pytest.mark.parametrize("frase", ["roda o modo estudo todo dia às 9h", "roda o modo estudo quando eu conectar o fone"])
+def test_passo_externo_so_roda_sozinho_depois_do_sim(pc, sai_do_pc, frase):
+    salva("estudo", EXTERNO)  # antiga, sem marca: também precisa
+    r = pedir(frase)
+    assert r.pending and "manda o aviso sai do PC sem perguntar de novo" in r.speech
+    p = prefs.get_all()["protocols"]["estudo"]
+    assert "schedule" not in p and "when" not in p
+    hora = datetime(2026, 12, 21, 9, 0)
+    assert asyncio.run(rotinas.check_once(hora)) == [] and pc["feito"] == [] and pc["volume"] == 50
+    session.pending_action = None
+    pedir(frase)
+    sim()
+    asyncio.run(rotinas._run_and_tell("estudo", "Estudo", "no horário"))  # noqa: SLF001
+    assert pc["volume"] == 20
+
+
+def test_agendada_antes_da_correcao_nao_roda_ate_autorizar(pc, sai_do_pc):
+    salva("estudo", EXTERNO, aprovada=rotina_previa.marca(EXTERNO), schedule={"days": list(range(7)), "time": "09:00"})
+    asyncio.run(rotinas.check_once(datetime(2026, 12, 21, 9, 0)))
+    assert pc["volume"] == 50 and "autoriza a rotina estudo" in str(pc["tela"])
+    assert pedir("autoriza a rotina estudo").pending
+    assert "Autorizada" in sim()
+    asyncio.run(rotinas._run_and_tell("estudo", "Estudo", "no horário"))  # noqa: SLF001
+    assert pc["volume"] == 20 and "já está autorizada" in pedir("autoriza a rotina estudo").speech
+
+
+def test_rotina_que_mudou_entre_a_previa_e_o_sim_nao_e_agendada(pc):
+    salva("estudo", previa=True)
+    pedir("roda o modo estudo todo dia às 9h")
+    salva("estudo", [{"action": "open", "value": "intruso"}], previa=True)
+    assert "mudou depois da prévia" in sim() and "schedule" not in prefs.get_all()["protocols"]["estudo"]
+
+
+def test_foco_novo_nao_para_no_desfazer(pc, monkeypatch):
+    async def nada():
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(focus, "_run_session", nada)
+    monkeypatch.setattr(focus, "_play_ambient_sound", lambda *_a: None)
+    monkeypatch.setattr(focus.session, "active", False)
+    salva("estudo", [{"action": "focus", "value": 25}])
+
+    async def go(novo):
+        await router.try_fast_path("executa a rotina estudo")
+        if novo:
+            focus.stop_focus()
+            focus.start_focus(50, tarefa="outra coisa")
+        ok, _ = acoes.desfazer()
+        ativo = focus.session.active
+        focus.stop_focus()
+        return ok, ativo
+
+    assert asyncio.run(go(True)) == (True, True)
+    assert asyncio.run(go(False)) == (True, False)  # a sessão da própria rotina para
+
+
+def test_silencio_e_preferencia_mudados_depois_ficam(pc):
+    prefs.set_silent_mode(True)
+    salva("estudo", [{"action": "silent", "value": False}, {"action": "volume", "value": 20}])
+    pedir("executa a rotina estudo")
+    prefs.set_silent_mode(True)
+    prefs.set_silent_mode(False)  # mesmo valor da rotina, mas foi o senhor
+    prefs.update({"routine_suggestions_enabled": False})
+    assert "Desfeito" in pedir("desfaz a última coisa").speech
+    assert prefs.is_silent_mode() is False and prefs.get_all()["routine_suggestions_enabled"] is False and pc["volume"] == 50
+
+
+def test_silencio_da_rotina_volta_e_o_que_ainda_ia_ligar_nao_liga(pc, monkeypatch):
+    prefs.set_silent_mode(True)
+    salva("estudo", [{"action": "silent", "value": False}])
+    pedir("executa a rotina estudo")
+    pedir("desfaz a última coisa")
+    assert prefs.is_silent_mode() is True
+    prefs.set_silent_mode(False)
+    salva("estudo", [{"action": "silent", "value": True}])
+    dormir = asyncio.sleep
+    monkeypatch.setattr(protocols.asyncio, "sleep", lambda s: dormir(0.05 if s > 1 else s))
+
+    async def go(desfaz):
+        await router.try_fast_path("executa a rotina estudo")
+        if desfaz:
+            assert acoes.desfazer()[0]
+        await dormir(0.3)
+        return prefs.is_silent_mode()
+
+    assert asyncio.run(go(True)) is False
+    assert asyncio.run(go(False)) is True and acoes.desfazer()[0] and prefs.is_silent_mode() is False
 
 
 # ------------------------------------------------------------------ histórico e desfazer
 def test_rotina_entra_no_historico_e_desfaz_o_reversivel(pc, monkeypatch):
     salva("estudo", [{"action": "open", "value": "bloco"}, {"action": "volume", "value": 20}, {"action": "focus", "value": 25}])
-    monkeypatch.setattr(focus, "start_focus", lambda m: setattr(focus.session, "active", True))
+    monkeypatch.setattr(focus, "start_focus", lambda m: (setattr(focus.session, "active", True), setattr(focus.session, "sid", "s1")))
     monkeypatch.setattr(focus, "stop_focus", lambda: setattr(focus.session, "active", False))
     monkeypatch.setattr(focus.session, "active", False)
     pedir("executa a rotina estudo")

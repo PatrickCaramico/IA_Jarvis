@@ -75,6 +75,17 @@ def precisa(proto: dict) -> bool:
     return any(x["fora"] or x["grupo"] == "enviar" for x in map(analisar, steps))
 
 
+def externos(steps: list[dict]) -> list[str]:
+    """Os passos que saem do PC (mensagem, agenda)."""
+    return [x["texto"] for x in map(analisar, steps) if x["grupo"] == "enviar" and not x["fora"]]
+
+
+def pode_sozinha(proto: dict) -> bool:
+    """Pode rodar sem o senhor pedir (horário ou gatilho)? Passo que sai do PC exige um "sim" dado para isso."""
+    steps = proto.get("steps") or []
+    return not sem_ok(proto) and (proto.get("sozinha") == marca(steps) or not externos(steps))
+
+
 def aprovar(entry: dict) -> dict:
     """O senhor viu estes passos e disse sim."""
     entry = {k: v for k, v in entry.items() if k != "previa"}
@@ -84,7 +95,7 @@ def aprovar(entry: dict) -> dict:
 
 # ------------------------------------------------------------------ prévia
 def criar(tipo: str, label: str, steps: list[dict], **mais: Any) -> str:
-    """tipo = "salvar" (rotina nova) ou "executar". Devolve o número da prévia."""
+    """tipo = "salvar" (rotina nova), "executar" ou "agendar" (deixar rodar sozinha). Devolve o número da prévia."""
     agora = time.time()
     for k in [k for k, p in _previas.items() if agora - p["em"] > VALE_S]:
         _previas.pop(k)
@@ -107,8 +118,11 @@ def usar(token: str) -> Optional[dict]:
     return p
 
 
+SKILL_DO_SIM = {"salvar": "rotina_salvar", "executar": "rotina_rodar_previa", "agendar": "rotina_agendar_previa"}
+
+
 def ativa() -> Optional[tuple[str, dict]]:
-    """A prévia que está esperando o "sim" agora."""
+    """A prévia que está esperando o "sim" agora e que dá para editar (a de agendar não: vale a rotina como está)."""
     from core import confirm
 
     a = confirm.pending()
@@ -131,7 +145,7 @@ def oferecer(token: str) -> tuple[str, list[dict]]:
     p = _previas[token]
     p["em"] = time.time()
     if passos(p):
-        data: dict[str, Any] = {"name": "rotina_salvar" if p["tipo"] == "salvar" else "rotina_rodar_previa",
+        data: dict[str, Any] = {"name": SKILL_DO_SIM[p["tipo"]],
                                 "args": {"previa": token}, "message": ""}
         if p["tipo"] == "salvar" and p["chaves"]:
             data["rotina_sugerida"] = p["chaves"]  # o "não" é lembrado (core/confirm)
@@ -153,6 +167,10 @@ def fala(p: dict) -> str:
         t += f" Fica de fora: {join_pt(de_fora)}."
     if any(not i["volta"] for i in p["itens"] if not i["fora"]):
         t += " O que abrir ou fechar não volta com o desfazer."
+    if p["tipo"] == "agendar":
+        saem = externos(passos(p))
+        t += f" Atenção: {join_pt(saem)} sai do PC sem perguntar de novo." if saem else ""
+        return t + f" Deixo rodar sozinha {p['quando']}, senhor?"
     return t + (" Salvo assim, senhor?" if p["tipo"] == "salvar" else " Posso executar, senhor?")
 
 
@@ -161,6 +179,8 @@ def cartao(p: dict) -> dict:
             for g in GRUPOS for i in p["itens"] if i["grupo"] == g and not i["fora"]]
     rows += [{"label": "FICA DE FORA", "value": f"{i['texto']} · {i['fora']}"} for i in p["itens"] if i["fora"]]
     rows += [{"label": "FICA DE FORA", "value": t} for t in p["tirados"]]
+    if p["tipo"] == "agendar":
+        rows.append({"label": "SOZINHA", "value": p["quando"]})
     if p["tipo"] == "salvar":
         rows.append({"label": "PARA CHAMAR", "value": " · ".join([f"modo {p['label'].lower()}", *p["frases"]])})
     return {"type": "skill", "data": {"tag": "PRÉVIA", "source": p["label"], "rows": rows}}

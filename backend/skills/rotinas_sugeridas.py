@@ -210,6 +210,9 @@ def rotina_salvar(ctx: SkillContext, previa: str) -> SkillResult:
     label, key = p["label"], protocols.slug(p["label"])
     if rotinas._find(label):  # noqa: SLF001
         return SkillResult(ok=False, speech=f"Já existe uma rotina {label}, senhor, e não mexi nela. Peça de novo e escolha outro nome.")
+    dona = next((d for d in map(_rotina_da_frase, p["frases"]) if d), "")
+    if dona:  # criada entre a prévia e o "sim"
+        return SkillResult(ok=False, speech=f"A frase {p['frases'][0]} já chama a rotina {dona}, senhor, então não salvei. Peça de novo.")
     entry: dict[str, Any] = {"label": label, "steps": _passos(p)}
     if p["frases"]:
         entry["aliases"] = p["frases"]
@@ -310,9 +313,29 @@ def _muda_frase(p: dict, frase: str) -> str:
 
     if len(frase) > 60 or len(frase.split()) < 2 or frase in confirm.YES | confirm.NO:
         return "Escolha uma frase de duas palavras ou mais, senhor, para eu não confundir."
+    dona = _rotina_da_frase(frase)
+    if dona:
+        return f"A frase {frase} já chama a rotina {dona}, senhor. Escolha outra."
     if registry.match(frase, frase):
         return f"A frase {frase} já faz outra coisa, senhor. Escolha outra."
     p["frases"] = [frase]
+    return ""
+
+
+def _rotina_da_frase(frase: str) -> str:
+    """Nome da rotina que já atende por esta frase ("modo estudo", "vou dormir"), ou "". Revisão do PR #199."""
+    from modules import protocols
+    from skills import modo_gravar
+
+    protos = rotinas._protos()  # noqa: SLF001
+    m = protocols._MODE_RE.match(frase) or protocols._RUN_RE.match(frase)  # noqa: SLF001
+    if m:
+        hit = protocols.find(m.group(1), protos)
+        return hit[1].get("label", hit[0]) if hit else m.group(1) if modo_gravar.find(m.group(1)) else ""
+    dita = protocols.slug(frase)
+    for key, proto in protos.items():
+        if dita in {protocols.slug(x) for x in (key, proto.get("label", key), *proto.get("aliases", []))}:
+            return proto.get("label", key)
     return ""
 
 
@@ -355,18 +378,26 @@ async def rodada(agora: Optional[datetime] = None) -> str:
     p = await asyncio.to_thread(sugeridas.para_sugerir, agora)
     if not p:
         return ""
-    texto = f"Senhor, {sugeridas.evidencia(p)}."
-    if no_resumo:  # a pergunta seria ouvida horas depois: só conta
-        acao = await watchers.deliver_alert("sugestao", f"{texto} Para virar rotina, diga: que rotinas você sugere?", celular=None)
-    else:
-        token = previa.criar("salvar", p["nome"], p["passos"], chaves=p["chaves"])
-        fala = previa.fala(previa.pegar(token) or {})
-        acao = await watchers.deliver_alert(
-            "sugestao", f"{texto} {fala}", evento=False, celular=None, extra={"cards": [previa.cartao(previa.pegar(token) or {})]},
-            pergunta=("skill", {"name": "rotina_salvar", "args": {"previa": token}, "message": "", "rotina_sugerida": p["chaves"]}))
-    if acao != "repetido":
+    # sem a pergunta: é o que fica na tela ou no resumo quando não dá para falar agora
+    texto = f"Senhor, {sugeridas.evidencia(p)}. Para virar rotina, diga: que rotinas você sugere?"
+
+    def sugerida() -> None:
         _ultima.update(chaves=p["chaves"], em=time.time())
-        await asyncio.to_thread(sugeridas.marcar_sugerida, p, agora)
+        sugeridas.marcar_sugerida(p, agora)
+
+    if no_resumo:  # regra do senhor: a pergunta seria ouvida horas depois, então só conta
+        acao = await watchers.deliver_alert("sugestao", texto, celular=None)
+        if acao == "resumo":
+            await asyncio.to_thread(sugerida)
+        return acao
+    token = previa.criar("salvar", p["nome"], p["passos"], chaves=p["chaves"])
+    aberta = previa.pegar(token) or {}
+    # Revisão do PR #199: só conta como sugerida depois de a pergunta ser dita. Antes, se o contexto mudasse no meio do
+    # caminho, a sugestão se perdia por 7 dias sem o senhor ter ouvido.
+    acao = await watchers.deliver_alert(
+        "sugestao", texto, fala=f"Senhor, {sugeridas.evidencia(p)}. {previa.fala(aberta)}", evento=False, celular=None,
+        extra={"cards": [previa.cartao(aberta)]}, ao_perguntar=sugerida,
+        pergunta=("skill", {"name": "rotina_salvar", "args": {"previa": token}, "message": "", "rotina_sugerida": p["chaves"]}))
     return acao
 
 

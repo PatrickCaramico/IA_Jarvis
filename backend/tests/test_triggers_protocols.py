@@ -118,7 +118,7 @@ def test_run_executes_steps_in_order_and_reports_problems(monkeypatch):
         return "não abri obs" if step["action"] == "open" else None
 
     monkeypatch.setattr(protocols, "_run_step", fake_step)
-    monkeypatch.setattr(protocols, "_silence_later", lambda delay: asyncio.sleep(0))
+    monkeypatch.setattr(protocols, "_silence_later", lambda *_a: asyncio.sleep(0))
     from modules import event_log
 
     monkeypatch.setattr(event_log, "add", lambda *a, **k: None)
