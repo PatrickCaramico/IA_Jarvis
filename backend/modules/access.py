@@ -27,6 +27,7 @@ _lock = threading.Lock()
 _state = LOCKED
 _since = time.time()
 _method: Optional[str] = None
+_familia_pausada = False  # V9.6.3: o rosto liberou um pedido e a casa volta ao modo família em seguida
 
 
 def _has_credentials() -> bool:
@@ -70,13 +71,15 @@ def snapshot() -> dict:
         "since": _since,
         "method": _method,
         "enforced": enforcement_active(),
+        "familia": familia(),
     }
 
 
 def _set(state: str, method: Optional[str] = None) -> dict:
-    global _state, _since, _method
+    global _state, _since, _method, _familia_pausada
     with _lock:
         _state = state
+        _familia_pausada = False
         _since = time.time()
         _method = method
     log.info("Estado de acesso: %s (%s)", state, method or "-")
@@ -160,6 +163,28 @@ def resume_after_restart(now: Optional[float] = None) -> bool:
 
 def enter_guest() -> dict:
     return _set(GUEST, "guest")
+
+
+# ------------------------------------------------------------------ V9.6.3: modo família
+# É o modo visitante (rotas pessoais fechadas, perfil do dono parado) com o que é da casa liberado. Decisão do usuário:
+# a voz não identifica ninguém, então com ele ligado todo pedido é de visita até o rosto dizer de quem é.
+def enter_family() -> dict:
+    from core import session
+
+    session.pending_action = None  # um "sim" de quem estava antes não vale para a próxima voz
+    return _set(GUEST, "familia")
+
+
+def familia() -> str:
+    """"ligada", "pausada" (o rosto liberou um pedido; volta sozinha) ou ""."""
+    if _state == GUEST and _method == "familia":
+        return "ligada"
+    return "pausada" if _state == UNLOCKED and _familia_pausada else ""
+
+
+def pausar_familia(pausada: bool = True) -> None:
+    global _familia_pausada
+    _familia_pausada = pausada and _state == UNLOCKED
 
 
 def exit_guest() -> dict:
@@ -271,6 +296,8 @@ def is_allowed(method: str, path: str, state: Optional[str] = None) -> bool:
         return True
     if state == GUEST and key in _GUEST_EXTRA:
         return True
+    if state == GUEST and key == ("GET", "/api/familia") and familia() == "ligada":
+        return True  # V9.6.3: só o que é da casa
     if key == _PROFILE_WRITE and state == LOCKED:
         from modules import lock_pin
         return not lock_pin.has_pin()

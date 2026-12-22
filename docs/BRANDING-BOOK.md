@@ -783,6 +783,8 @@ Nada pessoal: a tela continua bloqueada.
 - **Segundo cérebro (V9.6.3):** aba 🧩 CÉREBRO: assuntos em pílulas ciano com a contagem, notas em linhas do histórico e
   🔗 nas ligadas, sempre com o motivo ("em comum: cozinha, piso" ou "ligada pelo senhor"). Cartões "O QUE O SENHOR SABE",
   "SEGUNDO CÉREBRO" e "RESUMO". A fala só usa o que está guardado; sem nada, diz que ainda não há nada sobre o assunto.
+- **Modo Família (V9.6.3):** a tela de visitante com o selo 🏠 MODO FAMÍLIA e três cartões de vidro: LISTA DA CASA, PARA VER JUNTOS e
+  COMBINADOS. Cada linha traz o item à esquerda e quem pôs à direita, apagado; o dia do combinado em âmbar. No HUD, só o bloco DA CASA.
 - **Caixa de entrada (V9.6.3):** cartão E-MAIL com o importante primeiro ("CONTA · Enel") e o ruído numa linha por tipo. A limpeza usa
   o mesmo cartão PRÉVIA das rotinas: SAEM DA CAIXA, EXEMPLO, FICA DE FORA e VOLTA?. Aviso falado sem remetente nem assunto.
 - **Voz com etiqueta (V9.6.3):** chamado pelo nome, ele para no meio da frase e escuta, sem "Às ordens" por cima. Fala o principal

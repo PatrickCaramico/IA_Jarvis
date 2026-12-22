@@ -98,6 +98,8 @@ async def handle_restricted_turn(message: str) -> dict:
         log.exception("Falha ao responder no modo bloqueado")
         raise HTTPException(status_code=500, detail="Não consegui responder agora.")
     reply = result["reply"]
+    # V9.6.3: no modo família há mais gente vendo a tela; o pedido pessoal (uma surpresa, por exemplo) não é repetido nela
+    pergunta = "" if access.familia() and not result["public"] else message
     event_log.add(
         "command",
         "[bloqueado] pedido " + ("público" if result["public"] else "protegido"),
@@ -106,7 +108,7 @@ async def handle_restricted_turn(message: str) -> dict:
         {
             "type": "sentinel_reply",
             "text": reply,
-            "question": message,
+            "question": pergunta,
             "card": result.get("card"),  # V6.5.8: mini janela da resposta
             "open": result.get("open"),  # V9.5.1: cartão do bloqueio que abre na tela
             "requires_unlock": result["requires_unlock"],

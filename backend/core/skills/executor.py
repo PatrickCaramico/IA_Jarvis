@@ -65,6 +65,12 @@ def _restricted() -> bool:
         return True  # na dúvida, trata como bloqueado
 
 
+def _familia() -> bool:
+    from modules import access
+
+    return access.familia() == "ligada"
+
+
 async def _open_on_device(url: str) -> None:
     from modules import agents
 
@@ -105,7 +111,7 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
     if wait:
         return SkillResult(ok=False, speech=f"A habilidade {title} falhou várias vezes e está em pausa por mais "
                                              f"{max(1, wait // 60)} minuto(s), senhor.")
-    if _restricted() and not sk.public:
+    if _restricted() and not sk.public and not (sk.casa and _familia()):
         return SkillResult(ok=False, speech="Para isso, preciso que a central esteja liberada, senhor.")
     if ctx.remote and not sk.allow_remote:
         return SkillResult(ok=False, speech=f"Por segurança, {title} só pode ser pedido no próprio computador.")

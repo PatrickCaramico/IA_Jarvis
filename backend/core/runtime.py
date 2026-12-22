@@ -226,6 +226,10 @@ def notify(kind: str, title: str, body: str, photo: str | None = None) -> dict:
     """Guarda um aviso para o celular. kind: reminder | water | trigger | fan | news | handoff (V9.6) | security.
 
     V9.6.2: photo = nome da foto de quem não foi reconhecido (data/intruders); o app abre a foto ao tocar no aviso."""
+    from modules import profiles
+
+    if kind in {"reminder", "trigger"} and not profiles.is_owner_active():  # V9.6.3: o celular é do dono; aviso pessoal de
+        return {"id": 0, "kind": kind}                                      # outro perfil não vai para ele
     _ensure_feed()
     item = {"id": next(_notify_ids), "ts": time.time(), "kind": kind, "title": title, "body": (body or "").strip()}
     if photo:

@@ -106,6 +106,7 @@ class Skill:
     triggers: list[re.Pattern] = field(default_factory=list)
     parse: Optional[Parser] = None
     public: bool = False  # vale com a central bloqueada (Sentinela) e no modo visitante
+    casa: bool = False  # V9.6.3: vale também no modo família (só o que é da casa; nada de um perfil)
     llm: bool = True  # oferecida à IA como função (function calling)
     allow_remote: bool = True
     confirm_text: Optional[Callable[[dict], str]] = None  # pergunta das ações críticas
@@ -170,7 +171,7 @@ def build_skill(handler: Handler, *, name: str, description: str, permission: Pe
                 params: Optional[dict] = None, timeout: float = 10.0, triggers: Optional[list[str]] = None,
                 parse: Optional[Parser] = None, public: bool = False, llm: bool = True,
                 allow_remote: Optional[bool] = None, confirm_text: Optional[Callable[[dict], str]] = None,
-                title: str = "", examples: Optional[list[str]] = None, nivel: str = "") -> Skill:
+                title: str = "", examples: Optional[list[str]] = None, nivel: str = "", casa: bool = False) -> Skill:
     if not NAME_RE.match(name or ""):
         raise SkillDefinitionError(f'Nome inválido "{name}": use minúsculas, números e _ (2 a 48 letras).')
     if not (description or "").strip():
@@ -187,7 +188,7 @@ def build_skill(handler: Handler, *, name: str, description: str, permission: Pe
         raise SkillDefinitionError(f'"{name}": nivel deve ser "externa" ou "irreversivel".')
     if nivel and permission is not Permission.CRITICAL:  # V9.6.3: ação externa nunca roda sem o "sim"
         raise SkillDefinitionError(f'"{name}": ação {nivel} precisa de permission=CRITICAL (pede o "sim" antes).')
-    if public and permission is Permission.CRITICAL:
+    if (public or casa) and permission is Permission.CRITICAL:
         raise SkillDefinitionError(f'"{name}": ação crítica não pode ser pública (Sentinela/visitante).')
     try:
         compiled = [re.compile(t) for t in (triggers or [])]
@@ -201,7 +202,7 @@ def build_skill(handler: Handler, *, name: str, description: str, permission: Pe
         timeout=float(timeout), triggers=compiled, parse=parse, public=public, llm=llm,
         allow_remote=(permission is not Permission.CRITICAL) if allow_remote is None else allow_remote,
         confirm_text=confirm_text, title=title, examples=list(examples or []),
-        module=getattr(handler, "__module__", ""), nivel=nivel,
+        module=getattr(handler, "__module__", ""), nivel=nivel, casa=casa,
     )
 
 

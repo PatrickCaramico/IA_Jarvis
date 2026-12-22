@@ -167,13 +167,13 @@ def paused_for(name: str, now: Optional[float] = None) -> int:
     return max(0, int(st.paused_until - (now or time.time())))
 
 
-def available(public_only: bool = False) -> list[Skill]:
-    """Skills ligadas e fora do disjuntor (public_only: só as que valem com a central bloqueada)."""
+def available(public_only: bool = False, casa: bool = False) -> list[Skill]:
+    """Skills ligadas e fora do disjuntor (public_only: só as que valem com a central bloqueada; casa: só as do modo família)."""
     load()
     off = _disabled()
     now = time.time()
     return [s for n, s in sorted(_skills.items())
-            if n not in off and not paused_for(n, now) and (s.public or not public_only)]
+            if n not in off and not paused_for(n, now) and (s.casa if casa else s.public or not public_only)]
 
 
 def all_skills() -> list[Skill]:
@@ -218,9 +218,9 @@ def parse_with(sk: Skill, norm: str, message: str) -> Optional[dict]:
     return None
 
 
-def match(norm: str, message: str, public_only: bool = False) -> Optional[tuple[Skill, dict]]:
+def match(norm: str, message: str, public_only: bool = False, casa: bool = False) -> Optional[tuple[Skill, dict]]:
     """Caminho rápido (sem IA): a primeira skill cujo gatilho (ou parse) reconhece a frase."""
-    for sk in available(public_only=public_only):
+    for sk in available(public_only=public_only, casa=casa):
         args = parse_with(sk, norm, message)
         if args is None:
             continue

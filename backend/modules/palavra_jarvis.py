@@ -44,6 +44,7 @@ GREETINGS = ("Às ordens, senhor.", "Estou aqui, senhor.", "Pois não, senhor?",
 TEST_SECONDS = 12.0
 FACE_OFFER_TTL_S = 60.0
 
+FAMILY_PERSONAL_REPLY = "Isso é pessoal, e pela voz não sei quem fala. Quer que eu confira seu rosto?"  # V9.6.3
 LOCKED_PERSONAL_REPLY = "Preciso que o senhor desbloqueie primeiro. Quer que eu confira seu rosto?"
 FACE_LOOK_REPLY = "Olhe para a câmera, senhor."
 FACE_DECLINED_REPLY = "Tudo bem, senhor. Fico aguardando."
@@ -575,7 +576,9 @@ def _verify_error_reply(exc: Exception) -> str:
 async def check_face_and_resume(message: Optional[str]) -> bool:
     """Confere o rosto e, liberando, executa o pedido que estava esperando. Devolve se liberou."""
     from core import runtime, session, speech, turns
+    from modules import access
 
+    era_familia = access.familia() == "ligada"
     try:
         result = await _verify()
     except Exception as exc:  # noqa: BLE001
@@ -590,6 +593,12 @@ async def check_face_and_resume(message: Optional[str]) -> bool:
         return False
     if not result.get("verified") or not message:
         return bool(result.get("verified"))
+    if era_familia:  # V9.6.3: o rosto vale para este pedido; depois a casa volta a ser visita
+        from modules import familia
+
+        access.pausar_familia()
+        await speech.broadcast_access()
+        runtime.track(familia.voltar_depois())
     # a saudação do desbloqueio termina antes do pedido (sem ela ser cortada no meio)
     for _ in range(80):
         if not session.busy:
@@ -632,9 +641,12 @@ async def restricted_reply(message: str, norm: str) -> Optional[dict]:
 def adapt_locked_result(message: str, result: dict) -> dict:
     """Pedido da VOZ com a central bloqueada: em vez de "vou ativar a câmera" (a tela de bloqueio pode nem estar
     aberta), pergunta antes. "Jarvis, desbloqueia" já escaneia direto. Pedido público não muda."""
-    if not from_voice() or not result.get("requires_unlock"):
+    from modules import access
+
+    familia = access.familia() == "ligada"  # V9.6.3: no modo família vale também o pedido escrito
+    if not (from_voice() or familia) or not result.get("requires_unlock"):
         return result
     if result.get("action") == "unlock_only":
         return {**result, "requires_unlock": False, "action": "face_now"}
     offer_face(message)
-    return {**result, "reply": LOCKED_PERSONAL_REPLY, "requires_unlock": False, "action": "face_offer"}
+    return {**result, "reply": FAMILY_PERSONAL_REPLY if familia else LOCKED_PERSONAL_REPLY, "requires_unlock": False, "action": "face_offer"}

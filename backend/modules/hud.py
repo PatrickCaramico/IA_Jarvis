@@ -6,6 +6,7 @@ ou fechado, o HUD só deixa de mostrar.
 
 Privacidade: aviso segurado aparece como contagem e categoria, nunca com o texto (pode ser de terceiros ou pessoal).
 Com a central bloqueada, só relógio e clima; em visita, nada com título, tarefa ou nome (nem o da música).
+No modo família, só o que é da casa: nem o "Compromisso" sem título nem a contagem de avisos aparecem.
 À noite, só o relógio; o foco ou a gravação que o senhor começou ficam, sem placar e sem aviso.
 """
 from __future__ import annotations
@@ -228,6 +229,11 @@ def montar() -> dict[str, Any]:
         pass  # só o relógio (V9.6.3: jogando de madrugada também; antes o placar continuava aceso)
     elif acesso == access.LOCKED:
         fontes, blocos = {"clima"}, [_bloco("clima")]
+    elif access.familia() == "ligada":  # V9.6.3: nada de um perfil (compromisso, foco, estúdio, aviso), nem o genérico
+        from modules import familia
+
+        fontes = {"clima"} | ({"placar"} if e["placar"] else set())
+        blocos = [_timer(False), _bloco_placar(True) if e["placar"] else None, _bloco("clima"), familia.para_hud()]
     else:
         if (e["placar"] or ctx == "jogo") and not noite:
             fontes.add("placar")
@@ -284,6 +290,9 @@ def em_palavras(dados: dict[str, Any]) -> list[str]:
             out.append(f"{b['casa']} {b['gols'][0]} a {b['gols'][1]} {b['fora']}" if b["gols"] else f"o jogo {b['casa']} e {b['fora']}")
         elif t == "estudio":
             out.append("a gravação" if b["etapa"] == "GRAVANDO" else "o preparo da gravação")
+        elif t == "casa":
+            out += [f"{b['n']} na lista da casa"] if b["n"] else []
+            out += [b["plano"].replace(" · ", ", ")] if b["plano"] else []
         elif t == "avisos":
             out.append("1 aviso guardado" if b["n"] == 1 else f"{b['n']} avisos guardados")
     return out

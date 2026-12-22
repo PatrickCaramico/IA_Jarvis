@@ -19,7 +19,7 @@ import random
 import re
 from typing import Any, Optional
 
-from modules import quick_replies, tools
+from modules import access, quick_replies, tools
 
 log = logging.getLogger("jarvis.sentinel")
 
@@ -93,6 +93,7 @@ _UNLOCK_ONLY = re.compile(
     r"(?:\s+por favor)?$"
 )
 UNLOCK_ONLY_REPLY = "Escaneando, senhor."
+_SAIR_FAMILIA = re.compile(r"(?:(?:sai|sair|saia|desliga|desligar|desligue|desativa|desativar|encerra|encerrar)\s+(?:d?o\s+)?|fim\s+do\s+)modo\s+familia")
 
 
 def is_unlock_only(norm: str) -> bool:
@@ -147,8 +148,10 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
                     "card": None, "open": opened}
         return {"reply": reply, "public": True, "requires_unlock": False, "action": action, "card": card}
 
+    familia = access.familia() == "ligada"  # V9.6.3: visita, mas o que é da casa vale; o pessoal pede o rosto
+
     def protected(reply: Optional[str] = None) -> dict[str, Any]:
-        if guest:
+        if guest and not familia:
             return {"reply": GUEST_REFUSAL, "public": False, "requires_unlock": False, "action": None}
         return {"reply": reply or UNLOCK_REPLY, "public": False, "requires_unlock": True, "action": "unlock"}
 
@@ -159,11 +162,20 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
     if crisis:
         return public(crisis, card=answer_card(message, crisis))
 
+    if familia:  # antes do clima e da música: "a gente combinou praia, se o tempo ajudar" é um combinado
+        from core.skills import router as casa_router
+
+        feito = await casa_router.try_fast_path(message, casa=True)
+        if feito is not None and feito.speech:
+            return public(feito.speech, card=answer_card(message, feito.speech))
+        if _SAIR_FAMILIA.fullmatch(norm):
+            return {"reply": UNLOCK_ONLY_REPLY, "public": False, "requires_unlock": True, "action": "unlock_only"}
+
     if not norm or _AWAKE.fullmatch(norm) or raw_norm in {_norm(w) for w in wake_words}:
         return public(random.choice(AWAKE_REPLIES), "awake")
 
     if is_unlock_only(norm):
-        if guest:
+        if guest and not familia:
             return {"reply": GUEST_REFUSAL, "public": False, "requires_unlock": False, "action": None}
         return {"reply": UNLOCK_ONLY_REPLY, "public": False, "requires_unlock": True, "action": "unlock_only"}
 
