@@ -21,6 +21,7 @@ class Servidor:
         self.lista = [rb'(\HasNoChildren) "/" "INBOX"', rb'(\Archive) "/" "Arquivo"', rb'(\Trash) "/" "Lixeira"']
         self.capabilities, self.validade, self.prox, self.atual = ("IMAP4REV1", "MOVE", "UIDPLUS"), "7", 1, "INBOX"
         self.somente_leitura, self.comandos, self.falha_no_mover = True, [], 0
+        self.cai_em, self.cai_depois_de, self.fora_do_ar, self.buscas = "", 0, 0, []
 
     def chega(self, de, assunto, lista=False, lido=False, mid=None, pasta="INBOX", extra=""):
         uid, self.prox = self.prox, self.prox + 1
@@ -37,6 +38,9 @@ class Servidor:
     def response(self, _):
         return "UIDVALIDITY", [self.validade.encode()]
 
+    def status(self, pasta, _):
+        return "OK", [f"{pasta} (UIDNEXT {self.prox} UIDVALIDITY {self.validade})".encode()]
+
     def list(self):
         return "OK", self.lista
 
@@ -45,6 +49,9 @@ class Servidor:
         caixa_ = self.pastas[self.atual]
         if cmd == "SEARCH":
             uids = sorted(u for u, m in caixa_.items() if "UNSEEN" not in args or not m["lido"])
+            self.buscas.append(args)
+            if args[0] == "HEADER":  # como no IMAP: acha por pedaço do texto
+                uids = [u for u in uids if args[2].strip('"')[1:-1].encode() in caixa_[u]["h"]]
             if args[0] == "UID":
                 ini = int(args[1].split(":")[0])
                 uids = [u for u in uids if u >= ini] or uids[-1:]
@@ -61,6 +68,9 @@ class Servidor:
         if cmd == "MOVE" and self.falha_no_mover:
             self.falha_no_mover -= 1
             return "NO", [b""]
+        cai = cmd == self.cai_em
+        if cai:
+            self.cai_em, alvo = "", alvo[:self.cai_depois_de]
         if cmd in ("MOVE", "COPY"):
             for u in alvo:
                 novo, self.prox = self.prox, self.prox + 1
@@ -70,6 +80,8 @@ class Servidor:
         elif cmd == "EXPUNGE":
             for u in alvo:
                 del caixa_[u]
+        if cai:
+            raise OSError("a conexão caiu")
         return "OK", [b""]
 
     def assuntos(self, pasta="INBOX"):
@@ -82,6 +94,9 @@ def imap(monkeypatch, real_skills, tmp_path):
 
     @contextmanager
     def conectar():
+        if s.fora_do_ar:
+            s.fora_do_ar -= 1
+            raise OSError("sem rede")
         yield s
 
     monkeypatch.setattr(email_triage, "configured", lambda: True)
@@ -122,12 +137,24 @@ def cheia(s):
     ("ana@gmail.com", "vaga na garagem com desconto", False, "pessoa", True),  # palavra de ruído não derruba uma pessoa
     ("news@loja.com", "Oferta: 50% de desconto", True, "promocoes", False),
     ("news@banco.com", "Desconto na sua fatura", True, "promocoes", True),  # é promoção, mas fala de conta: fora do lote
+    ("news@loja.com", "Último dia: 50% off", True, "prazo", True),
+    ("alertas@gupy.io", "Prazo final da candidatura", True, "prazo", True),
     ("alertas@gupy.io", "Novas vagas para você", True, "vagas", False),
     ("oi@boletim.com", "As ideias da semana", True, "newsletters", False),
     ("notification@facebookmail.com", "Fulano curtiu sua foto", True, "notificacoes", False),
 ])
 def test_classificacao(de, assunto, lista, grupo, protegido):
-    assert caixa.classificar({"addr": de, "de": "X", "assunto": assunto, "lista": lista}) == {"grupo": grupo, "protegido": protegido}
+    r = caixa.classificar({"addr": de, "de": "X", "assunto": assunto, "lista": lista})
+    assert (r["grupo"], r["protegido"]) == (grupo, protegido)
+
+
+def test_prazo_de_promocao_nao_interrompe_mas_o_da_candidatura_sim():
+    def m(addr, assunto):
+        x = {"addr": addr, "de": "X", "assunto": assunto, "lista": True, "regra": ""}
+        return {**x, **caixa.classificar(x)}
+
+    oferta, vaga = m("news@loja.com", "Último dia: 50% off"), m("alertas@gupy.io", "Prazo final da candidatura")
+    assert caixa.importante(oferta) and not caixa.interrompe(oferta) and caixa.interrompe(vaga)
 
 
 def test_regra_ruido_nao_libera_o_que_e_protegido():
@@ -320,6 +347,112 @@ def test_caixa_refeita_pelo_servidor_nao_move_o_numero_errado(imap):
     assert "Não consegui" in responde("sim") and not imap.comandos
 
 
+def _limpezas():
+    return [e for e in acoes.lista(dias=1) if e["skill"] == "caixa_executar"]
+
+
+def test_message_id_repetido_move_e_volta_as_duas_copias(imap):
+    """Item 18: duas cópias do mesmo e-mail; antes só uma era movida, e o desfazer trazia só uma."""
+    imap.chega("Loja <news@loja.com>", "Oferta antiga", lista=True, mid="<igual@x>", pasta="Arquivo")
+    for t in ("Oferta A", "Oferta B"):
+        imap.chega("Loja <news@loja.com>", t, lista=True, mid="<igual@x>")
+    diz("arquiva as promoções")
+    assert "2 e-mails foram" in responde("sim") and imap.assuntos() == []
+    assert diz("desfaz a última limpeza").speech.startswith("Desfeito")
+    assert imap.assuntos() == ["Oferta A", "Oferta B"] and imap.assuntos("Arquivo") == ["Oferta antiga"]
+
+
+def test_desfazer_nao_confia_na_data_de_quem_enviou(imap):
+    uid = imap.chega("Loja <news@loja.com>", "Oferta", lista=True)
+    m = imap.pastas["INBOX"][uid]
+    m["h"] = m["h"].replace(b"22 Dec 2026", b"22 Dec 2099")
+    diz("arquiva as promoções")
+    responde("sim")
+    imap.buscas.clear()
+    diz("desfaz a última limpeza")
+    assert imap.assuntos() == ["Oferta"] and not [b for b in imap.buscas if "SINCE" in b]
+
+
+def test_identificacao_estranha_fica_de_fora(imap):
+    imap.chega("Loja <news@loja.com>", "Oferta", lista=True, mid='<a" OR ALL@x>')
+    assert "não daria para desfazer" in diz("arquiva as promoções").speech and not confirm.pending()
+
+
+@pytest.mark.parametrize("quantos", [0, 1, 2])
+def test_queda_no_meio_confere_o_que_saiu(imap, quantos):
+    """Item 19: a conexão cai no MOVE; o que já tinha ido fica registrado e volta com o desfazer."""
+    cheia(imap)
+    antes = imap.assuntos()
+    imap.cai_em, imap.cai_depois_de = "MOVE", quantos
+    diz("arquiva as promoções")
+    fala = responde("sim")
+    assert len(imap.assuntos("Arquivo")) == quantos
+    if not quantos:
+        assert "Não consegui limpar" in fala and _limpezas()[0]["resultado"] == "falha"
+        return
+    assert f"{quantos} e-mail" in fala and _limpezas()[0]["resultado"] == ("sucesso" if quantos == 2 else "parcial")
+    diz("desfaz a última limpeza")
+    assert imap.assuntos() == antes and not imap.assuntos("Arquivo")
+
+
+@pytest.mark.parametrize("onde", ["STORE", "EXPUNGE"])
+def test_copiou_e_caiu_antes_de_tirar_nao_duplica(imap, onde):
+    imap.capabilities = ("UIDPLUS",)
+    cheia(imap)
+    imap.cai_em = onde
+    diz("arquiva as promoções")
+    assert "2 e-mails foram" in responde("sim")
+    assert len(imap.assuntos()) == 5 and len(imap.assuntos("Arquivo")) == 2
+
+
+def test_sem_como_conferir_registra_a_volta_e_nao_duplica_ao_repetir(imap, monkeypatch):
+    imap.capabilities = ("UIDPLUS",)
+    cheia(imap)
+    imap.cai_em = "STORE"
+    original = caixa._mover
+
+    def cai_tudo(*a):
+        imap.fora_do_ar = 1
+        return original(*a)
+
+    monkeypatch.setattr(caixa, "_mover", cai_tudo)
+    diz("arquiva as promoções")
+    fala = responde("sim")
+    assert "conexão caiu" in fala and "2 eu não consegui conferir" in fala
+    e = _limpezas()[0]
+    assert e["resultado"] == "parcial" and e["reversivel"] and "sem conferir" in e["detalhe"]
+    monkeypatch.setattr(caixa, "_mover", original)
+    imap.fora_do_ar = 0
+    diz("arquiva as promoções")
+    assert "2 e-mails foram" in responde("sim")
+    assert len(imap.assuntos("Arquivo")) == 2 and len(imap.assuntos()) == 5  # uma cópia de cada
+    assert not caixa.estado().get("pendente")
+
+
+def test_limite_de_leitura_e_dito_na_previa(imap, monkeypatch):
+    """Item 16."""
+    monkeypatch.setattr(caixa, "MAX_LEITURA", 3)
+    for i in range(5):
+        imap.chega("Loja <news@loja.com>", f"Oferta {i}", lista=True)
+    r = diz("arquiva as promoções")
+    assert "3 e-mails" in r.speech and "2 mais antigos ficam para outra limpeza" in r.speech
+    assert any("2 e-mails mais antigos" in x["value"] for x in r.cards[0]["data"]["rows"])
+    assert "2 mais antigos ficaram sem conferir" in diz("como está meu e-mail?").speech
+
+
+def test_ruido_conta_so_o_que_foi_movido(imap):
+    """Item 17."""
+    cheia(imap)
+    diz("arquiva as promoções")
+    responde("nao")
+    assert not caixa.estado().get("limpezas")
+    imap.chega("Outra <news@outra.com>", "Oferta", lista=True)
+    diz("arquiva as promoções")
+    imap.pastas["INBOX"] = {u: m for u, m in imap.pastas["INBOX"].items() if b"outra.com" not in m["h"]}
+    responde("sim")
+    assert caixa.estado()["limpezas"] == {"news@loja.com": 1}
+
+
 # ------------------------------------------------------------------ regras
 def test_regra_so_vale_com_o_sim(imap):
     imap.chega("Enel <fatura@enel.com>", "Sua fatura chegou", lista=True)
@@ -410,6 +543,77 @@ def test_so_conta_prazo_e_seguranca_interrompem(imap, avisos):
     assert len(avisos) == 1 and avisos[0][0] == "email" and "de conta" in avisos[0][1] and "Enel" not in avisos[0][1]
 
 
+def test_seguranca_antiga_num_lote_grande_nao_se_perde(imap, avisos, monkeypatch):
+    """Item 16: com mais e-mails novos do que o limite, o mais antigo era pulado e o marcador passava por cima."""
+    asyncio.run(sk.rodada(CEDO))
+    monkeypatch.setattr(caixa, "MAX_LEITURA", 2)
+    monkeypatch.setattr(caixa, "MAX_NOVOS", 3)
+    for i in range(4):
+        imap.chega("Loja <news@loja.com>", f"Oferta {i}", lista=True)
+    imap.chega("Google <no-reply@google.com>", "Alerta de seguranca: novo login")
+    for i in range(4):
+        imap.chega("Loja <news@loja.com>", f"Cupom {i}", lista=True)
+    asyncio.run(sk.rodada(CEDO))
+    assert not avisos
+    asyncio.run(sk.rodada(CEDO))
+    assert len(avisos) == 1 and "segurança" in avisos[0][1]
+
+
+@pytest.mark.parametrize("como", ["visita", "bloqueada"])
+def test_em_visita_o_aviso_espera_sem_voz_nem_tela(imap, monkeypatch, como):
+    """Item 15, com a central de atenção de verdade: nada falado, marcador parado, e o aviso sai quando liberar."""
+    from core import runtime
+
+    falas, telas, celular = [], [], []
+
+    async def fala(texto, *a, **k):
+        falas.append(texto)
+        return True
+
+    async def tela(ev):
+        telas.append(ev)
+
+    asyncio.run(sk.rodada(CEDO))
+    antes = caixa.estado()["ultimo"]
+    monkeypatch.setattr(speech, "say_quietly", fala)
+    monkeypatch.setattr(runtime.manager, "broadcast", tela)
+    monkeypatch.setattr(runtime, "notify", lambda *a, **k: celular.append(a))
+    monkeypatch.setattr(atencao, "contexto", lambda: "livre")
+    travada = {"sim": True}
+    monkeypatch.setattr(access, "is_restricted", lambda: travada["sim"])
+    monkeypatch.setattr(access, "effective_state", lambda: access.GUEST if como == "visita" else access.LOCKED)
+    imap.chega("Enel <fatura@enel.com>", "Sua fatura chegou")
+
+    async def roda():
+        await sk.rodada(CEDO)
+        await asyncio.sleep(0.05)
+
+    asyncio.run(roda())
+    asyncio.run(roda())
+    assert not falas and not telas and caixa.estado()["ultimo"] == antes
+    assert len(celular) == 1 and "Enel" not in str(celular)
+    travada["sim"] = False
+    asyncio.run(roda())
+    assert len(falas) == 1 and "de conta" in falas[0] and caixa.estado()["ultimo"] > antes
+    assert len(celular) == 1  # o celular já tinha recebido
+    asyncio.run(roda())
+    assert len(falas) == 1
+
+
+def test_travou_entre_a_conferencia_e_a_entrega(imap, monkeypatch):
+    asyncio.run(sk.rodada(CEDO))
+    antes = caixa.estado()["ultimo"]
+    imap.chega("Enel <fatura@enel.com>", "Sua fatura chegou")
+
+    async def entrega(kind, text, **k):
+        assert k["so_celular_travado"]
+        return "celular"
+
+    monkeypatch.setattr(watchers, "deliver_alert", entrega)
+    asyncio.run(sk.rodada(CEDO))
+    assert caixa.estado()["ultimo"] == antes and caixa.estado()["celular"] > antes
+
+
 def test_aviso_que_falhou_tenta_de_novo(imap, monkeypatch):
     asyncio.run(sk.rodada(CEDO))
     imap.chega("Enel <fatura@enel.com>", "Sua fatura chegou")
@@ -454,4 +658,4 @@ def test_nada_e_apagado_de_vez():
     import inspect
 
     fonte = inspect.getsource(caixa)
-    assert ".expunge(" not in fonte and 'uid("EXPUNGE", alvo)' in fonte
+    assert ".expunge(" not in fonte and fonte.count("EXPUNGE\"") == 1 and '("EXPUNGE", alvo)' in fonte
