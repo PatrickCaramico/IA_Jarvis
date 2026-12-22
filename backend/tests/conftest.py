@@ -7,6 +7,8 @@ import pytest
 _WRITABLE = (
     ("access", "_RESUME_PATH", "retomar_apos_atualizar.json"),  # V8.12.2
     ("memory_index", "_DB_PATH", "memoria_busca.db"),  # V9.0
+    ("atencao", "_PATH", "atencao.json"),  # V9.6.3
+    ("atencao", "_FILA_PATH", "atencao_fila.json"),  # V9.6.3
     ("biblioteca_pdf", "_PATH", "biblioteca_pdf.json"),  # V9.6.2
     ("fundo_bloqueio", "_PATH", "fundo_bloqueio.jpg"),  # V9.6.2
     ("biblioteca_pdf", "_DIR", "biblioteca_pdf"),  # V9.6.2
@@ -121,8 +123,13 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
         module = importlib.import_module(module_name)
         if hasattr(module, attr):
             monkeypatch.setattr(module, attr, base / filename)
-    from modules import autostart, device_access
+    from core import watchers
+    from modules import atencao, autostart, device_access
 
+    # V9.6.3: os testes não dependem da hora nem do que está em tela cheia neste PC
+    monkeypatch.setattr(atencao, "_em_tela_cheia", lambda: False)
+    monkeypatch.setattr(atencao, "_agora_sp", lambda: __import__("datetime").datetime(2026, 12, 22, 12, 0))
+    watchers._voz.update(ultima=0.0, fila=[], tarefa=None)  # noqa: SLF001
     # V9.6: nenhum teste lê nem grava a inicialização de verdade do Windows (registro StartupApproved)
     monkeypatch.setattr(autostart, "_read_approved", lambda: None)
 

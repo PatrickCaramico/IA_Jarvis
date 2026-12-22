@@ -1,7 +1,7 @@
 """Modo Foco / Pomodoro do JARVIS: timer de concentração, pausas e som ambiente opcional.
 
 V9.6.3 (guardião da atenção): a sessão guarda a tarefa ("foco em relatório"), segura os avisos não urgentes enquanto
-dura a concentração (core/watchers.deliver_alert chama hold()) e, no fim, fala um resumo com o tempo, as distrações
+dura a concentração (a fila é a de modules/atencao.py) e, no fim, fala um resumo com o tempo, as distrações
 (contadas pelo serviço de skills/foco.py) e os avisos guardados, que voltam para a tela.
 """
 import asyncio
@@ -9,6 +9,8 @@ import logging
 import re
 import time
 from typing import Awaitable, Callable, Optional
+
+from modules import atencao
 
 log = logging.getLogger("jarvis.focus")
 
@@ -38,7 +40,6 @@ class FocusSession:
         self.sound_playing: bool = False
         self.tarefa: str = ""
         self.distracoes: int = 0
-        self.guardados: list[tuple[str, str]] = []
 
     def status(self) -> dict:
         remaining = max(0, int(self.end_time - time.monotonic())) if self.active else 0
@@ -51,12 +52,11 @@ class FocusSession:
             "sound_playing": self.sound_playing,
             "tarefa": self.tarefa,
             "distracoes": self.distracoes,
-            "guardados": len(self.guardados),
+            "guardados": len(atencao.retidos()),
         }
 
 
 session = FocusSession()
-MAX_GUARDADOS = 20
 
 
 def holding() -> bool:
@@ -64,39 +64,32 @@ def holding() -> bool:
     return session.active and session.phase == "work"
 
 
-def hold(kind: str, text: str) -> None:
-    session.guardados.append((kind, text))
-    del session.guardados[:-MAX_GUARDADOS]
+def _pegar_guardados() -> list[dict]:
+    """V9.6.3: os avisos segurados, se já dá para contar. Com a central bloqueada, gravando ou em silêncio pedido, eles
+    continuam na fila, e a central de atenção entrega quando o senhor ficar livre. Chame com a fase de foco encerrada."""
+    from modules import access
+
+    if access.is_restricted() or atencao.contexto() in {"estudio", "silencio", "fora", "foco"}:
+        return []
+    return atencao.pegar_retidos()
 
 
-def _resumo_guardados() -> str:
-    textos = [t for _k, t in session.guardados]
-    if not textos:
-        return ""
-    n = len(textos)
-    cab = "Enquanto isso, guardei 1 aviso: " if n == 1 else f"Enquanto isso, guardei {n} avisos. "
-    corpo = " ".join(textos[:3]) + (f" E mais {n - 3} na tela." if n > 3 else "")
-    return cab + corpo
+async def _liberar(itens: list[dict]) -> None:
+    """Mostra num cartão só os avisos guardados (antes ia um por um e só o último ficava na tela)."""
+    if _ws_broadcaster and itens:
+        try:
+            await _ws_broadcaster({"type": "response", "text": atencao.frase(itens), "local": True,
+                                   "cards": [atencao.cartao(itens, "durante o foco")]})
+        except Exception:  # noqa: BLE001
+            log.exception("Foco: não consegui devolver os avisos guardados à tela")
 
 
-async def _liberar() -> None:
-    """Devolve à tela os avisos guardados durante o foco."""
-    itens, session.guardados = session.guardados, []
-    if _ws_broadcaster:
-        for kind, text in itens:
-            try:
-                await _ws_broadcaster({"type": "alert", "text": text, "trigger": kind})
-            except Exception:  # noqa: BLE001
-                log.exception("Foco: não consegui devolver um aviso guardado à tela")
-
-
-def resumo_fim(minutos: int) -> str:
+def resumo_fim(minutos: int, itens: Optional[list[dict]] = None) -> str:
     alvo = f" em {session.tarefa}" if session.tarefa else ""
     d = session.distracoes
     dist = "sem distrações" if d == 0 else ("1 distração" if d == 1 else f"{d} distrações")
     fala = f"Sessão de foco{alvo} concluída, senhor: {minutos} minutos, {dist}."
-    extra = _resumo_guardados()
-    return f"{fala} {extra}".strip()
+    return f"{fala} {atencao.frase(itens or [])}".strip()
 
 
 def _play_ambient_sound(start: bool = True) -> None:
@@ -126,9 +119,10 @@ async def _run_session() -> None:
 
         # 2. Aviso de pausa (V9.6.3: com o resumo e os avisos guardados)
         _play_ambient_sound(False)
-        resumo = resumo_fim(session.focus_duration // 60)
-        await _liberar()
         session.phase = "break"
+        itens = await asyncio.to_thread(_pegar_guardados)
+        resumo = resumo_fim(session.focus_duration // 60, itens)
+        await _liberar(itens)
         session.end_time = time.monotonic() + session.break_duration
         if _ws_broadcaster:
             await _ws_broadcaster({"type": "focus_status", **session.status()})
@@ -162,7 +156,6 @@ def start_focus(minutes: int = 25, break_minutes: int = 5, tarefa: str = "") -> 
         stop_focus()
     session.tarefa = (tarefa or "").strip()[:60]
     session.distracoes = 0
-    session.guardados = []
     session.active = True
     session.focus_duration = minutes * 60
     session.break_duration = break_minutes * 60
@@ -175,12 +168,6 @@ def start_focus(minutes: int = 25, break_minutes: int = 5, tarefa: str = "") -> 
 
 def stop_focus() -> str:
     was_running = session.active or session.sound_playing
-    extra = _resumo_guardados()  # V9.6.3: ao parar antes, os avisos guardados não se perdem
-    if session.guardados:
-        try:
-            asyncio.get_running_loop().create_task(_liberar())
-        except RuntimeError:
-            session.guardados = []
     if session.task and not session.task.done():
         session.task.cancel()
     _play_ambient_sound(False)
@@ -188,7 +175,13 @@ def stop_focus() -> str:
     session.phase = "idle"
     if not was_running:
         return "O som do modo foco já está desligado."
-    return f"Modo Foco cancelado e som desligado. {extra}".strip()
+    itens = _pegar_guardados()  # V9.6.3: ao parar antes, os avisos guardados não se perdem
+    if itens:
+        try:
+            asyncio.get_running_loop().create_task(_liberar(itens))
+        except RuntimeError:
+            log.info("Foco: sem laço para mostrar os avisos; eles saem na fala")
+    return f"Modo Foco cancelado e som desligado. {atencao.frase(itens)}".strip()
 
 
 async def handle_voice(message: str, norm: str, words: int, name: str) -> Optional[str]:

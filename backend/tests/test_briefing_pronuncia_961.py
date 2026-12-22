@@ -60,8 +60,9 @@ def test_briefing_mostra_ia_e_fala_i_a(monkeypatch):
     """O texto do passo do briefing vai para a tela intacto; só a voz recebe 'I.A'."""
     import asyncio
 
-    from core import briefing_flow, runtime, speech
+    from core import briefing_flow, runtime, session, speech
 
+    monkeypatch.setattr(session, "turn_id", 0)  # V9.6.3: outro teste pode ter interrompido uma fala antes
     enviados: list[dict] = []
     falados: list[str] = []
 

@@ -5,16 +5,22 @@ import time
 import logging
 from datetime import datetime
 
-from modules import access, event_log, fan_mode, focus, notifications, prefs, routine, sports_provider, triggers, water
+from modules import access, atencao, event_log, fan_mode, notifications, prefs, routine, sports_provider, triggers, water
 from core import confirm, runtime, session, speech
 
 log = logging.getLogger("jarvis.watchers")
 
 
 def _say(text: str) -> None:
-    """Fala avisos do Modo Torcedor (nada pessoal, então vale também com a central bloqueada)."""
-    if not prefs.is_silent_mode():
-        runtime.track(speech.speak(text))
+    runtime.track(_dizer_torcedor(text))
+
+
+async def _dizer_torcedor(text: str) -> None:
+    """Fala avisos do Modo Torcedor (nada pessoal, então vale também com a central bloqueada).
+
+    V9.6.3: no foco, na gravação e no silêncio pedido, o gol e o placar esperam o resumo (a tela já mostra o lance)."""
+    if (await asyncio.to_thread(atencao.receber, "torcedor", text))["acao"] == "falar":
+        await speech.speak(text)
 
 
 def _score_line(match: dict, team: str = "Palmeiras") -> str:
@@ -192,10 +198,7 @@ async def water_watcher_loop() -> None:
                 if st.get("streak_base", 0) > 0 and not st.get("streak_today_done") and datetime.now().hour >= 17:
                     left = st["goal_ml"] - st["total_ml"]
                     text += f" Faltam {left} ml para manter sua ofensiva de {st['streak_base']} dias."
-                await runtime.manager.broadcast({"type": "alert", "text": text})
-                runtime.notify("water", "💧 Hora da água", text)
-                if not prefs.is_silent_mode():
-                    runtime.track(speech.speak(text))
+                await deliver_alert("agua", text, evento=False, publico=True, celular=("water", "💧 Hora da água", ""))
         except asyncio.CancelledError:
             break
         except Exception as exc:
@@ -263,42 +266,94 @@ async def triggers_watcher_loop() -> None:
             await asyncio.sleep(60)
 
 
-FOCO_URGENTES = {"remedio", "vigia", "cpu_high", "foco"}  # V9.6.3: passam mesmo no Modo Foco
+AGRUPA_VOZ_S = 25  # avisos não críticos que chegam logo depois de outro são ditos juntos, numa fala só
+_voz: dict = {"ultima": 0.0, "fila": [], "tarefa": None}
 
 
-async def deliver_alert(kind: str, text: str) -> None:
+async def _falar_aviso(kind: str, text: str, forcar: bool = False) -> None:
+    """V9.6.3: o primeiro aviso sai na hora; os que chegam em seguida se juntam (antes, um falava por cima do outro)."""
+    c = atencao.info(kind)
+    if forcar:
+        runtime.track(speech.say_quietly(text, forcar=True))
+    elif c.urgencia == "critica" or c.marcado or time.monotonic() - _voz["ultima"] >= AGRUPA_VOZ_S or not _voz["ultima"]:
+        _voz["ultima"] = time.monotonic()
+        runtime.track(speech.say_quietly(text))
+    else:
+        if text not in [t for _k, t in _voz["fila"]]:
+            _voz["fila"].append((kind, text))
+        if _voz["tarefa"] is None or _voz["tarefa"].done():
+            _voz["tarefa"] = runtime.track(_falar_agrupados())
+
+
+async def _falar_agrupados() -> None:
+    await asyncio.sleep(max(0.0, AGRUPA_VOZ_S - (time.monotonic() - _voz["ultima"])))
+    fila, _voz["fila"] = _voz["fila"], []
+    if not fila:
+        return
+    ctx = await asyncio.to_thread(atencao.contexto)
+    if ctx in {"foco", "estudio", "silencio", "fora"}:  # começou enquanto esperava a vez: vai para o resumo
+        for kind, text in fila:
+            await asyncio.to_thread(atencao.reter, kind, text, ctx)
+        return
+    if ctx != "livre":
+        return  # noite ou tela cheia: já estão na tela
+    _voz["ultima"] = time.monotonic()
+    textos = [t for _k, t in fila]
+    if access.is_restricted():
+        textos = [TRIGGER_LOCKED_TEXT]
+    resto = f" E mais {len(textos) - 3} na tela." if len(textos) > 3 else ""
+    await speech.say_quietly(" ".join(textos[:3]) + resto)
+
+
+async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento: bool = True, publico: bool = False,
+                        celular: tuple[str, str, str] | None = ("trigger", "Aviso do JARVIS", ""), extra: dict | None = None,
+                        travado: str | None = None, so_celular_travado: bool = False, falar: bool = True) -> str:
     """Entrega um aviso: registro, tela, celular e voz (fora do modo silencioso e do horário de silêncio).
 
     V9.6: saiu do triggers_watcher_loop para os vigias do "me avisa quando" (skills/me_avisa.py) usarem o mesmo
-    caminho. Com a central bloqueada, a tela e a voz dizem só que há um aviso (TRIGGER_LOCKED_TEXT)."""
-    locked = access.is_restricted()
-    shown = TRIGGER_LOCKED_TEXT if locked else text
+    caminho. Com a central bloqueada, a tela e a voz dizem só que há um aviso (TRIGGER_LOCKED_TEXT).
+
+    V9.6.3 (central de atenção): TODO aviso automático entra por aqui, e modules/atencao.py decide se fala, só mostra,
+    segura para o resumo ou ignora. Os 9 lugares que avisavam por conta própria passaram a usar os parâmetros:
+    fala (texto da voz, se diferente), publico (sem dado pessoal: aparece mesmo travada), celular (tipo, título, corpo;
+    None quando quem chama já avisou o celular), extra (campos do broadcast), travado (frase genérica própria),
+    so_celular_travado (travada, nem o genérico aparece) e falar=False (nunca em voz). Devolve a ação tomada."""
+    d = await asyncio.to_thread(atencao.receber, kind, text)
+    acao = d["acao"]
+    if acao == "repetido":
+        return acao
+    if evento:
+        await asyncio.to_thread(event_log.add, "trigger", kind, text)
+    para_celular = celular and (celular[0], celular[1], celular[2] or text)
+    if acao in {"resumo", "descartar"}:
+        if acao == "resumo" and d["ctx"] == "fora" and para_celular:
+            runtime.notify(*para_celular)
+        return acao
+    if para_celular:
+        runtime.notify(*para_celular)
+    locked = access.is_restricted() and not publico
+    if locked and so_celular_travado:
+        return "celular"
     if locked:
         hold(kind, text)
-    await asyncio.to_thread(event_log.add, "trigger", kind, text)
-    # V9.6.3: no Modo Foco, o aviso que não é urgente espera o fim da concentração (modules/focus.py)
-    from modules import focus
-
-    if not locked and kind not in FOCO_URGENTES and focus.holding():
-        focus.hold(kind, text)
-        return
-    await runtime.manager.broadcast({"type": "alert", "text": shown, "trigger": kind})
-    runtime.notify("trigger", "Aviso do JARVIS", text)
-    if not prefs.is_silent_mode() and not triggers.is_quiet(datetime.now(triggers.SP_TZ)):
-        runtime.track(speech.say_quietly(shown))
+    shown = (travado or TRIGGER_LOCKED_TEXT) if locked else text
+    await runtime.manager.broadcast({"type": "alert", "text": shown, "trigger": kind, **(extra or {})})
+    if acao == "falar" and falar:
+        await _falar_aviso(kind, shown if locked else (fala or text), d["forcar"])
+    return acao
 
 
 async def _maybe_suggest_routine(p: dict) -> None:
     """Sugestão pela rotina (4.2): só com a central liberada, o JARVIS livre e nada pendente."""
     if not p.get("routine_suggestions_enabled", True) or access.is_restricted() or session.busy or confirm.pending():
         return
+    if not await asyncio.to_thread(atencao.pode_oferecer, "sugestao"):
+        return  # V9.6.3: uma pergunta segurada chegaria quando o "sim" já não vale mais
     habit = await asyncio.to_thread(routine.due_suggestion)
     if not habit:
         return
     confirm.offer("routine", habit)
-    await runtime.manager.broadcast({"type": "alert", "text": habit["text"], "suggestion": habit["key"]})
-    if not prefs.is_silent_mode() and not triggers.is_quiet(datetime.now(triggers.SP_TZ)):
-        runtime.track(speech.say_quietly(habit["text"]))
+    await deliver_alert("sugestao", habit["text"], evento=False, celular=None, extra={"suggestion": habit["key"]})
 
 
 async def notifications_watcher_loop() -> None:
@@ -314,8 +369,9 @@ async def notifications_watcher_loop() -> None:
                 continue  # bloqueado: nada pessoal na tela nem em voz
             await runtime.manager.broadcast({"type": "notifications", "items": notifications.items()[:5],
                                              "new": len(new)})
-            focus_on = focus.session.active and focus.session.phase == "work"  # "não perturbe" do JARVIS
-            if focus_on or prefs.is_silent_mode() or triggers.is_quiet(datetime.now(triggers.SP_TZ)):
+            # V9.6.3: a central de atenção decide a voz. O texto não vai para a fila: ele já está no painel de
+            # notificações e pode ter mensagem de outras pessoas.
+            if not await asyncio.to_thread(atencao.pode_falar, "notificacao"):
                 continue
             text = notifications.spoken_summary(new, bool(p.get("notifications_read_content")))
             if text and not session.busy:

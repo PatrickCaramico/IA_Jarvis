@@ -16,8 +16,8 @@ Definido por Patrick em 17 de dezembro de 2026.
    não religa por cima, limite só das ideias em andamento, busca de vídeo mais rígida e "sim" para voltar de etapa.
    **Camada de confiança (pedido de 20/12, antes do Segundo cérebro), recurso 1 feito:** histórico de ações e
    desfazer de verdade (`modules/acoes.py`, `skills/historico.py`, aba 🕘 HISTÓRICO). **Recurso 2 feito (22/12):** memória
-   única com fonte, validade, privacidade e correção (`modules/perfil_vivo.py`, `skills/memoria_controle.py`). Falta a
-   central de atenção (recurso 3), no seu PR.
+   única com fonte, validade, privacidade e correção (`modules/perfil_vivo.py`, `skills/memoria_controle.py`). **Recurso 3
+   feito (22/12):** central de atenção (`modules/atencao.py`, `skills/central_de_atencao.py`). Próximo: Segundo cérebro.
    **Guardião do PC/dados feito (V9.6.3, 20/12), pela proposta aceita:** `skills/guardiao_dados.py` (backup diário sem
    segredos em `C:\JARVIS-backups` ou no pendrive, 7 guardados, aviso de falha e de disco cheio, arquivos grandes
    esquecidos). Ficou para depois: restaurar um backup por voz (hoje é à mão, descompactando na pasta `data`).

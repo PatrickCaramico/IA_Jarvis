@@ -45,7 +45,7 @@ FORA = {"acoes.json", "eventos.json", "tempo_de_tela.json", "health_telemetry.js
         "lock_log.json", "ligar_desligar.json", "volume_antes_do_jarvis.json", "timers.json", "jarvis_settings.json",
         "aparelhos.json", "chaves_aparelho.json", "spotify_token.json", "lock_pin.json", "cofre.json",
         "guardiao_dados.json", "olho_avisos.json", "olho_tle.json", "fan_cache.json", "fan_news_cache.json",
-        "piloto_agenda.json", "saude.json", "seguranca.json", "escalacao.json",
+        "atencao_fila.json", "piloto_agenda.json", "saude.json", "seguranca.json", "escalacao.json",
         "copiados.json"}  # copiados: muda sozinho e pode ter senha copiada (nunca vai para a cópia do desfazer)
 FORA_RX = re.compile(r"(?:_cache|_avisos|_avisados)\.json$")
 _SEGREDO = re.compile(r"senha|password|token|segredo|secret|chave|key|pin|codigo|code|cvv|cartao", re.I)

@@ -118,8 +118,8 @@ def pick(now: Optional[datetime] = None) -> Optional[dict]:
 
 async def check_once(now: Optional[datetime] = None) -> Optional[dict]:
     """Uma rodada: se for hora e houver o que sugerir, oferece (voz + tela) e guarda o "sim" pendente."""
-    from core import confirm, runtime, speech
-    from modules import perfil_vivo
+    from core import confirm, watchers
+    from modules import atencao, perfil_vivo
 
     if not await asyncio.to_thread(perfil_vivo.proactive_enabled):
         return None
@@ -127,6 +127,8 @@ async def check_once(now: Optional[datetime] = None) -> Optional[dict]:
     if reason:
         log.debug("Memória proativa: sem sugestão agora (%s)", reason)
         return None
+    if not await asyncio.to_thread(atencao.pode_oferecer, "sugestao"):
+        return None  # V9.6.3: a central de atenção não quer perguntas agora
     sug = await asyncio.to_thread(pick, now)
     if not sug:
         return None
@@ -135,8 +137,8 @@ async def check_once(now: Optional[datetime] = None) -> Optional[dict]:
         await asyncio.to_thread(perfil_vivo.set_pending_status, sug["pending_id"], "sugerida")
     confirm.offer("skill", {"name": "criar_lembrete_oferta", "args": sug["args"], "message": "", "origin": "proativo",
                             "proativo": sug["kind"]})
-    await runtime.manager.broadcast({"type": "alert", "text": sug["speech"], "suggestion": f"proativo:{sug['kind']}"})
-    runtime.track(speech.say_quietly(sug["speech"]))
+    await watchers.deliver_alert("sugestao", sug["speech"], evento=False, celular=None,
+                                 extra={"suggestion": f"proativo:{sug['kind']}"})
     log.info("Memória proativa: sugeri %s (%s)", sug["kind"], sug["key"])
     return sug
 

@@ -118,16 +118,13 @@ async def _say(text: str) -> None:
     if not text:
         return
     try:
-        from core import runtime, session, speech
-        from modules import access
+        from core import session, watchers
 
         for _ in range(60):  # até 30 s esperando a fala anterior terminar
             if not session.busy and not getattr(session, "speaking", 0):
                 break
             await asyncio.sleep(0.5)
-        shown = LOCKED_TEXT if access.is_restricted() else text
-        await runtime.manager.broadcast({"type": "alert", "text": shown})
-        await speech.say_quietly(shown)
+        await watchers.deliver_alert("missao", text, evento=False, celular=None, travado=LOCKED_TEXT)
     except Exception:  # noqa: BLE001
         log.exception("Missão: não consegui falar o aviso")
 

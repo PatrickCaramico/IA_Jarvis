@@ -107,7 +107,7 @@ async def saude_do_jarvis(ctx: SkillContext, foco: str = "geral") -> SkillResult
 
 # ------------------------------------------------------------------ serviço: horas no ar e o aviso de 2 dias
 async def _check() -> None:
-    from core import runtime
+    from core import watchers
     from core.skills import registry
     from modules import event_log
 
@@ -119,9 +119,9 @@ async def _check() -> None:
     if not await asyncio.to_thread(saude.mark_notice, "nao_ligou", item["dia_iso"]):
         return  # já avisado para este dia
     text = saude.alert_text(item)
-    runtime.notify("system", "🩺 O JARVIS não ligou com o Windows", text)
     event_log.add("warning", "O JARVIS não ligou com o Windows dois dias seguidos", item["motivo"])
-    await runtime.manager.broadcast({"type": "alert", "text": text})
+    await watchers.deliver_alert("saude", text, evento=False, publico=True,
+                                 celular=("system", "🩺 O JARVIS não ligou com o Windows", ""))
     log.warning("Saúde do JARVIS: %s", text)
 
 

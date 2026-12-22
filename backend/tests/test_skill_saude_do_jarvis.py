@@ -361,7 +361,7 @@ def test_aviso_de_dois_dias_sem_ligar_uma_vez_so(real_skills, logs, monkeypatch)
     assert title == "🩺 O JARVIS não ligou com o Windows"
     assert body == ("Senhor, há dois dias eu não ligo sozinho com o Windows. Motivo provável: o atalho estava "
                     "desativado na inicialização do Windows. Veja a aba Saúde da Central de Agentes.")
-    assert events == [{"type": "alert", "text": body}]
+    assert events == [{"type": "alert", "text": body, "trigger": "saude"}]  # V9.6.3: pela central de atenção
     assert any(e["message"] == "O JARVIS não ligou com o Windows dois dias seguidos" for e in event_log.list_events())
 
 

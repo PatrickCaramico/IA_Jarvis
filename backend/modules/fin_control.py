@@ -626,7 +626,7 @@ async def alerts_loop(interval: float = 900) -> None:
         try:
             if 8 <= datetime.now().hour < 22:
                 for text in await asyncio.to_thread(due_alerts):
-                    await speech.announce(text)
+                    await speech.announce(text, "financas")
         except Exception:  # noqa: BLE001 - um aviso ruim não para os próximos
             log.exception("Avisos financeiros falharam")
         await asyncio.sleep(interval)

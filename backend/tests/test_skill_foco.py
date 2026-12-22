@@ -5,7 +5,7 @@ import pytest
 
 from core import watchers
 from core.skills import router
-from modules import focus
+from modules import atencao, focus
 from skills import foco
 
 
@@ -86,24 +86,25 @@ def test_avisos_guardados_no_foco(monkeypatch):
     monkeypatch.setattr(runtime, "track", lambda coro: coro.close())
     focus.session.active, focus.session.phase = True, "work"
     asyncio.run(watchers.deliver_alert("conta", "Senhor, a conta de luz vence amanhã."))
-    assert enviados == [] and focus.session.guardados == [("conta", "Senhor, a conta de luz vence amanhã.")]
+    assert enviados == [] and [(r["cat"], r["texto"]) for r in atencao.retidos()] == [
+        ("conta", "Senhor, a conta de luz vence amanhã.")]
     asyncio.run(watchers.deliver_alert("remedio", "Senhor, hora do remédio: losartana."))
     assert enviados[-1]["text"] == "Senhor, hora do remédio: losartana."  # urgente passa
 
 
 def test_resumo_fim():
     focus.session.tarefa, focus.session.distracoes = "relatório", 1
-    focus.session.guardados = [("conta", "Senhor, a conta de luz vence amanhã.")]
-    assert focus.resumo_fim(50) == ("Sessão de foco em relatório concluída, senhor: 50 minutos, 1 distração. "
+    atencao.reter("conta", "Senhor, a conta de luz vence amanhã.", "foco")
+    assert focus.resumo_fim(50, atencao.retidos()) == ("Sessão de foco em relatório concluída, senhor: 50 minutos, 1 distração. "
                                     "Enquanto isso, guardei 1 aviso: Senhor, a conta de luz vence amanhã.")
-    focus.session.tarefa, focus.session.distracoes, focus.session.guardados = "", 0, []
+    focus.session.tarefa, focus.session.distracoes = "", 0
     assert focus.resumo_fim(25) == "Sessão de foco concluída, senhor: 25 minutos, sem distrações."
 
 
 def test_parar_devolve_os_guardados():
     async def run():
         focus.start_focus(minutes=25, tarefa="relatório")
-        focus.hold("conta", "Senhor, a conta de luz vence amanhã.")
+        atencao.reter("conta", "Senhor, a conta de luz vence amanhã.", "foco")
         enviados = []
 
         async def bc(msg):
@@ -119,7 +120,7 @@ def test_parar_devolve_os_guardados():
 
     msg, enviados = asyncio.run(run())
     assert msg == "Modo Foco cancelado e som desligado. Enquanto isso, guardei 1 aviso: Senhor, a conta de luz vence amanhã."
-    assert any(e.get("type") == "alert" and e.get("trigger") == "conta" for e in enviados)
+    assert any(e.get("type") == "response" and "conta de luz" in str(e["cards"]) for e in enviados)
 
 
 def test_liberar(real_skills):

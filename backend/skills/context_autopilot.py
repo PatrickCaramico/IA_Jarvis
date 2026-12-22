@@ -133,14 +133,11 @@ def _fetch_events(force: bool = False) -> list[dict]:
 
 # ------------------------------------------------------------------ aviso proativo
 async def _deliver(text: str, title_for_phone: str) -> None:
-    from core import runtime, speech
-    from modules import access
+    from core import watchers
 
-    runtime.notify("reminder", "📅 Reunião chegando", title_for_phone)
-    if access.is_restricted():
-        return  # bloqueado: só o celular pareado recebe (o título pode ser pessoal)
-    await runtime.manager.broadcast({"type": "alert", "text": text})
-    runtime.track(speech.say_quietly(text))
+    # bloqueado: só o celular pareado recebe (o título pode ser pessoal)
+    await watchers.deliver_alert("compromisso", text, evento=False, so_celular_travado=True,
+                                 celular=("reminder", "📅 Reunião chegando", title_for_phone))
 
 
 async def check_once(now: Optional[datetime] = None) -> int:
