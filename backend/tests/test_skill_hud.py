@@ -80,6 +80,21 @@ def test_noite_so_relogio_e_nao_acende_aviso_novo(pc, em_foco):
     assert tipos() == ["foco"] and hud.montar()["brilho"] == "minimo"
 
 
+@pytest.mark.parametrize("ctx, fica", [("jogo", []), ("livre", []), ("silencio", []), ("foco", ["foco"]), ("estudio", ["estudio"])])
+def test_noite_nao_mostra_placar_nem_fixado(pc, monkeypatch, ctx, fica):
+    monkeypatch.setattr(sk, "abrir", lambda: "monitor")
+    assert "À noite ele some" in pedir("fixa o placar no HUD").speech
+    if ctx == "foco":
+        for k, v in {"active": True, "phase": "work", "end_time": time.monotonic() + 600}.items():
+            monkeypatch.setattr(focus.session, k, v)
+    monkeypatch.setattr(tools, "get_active_timers_list", lambda: [{"seconds_left": 90, "label": "arroz", "paused": False}])
+    pc.update(ctx=ctx, noite=True)
+    d = hud.montar()
+    assert tipos(d) == fica and d["brilho"] == "minimo" and d["fontes"] == []
+    pc["noite"] = False
+    assert "placar" in tipos()  # de dia volta sozinho
+
+
 def test_silencio_pedido_nao_vira_dia_de_noite(pc):
     pc.update(ctx="silencio", noite=True)
     assert hud.montar()["contexto"] == "noite"
@@ -123,6 +138,10 @@ def test_visita_esconde_titulos(pc, em_foco):
     tela = json.dumps(hud.montar(), ensure_ascii=False)
     assert "Dentista" not in tela and "relatório" not in tela and "avisos" not in tipos()
     assert bloco("compromisso")["titulo"] == "Compromisso"
+    assert "Back in Black" not in tela and "AC/DC" not in tela and "musica" not in hud.montar()["fontes"]
+    assert "Back in Black" not in pedir("o que tem no HUD?").speech
+    pc["acesso"] = access.UNLOCKED
+    assert bloco("musica")["titulo"] == "Back in Black"
 
 
 def test_bloqueada_so_relogio_e_clima(pc, em_foco):

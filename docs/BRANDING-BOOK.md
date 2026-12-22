@@ -785,6 +785,7 @@ Nada pessoal: a tela continua bloqueada.
   "SEGUNDO CÉREBRO" e "RESUMO". A fala só usa o que está guardado; sem nada, diz que ainda não há nada sobre o assunto.
 - **HUD do segundo monitor (V9.6.3):** fundo quase preto, ciano para o que está correndo (tempo, placar) e roxo para rótulos e
   avisos. Um assunto grande por vez, sem animação em laço. Brilho normal livre e no foco, baixo gravando e jogando, mínimo à noite.
+  À noite só o relógio (mais o foco ou a gravação em curso, sem placar). Em visita, a música também some.
 - **Prévia antes de agir (V9.6.3):** o cartão PRÉVIA separa ABRE, FECHA OU PARA, SAI DO PC, MUDA, FALA e FICA DE FORA, e marca
   "não desfaz". A fala termina em pergunta ("Posso executar, senhor?"). Sugestão vem com evidência e aceita um "não" sem insistir.
   Para rodar sozinha, a pergunta é "Deixo rodar sozinha todo dia às 9h, senhor?", e o que sai do PC é dito antes. Nada é gravado sem o "sim".

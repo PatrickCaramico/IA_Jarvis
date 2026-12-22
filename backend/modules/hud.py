@@ -5,7 +5,8 @@ Spotify, do foco, do estúdio, dos timers e do placar. Nada aqui muda a fila de 
 ou fechado, o HUD só deixa de mostrar.
 
 Privacidade: aviso segurado aparece como contagem e categoria, nunca com o texto (pode ser de terceiros ou pessoal).
-Com a central bloqueada, só relógio e clima; em visita, nada com título, tarefa ou nome.
+Com a central bloqueada, só relógio e clima; em visita, nada com título, tarefa ou nome (nem o da música).
+À noite, só o relógio; o foco ou a gravação que o senhor começou ficam, sem placar e sem aviso.
 """
 from __future__ import annotations
 
@@ -223,12 +224,12 @@ def montar() -> dict[str, Any]:
     acesso = access.effective_state()
     aberto = acesso == access.UNLOCKED
     fontes, blocos = set(), []
-    if ctx in {"noite", "fora"} or e["so_relogio"]:
-        pass  # só o relógio
+    if ctx in {"noite", "fora"} or e["so_relogio"] or (noite and ctx not in {"foco", "estudio"}):
+        pass  # só o relógio (V9.6.3: jogando de madrugada também; antes o placar continuava aceso)
     elif acesso == access.LOCKED:
         fontes, blocos = {"clima"}, [_bloco("clima")]
     else:
-        if e["placar"] or ctx == "jogo":
+        if (e["placar"] or ctx == "jogo") and not noite:
             fontes.add("placar")
         placar = _bloco_placar(e["placar"]) if "placar" in fontes else None
         avisos = None if noite or not aberto else _avisos(titulo=ctx == "livre")
@@ -239,8 +240,9 @@ def montar() -> dict[str, Any]:
         elif ctx == "jogo":
             blocos = [placar or _timer(aberto), avisos]
         else:
-            fontes |= {"compromisso", "clima", "musica"}
-            blocos = [_foco(aberto) or _timer(aberto), _compromisso_bloco(aberto), placar, _bloco("clima"), _bloco("musica"), avisos]
+            fontes |= {"compromisso", "clima"} | ({"musica"} if aberto else set())
+            blocos = [_foco(aberto) or _timer(aberto), _compromisso_bloco(aberto), placar, _bloco("clima"),
+                      _bloco("musica") if aberto else None, avisos]
     return {"ligado": True, "mostrar": e["mostrar"], "contexto": ctx, "so_relogio": bool(e["so_relogio"]),
             "brilho": "minimo" if noite else "baixo" if ctx in {"estudio", "jogo"} else "normal",
             "fontes": sorted(fontes), "blocos": [b for b in blocos if b]}
