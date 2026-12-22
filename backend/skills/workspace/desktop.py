@@ -208,6 +208,10 @@ class WindowsDesktop:
     def minimize(self, hwnd: int) -> None:
         self.u.ShowWindow(hwnd, 7)  # SW_SHOWMINNOACTIVE (não rouba o foco)
 
+    def close(self, hwnd: int) -> None:
+        """V9.6.3: pede para a janela fechar (como o X); não força."""
+        self.u.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+
     def focus(self, hwnd: int) -> None:
         # O Windows só deixa trocar a janela da frente logo depois de uma tecla: um "Alt" solto resolve.
         self.u.keybd_event(0x12, 0, 0, 0)

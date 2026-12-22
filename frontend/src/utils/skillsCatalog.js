@@ -60,6 +60,7 @@ export const GROUPS = {
   assinaturas: { label: "Assinaturas", icon: "🔁", order: 39 }, // V9.6.3: total por mês, aumento e aviso de renovação
   sono: { label: "Sono", icon: "🌙", order: 40 }, // V9.6.3: horário-alvo, lembrete e registro ao acordar
   foco: { label: "Modo Foco", icon: "🎯", order: 41 }, // V9.6.3: guardião da atenção
+  hud: { label: "HUD do segundo monitor", icon: "🖥", order: 41.5 }, // V9.6.3
   estudio: { label: "Estúdio do canal", icon: "🎬", order: 42 }, // V9.6.3: modo estúdio, ideias de vídeo e títulos
   guardiao_dados: { label: "Guardião dos dados", icon: "🛟", order: 43 }, // V9.6.3: backup automático e disco
   historico: { label: "Histórico de ações", icon: "🕘", order: 44 }, // V9.6.3: o que fiz, por quê e desfazer

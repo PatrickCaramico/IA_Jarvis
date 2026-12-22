@@ -85,6 +85,7 @@ _WRITABLE_SKILLS = (
     ("skills.foco", "_PATH", "foco.json"),  # V9.6.3
     ("skills.estudio", "_PATH", "estudio.json"),  # V9.6.3
     ("modules.rotinas_sugeridas", "_PATH", "rotinas_sugeridas.json"),  # V9.6.3
+    ("modules.hud", "_PATH", "hud.json"),  # V9.6.3
     ("skills.guardiao_dados", "_PATH", "guardiao_dados.json"),  # V9.6.3
     ("skills.system_guard", "_PATH", "vigia_sistema.json"),
     ("skills.context_autopilot", "_PATH", "piloto_agenda.json"),
@@ -162,6 +163,11 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
 
     monkeypatch.setattr(protocols, "_volume", lambda: 50)  # V9.6.3: nenhum teste lê o volume deste PC
     rotina_previa.reset_for_tests()
+    from modules import hud
+    from skills import hud as hud_skill
+
+    hud.reset_for_tests()
+    monkeypatch.setattr(hud_skill, "_desktop", lambda: None)  # nenhum teste abre janela neste PC
 
     # V9.6.3: nenhum teste testa a internet, a IA ou o microfone de verdade; quem precisa põe as suas verificações
     monkeypatch.setattr(autodiagnostico, "VERIFICACOES", ())

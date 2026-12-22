@@ -32,6 +32,7 @@ ETAPAS = ["ideia", "roteiro", "gravado", "editado", "publicado"]
 MAX_IDEIAS = 60          # em andamento
 MAX_PUBLICADOS = 200     # histórico dos publicados (os mais antigos saem)
 FOCO_MIN = 90
+MAX_MARCAS = 200
 SILENCIO_DEPOIS_S = 8
 OBS_PATHS = [Path(r"C:\Program Files\obs-studio\bin\64bit\obs64.exe"),
              Path(r"C:\Program Files (x86)\obs-studio\bin\64bit\obs64.exe")]
@@ -178,6 +179,7 @@ async def estudio_entrar(ctx: SkillContext) -> SkillResult:
     data["silencio_antes"] = bool(prefs.is_silent_mode())
     data["ativo"] = True
     data["desde"] = time.time()
+    data.update(gravando_desde=None, marcas=[])  # V9.6.3: os marcadores são da gravação de agora
     await asyncio.to_thread(_save, data)
     # Revisão da Muse (PR #187): a fala diz só o que aconteceu de verdade (antes, sempre "música pausada").
     musica = "sem"  # Spotify não conectado: não fala de música
@@ -210,8 +212,97 @@ async def estudio_entrar(ctx: SkillContext) -> SkillResult:
     elif obs == "erro":
         partes.append("O OBS não abriu; abra pelo menu Iniciar.")
     partes.append("Confira microfone, luz e a cena. Em alguns segundos eu fico em silêncio; para voltar, diga "
-                  "\"terminei de gravar\".")
+                  "\"terminei de gravar\". Ao apertar gravar, diga \"comecei a gravar\", que eu conto o tempo dos clipes.")
     return SkillResult(speech=" ".join(partes))
+
+
+# ------------------------------------------------------------------ V9.6.3: marcadores de clipe (HUD do segundo monitor)
+def sessao() -> dict:
+    """{gravando, segundos, marcas} para o HUD. O tempo conta do "comecei a gravar"; antes dele, do modo estúdio."""
+    data = _load()
+    inicio = data.get("gravando_desde") or data.get("desde") or time.time()
+    return {"gravando": bool(data.get("gravando_desde")), "segundos": max(0, int(time.time() - float(inicio))),
+            "marcas": [m for m in (data.get("marcas") or []) if isinstance(m, dict) and "seg" in m]}
+
+
+def tempo(seg: float) -> str:
+    h, m, s = int(seg) // 3600, int(seg) % 3600 // 60, int(seg) % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def _cartao_marcas(marcas: list[dict]) -> dict:
+    return {"type": "skill", "data": {"tag": "MARCADORES DE CLIPE", "source": f"{len(marcas)} no total", "rows": [
+        {"label": tempo(m["seg"]), "value": (m.get("nota") or "clipe") + ("" if m.get("gravando") else " (desde o modo estúdio)")}
+        for m in marcas]}}
+
+
+@skill(
+    name="estudio_gravando",
+    title="marcar o começo da gravação",
+    description="Zera o cronômetro do estúdio quando a gravação começa de verdade, para o tempo dos clipes bater com o vídeo.",
+    permission=Permission.ACTION,
+    timeout=5,
+    llm=False,
+    triggers=[r"^(?:jarvis\s+)?(?:comecei\s+a\s+gravar|(?:estou|to)\s+gravando(?:\s+agora)?|a\s+gravacao\s+comecou)$"],
+    examples=["comecei a gravar"],
+)
+def estudio_gravando(ctx: SkillContext) -> SkillResult:
+    data = _load()
+    if not data["ativo"]:
+        return SkillResult(ok=False, speech="O modo estúdio não está ligado, senhor. Diga \"modo estúdio\" primeiro.")
+    data["gravando_desde"] = time.time()
+    _save(data)
+    return SkillResult(speech="Contando, senhor. Para marcar um trecho, diga: marca esse clipe.")
+
+
+_MARCA = re.compile(r"^(?:jarvis\s+)?(?:marca|marque)\s+(?:(?:esse|este|o|um)\s+)?(?:clipe|clip|momento|trecho)(?!\s+(?:com|para|pra|na|no|as|amanha)\b)(?:\s*[:,-]?\s+(?P<nota>.{2,60}))?$")
+
+
+def _parse_marca(norm: str, _original: str = "") -> Optional[dict]:
+    m = _MARCA.match((norm or "").strip(" .!?"))
+    return None if not m else {"nota": m.group("nota")} if m.group("nota") else {}
+
+
+@skill(
+    name="estudio_marcar_clipe",
+    title="marcar um clipe",
+    description="Guarda o tempo da gravação para o usuário achar o trecho na edição, com uma nota opcional.",
+    permission=Permission.ACTION,
+    timeout=5,
+    llm=False,
+    parse=_parse_marca,
+    params={"type": "object", "properties": {"nota": {"type": "string"}}},
+    examples=["marca esse clipe", "marca esse clipe: susto no corredor"],
+)
+def estudio_marcar_clipe(ctx: SkillContext, nota: str = "") -> SkillResult:
+    data = _load()
+    if not data["ativo"]:
+        return SkillResult(ok=False, speech="O modo estúdio não está ligado, senhor, então não tenho o tempo da gravação.")
+    s = sessao()
+    if len(s["marcas"]) >= MAX_MARCAS:
+        return SkillResult(ok=False, speech=f"Já são {MAX_MARCAS} marcadores nesta gravação, senhor. Não marquei este.")
+    data["marcas"] = [*s["marcas"], {"seg": s["segundos"], "nota": nota.strip(), "gravando": s["gravando"]}]
+    _save(data)
+    aviso = "" if s["gravando"] else " Contei desde o modo estúdio, porque o senhor não disse \"comecei a gravar\"."
+    return SkillResult(speech=f"Clipe marcado em {tempo(s['segundos'])}, senhor.{aviso}")
+
+
+@skill(
+    name="estudio_ver_clipes",
+    title="mostrar os marcadores de clipe",
+    description="Mostra os marcadores de clipe da última gravação.",
+    permission=Permission.READ,
+    timeout=5,
+    triggers=[r"^(?:jarvis\s+)?(?:(?:quais\s+(?:sao\s+)?|mostra\s+)(?:os\s+|meus\s+)?)?(?:marcadores\s+de\s+clipes?|clipes\s+(?:que\s+(?:eu\s+)?marquei|marcados))$"],
+    examples=["quais são os marcadores de clipe?"],
+)
+def estudio_ver_clipes(ctx: SkillContext) -> SkillResult:
+    marcas = sessao()["marcas"]
+    if not marcas:
+        return SkillResult(speech="Nenhum clipe marcado na última gravação, senhor.")
+    n = len(marcas)
+    return SkillResult(speech=f"{'1 clipe marcado' if n == 1 else f'{n} clipes marcados'}, senhor. Estão na tela.",
+                       cards=[_cartao_marcas(marcas)])
 
 
 _SAIR = (r"^(?:jarvis\s+)?(?:(?:sai|sair|saia|desliga|encerra)\s+(?:do\s+)?modo\s+(?:estudio|criador|gravacao)|"
@@ -249,8 +340,12 @@ async def estudio_sair(ctx: SkillContext) -> SkillResult:
         if itens:
             extra = atencao.frase(itens)
             cards.insert(0, atencao.cartao(itens, "durante a gravação"))
-    tempo = f" Foram {minutos} minutos de estúdio." if minutos >= 1 else ""
-    return SkillResult(speech=f"Fim da gravação, senhor.{tempo} Quando quiser, diga \"gravei o vídeo de\" e o nome, "
+    marcas = sessao()["marcas"]  # ficam guardados até a próxima gravação
+    if marcas:
+        cards.insert(0, _cartao_marcas(marcas))
+        extra = f"{'1 clipe marcado está' if len(marcas) == 1 else f'{len(marcas)} clipes marcados estão'} na tela. {extra}"
+    durou = f" Foram {minutos} minutos de estúdio." if minutos >= 1 else ""
+    return SkillResult(speech=f"Fim da gravação, senhor.{durou} Quando quiser, diga \"gravei o vídeo de\" e o nome, "
                               f"que eu marco no banco de ideias. {extra}".strip(), cards=cards)
 
 
