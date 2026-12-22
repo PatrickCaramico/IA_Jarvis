@@ -163,12 +163,15 @@ async def rodada_pecas() -> list[dict]:
     itens = await autodiagnostico.verificar(False)
     novas = await asyncio.to_thread(autodiagnostico.registrar, itens)
     if not novas or not registry.is_enabled("saude_do_jarvis"):
-        return []
+        return []  # desligada: a falha continua "sem aviso" e sai quando a skill for religada
     grave = any(f["status"] == "fora" and f["id"] in autodiagnostico.ESSENCIAIS for f in novas)
     texto = autodiagnostico.aviso(novas)
     log.warning("Autodiagnóstico: %s", texto)
-    await watchers.deliver_alert("falha" if grave else "saude", texto, publico=True, falar=grave,
-                                 celular=("system", "🩺 O JARVIS precisa de atenção", "") if grave else None)
+    acao = await watchers.deliver_alert("falha" if grave else "saude", texto, publico=True, falar=grave,
+                                        celular=("system", "🩺 O JARVIS precisa de atenção", "") if grave else None)
+    if acao == "repetido":  # a tentativa anterior parou no meio: esta não saiu, tenta na próxima rodada
+        return []
+    await asyncio.to_thread(autodiagnostico.marcar_avisado, {f["id"] for f in novas})
     return novas
 
 

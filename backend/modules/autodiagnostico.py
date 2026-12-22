@@ -38,6 +38,12 @@ def item(ident: str, nome: str, status: str, detalhe: str, acao: str = "", **mai
     return {"id": ident, "nome": nome, "status": status, "detalhe": detalhe, "acao": acao if status != OK else "", **mais}
 
 
+def sem_uso(ident: str, nome: str, detalhe: str) -> dict[str, Any]:
+    """Ninguém usou a peça há pouco e esta rodada não a testou. Não é "ok": antes, isso fechava uma falha aberta como se
+    a peça tivesse voltado. Também não é problema, então não entra na fala do "como você está?"."""
+    return item(ident, nome, NAO_SEI, detalhe, sem_uso=True)
+
+
 def _s(v: float) -> str:
     return f"{v:.1f}".replace(".", ",") + " s"
 
@@ -69,7 +75,7 @@ async def ver_ia(ativo: bool) -> dict:
             motivo, acao = servicos.classificar(exc)
             return item("ia", "Inteligência artificial", FORA, motivo or "não respondeu, e não sei o motivo", acao)
     if not uso:
-        return item("ia", "Inteligência artificial", OK, "sem uso recente; não testei agora")
+        return sem_uso("ia", "Inteligência artificial", "sem uso recente; não testei agora")
     if uso["funcionou"]:
         return item("ia", "Inteligência artificial", OK, f"respondeu há {max(1, round(uso['ha_s'] / 60))} min")
     return item("ia", "Inteligência artificial", FORA, uso["motivo"] or "falhou no último pedido, e não sei o motivo", uso["acao"])
@@ -81,18 +87,19 @@ async def _testar_voz() -> None:
 
     with tempfile.TemporaryDirectory(prefix="jarvis_diag_") as pasta:
         try:
-            await tts._synthesize_remote("Teste da voz.", str(Path(pasta) / "voz.mp3"), "+0%")  # noqa: SLF001
+            await asyncio.wait_for(tts._synthesize_remote("Teste da voz.", str(Path(pasta) / "voz.mp3"), "+0%"),  # noqa: SLF001
+                                   PRAZO_S - 1)
         except Exception as exc:  # noqa: BLE001 - o motivo já foi anotado; a resposta sai de servicos.ultimo
             log.info("Autodiagnóstico: a voz principal não respondeu (%s)", type(exc).__name__)
 
 
 async def ver_voz(ativo: bool) -> dict:
     uso = servicos.ultimo("voz", USO_RECENTE_S)
-    if ativo and not uso:
+    if ativo and not (uso and uso["funcionou"]):  # falhou há pouco: pode já ter voltado
         await _testar_voz()
         uso = servicos.ultimo("voz", USO_RECENTE_S)
     if not uso:
-        return item("voz", "Voz", OK, "sem uso recente; não testei agora")
+        return sem_uso("voz", "Voz", "sem uso recente; não testei agora")
     if uso["funcionou"]:
         return item("voz", "Voz", OK, "funcionando")
     return item("voz", "Voz", ATENCAO, "a voz principal falhou" + (f": {uso['motivo']}" if uso["motivo"] else ", e não sei o motivo")
@@ -131,7 +138,7 @@ async def ver_nuvem(ativo: bool) -> Optional[dict]:
         motivo, acao = servicos.classificar(erro)
         return item("nuvem", "Modo nuvem", FORA, motivo or "a última sincronização falhou, e não sei o motivo", acao)
     if not cloud_sync.STATE.get("last_ok"):
-        return item("nuvem", "Modo nuvem", OK, "ainda não sincronizou desde que liguei")
+        return sem_uso("nuvem", "Modo nuvem", "ainda não sincronizou desde que liguei")
     return item("nuvem", "Modo nuvem", OK, f"sincronizado às {str(cloud_sync.STATE['last_ok'])[-5:]}")
 
 
@@ -187,7 +194,10 @@ async def ver_dados(ativo: bool) -> dict:
 
     r = await asyncio.to_thread(health_check.check_data)
     if r["status"] == health_check.FAIL:
-        return item("dados", "Arquivos de dados", FORA, r["detail"].rstrip("."), "Os backups têm uma cópia boa.")
+        nomes = r["arquivos"]
+        mais = f" e mais {len(nomes) - 2}" if len(nomes) > 2 else ""
+        lista = (", " if mais else " e ").join(nomes[:2]) + mais
+        return item("dados", "Arquivos de dados", FORA, f"{'danificado' if len(nomes) == 1 else 'danificados'}: {lista}", "Os backups têm uma cópia boa.")
     return item("dados", "Arquivos de dados", OK, "íntegros")
 
 
@@ -196,7 +206,9 @@ async def ver_historico(ativo: bool) -> dict:
     if uso and not uso["funcionou"]:
         return item("historico", "Histórico de ações", FORA,
                     "a última ação não foi gravada" + (f": {uso['motivo']}" if uso["motivo"] else ", e não sei o motivo"), uso["acao"])
-    return item("historico", "Histórico de ações", OK, "gravando" if uso else "sem ação nova desde que liguei")
+    if not uso:
+        return sem_uso("historico", "Histórico de ações", "sem ação nova desde que liguei")
+    return item("historico", "Histórico de ações", OK, "gravando")
 
 
 _fila = {"desde": 0.0}
@@ -279,8 +291,9 @@ def problemas(itens: list[dict]) -> list[dict]:
 
 # ------------------------------------------------------------------ registro de falhas (data/saude.json)
 def registrar(itens: list[dict], agora: Optional[datetime] = None) -> list[dict]:
-    """Abre, continua ou fecha as falhas. Devolve as que merecem aviso: vistas em duas rodadas seguidas (uma piscada da
-    internet não conta) e sem aviso da mesma peça nas últimas 24 h."""
+    """Abre, continua ou fecha as falhas. Devolve as que merecem aviso: vistas em duas rodadas (uma piscada da internet não
+    conta) e sem aviso da mesma peça nas últimas 24 h; se continua quebrada depois disso, avisa de novo. Quem entrega o
+    aviso chama marcar_avisado(): antes, a falha já saía daqui como avisada, mesmo que ninguém tivesse sido avisado."""
     agora = agora or datetime.now()
     iso = agora.isoformat(timespec="seconds")
     data = saude._load()  # noqa: SLF001
@@ -295,11 +308,10 @@ def registrar(itens: list[dict], agora: Optional[datetime] = None) -> list[dict]
             f = {"id": ident, "nome": x["nome"], "inicio": iso, "vezes": 0, "avisado": ""}
             falhas.append(f)
         f.update(ultimo=iso, vezes=f["vezes"] + 1, status=x["status"], detalhe=x["detalhe"], acao=x["acao"])
-        if f["vezes"] < 2 or f["avisado"] or ident in OUTRO_AVISA:
+        if f["vezes"] < 2 or ident in OUTRO_AVISA:
             continue
-        recente = any(o["id"] == ident and o.get("avisado", "") > (agora - timedelta(hours=REAVISO_H)).isoformat() for o in falhas)
-        f["avisado"] = iso if not recente else max(o.get("avisado", "") for o in falhas if o["id"] == ident)
-        if not recente:
+        ultimo_aviso = max(o.get("avisado", "") for o in falhas if o["id"] == ident)
+        if ultimo_aviso <= (agora - timedelta(hours=REAVISO_H)).isoformat(timespec="seconds"):
             novas.append(f)
     # só fecha o que foi visto funcionando: "não consegui verificar" não é conserto
     for x in itens:
@@ -310,11 +322,21 @@ def registrar(itens: list[dict], agora: Optional[datetime] = None) -> list[dict]
     return [dict(f) for f in novas]
 
 
+def marcar_avisado(ids: set[str], agora: Optional[datetime] = None) -> None:
+    """Depois que o aviso saiu (falado, na tela ou guardado para o resumo)."""
+    data = saude._load()  # noqa: SLF001
+    for f in data.get("falhas") or []:
+        if f["id"] in ids and not f.get("fim"):
+            f["avisado"] = (agora or datetime.now()).isoformat(timespec="seconds")
+    saude._save(data)  # noqa: SLF001
+
+
 def falhas(dias: int = 7, agora: Optional[datetime] = None) -> tuple[list[dict], str]:
     """(falhas da janela, da mais nova para a mais antiga; desde quando existe o registro)."""
     data = saude._load()  # noqa: SLF001
     corte = ((agora or datetime.now()) - timedelta(days=dias)).isoformat()
-    return ([f for f in reversed(data.get("falhas") or []) if f.get("ultimo", "") >= corte], data.get("falhas_desde", ""))
+    return ([f for f in reversed(data.get("falhas") or []) if f.get("ultimo", "") >= corte or not f.get("fim")],
+            data.get("falhas_desde", ""))
 
 
 def aviso(novas: list[dict]) -> str:
@@ -340,7 +362,7 @@ def fala_offline(itens: list[dict]) -> str:
 def fala_geral(itens: list[dict], historico: str, nivel: str) -> str:
     """historico = a frase da saúde da semana (ligou sozinho, quedas, rapidez), que já existia."""
     p = problemas(itens)
-    cegos = [x["nome"].lower() for x in itens if x["status"] == NAO_SEI and not x.get("por_causa")]
+    cegos = [x["nome"].lower() for x in itens if x["status"] == NAO_SEI and not x.get("por_causa") and not x.get("sem_uso")]
     nao_vi = f" Não consegui verificar: {', '.join(cegos)}." if cegos else ""
     if not p:
         return historico + nao_vi
@@ -398,15 +420,13 @@ def fala_semana(lista: list[dict], desde: str, quedas: int, agora: Optional[date
 
 
 def fala_ultimo_erro(erro: Optional[dict], itens: list[dict], agora: Optional[datetime] = None) -> str:
-    """erro = o último do registro de eventos. O detalhe técnico só serve para achar o motivo; nunca é falado."""
-    from modules.diagnostics import redact
-
+    """erro = o último do registro de eventos. O título e o detalhe só servem para achar o motivo e nunca são falados:
+    podem ter caminho, nome de arquivo ou pedaço de conversa."""
     if not erro:
         return "Não tenho nenhum erro registrado, senhor."
-    titulo = redact(str(erro.get("message") or "")).rstrip(".") or "um erro sem descrição"
     quando = _dia(erro["at"], agora or datetime.now()) if erro.get("at") else "sem hora registrada"
     motivo, acao = servicos.classificar(f"{erro.get('message', '')} {erro.get('detail', '')}")
-    inicio = f"O último erro foi {quando}, senhor: {titulo}."
+    inicio = f"O último erro foi {quando}, senhor."
     if motivo:
         return f"{inicio} O motivo: {motivo}. {acao}"
     p = [x["nome"].lower() for x in problemas(itens)]

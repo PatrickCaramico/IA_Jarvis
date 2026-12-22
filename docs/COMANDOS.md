@@ -1258,10 +1258,11 @@ ou sem IA, ele diz o que continua funcionando.
 | "Tira o microfone do mudo" | Tira do mudo no Windows. | `microfone_tirar_do_mudo` |
 | "Por que você demorou para responder?" | A última resposta por etapa (entender, IA, falar). Sem um culpado claro, diz que não sabe. | `saude_do_jarvis` |
 | "O que quebrou essa semana?" | As falhas de 7 dias, quando e se voltaram. | `o_que_quebrou` |
-| "Qual foi o último erro?" / "explica esse erro" | O erro em português simples e o que fazer. | `ultimo_erro` |
+| "Qual foi o último erro?" / "explica esse erro" | Quando foi, o motivo em português simples e o que fazer. O texto do erro nunca é falado. | `ultimo_erro` |
 
 A cada 10 min ele verifica sozinho, sem abrir o microfone nem gastar a IA. Falha vista em duas rodadas seguidas vira um aviso só,
-pela central de atenção ("falhas do JARVIS"); a mesma peça não avisa de novo em 24 h. Disco e backup continuam avisados pelo
+pela central de atenção ("falhas do JARVIS"); se a peça continuar quebrada, avisa de novo depois de 24 h.
+A falha só fecha quando a peça é vista funcionando: sem uso recente aparece como ❔ não verificado, não como ✅. Disco e backup continuam avisados pelo
 guardião dos dados. Tela: aba 🩺 SAÚDE (AS MINHAS PEÇAS e FALHAS EM 7 DIAS). Rota `/api/health/autodiagnostico`.
 
 **Saúde do JARVIS (V9.6.2)** — ligou com o Windows? ficou de pé? está rápido?

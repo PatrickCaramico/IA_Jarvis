@@ -142,8 +142,8 @@ def check_data(data_dir: Path | None = None) -> dict:
         except (OSError, ValueError):
             bad.append(f.name)
     if bad:
-        return _item("data", "Arquivos de dados", FAIL, f"{len(bad)} arquivo(s) danificado(s): {', '.join(bad[:3])}",
-                     "Rode o Backup-Dados.bat e me mande o nome do arquivo; dá para restaurar de um backup.")
+        return {**_item("data", "Arquivos de dados", FAIL, f"{len(bad)} arquivo(s) danificado(s): {', '.join(bad[:3])}",
+                        "Rode o Backup-Dados.bat e me mande o nome do arquivo; dá para restaurar de um backup."), "arquivos": bad}
     return _item("data", "Arquivos de dados", OK, f"{len(files)} arquivos íntegros.")
 
 
