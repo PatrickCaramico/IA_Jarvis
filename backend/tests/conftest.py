@@ -8,6 +8,7 @@ _WRITABLE = (
     ("access", "_RESUME_PATH", "retomar_apos_atualizar.json"),  # V8.12.2
     ("memory_index", "_DB_PATH", "memoria_busca.db"),  # V9.0
     ("atencao", "_PATH", "atencao.json"),  # V9.6.3
+    ("anotacoes", "_PATH", "anotacoes.json"),  # V9.6.3
     ("atencao", "_FILA_PATH", "atencao_fila.json"),  # V9.6.3
     ("biblioteca_pdf", "_PATH", "biblioteca_pdf.json"),  # V9.6.2
     ("fundo_bloqueio", "_PATH", "fundo_bloqueio.jpg"),  # V9.6.2

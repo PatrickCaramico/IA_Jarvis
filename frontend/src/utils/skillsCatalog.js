@@ -63,6 +63,7 @@ export const GROUPS = {
   historico: { label: "Histórico de ações", icon: "🕘", order: 44 }, // V9.6.3: o que fiz, por quê e desfazer
   memoria_controle: { label: "Memória com fonte", icon: "🧠", order: 45 }, // V9.6.3: de onde sei, corrigir, validade
   central_de_atencao: { label: "Central de atenção", icon: "🔔", order: 46 }, // V9.6.3: o que interrompe e o que espera
+  segundo_cerebro: { label: "Segundo cérebro", icon: "🧩", order: 47 }, // V9.6.3: notas por assunto, ligadas
   biblioteca_pdf: { label: "Biblioteca de PDFs", icon: "📚", order: 67 }, // V9.6.2
   habilidades: { label: "Central", icon: "⚡", order: 80 },
   abrir_programa: { label: "Segurança", icon: "🔐", order: 90 },

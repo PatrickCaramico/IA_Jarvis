@@ -452,82 +452,26 @@ async def _h_timer(message: str, norm: str, words: int, name: str) -> Optional[s
 
 
 # ===================================================================== anotações
-_NOTES_PATH = settings.DATA_DIR / "anotacoes.json"
+# V9.6.3: as notas moram em modules/anotacoes.py (segundo cérebro); consultar, organizar e apagar são skills
+# (skills/segundo_cerebro.py). Aqui fica só o "anota ..." solto, que precisa rodar depois de lista, agenda e lembretes.
 _NOTE_ADD = re.compile(
     r"^\s*(?:jarvis[\s,]+)?(?:por favor[\s,]+)?(?:anote|anota|anotar|guarde)(?:\s+(?:isso|aí|ai))?\s*[:,]?\s+(.+?)[\s.!]*$",
     re.I | re.S,
 )
 
 
-def _load_notes() -> list[dict]:
-    try:
-        data = json.loads(_NOTES_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except (OSError, ValueError):
-        return []
-
-
-def _save_notes(notes: list[dict]) -> None:
-    _NOTES_PATH.write_text(json.dumps(notes, ensure_ascii=False, indent=2), encoding="utf-8")
-
-
 async def _h_notes(message: str, norm: str, words: int, name: str) -> Optional[str]:
-    # 1. Adicionar anotação
     m = _NOTE_ADD.match(message)
-    if m:
-        notes = _load_notes()
-        new_id = (max((n.get("id", 0) for n in notes), default=0)) + 1
-        notes.append({
-            "id": new_id,
-            "texto": m.group(1).strip(),
-            "quando": datetime.now().strftime("%d/%m às %H:%M")
-        })
-        _save_notes(notes)
-        return f"Anotado: {m.group(1).strip()}."
+    if not m:
+        return None
+    from modules import anotacoes
 
-    # 2. Buscar em anotações: "o que anotei sobre X", "buscar anotacao sobre X"
-    search_m = re.search(r"\b(?:pesquise|pesquisar|buscar|busque|procure|procurar|o que (?:eu )?anotei sobre|o que tem sobre)\s+(?:anotacoes?|notas?)\s*(?:sobre\s+)?(.+)", norm)
-    if search_m and any(w in norm for w in ("anot", "nota")):
-        termo = search_m.group(1).strip()
-        termo = re.sub(r"^(?:em|nas|as|minhas|sobre)\s+", "", termo)
-        if termo and len(termo) >= 2:
-            notes = _load_notes()
-            encontradas = [n for n in notes if _norm(termo) in _norm(n.get("texto", ""))]
-            if not encontradas:
-                return f"Não encontrei nenhuma anotação mencionando '{termo}'."
-            itens = [f"'{n['texto']}' (feita em {n.get('quando', '')})" for n in encontradas[:3]]
-            return f"Encontrei {len(encontradas)} {_plural(len(encontradas), 'anotação', 'anotações')}: " + "; ".join(itens) + "."
-
-    # 3. Apagar anotação específica por termo
-    del_specific = re.search(r"\b(?:apague|apaga|apagar|remova|remover|exclua|excluir|delete|deletar)\s+(?:a\s+)?(?:anotacao|nota)\s+(?:sobre|de)?\s*(.+)", norm)
-    if del_specific and "todas" not in norm and "tudo" not in norm:
-        alvo = del_specific.group(1).strip()
-        notes = _load_notes()
-        restantes = [n for n in notes if _norm(alvo) not in _norm(n.get("texto", ""))]
-        removidas = len(notes) - len(restantes)
-        if removidas > 0:
-            _save_notes(restantes)
-            return f"Removi {removidas} {_plural(removidas, 'anotação', 'anotações')} relacionada a '{alvo}'."
-        return f"Não encontrei nenhuma anotação sobre '{alvo}' para apagar."
-
-    # 4. Apagar todas as anotações
-    if words <= 8 and re.search(r"\b(?:apague|apaga|apagar|limpe|limpa|limpar|delete|exclua)\b", norm) \
-            and re.search(r"\b(?:anotacoes|notas)\b", norm):
-        count = len(_load_notes())
-        _save_notes([])
-        return f"Apaguei {count} {_plural(count, 'anotação', 'anotações')}." if count else "Você não tinha anotações."
-
-    # 5. Ler todas / listar anotações
-    if words <= 8 and re.search(r"\b(?:minhas anotacoes|o que eu anotei|o que anotei|minhas notas|lista de anotacoes|ler anotacoes|leia as anotacoes)\b", norm):
-        notes = _load_notes()
-        if not notes:
-            return "Você ainda não tem anotações."
-        recent = notes[-4:][::-1]
-        text = "; ".join(f"{n['texto']} em {n.get('quando', '')}" for n in recent)
-        extra = len(notes) - len(recent)
-        tail = f" E mais {extra} {_plural(extra, 'anterior', 'anteriores')}." if extra > 0 else ""
-        return f"Você tem {len(notes)} {_plural(len(notes), 'anotação', 'anotações')}: {text}.{tail}"
-    return None
+    try:
+        nota = await asyncio.to_thread(anotacoes.adicionar, m.group(1).strip())
+    except anotacoes.Recusada as exc:
+        return str(exc)
+    onde = f" em {nota['assunto']}" if nota["assunto"] else ""
+    return f"Anotado{onde}: {nota['texto']}."
 
 
 # ===================================================================== abrir sites e programas

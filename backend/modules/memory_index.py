@@ -26,8 +26,8 @@ log = logging.getLogger("jarvis.memory_index")
 _DB_PATH = settings.DATA_DIR / "memoria_busca.db"
 MAX_CONVERSAS = 20000  # ~anos de conversa; o arquivo fica pequeno (texto puro)
 # V9.6.2: "pesquisa" = resultado salvo da tela do JARVIS (pergunta, resposta e fontes; skills/tela_jarvis)
-KINDS = ("conversa", "memoria", "tarefa", "lembrete", "copiado", "pesquisa")
-KIND_LABEL = {"conversa": "Conversa", "memoria": "Memória", "tarefa": "Tarefa", "lembrete": "Lembrete", "copiado": "Copiado",
+KINDS = ("conversa", "nota", "ideia", "memoria", "tarefa", "lembrete", "copiado", "pesquisa")
+KIND_LABEL = {"conversa": "Conversa", "memoria": "Memória", "tarefa": "Tarefa", "lembrete": "Lembrete", "copiado": "Copiado", "nota": "Anotação", "ideia": "Ideia",
               "pesquisa": "Pesquisa"}
 _lock = threading.Lock()
 
@@ -93,7 +93,7 @@ def esquecer(gone: list[dict]) -> int:
 
 # ------------------------------------------------------------------ retratos (reindexados quando mudam)
 def _snapshot_sources() -> dict:
-    from modules import desk, perfil_vivo, reminders, tasks
+    from modules import anotacoes, desk, ideas, perfil_vivo, reminders, tasks
 
     perfil_vivo.facts()  # traz o que ainda estiver na memória antiga antes de olhar a data do arquivo
 
@@ -112,7 +112,16 @@ def _snapshot_sources() -> dict:
     def clip_docs():
         return [(i["texto"][:120], i["texto"], i.get("em", "")) for i in desk.clips().get("itens", [])]
 
+    def nota_docs():  # V9.6.3: as anotações não entravam na busca ("o que eu anotei sobre X" não as achava)
+        return [(n.get("assunto") or n["texto"], f"{n.get('assunto') or ''} {n['texto']}".strip(), n.get("em") or n.get("quando", ""))
+                for n in anotacoes.listar()]
+
+    def ideia_docs():
+        return [(i.get("titulo", ""), " ".join(dict.fromkeys([i.get("titulo", ""), i.get("texto", "")])), "") for i in ideas.list_ideas()]
+
     return {
+        "nota": (anotacoes._PATH, nota_docs),
+        "ideia": (ideas._PATH, ideia_docs),
         "memoria": (perfil_vivo._PATH, mem_docs),
         "tarefa": (tasks._TASKS_PATH, task_docs),
         "lembrete": (reminders._REMINDERS_PATH, rem_docs),
@@ -167,8 +176,8 @@ def fts_query(text: str, mode: str = "AND") -> str:
     return f" {mode} ".join(f'"{w}"*' for w in words[:8])
 
 
-def search(text: str, limit: int = 8, kinds: Optional[list[str]] = None) -> list[dict]:
-    """Os documentos que mais combinam com o texto (mais relevantes primeiro)."""
+def search(text: str, limit: int = 8, kinds: Optional[list[str]] = None, todas: bool = False) -> list[dict]:
+    """Os documentos que mais combinam com o texto (mais relevantes primeiro). todas=True: só os que têm todas as palavras."""
     try:
         refresh()
     except (sqlite3.Error, OSError):
@@ -179,7 +188,7 @@ def search(text: str, limit: int = 8, kinds: Optional[list[str]] = None) -> list
     with _lock:
         con = _connect()
         try:
-            for mode in ("AND", "OR"):  # todas as palavras; se nada vier, qualquer uma delas
+            for mode in ("AND",) if todas else ("AND", "OR"):  # todas as palavras; se nada vier, qualquer uma delas
                 q = fts_query(text, mode)
                 if not q:
                     return []
