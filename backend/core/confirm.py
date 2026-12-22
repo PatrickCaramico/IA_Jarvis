@@ -31,6 +31,12 @@ def pending() -> Optional[dict]:
     return action
 
 
+def cancel(data: dict) -> None:
+    """V9.6.3: a pergunta não chegou a ser falada, então o "sim" não pode ficar valendo (só mexe nesta oferta)."""
+    if session.pending_action and session.pending_action["data"] is data:
+        session.pending_action = None
+
+
 async def answer(norm: str) -> Optional[str]:
     """`norm` normalizado (sem acentos). Devolve a resposta se a frase respondeu à pendência."""
     action = pending()

@@ -129,6 +129,8 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
 
     # V9.6.3: os testes não dependem da hora nem do que está em tela cheia neste PC
     monkeypatch.setattr(atencao, "_em_tela_cheia", lambda: False)
+    monkeypatch.setattr(atencao, "_presente", lambda: True)
+    atencao._reservados.clear()  # noqa: SLF001
     monkeypatch.setattr(atencao, "_agora_sp", lambda: __import__("datetime").datetime(2026, 12, 22, 12, 0))
     watchers._voz.update(ultima=0.0, fila=[], tarefa=None)  # noqa: SLF001
     # V9.6: nenhum teste lê nem grava a inicialização de verdade do Windows (registro StartupApproved)

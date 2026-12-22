@@ -315,7 +315,7 @@ async def _soft_alert(ram: float) -> None:
 
 async def _alert(kind: str, cpu: float, ram: float) -> None:
     from core import confirm, session, watchers
-    from modules import access, atencao
+    from modules import access
 
     if kind == "ram_suave":
         await _soft_alert(ram)
@@ -323,13 +323,14 @@ async def _alert(kind: str, cpu: float, ram: float) -> None:
 
     top = [p for p in await asyncio.to_thread(processes) if not p["protected"]]
     text, victim = alert_text(kind, top, cpu, ram)
-    # V9.6.3: com a regra "só no resumo", não pergunta (o "sim" não valeria mais quando o aviso saísse)
-    if victim and confirm.pending() is None and not session.busy and atencao.regra_de("cpu_high") != "resumo":
-        confirm.offer("skill", {"name": "fechar_programa", "args": {"programa": re.sub(r"\.exe$", "", victim, flags=re.I)},
-                                "origin": "vigia", "message": ""})
-        text += " Quer que eu feche? Diga sim para fechar."
+    # V9.6.3: a pergunta e o "sim" só existem se a voz sair (watchers.deliver_alert); sem voz, vai só o aviso
+    pergunta = fala = None
+    if victim and confirm.pending() is None and not session.busy:
+        pergunta = ("skill", {"name": "fechar_programa", "args": {"programa": re.sub(r"\.exe$", "", victim, flags=re.I)},
+                              "origin": "vigia", "message": ""})
+        fala = text + " Quer que eu feche? Diga sim para fechar."
     await watchers.deliver_alert("cpu_high", text, evento=False, publico=True, celular=("system", "⚠️ PC sobrecarregado", ""),
-                                 falar=not access.is_restricted() and not session.busy)
+                                 falar=not access.is_restricted() and not session.busy, fala=fala, pergunta=pergunta)
     log.info("Vigia do sistema: %s", text)
 
 

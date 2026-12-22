@@ -125,7 +125,8 @@ def test_alert_offers_to_close(guard, monkeypatch):
     monkeypatch.setattr(runtime, "notify", lambda kind, title, body: notified.append(body))
     monkeypatch.setattr(speech, "say_quietly", lambda text: _record(said, text))
     run(_alert_then_settle())
-    assert notified and "Quer que eu feche?" in notified[0]
+    assert "Quer que eu feche?" in said[0]
+    assert notified and "Quer que eu feche?" not in notified[0]  # V9.6.3: a pergunta só existe em voz (e na tela)
     assert session.pending_action["data"]["name"] == "fechar_programa"
     assert session.pending_action["data"]["args"] == {"programa": "chrome"}
     assert run(confirm.answer("sim")).startswith("Fechei o chrome")
@@ -137,7 +138,7 @@ async def _record(store, text):
 
 async def _alert_then_settle():
     await sg._alert("cpu", 96, 60)
-    await asyncio.sleep(0)
+    await asyncio.sleep(0.02)
 
 
 def test_watch_toggle(guard):

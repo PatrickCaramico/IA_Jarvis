@@ -19,6 +19,7 @@ import logging
 import re
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Optional
@@ -110,7 +111,7 @@ def decidir(cat: str, ctx: str, regra: str = "", noite: bool = False, emergencia
     onde = CONTEXTOS[ctx]
     if regra == "descartar" and not critica:
         return "descartar", f"o senhor mandou ignorar {c.rotulo}"
-    if regra == "resumo":
+    if regra == "resumo" and not critica:
         return "resumo", f"a sua regra deixa {c.rotulo} só para o resumo"
     if ctx == "estudio":
         if sempre:
@@ -164,6 +165,8 @@ def _fila() -> dict[str, Any]:
     data = _ler(_FILA_PATH)
     for k in ("registro", "retidos", "entregues"):
         data[k] = list(data[k]) if isinstance(data.get(k), list) else []
+    for r in data["retidos"]:
+        r.setdefault("id", f"{r['cat']}:{r['ts']}")  # guardado por uma versão anterior
     return data
 
 
@@ -171,8 +174,12 @@ def _save_fila(data: dict[str, Any]) -> None:
     data["registro"] = data["registro"][-MAX_REGISTRO:]
     data["entregues"] = data["entregues"][-MAX_ENTREGUES:]
     if len(data["retidos"]) > MAX_RETIDOS:
-        log.warning("Central de atenção: fila cheia, %d avisos antigos saíram", len(data["retidos"]) - MAX_RETIDOS)
-        data["retidos"] = data["retidos"][-MAX_RETIDOS:]
+        # sai primeiro o que já venceu, depois o mais antigo, e o resumo diz quantos foram (antes, só o log sabia)
+        n = len(data["retidos"]) - MAX_RETIDOS
+        fora = {r["id"] for r in sorted(data["retidos"], key=lambda r: (not venceu(r), r["ts"]))[:n]}
+        data["retidos"] = [r for r in data["retidos"] if r["id"] not in fora]
+        data["cortados"] = int(data.get("cortados") or 0) + n
+        log.warning("Central de atenção: fila cheia, %d avisos antigos saíram", n)
     safe_io.write_json(_FILA_PATH, data)
 
 
@@ -193,6 +200,8 @@ def definir_regra(cat: str, regra: str) -> None:
         raise ValueError(f"Avisos de {c.rotulo} são críticos, senhor: esses eu não ignoro.")
     if regra == "resumo" and cat in {"lembrete", "foco"}:
         raise ValueError(f"{c.rotulo[:1].upper()}{c.rotulo[1:]} têm hora certa, senhor: no resumo chegariam atrasados.")
+    if regra == "resumo" and c.urgencia == "critica":
+        raise ValueError(f"Avisos de {c.rotulo} são críticos, senhor: esses não esperam o resumo.")
     iguais = [k for k, x in CATEGORIAS.items() if x.rotulo == c.rotulo] or [cat]  # água e jogos têm duas origens
     with _lock:
         data = _regras()
@@ -201,6 +210,16 @@ def definir_regra(cat: str, regra: str) -> None:
             if regra:
                 data["regras"][k] = regra
         safe_io.write_json(_PATH, data)
+
+
+def sem_voz_mesmo_com_sempre(cat: str) -> list[str]:
+    """Onde a regra "sempre me interrompe" mostra em vez de falar (a confirmação tem que dizer)."""
+    noite = decidir(cat, "noite", "sempre", True, bool(_regras().get("emergencia_noite")))[0] != "falar"
+    return (["à noite"] if noite else []) + ["no modo silencioso", "fora de casa"]
+
+
+def rotulos_sempre() -> list[str]:
+    return list(dict.fromkeys(info(c).rotulo for c, r in regras().items() if r == "sempre"))
 
 
 def _ajuste(chave: str, valor: Any) -> None:
@@ -298,13 +317,28 @@ def _decidir_agora(cat: str) -> tuple[str, str, str, bool]:
     return acao, motivo, ctx, forcar
 
 
-def pode_falar(cat: str) -> bool:
-    return _decidir_agora(cat)[0] == "falar"
+def rever(cat: str) -> tuple[str, str, str]:
+    """(ação, motivo, contexto) de um aviso que esperou a vez de ser falado: o contexto pode ter mudado."""
+    return _decidir_agora(cat)[:3]
 
 
 def pode_oferecer(cat: str) -> bool:
-    """Hora de fazer uma pergunta que espera "sim"? Segurada, a pergunta chegaria sem o "sim" valer mais."""
-    return _decidir_agora(cat)[0] in {"falar", "tela"} and contexto() == "livre"
+    """Hora de fazer uma pergunta que espera "sim"? Só se ela for falada agora: segurada ou muda, o "sim" ficaria
+    valendo para uma pergunta que o senhor não ouviu."""
+    acao, _motivo, ctx, _forcar = _decidir_agora(cat)
+    return acao == "falar" and ctx == "livre"
+
+
+def _presente() -> bool:
+    """O senhor está no PC agora? (mexeu nele nos últimos 5 minutos, com a central liberada)"""
+    try:
+        from modules import access
+        from skills.tempo_de_tela import idle_seconds
+
+        return not access.is_restricted() and idle_seconds() < REACAO_S
+    except Exception:  # noqa: BLE001
+        log.exception("Central de atenção: não consegui ver se o senhor está no PC")
+        return False
 
 
 # ------------------------------------------------------------------ entrada de um aviso
@@ -315,33 +349,52 @@ def _chave(text: str) -> str:
 def _reter(data: dict, cat: str, text: str, ctx: str, agora: float) -> None:
     for r in data["retidos"]:
         if r["cat"] == cat and _chave(r["texto"]) == _chave(text) and cat not in SEM_REPETIDO:
-            r["vezes"] = r.get("vezes", 1) + 1
+            # repetiu agora: é atual de novo (antes, continuava com a hora e o vencimento da primeira vez)
+            r.update(vezes=r.get("vezes", 1) + 1, desde=r.get("desde", r["ts"]), ts=agora, ctx=ctx,
+                     vence=agora + info(cat).validade_h * 3600)
             return
-    data["retidos"].append({"cat": cat, "texto": text, "ts": agora, "ctx": ctx, "vezes": 1,
+    data["retidos"].append({"id": uuid.uuid4().hex[:12], "cat": cat, "texto": text, "ts": agora, "ctx": ctx, "vezes": 1,
                             "vence": agora + info(cat).validade_h * 3600})
 
 
-def receber(cat: str, text: str) -> dict[str, Any]:
-    """Decide, registra o motivo e, se for o caso, guarda para o resumo. Devolve {acao, motivo, ctx, forcar}."""
+def receber(cat: str, text: str, agrupar: bool = True) -> dict[str, Any]:
+    """Decide, registra o motivo e, se for o caso, guarda para o resumo. Devolve {id, acao, motivo, ctx, forcar, regra}.
+
+    agrupar=False: o texto é genérico (notificações do Windows), então igual ao anterior não quer dizer repetido."""
     acao, motivo, ctx, forcar = _decidir_agora(cat)
+    regra, rid = regra_de(cat), uuid.uuid4().hex[:12]
+    presente = _presente() if acao == "falar" else None
     agora = time.time()
     prazo = REPETIDO_CRITICO_S if info(cat).urgencia == "critica" else REPETIDO_S
     with _lock:
         data = _fila()
-        if cat not in SEM_REPETIDO and acao != "resumo":
+        if agrupar and cat not in SEM_REPETIDO and acao != "resumo":
             for r in reversed(data["registro"]):
                 if agora - r["ts"] > prazo:
                     break
                 if r["cat"] == cat and r["acao"] in {"falar", "tela"} and _chave(r["texto"]) == _chave(text):
                     r["vezes"] = r.get("vezes", 1) + 1
                     _save_fila(data)
-                    return {"acao": "repetido", "motivo": "o mesmo aviso acabou de sair", "ctx": ctx, "forcar": False}
-        data["registro"].append({"cat": cat, "texto": text, "ts": agora, "acao": acao, "motivo": motivo, "ctx": ctx})
+                    return {"acao": "repetido", "motivo": "o mesmo aviso acabou de sair", "ctx": ctx, "forcar": False,
+                            "id": r.get("id", ""), "regra": regra}
+        data["registro"].append({"id": rid, "cat": cat, "texto": text, "ts": agora, "acao": acao, "motivo": motivo, "ctx": ctx,
+                                 "presente": presente})
         if acao == "resumo":
-            _reter(data, cat, text, "regra" if regra_de(cat) == "resumo" else ctx, agora)
+            _reter(data, cat, text, "regra" if regra == "resumo" else ctx, agora)
         _save_fila(data)
     log.info("Central de atenção: %s -> %s (%s)", cat, acao, ctx)  # sem o texto: pode ser pessoal
-    return {"acao": acao, "motivo": motivo, "ctx": ctx, "forcar": forcar}
+    return {"id": rid, "acao": acao, "motivo": motivo, "ctx": ctx, "forcar": forcar, "regra": regra}
+
+
+def corrigir_registro(rid: str, acao: str, motivo: str) -> None:
+    """O aviso ia ser falado e não foi (perdeu a vez, a voz falhou): o registro diz o que aconteceu de verdade."""
+    with _lock:
+        data = _fila()
+        for r in reversed(data["registro"]):
+            if rid and r.get("id") == rid:
+                r.update(acao=acao, motivo=motivo)
+                _save_fila(data)
+                return
 
 
 def reter(cat: str, text: str, ctx: str) -> None:
@@ -367,17 +420,42 @@ def retidos() -> list[dict[str, Any]]:
     return _fila()["retidos"]
 
 
-def pegar_retidos() -> list[dict[str, Any]]:
-    """Tira da fila para entregar (ficam em "entregues", para poder perguntar de novo)."""
+_reservados: dict[str, float] = {}
+RESERVA_S = 120  # tempo para uma entrega terminar; depois disso, outra tentativa pode pegar o aviso
+
+
+def reservar(ctxs: Optional[set[str]] = None, itens: Optional[list[dict[str, Any]]] = None) -> list[dict[str, Any]]:
+    """Separa avisos para entregar, sem tirar da fila (quem entrega chama concluir). ctxs: só os segurados por aquele
+    contexto; os da regra "só no resumo" têm o contexto "regra" e esperam as 19h ou a pergunta do senhor."""
     with _lock:
-        data = _fila()
-        itens = data["retidos"]
-        if itens:
-            agora = time.time()
-            data["entregues"] += [{**r, "entregue": agora} for r in itens]
-            data["retidos"] = []
-            _save_fila(data)
-        return itens
+        agora = time.time()
+        out = [r for r in (retidos() if itens is None else itens)
+               if (ctxs is None or r["ctx"] in ctxs) and agora - _reservados.get(r["id"], 0) > RESERVA_S]
+        _reservados.update({r["id"]: agora for r in out})
+        return out
+
+
+def concluir(itens: list[dict[str, Any]], entregue: bool = True) -> None:
+    """A entrega terminou: deu certo, sai da fila (fica em "entregues"); não deu, volta a esperar a próxima vez."""
+    with _lock:
+        ids = {r["id"]: r.get("vezes", 1) for r in itens}
+        for i in ids:
+            _reservados.pop(i, None)
+        if not entregue or not ids:
+            return
+        data, agora = _fila(), time.time()
+        data["entregues"] += [{**r, "entregue": agora} for r in itens]
+        # se o mesmo aviso chegou de novo durante a entrega, ele continua na fila
+        data["retidos"] = [r for r in data["retidos"] if ids.get(r["id"]) != r.get("vezes", 1)]
+        data["cortados"] = 0
+        _save_fila(data)
+
+
+def pegar_retidos(ctxs: Optional[set[str]] = None) -> list[dict[str, Any]]:
+    """Para quem devolve os avisos na própria resposta ao senhor: separa e já dá por entregues."""
+    itens = reservar(ctxs)
+    concluir(itens)
+    return itens
 
 
 def entregues_recentes(prazo_s: float = 12 * 3600) -> list[dict[str, Any]]:
@@ -404,6 +482,9 @@ def frase(itens: list[dict[str, Any]], cabeca: str = "Enquanto isso, guardei") -
     partes += [r["texto"] for r in valem[:3]]
     if len(valem) > 3:
         partes.append(f"E mais {len(valem) - 3} na tela.")
+    cortados = int(_fila().get("cortados") or 0)
+    if cortados:
+        partes.append(f"A fila encheu, e {cortados} {'aviso mais antigo saiu' if cortados == 1 else 'avisos mais antigos saíram'} dela.")
     if passou:
         partes.append("1 já passou da hora e está na tela." if passou == 1 else f"{passou} já passaram da hora e estão na tela.")
     return " ".join(partes)
@@ -415,23 +496,31 @@ def cartao(itens: list[dict[str, Any]], origem: str = "") -> dict[str, Any]:
         vezes = f" ({r['vezes']} vezes)" if r.get("vezes", 1) > 1 else ""
         rows.append({"label": f"{datetime.fromtimestamp(r['ts']):%H:%M} · {info(r['cat']).rotulo}",
                      "value": f"{r['texto']}{vezes}{' (já passou)' if venceu(r) else ''}"})
+    cortados = int(_fila().get("cortados") or 0)
+    if cortados:
+        rows.append({"label": "fila cheia", "value": f"{cortados} mais antigos saíram"})
     return {"type": "skill", "data": {"tag": "AVISOS QUE EU SEGUREI", "source": origem or f"{len(itens)} no total", "rows": rows}}
 
 
-def hora_do_resumo(agora: Optional[datetime] = None) -> bool:
-    """O serviço pode entregar o resumo sozinho? Só com o senhor livre: o que esperava um contexto sai quando ele acaba;
-    o que tem regra "só no resumo" sai às 19h (ou no dia seguinte, se o PC estava desligado)."""
+def prontos(agora: Optional[datetime] = None) -> list[dict[str, Any]]:
+    """O que o serviço pode entregar sozinho agora. Só com o senhor livre: o que esperava um contexto sai quando ele
+    acaba; o que tem regra "só no resumo" sai às 19h (ou no dia seguinte, se o PC estava desligado)."""
     itens = retidos()
     if not itens or contexto() != "livre":
-        return False
+        return []
     agora = agora or datetime.now()
-    return any(r["ctx"] != "regra" for r in itens) or agora.hour >= HORA_RESUMO or any(
-        agora.timestamp() - r["ts"] > 86400 for r in itens)
+    return [r for r in itens if r["ctx"] != "regra" or agora.hour >= HORA_RESUMO
+            or agora.timestamp() - r.get("desde", r["ts"]) > 86400]
+
+
+def hora_do_resumo(agora: Optional[datetime] = None) -> bool:
+    return bool(prontos(agora))
 
 
 # ------------------------------------------------------------------ sugestão de rebaixar (nunca muda nada sozinha)
-def observar_reacoes(ultima_conversa_ts: float, presente: bool) -> None:
-    """Aviso falado com o senhor no PC e sem nenhuma conversa nos 5 minutos seguintes = não teve reação."""
+def observar_reacoes(ultima_conversa_ts: float) -> None:
+    """Aviso falado com o senhor no PC e sem nenhuma conversa nos 5 minutos seguintes = não teve reação. A presença é a
+    da hora do aviso: antes valia a de agora, e um aviso dado com ele fora contava como ignorado quando voltava."""
     agora = time.time()
     with _lock:
         data = _fila()
@@ -442,7 +531,7 @@ def observar_reacoes(ultima_conversa_ts: float, presente: bool) -> None:
             if r["ts"] <= ultima_conversa_ts <= r["ts"] + REACAO_S:
                 r["reagiu"], mudou = True, True
             elif agora - r["ts"] > REACAO_S:
-                r["reagiu"], mudou = (False if presente else None), True  # None: não estava, não conta
+                r["reagiu"], mudou = (False if r.get("presente") else None), True  # None: não estava, não conta
         if mudou:
             _save_fila(data)
 

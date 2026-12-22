@@ -245,7 +245,7 @@ async def estudio_sair(ctx: SkillContext) -> SkillResult:
                                         "rows": [{"label": n, "value": v} for n, v in CHECKLIST]}}]
     ctx_agora = await asyncio.to_thread(atencao.contexto)
     if not access.is_restricted() and ctx_agora not in {"foco", "silencio"}:
-        itens = await asyncio.to_thread(atencao.pegar_retidos)
+        itens = await asyncio.to_thread(atencao.pegar_retidos, {"estudio"})
         if itens:
             extra = atencao.frase(itens)
             cards.insert(0, atencao.cartao(itens, "durante a gravação"))

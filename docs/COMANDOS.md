@@ -438,16 +438,19 @@ da categoria, pelo que o senhor está fazendo e pelas suas regras:
 
 | Exemplo | O que faz |
 | --- | --- |
-| "O que você segurou para mim?" (`atencao_segurados`) | Conta e mostra o que ficou guardado. |
+| "O que você segurou para mim?" (`atencao_segurados`) | Conta e mostra tudo o que ficou guardado, inclusive o que está "só no resumo". Se a fila encheu, diz quantos saíram. |
 | "Por que você me avisou isso agora?" (`atencao_porque`) | O motivo registrado do último aviso. |
-| "Isso é urgente, sempre me interrompe" / "esse tipo de aviso só no resumo" / "avisos de contas só no resumo" / "não me avisa mais de avisos de despensa" / "volta os avisos de contas ao normal" (`atencao_regra`) | Regra sua, que vence qualquer sugestão. O crítico nunca é ignorado. O resumo por regra sai às 19h. |
+| "Isso é urgente, sempre me interrompe" / "esse tipo de aviso só no resumo" / "avisos de contas só no resumo" / "não me avisa mais de avisos de despensa" / "volta os avisos de contas ao normal" (`atencao_regra`) | Regra sua, que vence qualquer sugestão. "Sempre" fala até no foco e na gravação; à noite (sem a permissão de emergência), no modo silencioso e fora de casa, mostra sem voz, e a confirmação diz isso. O crítico não pode ser ignorado nem ficar só no resumo. O "só no resumo" sai às 19h ou quando o senhor perguntar, e não toca o celular. |
 | "Quais são as regras dos avisos?" (`atencao_regras`) | Lista as regras. |
-| "Silêncio por 1 hora, só emergência" / "acabou o silêncio" (`atencao_silencio`) | Segura tudo que não é crítico. |
+| "Silêncio por 1 hora, só emergência" / "acabou o silêncio" (`atencao_silencio`) | Segura tudo que não é crítico, menos os tipos com a regra "sempre me interrompe". |
 | "Pode me acordar em emergência" / "não me acorda nem em emergência" (`atencao_emergencia_noite`) | Permissão para o crítico falar à noite (começa desligada). |
 | "Saí de casa" / "cheguei" (`atencao_fora`) | Avisos no celular e no resumo da volta. "Tô saindo" também marca. |
 
 Se os últimos 5 avisos de um tipo passarem sem resposta, com o senhor no PC, ele pergunta (uma vez por mês) se quer só no
-resumo. Sem o "sim", nada muda.
+resumo. Sem o "sim", nada muda. Conta a presença na hora do aviso, não a de depois.
+
+Pergunta que espera "sim" (sugestão, reunião, fechar programa) só é feita se a voz sair; no modo silencioso vai só o aviso.
+O resumo só sai da fila depois que uma tela recebe (ou a voz, com até 3 avisos e nenhuma tela aberta); se falhar, tenta de novo.
 
 ### Memória com fonte e controle (V9.6.3, camada de confiança, skill `memoria_controle`)
 

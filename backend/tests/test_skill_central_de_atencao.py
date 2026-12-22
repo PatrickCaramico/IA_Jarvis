@@ -23,7 +23,10 @@ def saida(real_skills, monkeypatch):
             tela.append(msg)
 
     async def say(text, forcar=False):
+        if prefs.is_silent_mode() and not forcar:
+            return False
         voz.append(("forçada: " if forcar else "") + text)
+        return True
 
     monkeypatch.setattr(runtime.manager, "broadcast", bc)
     monkeypatch.setattr(speech, "say_quietly", say)
@@ -230,7 +233,7 @@ def test_regra_vence_a_sugestao_e_nada_muda_sem_o_sim(monkeypatch, saida):
     for r in data["registro"]:
         r["ts"] -= 900
     atencao._save_fila(data)  # noqa: SLF001
-    atencao.observar_reacoes(0, presente=True)
+    atencao.observar_reacoes(0)
     assert atencao.sugestao_rebaixar() == "entrega"
     atencao.definir_regra("entrega", "sempre")
     assert atencao.sugestao_rebaixar() is None  # o senhor já decidiu
@@ -246,7 +249,7 @@ def test_regra_vence_a_sugestao_e_nada_muda_sem_o_sim(monkeypatch, saida):
 def test_ausente_ou_com_resposta_nao_conta_como_ignorado():
     avisar(("entrega", "Entrega."))
     memory.add_conversation("obrigado", "Disponha.")
-    atencao.observar_reacoes(time.time(), presente=True)
+    atencao.observar_reacoes(time.time())
     assert atencao._fila()["registro"][-1]["reagiu"] is True  # noqa: SLF001
 
 
