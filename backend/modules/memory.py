@@ -77,7 +77,7 @@ def remember(text: str, category: str = "facts", source: str = "", phrase: str =
 
         desk.xp_quietly("memoria")  # V8.0: XP do Modo Desk
     return {"text": fact["texto"] if fact else text.strip(), "status": status,
-            "created_at": fact["criado_em"] if fact else ""}
+            "prazo_saiu": bool(fact and fact.get("prazo_saiu")), "created_at": fact["criado_em"] if fact else ""}
 
 
 def set_preference(key: str, value: str) -> None:
@@ -199,14 +199,16 @@ def handle_voice(norm: str, original: str) -> Optional_str:
         fact = (raw[1] if len(raw) > 1 else m.group(1)).strip().rstrip(".!")
         if not fact:
             return None
-        status = remember(fact[0].upper() + fact[1:], phrase=original)["status"]
+        item = remember(fact[0].upper() + fact[1:], phrase=original)
+        status = item["status"]
         if status == "credencial":
             return "Senha, documento ou dado de banco eu não guardo na memória, senhor. Para isso, use o cofre nas Configurações."
         if status == "bloqueado":
             return "O senhor pediu para eu não guardar esse assunto, então não anotei."
         if status == "vazio":
             return None
-        return f"Guardado na memória, senhor: {fact}. Vou lembrar disso nas próximas conversas."
+        prazo = " O prazo antigo já tinha passado, então ela ficou sem prazo." if item["prazo_saiu"] else ""
+        return f"Guardado na memória, senhor: {fact}. Vou lembrar disso nas próximas conversas.{prazo}"
     if _RECALL_RE.match(norm):
         items = facts(12)
         if not items:

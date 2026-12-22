@@ -13,6 +13,7 @@ const BTN = "rounded border px-2 py-1 text-[10px] font-['Orbitron']";
 export default function PerfilSettings({ api }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState(""); // V9.6.3: o prazo que saiu numa correção ou confirmação
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [editing, setEditing] = useState(null); // {id, texto, categoria}
@@ -24,8 +25,10 @@ export default function PerfilSettings({ api }) {
 
   const call = async (path, opts) => {
     setError("");
+    setNotice("");
     try {
       const res = await api(path, opts);
+      if (res?.fato?.prazo_saiu) setNotice("O prazo dessa memória já tinha passado: agora ela está sem prazo.");
       if (res?.grupos) setData(res);
       return res;
     } catch (e) {
@@ -245,6 +248,7 @@ export default function PerfilSettings({ api }) {
         <Note>{VOICE_HINTS.map((h) => `“${h}”`).join(" · ")}</Note>
       </Section>
       {error && <Note tone="warn">{error}</Note>}
+      {notice && <p role="status">{notice}</p>}
     </div>
   );
 }

@@ -194,7 +194,8 @@ def test_privada_so_quando_perguntam_e_nunca_na_nuvem():
     say("anota que eu tenho alergia a camarão")  # saúde: privada por padrão
     assert perfil_vivo.facts()[0]["privada"] is True
     assert perfil_vivo.prompt_context("bom dia") == "" and memory.facts() == []
-    assert "camarão" in perfil_vivo.prompt_context("tem camarão no jantar")
+    assert "camarão" not in perfil_vivo.prompt_context("tem camarão no jantar")  # uma palavra só não basta
+    assert "camarão" in perfil_vivo.prompt_context("e a minha alergia a camarão?")
     assert "camarão" not in say("o que você sabe de mim?")
     assert "camarão" in say("o que você lembra sobre camarão?")
     say("isso não é mais privado")

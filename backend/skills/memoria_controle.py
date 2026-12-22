@@ -85,6 +85,17 @@ def _linha(f: dict[str, Any]) -> dict[str, str]:
     return {"label": " · ".join(marcas), "value": f["texto"]}
 
 
+def _prazo(f: dict[str, Any]) -> str:
+    """O que aconteceu com a validade depois de corrigir ou confirmar (nunca muda calado)."""
+    if f.get("prazo_saiu"):
+        return " O prazo antigo já tinha passado, então ela ficou sem prazo."
+    v = f.get("validade") or {}
+    if v.get("tipo") == "ate":
+        d = date.fromisoformat(v["data"])
+        return f" Continua valendo só até {d.day}/{d.month:02d}."
+    return f" Continuo reconfirmando a cada {v['dias']} dias." if v.get("tipo") == "reconfirmar" else ""
+
+
 def _achar(assunto: str) -> list[dict[str, Any]]:
     return perfil_vivo.achar(third_person(assunto)) or perfil_vivo.achar(assunto)
 
@@ -174,7 +185,8 @@ def memoria_corrigir(ctx: SkillContext, novo: str) -> SkillResult:
         return SkillResult(ok=False, speech=str(exc))
     if not feito:
         return SkillResult(ok=False, speech=_SEM_FOCO)
-    return SkillResult(speech=f"Corrigido, senhor. Agora está: {_lower_first(feito[0]['texto'])}. A versão antiga saiu.")
+    return SkillResult(speech=f"Corrigido, senhor. Agora está: {_lower_first(feito[0]['texto'])}. A versão antiga saiu."
+                              f"{_prazo(feito[0])}")
 
 
 # ------------------------------------------------------------------ esquecer
@@ -197,11 +209,6 @@ def memoria_esquecer_isso(ctx: SkillContext) -> SkillResult:
     return SkillResult(speech=f"Pronto, senhor. Esqueci: {_lower_first(f['texto'])}.")
 
 
-def _pergunta_lote(args: dict) -> str:
-    achados = _achar(args.get("assunto", ""))
-    return f"Apago {len(achados)} memórias sobre {args.get('assunto')}, senhor? Diga sim para confirmar."
-
-
 @skill(
     name="memoria_apagar_assunto",
     title="apagar as memórias sobre um assunto",
@@ -209,12 +216,13 @@ def _pergunta_lote(args: dict) -> str:
     permission=Permission.CRITICAL,
     timeout=15,
     llm=False,
-    confirm_text=_pergunta_lote,
-    params={"type": "object", "properties": {"assunto": {"type": "string"}}, "required": ["assunto"]},
+    confirm_text=lambda a: perfil_vivo.pergunta_lote(a.get("ids") or []),
+    params={"type": "object", "properties": {"assunto": {"type": "string"},
+                                             "ids": {"type": "array", "items": {"type": "string"}}}, "required": ["ids"]},
 )
-def memoria_apagar_assunto(ctx: SkillContext, assunto: str) -> SkillResult:
-    gone = perfil_vivo.forget(third_person(assunto)) or perfil_vivo.forget(assunto)
-    return SkillResult(speech=f"Pronto, senhor. Apaguei {len(gone)} memórias sobre isso." if gone
+def memoria_apagar_assunto(ctx: SkillContext, ids: list, assunto: str = "") -> SkillResult:
+    gone = perfil_vivo.apagar_ids(ids)  # só o que estava na pergunta: o que foi anotado depois dela fica
+    return SkillResult(speech=f"Pronto, senhor. Apaguei {len(gone)} {'memória' if len(gone) == 1 else 'memórias'} sobre isso." if gone
                        else "Não achei mais nada sobre isso, senhor.")
 
 
@@ -362,10 +370,11 @@ def memoria_validade(ctx: SkillContext, ate: str = "", dias: int = 0, sempre: bo
 )
 def memoria_confirmar(ctx: SkillContext) -> SkillResult:
     f = perfil_vivo.em_foco()
-    if not f or not perfil_vivo.confirm_fact(f["id"]):
+    f = perfil_vivo.confirm_fact(f["id"]) if f else None
+    if not f:
         return SkillResult(ok=False, speech=_SEM_FOCO)
     perfil_vivo.focar(f["id"])
-    return SkillResult(speech=f"Confirmado, senhor: {_lower_first(f['texto'])}.")
+    return SkillResult(speech=f"Confirmado, senhor: {_lower_first(f['texto'])}.{_prazo(f)}")
 
 
 @skill(

@@ -41,7 +41,7 @@ log = logging.getLogger("jarvis.perfil_vivo")
 _PATH = settings.DATA_DIR / "perfil_vivo.json"
 _lock = threading.RLock()
 
-MAX_FACTS = 300
+MAX_FACTS = 300  # passando disso, só sai o que a IA deduziu e o senhor nunca confirmou (ver _cortar)
 MAX_PENDING = 60
 PROMPT_CHARS = 1000  # o resumo do perfil no contexto da IA nunca passa disso
 PROACTIVE_EVERY_S = 60 * 60  # no máximo uma sugestão proativa por hora (fora do briefing)
@@ -223,10 +223,40 @@ def _completar(f: dict[str, Any]) -> dict[str, Any]:
     return f
 
 
+def _cortar(fatos: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Antes, o corte levava os mais antigos, fossem quais fossem: podia sumir o que o senhor contou (ou o que acabara de
+    vir da memória antiga). Agora só sai dedução não confirmada; o que o senhor disse fica, mesmo passando do limite."""
+    sobra = len(fatos) - MAX_FACTS
+    if sobra <= 0:
+        return fatos
+    fora = {f["id"] for f in [f for f in fatos[:-1] if (f.get("origem") or {}).get("como") == "conversa"
+                              and not f.get("confirmado_em")][:sobra]}
+    if fora:
+        log.info("Perfil vivo cheio: %d dedução(ões) não confirmada(s) saíram.", len(fora))
+    return [f for f in fatos if f["id"] not in fora]
+
+
 def _save(data: dict[str, Any]) -> None:
-    data["fatos"] = data["fatos"][-MAX_FACTS:]
+    data["fatos"] = _cortar(data["fatos"])
     data["pendencias"] = data["pendencias"][-MAX_PENDING:]
     safe_io.write_json(_PATH, data)
+
+
+_SABE = {"dito": 3, "tela": 3, "missao": 3, "conversa": 2, "memoria": 1, "antiga": 0, "desconhecida": -1}
+
+
+def _juntar_antiga(f: dict[str, Any], origem: dict[str, Any], categoria: Any) -> None:
+    """A memória antiga repete um fato que já existe: a fonte que diz mais fica, e a outra não some."""
+    atual = f.get("origem") or {}
+    melhor, outra = (origem, atual) if _SABE.get(origem["como"], -1) > _SABE.get(atual.get("como"), -1) else (atual, origem)
+    f["origem"] = melhor
+    if outra and outra not in f.setdefault("outras_origens", []):
+        f["outras_origens"].append(outra)
+    if categoria in CATEGORIES and categoria != f.get("categoria"):
+        if f.get("categoria") == "outros":
+            f["categoria"] = categoria
+        else:
+            f["categoria_antiga"] = categoria
 
 
 def _import_old_memory(data: dict[str, Any]) -> None:
@@ -241,11 +271,11 @@ def _import_old_memory(data: dict[str, Any]) -> None:
         if not old:
             data["importado_memoria"] = True
             return
-        have = {norm(f["texto"]) for f in data["fatos"]}
+        have = {norm(f["texto"]): f for f in data["fatos"]}
         novos = []
         for item in old:
             text = str(item.get("text") or "").strip()
-            if not text or norm(text.rstrip(".")) in have:
+            if not text:
                 continue
             como = {"auto": "memoria", "missao": "missao"}.get(item.get("source"),
                                                                 "antiga" if item.get("created_at") else "desconhecida")
@@ -253,12 +283,20 @@ def _import_old_memory(data: dict[str, Any]) -> None:
                           0.6 if como == "memoria" else 0.9)
             if como == "desconhecida":
                 f["origem"]["data"] = ""
+            igual = have.get(norm(f["texto"]))
+            if igual:
+                _juntar_antiga(igual, f["origem"], item.get("category"))
+                continue
             novos.append(f)
-            have.add(norm(f["texto"]))
+            have[norm(f["texto"])] = f
         data["fatos"] = novos + data["fatos"]
         data["importado_memoria"] = True
         _save(data)
-        memory.limpar_listas_antigas()  # só depois de gravado aqui
+        ficaram = {f["id"] for f in data["fatos"]}
+        if any(f["id"] not in ficaram for f in novos):
+            log.error("Perfil vivo: parte da memória antiga não coube; ela continua em memoria.json")
+            return
+        memory.limpar_listas_antigas()  # só depois de gravado aqui, e com tudo dentro
         log.info("Perfil vivo: %d fato(s) vieram da memória antiga.", len(novos))
     except Exception:  # noqa: BLE001 - sem a importação, a memória antiga fica onde está e tentamos de novo
         log.exception("Perfil vivo: não consegui importar a memória antiga")
@@ -296,7 +334,9 @@ def vencida(f: dict[str, Any], hoje: Optional[date] = None) -> bool:
         if v.get("tipo") == "ate":
             return hoje > date.fromisoformat(v["data"])
         if v.get("tipo") == "reconfirmar":
-            base = str(f.get("confirmado_em") or f.get("criado_em") or "")[:10]
+            # o prazo conta de quando foi pedido ou da última confirmação, o que for mais novo: antes, pedir "a cada 30
+            # dias" num fato confirmado há 40 já nascia vencido
+            base = max(str(v.get("desde") or ""), str(f.get("confirmado_em") or ("" if v.get("desde") else f.get("criado_em")) or ""))[:10]
             return hoje > date.fromisoformat(base) + timedelta(days=int(v["dias"]))
     except (KeyError, TypeError, ValueError):
         log.warning("Perfil vivo: validade ilegível no fato %s; peço para reconfirmar", f.get("id"))
@@ -343,6 +383,8 @@ def ajustar(fact_id: str, *, validade: Optional[dict] = None, privada: Optional[
         if not f:
             return None
         if validade is not None:
+            if validade["tipo"] == "reconfirmar":
+                validade["desde"] = date.today().isoformat()
             f["validade"] = validade
         if privada is not None:
             f["privada"] = bool(privada)
@@ -435,14 +477,17 @@ def apagar_tudo() -> int:
     """Apaga todos os fatos e pendências, sem cópia para desfazer. Os "não guardar mais" continuam valendo."""
     with _lock:
         data = _load()
-        gone = data["fatos"]
+        # a frase de uma pendência ("preciso ligar pro dentista") também sai das conversas e do histórico
+        gone = data["fatos"] + [{"id": p.get("id"), "texto": p.get("acao") or "", "origem": {"frase": p.get("frase") or ""}}
+                                for p in data["pendencias"]]
+        total = len(data["fatos"])
         data["fatos"], data["pendencias"] = [], []
         _save(data)
     _purgar(gone)
     from modules import acoes
 
     acoes.esquecer_copias({_PATH.name, "memoria.json"})
-    return len(gone)
+    return total
 
 
 def exportar() -> dict[str, Any]:
@@ -452,6 +497,15 @@ def exportar() -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ fatos
+def _sem_prazo_vencido(f: dict[str, Any]) -> bool:
+    """O senhor confirmou, repetiu ou corrigiu: o prazo segue o mesmo. Só o "vale até" que já passou sai, e isso é dito
+    (True), em vez de virar permanente em silêncio. O "a cada X dias" recomeça sozinho, pela data da confirmação."""
+    if (f.get("validade") or {}).get("tipo") == "ate" and vencida(f):
+        f["validade"] = dict(PERMANENTE)
+        return True
+    return False
+
+
 def facts(category: str = "", query: str = "") -> list[dict[str, Any]]:
     with _lock:
         items = list(_load()["fatos"])
@@ -513,11 +567,10 @@ def add(text: str, *, category: Optional[str] = None, phrase: str = "", how: str
                 if how in {"dito", "tela"} and text != f["texto"]:
                     f["texto"] = text[:1].upper() + text[1:]
                     f["origem"] = {"frase": phrase[:300], "data": _now_iso(), "como": how}  # a fonte do texto atual
-                if vencida(f):
-                    f["validade"] = dict(PERMANENTE)
+                saiu = _sem_prazo_vencido(f)
                 _save(data)
                 focar(f["id"])
-                return dict(f), "confirmado"
+                return {**f, "prazo_saiu": saiu}, "confirmado"
         fact = _new_fact(text, category, {"frase": phrase, "como": how}, conf)
         data["fatos"].append(fact)
         _save(data)
@@ -561,12 +614,11 @@ def update(fact_id: str, *, text: Optional[str] = None, category: Optional[str] 
                 if category not in CATEGORIES:
                     raise ValueError("Categoria desconhecida.")
                 f["categoria"] = category
-            if (f.get("validade") or {}).get("tipo") == "ate" and vencida(f):
-                f["validade"] = dict(PERMANENTE)  # "ainda vale": o prazo antigo acabou
+            saiu = _sem_prazo_vencido(f)
             f["confianca"] = 1.0
             f["confirmado_em"] = date.today().isoformat()
             _save(data)
-            return dict(f)
+            return {**f, "prazo_saiu": saiu}
     return None
 
 
@@ -583,17 +635,21 @@ def corrigir(fact_id: str, text: str, phrase: str = "") -> Optional[tuple[dict[s
         antigo = f["texto"]
         f["texto"] = clean[:1].upper() + clean[1:]
         f["origem"] = {"frase": phrase[:300], "data": _now_iso(), "como": "dito"}
-        f["validade"] = dict(PERMANENTE)
+        saiu = _sem_prazo_vencido(f)
         f["confianca"], f["confirmado_em"] = 1.0, date.today().isoformat()
         f["privada"] = bool(f.get("privada")) or is_sensitive(clean)
         f.pop("aniversario", None)
         if birthday_of(clean):
             f["aniversario"] = birthday_of(clean)
         iguais = {norm(antigo), norm(f["texto"])}
-        data["fatos"] = [x for x in data["fatos"] if x["id"] == fact_id or norm(x["texto"]) not in iguais]
+        copias = [x for x in data["fatos"] if x["id"] != fact_id and norm(x["texto"]) in iguais]
+        data["fatos"] = [x for x in data["fatos"] if x not in copias]
         _save(data)
+    # a cópia da versão antiga também sai da busca, das conversas e do histórico; a que já dizia a versão nova não é
+    # purgada, porque a frase dela continua valendo
+    _purgar([x for x in copias if not fala_de(x, f["texto"])])
     focar(fact_id)
-    return dict(f), antigo
+    return {**f, "prazo_saiu": saiu}, antigo
 
 
 def confirm_fact(fact_id: str) -> Optional[dict[str, Any]]:
@@ -637,15 +693,34 @@ def forget(about: str) -> list[dict[str, Any]]:
     return gone
 
 
+def apagar_ids(ids: list[str]) -> list[dict[str, Any]]:
+    """Apaga exatamente estes fatos (o conjunto que o senhor viu na pergunta), e não o que casar com o assunto agora."""
+    with _lock:
+        data = _load()
+        gone = [f for f in data["fatos"] if f["id"] in set(ids)]
+        if gone:
+            data["fatos"] = [f for f in data["fatos"] if f not in gone]
+            _save(data)
+    _purgar(gone)
+    return gone
+
+
 LOTE = 3  # mais que isso de uma vez é apagar em lote: prévia e "sim" antes
 
 
 def perguntar_lote(assunto: str, achados: list[dict[str, Any]]) -> str:
     from core import confirm
 
-    confirm.offer("skill", {"name": "memoria_apagar_assunto", "args": {"assunto": assunto}, "message": ""})
-    amostra = "; ".join(f["texto"] for f in achados[:3])
-    return f"Isso apaga {len(achados)} memórias, senhor: {amostra}, e outras. Diga sim para confirmar."
+    ids = [f["id"] for f in achados]
+    confirm.offer("skill", {"name": "memoria_apagar_assunto", "args": {"assunto": assunto, "ids": ids}, "message": ""})
+    return pergunta_lote(ids)
+
+
+def pergunta_lote(ids: list[str]) -> str:
+    alvo = [f["texto"] for f in facts() if f["id"] in set(ids)]
+    resto = f", e mais {len(alvo) - 3}" if len(alvo) > 3 else ""
+    return (f"Isso apaga {len(alvo)} {'memória' if len(alvo) == 1 else 'memórias'}, senhor: {'; '.join(alvo[:3])}{resto}. "
+            "Diga sim para confirmar.")
 
 
 def block(text: str) -> dict[str, Any]:
@@ -687,6 +762,31 @@ def unblock(block_id: str) -> bool:
 
 
 # ------------------------------------------------------------------ contexto da IA
+# palavras que aparecem em qualquer frase: dividir só isso não quer dizer que a pergunta é sobre o fato
+_FRACAS = set(_WEEKDAYS) | set(_MONTHS) | {
+    "hoje", "amanha", "ontem", "dia", "dias", "hora", "horas", "semana", "mes", "ano", "todo", "toda", "todos", "todas", "cada",
+    "manha", "tarde", "noite", "faz", "fazer", "quando", "qual", "quais", "quanto", "quantos", "onde", "como", "quem", "porque",
+    "posso", "pode", "quero", "vou", "tenho", "ser", "era", "foi", "sao", "voce", "jarvis", "senhor", "bom", "boa", "favor"}
+
+
+def _importantes(text: str) -> set[str]:
+    return {w for w in tokens(text) if w not in _FRACAS and not w[0].isdigit()}
+
+
+def pergunta_sobre(message: str, f: dict[str, Any]) -> bool:
+    """A frase é mesmo sobre este fato? Duas palavras importantes em comum, ou a frase só fala disso ("e a terapia?").
+
+    É a porta da memória privada para a IA: antes, uma palavra qualquer em comum já a levava junto."""
+    quer, tem = _importantes(message), _importantes(f["texto"])
+    return bool(quer) and (len(quer & tem) >= 2 or quer <= tem)
+
+
+def cita_privada(texto: str) -> bool:
+    """O texto (uma conversa guardada) conta alguma memória privada?"""
+    t = tokens(texto)
+    return any(fala_de(f, texto) or (len(i := _importantes(f["texto"])) >= 2 and i <= t) for f in facts() if f.get("privada"))
+
+
 def prompt_context(message: str = "", max_chars: int = PROMPT_CHARS) -> str:
     """Resumo curto e relevante do perfil para a IA (vazio com a central bloqueada ou no modo visitante).
 
@@ -704,8 +804,7 @@ def prompt_context(message: str = "", max_chars: int = PROMPT_CHARS) -> str:
     want = tokens(message)
     _usados.update(ids=[], ts=time.time())
     # V9.6.3: a privada só vai quando a pergunta é sobre ela; dado de acesso (anotação antiga) nunca vai
-    items = [f for f in facts() if not is_credential(f["texto"])
-             and (not f.get("privada") or want & tokens(f["texto"]))]
+    items = [f for f in facts() if not is_credential(f["texto"]) and (not f.get("privada") or pergunta_sobre(message, f))]
     if not items:
         return ""
     duvida = [f["texto"] for f in items if vencida(f) and want & tokens(f["texto"])][:2]
