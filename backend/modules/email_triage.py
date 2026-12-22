@@ -3,20 +3,19 @@
 Lê só os cabeçalhos (remetente, assunto, data) das últimas horas com BODY.PEEK, então nada é
 marcado como lido. A senha fica no .env (EMAIL_IMAP_PASSWORD) e nunca vai para a tela nem para o log.
 """
-import email
 import imaplib
 import logging
 import re
 import unicodedata
-from datetime import datetime, timedelta
+from datetime import datetime
 from email.header import decode_header, make_header
+from contextlib import contextmanager
 from email.utils import parseaddr
 
 from config import settings
 
 log = logging.getLogger("jarvis.email_triage")
 
-MAX_HEADERS = 60  # limite de mensagens lidas por briefing
 
 # Assuntos que pedem uma ação sua (pagamento, prazo, confirmação, segurança)
 _ACTION_WORDS = (
@@ -62,7 +61,7 @@ def classify(sender: str, subject: str) -> bool:
 
 def summarize(headers: list[dict]) -> dict:
     """Monta a triagem a partir de cabeçalhos já lidos: {received, to_act, items}."""
-    action = [h for h in headers if classify(h["sender"], h["subject"])]
+    action = [h for h in headers if h.get("agir", classify(h["sender"], h["subject"]))]
     action.sort(key=lambda h: h.get("date") or "", reverse=True)
     items = [
         {"sender": h["sender"], "summary": re.sub(r"\s+", " ", h["subject"])[:110] or "(sem assunto)"}
@@ -71,36 +70,27 @@ def summarize(headers: list[dict]) -> dict:
     return {"received": len(headers), "to_act": len(action), "items": items}
 
 
-def fetch_recent_headers() -> list[dict]:
-    """Cabeçalhos da caixa de entrada nas últimas EMAIL_LOOKBACK_HOURS horas."""
-    since = (datetime.now() - timedelta(hours=settings.EMAIL_LOOKBACK_HOURS)).strftime("%d-%b-%Y")
+@contextmanager
+def conectar():
+    """Conexão IMAP com prazo (a mesma para o briefing e para modules/caixa_entrada.py)."""
     conn = imaplib.IMAP4_SSL(settings.EMAIL_IMAP_HOST, timeout=12)
     try:
         conn.login(settings.EMAIL_IMAP_USER, settings.EMAIL_IMAP_PASSWORD)
-        conn.select("INBOX", readonly=True)
-        status, data = conn.search(None, "SINCE", since)
-        if status != "OK" or not data or not data[0]:
-            return []
-        ids = data[0].split()[-MAX_HEADERS:]
-        status, rows = conn.fetch(b",".join(ids), "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
-        if status != "OK":
-            return []
-        headers = []
-        for row in rows:
-            if not isinstance(row, tuple):
-                continue
-            msg = email.message_from_bytes(row[1])
-            headers.append({
-                "sender": _sender_name(msg.get("From", "")),
-                "subject": _decode(msg.get("Subject", "")),
-                "date": msg.get("Date", ""),
-            })
-        return headers
+        yield conn
     finally:
         try:
             conn.logout()
         except Exception:  # noqa: BLE001
             pass
+
+
+def fetch_recent_headers() -> list[dict]:
+    """Cabeçalhos da caixa de entrada nas últimas EMAIL_LOOKBACK_HOURS horas.
+    V9.6.3: já com a classificação do guardião da caixa, para o briefing e "como está meu e-mail?" não discordarem."""
+    from modules import caixa_entrada
+
+    return [{"sender": m["de"], "subject": m["assunto"], "date": datetime.fromtimestamp(m["ts"]).isoformat() if m["ts"] else "",
+             "agir": caixa_entrada.interrompe(m)} for m in caixa_entrada.ler(settings.EMAIL_LOOKBACK_HOURS / 24)]
 
 
 def triage() -> dict:

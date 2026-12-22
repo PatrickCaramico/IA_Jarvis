@@ -188,7 +188,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     session.current_stop = stop
     runtime.track(speech.filler_loop(stop))
 
-    async def finish_local(reply: str, extra_cards: list | None = None, speak: bool = True) -> dict:
+    async def finish_local(reply: str, extra_cards: list | None = None, speak: bool = True, guardar: str = "") -> dict:
         """Resposta pronta (sem IA): mostra, guarda no histórico e fala.
 
         V9.6.2: speak=False quando quem respondeu (uma Skill com `spoken`) já está falando por conta própria.
@@ -228,10 +228,10 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         session.history.extend(
             [
                 {"role": "user", "content": message},
-                {"role": "assistant", "content": reply},
+                {"role": "assistant", "content": guardar or reply},
             ]
         )
-        memory.add_conversation(message, reply)
+        memory.add_conversation(message, guardar or reply)
         del session.history[:-MAX_HISTORY]
         await runtime.manager.broadcast({"type": "reset"})
         await runtime.manager.broadcast({"type": "response", "text": reply, "cards": cards, "local": True})
@@ -612,7 +612,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             if speech.canceled(turn):
                 return {"status": "canceled"}
             return await finish_local(skill_result.speech or "Pronto, senhor.", extra_cards=skill_result.cards or None,
-                                      speak=not skill_result.spoken)
+                                      speak=not skill_result.spoken, guardar=skill_result.guardar)
         try:
             await runtime.doing("cuidando do pedido")
             antes_legado = await asyncio.to_thread(acoes.foto)  # V9.6.3: histórico de ações (e o desfazer)

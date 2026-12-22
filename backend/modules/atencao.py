@@ -81,6 +81,8 @@ CATEGORIAS: dict[str, Categoria] = {
     "retrospectiva": Categoria("retrospectiva da semana", "normal", 48, False, r"retrospectiva"),
     "pc": Categoria("memória do PC", "baixa", 6, False, r"memoria\s+do\s+pc"),
     "saude": Categoria("saúde do JARVIS", "baixa", 72, False, r"saude\s+do\s+jarvis"),
+    "email": Categoria("e-mails importantes", "alta", 24, False, r"e\s?mails?\s+importantes?"),  # V9.6.3
+    "email_resumo": Categoria("resumo do e-mail", "normal", 12, False, r"resumo\s+do\s+e\s?mail"),
     "falha": Categoria("falhas do JARVIS", "alta", 24, False, r"falhas?\s+do\s+jarvis|falhas?\s+suas?"),
     "pendrive": Categoria("pendrive", "baixa", 12, False, r"pendrives?"),
 }

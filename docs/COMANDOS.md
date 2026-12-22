@@ -1247,6 +1247,23 @@ O JARVIS abre o navegador com um **perfil próprio** (`data/chrome_jarvis`) e a 
   {"digitar": "#usuario", "texto": "meu.usuario"}, {"clicar": "button[type=submit]"}]}}}
 ```
 
+**Guardião da caixa de entrada (V9.6.3, `modules/caixa_entrada.py`, `skills/caixa_de_entrada.py`)** — precisa de `EMAIL_IMAP_*` no `.env`.
+
+| Exemplo | O que faz | Skill |
+| --- | --- | --- |
+| "Como está meu e-mail?" | O importante (conta, prazo, segurança, entrega, pessoa) separado do ruído, agrupado por tipo e remetente. | `caixa_resumo` |
+| "O que pede minha atenção no e-mail?" | Só o importante sem ler, da última semana. | `caixa_atencao` |
+| "Arquiva as promoções" / "apaga as newsletters" / "arquiva o ruído" | Prévia com quantidade, amostra e o que fica de fora. Só depois do "sim", e só os e-mails mostrados. | `caixa_limpar` |
+| "Desfaz a última limpeza" | Traz de volta para a caixa. | `caixa_desfazer` |
+| "Esse remetente só no resumo" / "e-mails da Enel sempre me avisa" / "e-mails da loja são ruído" / "tira a regra dos e-mails da loja" | Regra do remetente, salva só com o "sim". | `caixa_regra` |
+| "Resumo do e-mail às 18 horas" / "desliga o resumo do e-mail" | Hora do resumo diário (padrão: 18h). | `caixa_horario` |
+
+- **Nunca entram numa limpeza:** conta, segurança, entrega e pessoa, mesmo com regra de ruído. Na dúvida, é pessoa.
+- **"Apagar" é mandar para a lixeira do e-mail.** O JARVIS nunca apaga de vez. E-mail sem identificação (não daria para desfazer) fica de fora.
+- **Interrompem:** só conta, prazo, segurança e remetente com "sempre me avisa", pela central de atenção. O resto espera o resumo.
+- **Privacidade:** o texto do e-mail aparece na tela, mas não entra na memória, no histórico, no log nem na IA. Em visita, nada é dito.
+- Remetente que entrou em 3 limpezas: ele pergunta uma vez se pode tratar como ruído.
+
 **Voz mais natural (V9.6.3, `skills/voz_natural.py`, `core/speech.py`, `core/fala_curta.py`, `modules/rede.py`)**
 
 | Exemplo | O que faz | Skill |

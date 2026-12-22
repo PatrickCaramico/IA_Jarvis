@@ -44,6 +44,7 @@ export const GROUPS = {
   memoria_proativa: { label: "Memória proativa", icon: "💭", order: 31 }, // V9.6.2
   inicializacao: { label: "Inicialização", icon: "🚀", order: 70 },
   microfone: { label: "Microfone", icon: "🎙", order: 65 },
+  caixa_de_entrada: { label: "Caixa de entrada", icon: "✉", order: 4.4 }, // V9.6.3
   voz_natural: { label: "Voz", icon: "🗣", order: 64 }, // V9.6.3: falar baixo, responder curto, corrigir, música do PC
   leitor_pdf: { label: "Leitor de PDF", icon: "📄", order: 66 }, // V9.6.2
   youtube: { label: "YouTube", icon: "▶️", order: 67 }, // V9.6.2: abre o vídeo/canal direto

@@ -94,16 +94,20 @@ def aprovar(entry: dict) -> dict:
 
 
 # ------------------------------------------------------------------ prévia
-def criar(tipo: str, label: str, steps: list[dict], **mais: Any) -> str:
-    """tipo = "salvar" (rotina nova), "executar" ou "agendar" (deixar rodar sozinha). Devolve o número da prévia."""
+def congelar(tipo: str, **dados: Any) -> str:
+    """Guarda uma cópia do conjunto exato sob um número, que vai no "sim" (também usada pela limpeza do e-mail)."""
     agora = time.time()
     for k in [k for k, p in _previas.items() if agora - p["em"] > VALE_S]:
         _previas.pop(k)
     token = uuid.uuid4().hex[:10]
-    itens = [{"step": copy.deepcopy(s), **analisar(s)} for s in steps]
-    _previas[token] = {"tipo": tipo, "label": label, "itens": itens, "em": agora, "tirados": [], "frases": [], "key": "",
-                       "chaves": [], **copy.deepcopy(mais)}
+    _previas[token] = {"tipo": tipo, "em": agora, **copy.deepcopy(dados)}
     return token
+
+
+def criar(tipo: str, label: str, steps: list[dict], **mais: Any) -> str:
+    """tipo = "salvar" (rotina nova), "executar" ou "agendar" (deixar rodar sozinha). Devolve o número da prévia."""
+    return congelar(tipo, **{"label": label, "itens": [{"step": s, **analisar(s)} for s in steps], "tirados": [], "frases": [],
+                             "key": "", "chaves": [], **mais})
 
 
 def pegar(token: str) -> Optional[dict]:

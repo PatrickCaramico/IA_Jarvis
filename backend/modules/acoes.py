@@ -228,7 +228,9 @@ def registrar(*, titulo: str, nivel: str, resultado: str, origem: str = "voice",
     ident = uuid.uuid4().hex[:10]
     alteracoes = alteracoes or {}
     # só o que mexeu nos dados locais volta atrás: mensagem enviada e programa fechado não têm desfazer
-    pode = bool(alteracoes or volta) and nivel == "acao" and resultado != "falha" and reversivel is not False
+    # (a limpeza do e-mail só move: volta com protocols.voltar)
+    move = nivel == "externa" and any(v.get("action") == "email" for v in volta or [])
+    pode = bool(alteracoes or volta) and (nivel == "acao" or move) and resultado != "falha" and reversivel is not False
     entrada = {"id": ident, "em": datetime.now().isoformat(timespec="seconds"), "titulo": titulo[:80],
                "nivel": nivel, "resultado": resultado, "porque": porque(origem, frase), "frase": frase_segura(frase),
                "skill": skill, "args": limpar_args(args), "arquivos": sorted(alteracoes)[:12],

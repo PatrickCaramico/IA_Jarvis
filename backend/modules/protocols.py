@@ -406,6 +406,10 @@ def voltar(itens: list[dict]) -> bool:
                     prefs.set_silent_mode(bool(i["antes"]))
             elif i["action"] == "focus" and i.get("sid") and focus.session.active and focus.session.sid == i["sid"]:
                 focus.stop_focus()
+            elif i["action"] == "email":  # V9.6.3: a limpeza da caixa de entrada
+                from modules import caixa_entrada
+
+                ok = caixa_entrada.devolver(i) and ok
         except Exception:  # noqa: BLE001 - os outros ainda voltam; quem chamou diz que não foi por completo
             log.exception("Rotina: não consegui voltar %s", i["action"])
             ok = False
