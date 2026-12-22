@@ -132,12 +132,13 @@ def _fetch_events(force: bool = False) -> list[dict]:
 
 
 # ------------------------------------------------------------------ aviso proativo
-async def _deliver(text: str, title_for_phone: str) -> None:
+async def _deliver(text: str, title_for_phone: str, fala: Optional[str] = None, pergunta: Optional[tuple] = None) -> None:
     from core import watchers
 
     # bloqueado: só o celular pareado recebe (o título pode ser pessoal)
     await watchers.deliver_alert("compromisso", text, evento=False, so_celular_travado=True,
-                                 celular=("reminder", "📅 Reunião chegando", title_for_phone))
+                                 celular=("reminder", "📅 Reunião chegando", title_for_phone),
+                                 fala=fala, pergunta=pergunta)  # V9.6.3: sem voz, avisa sem perguntar
 
 
 async def check_once(now: Optional[datetime] = None) -> int:
@@ -168,18 +169,19 @@ async def check_once(now: Optional[datetime] = None) -> int:
     ev, minutes = due[0]
     link = meeting_link(ev)
     ask = confirm.pending() is None  # já há outra pergunta no ar: só avisa, sem perguntar por cima
-    text = offer_text(ev, minutes, link, ask=ask)
+    text, fala, pergunta = offer_text(ev, minutes, link, ask=False), None, None
     if ask:
         end = _end(ev)
-        confirm.offer("skill", {"name": "modo_reuniao", "origin": "autopilot", "message": "",
-                                "args": {"evento": ev.get("title") or "", "link": link,
-                                         "fim": end.strftime("%Y-%m-%dT%H:%M:%S") if end else ""}})
+        fala = offer_text(ev, minutes, link)
+        pergunta = ("skill", {"name": "modo_reuniao", "origin": "autopilot", "message": "",
+                              "args": {"evento": ev.get("title") or "", "link": link,
+                                       "fim": end.strftime("%Y-%m-%dT%H:%M:%S") if end else ""}})
     offered = _prune(state.get("offered") or {}, time.time())
     for e, _ in due:  # vários no mesmo horário: um aviso só
         offered[event_key(e)] = time.time()
     state["offered"] = offered
     save_state(state)
-    await _deliver(text, f"{ev.get('title') or 'Compromisso'} às {(_start(ev) or now):%H:%M}")
+    await _deliver(text, f"{ev.get('title') or 'Compromisso'} às {(_start(ev) or now):%H:%M}", fala, pergunta)
     return 1
 
 

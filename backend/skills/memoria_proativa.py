@@ -118,7 +118,7 @@ def pick(now: Optional[datetime] = None) -> Optional[dict]:
 
 async def check_once(now: Optional[datetime] = None) -> Optional[dict]:
     """Uma rodada: se for hora e houver o que sugerir, oferece (voz + tela) e guarda o "sim" pendente."""
-    from core import confirm, watchers
+    from core import watchers
     from modules import atencao, perfil_vivo
 
     if not await asyncio.to_thread(perfil_vivo.proactive_enabled):
@@ -132,13 +132,16 @@ async def check_once(now: Optional[datetime] = None) -> Optional[dict]:
     sug = await asyncio.to_thread(pick, now)
     if not sug:
         return None
+    # V9.6.3: o "sim" só fica valendo, e a sugestão só conta como feita, se a pergunta foi falada
+    acao = await watchers.deliver_alert(
+        "sugestao", sug["speech"], evento=False, celular=None, extra={"suggestion": f"proativo:{sug['kind']}"},
+        pergunta=("skill", {"name": "criar_lembrete_oferta", "args": sug["args"], "message": "", "origin": "proativo",
+                            "proativo": sug["kind"]}))
+    if acao != "falar":
+        return None
     await asyncio.to_thread(perfil_vivo.mark_suggested, sug["kind"], sug["key"], (now or datetime.now()).timestamp())
     if sug["pending_id"]:
         await asyncio.to_thread(perfil_vivo.set_pending_status, sug["pending_id"], "sugerida")
-    confirm.offer("skill", {"name": "criar_lembrete_oferta", "args": sug["args"], "message": "", "origin": "proativo",
-                            "proativo": sug["kind"]})
-    await watchers.deliver_alert("sugestao", sug["speech"], evento=False, celular=None,
-                                 extra={"suggestion": f"proativo:{sug['kind']}"})
     log.info("Memória proativa: sugeri %s (%s)", sug["kind"], sug["key"])
     return sug
 

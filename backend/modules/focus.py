@@ -52,7 +52,7 @@ class FocusSession:
             "sound_playing": self.sound_playing,
             "tarefa": self.tarefa,
             "distracoes": self.distracoes,
-            "guardados": len(atencao.retidos()),
+            "guardados": sum(r["ctx"] == "foco" for r in atencao.retidos()),
         }
 
 
@@ -66,22 +66,27 @@ def holding() -> bool:
 
 def _pegar_guardados() -> list[dict]:
     """V9.6.3: os avisos segurados, se já dá para contar. Com a central bloqueada, gravando ou em silêncio pedido, eles
-    continuam na fila, e a central de atenção entrega quando o senhor ficar livre. Chame com a fase de foco encerrada."""
+    continuam na fila, e a central de atenção entrega quando o senhor ficar livre. Chame com a fase de foco encerrada.
+    Só os que o foco segurou: os da regra "só no resumo" esperam as 19h. Quem chama conclui a entrega."""
     from modules import access
 
     if access.is_restricted() or atencao.contexto() in {"estudio", "silencio", "fora", "foco"}:
         return []
-    return atencao.pegar_retidos()
+    return atencao.reservar({"foco"})
 
 
-async def _liberar(itens: list[dict]) -> None:
-    """Mostra num cartão só os avisos guardados (antes ia um por um e só o último ficava na tela)."""
+async def _liberar(itens: list[dict]) -> bool:
+    """Mostra num cartão só os avisos guardados (antes ia um por um e só o último ficava na tela). Só saem da fila se
+    alguma tela recebeu; senão, a central de atenção tenta de novo."""
+    mostrou = False
     if _ws_broadcaster and itens:
         try:
-            await _ws_broadcaster({"type": "response", "text": atencao.frase(itens), "local": True,
-                                   "cards": [atencao.cartao(itens, "durante o foco")]})
+            mostrou = await _ws_broadcaster({"type": "response", "text": atencao.frase(itens), "local": True,
+                                             "cards": [atencao.cartao(itens, "durante o foco")]}) != 0
         except Exception:  # noqa: BLE001
             log.exception("Foco: não consegui devolver os avisos guardados à tela")
+    await asyncio.to_thread(atencao.concluir, itens, mostrou)
+    return mostrou
 
 
 def resumo_fim(minutos: int, itens: Optional[list[dict]] = None) -> str:
@@ -122,7 +127,8 @@ async def _run_session() -> None:
         session.phase = "break"
         itens = await asyncio.to_thread(_pegar_guardados)
         resumo = resumo_fim(session.focus_duration // 60, itens)
-        await _liberar(itens)
+        if itens and not await _liberar(itens):
+            resumo = resumo_fim(session.focus_duration // 60)  # não diz que guardou o que ainda vai entregar
         session.end_time = time.monotonic() + session.break_duration
         if _ws_broadcaster:
             await _ws_broadcaster({"type": "focus_status", **session.status()})
@@ -176,12 +182,15 @@ def stop_focus() -> str:
     if not was_running:
         return "O som do modo foco já está desligado."
     itens = _pegar_guardados()  # V9.6.3: ao parar antes, os avisos guardados não se perdem
+    fala = atencao.frase(itens)
     if itens:
         try:
-            asyncio.get_running_loop().create_task(_liberar(itens))
+            asyncio.get_running_loop()
+            asyncio.create_task(_liberar(itens))
         except RuntimeError:
+            atencao.concluir(itens)
             log.info("Foco: sem laço para mostrar os avisos; eles saem na fala")
-    return f"Modo Foco cancelado e som desligado. {atencao.frase(itens)}".strip()
+    return f"Modo Foco cancelado e som desligado. {fala}".strip()
 
 
 async def handle_voice(message: str, norm: str, words: int, name: str) -> Optional[str]:

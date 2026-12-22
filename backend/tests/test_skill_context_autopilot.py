@@ -25,8 +25,10 @@ def ev(title, start, **kw):
 def pilot(real_skills, monkeypatch):
     delivered, opened = [], []
 
-    async def fake_deliver(text, phone):
-        delivered.append(text)
+    async def fake_deliver(text, phone, fala=None, pergunta=None):
+        if pergunta:
+            confirm.offer(*pergunta)  # V9.6.3: quem oferece é a entrega, quando a pergunta é falada
+        delivered.append(fala or text)
 
     async def fake_open(url):
         opened.append(url)

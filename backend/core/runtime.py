@@ -129,14 +129,16 @@ class ConnectionManager:
         order = {"pc": 0, "app": 1, "browser": 2}
         return sorted(seen.values(), key=lambda d: (order.get(d["kind"], 9), d["since"]))
 
-    async def broadcast(self, event: dict) -> None:
+    async def broadcast(self, event: dict) -> int:
+        """Envia a todas as telas. Devolve quantas receberam (V9.6.3: o resumo só sai da fila se alguém recebeu)."""
         note_island(event)  # V8.0: a ilha do JARVIS.exe mostra o estado e a última resposta
         targets = list(self.connections)
         if len(targets) == 1:
-            await self._send(targets[0], event)
-        elif targets:
+            return int(await self._send(targets[0], event))
+        if targets:
             # V8.11: todos ao mesmo tempo. Antes um por vez: um celular lento no Wi-Fi atrasava a tela do PC.
-            await asyncio.gather(*(self._send(ws, event) for ws in targets))
+            return sum(await asyncio.gather(*(self._send(ws, event) for ws in targets)))
+        return 0
 
     async def _send(self, ws: WebSocket, event: dict) -> bool:
         """V8.11: envia com prazo. Conexão morta ou travada sai da lista (o aparelho reconecta sozinho)."""

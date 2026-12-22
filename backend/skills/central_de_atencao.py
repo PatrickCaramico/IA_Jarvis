@@ -34,9 +34,11 @@ _SEM_AVISO = "Não sei de qual aviso o senhor fala. Diga o tipo, por exemplo: av
     examples=["o que você segurou para mim?"],
 )
 def atencao_segurados(ctx: SkillContext) -> SkillResult:
-    itens = atencao.pegar_retidos()
+    itens = atencao.reservar()
     if itens:
-        return SkillResult(speech=atencao.frase(itens, "Segurei"), cards=[atencao.cartao(itens)])
+        r = SkillResult(speech=atencao.frase(itens, "Segurei"), cards=[atencao.cartao(itens)])
+        atencao.concluir(itens)
+        return r
     antes = atencao.entregues_recentes()
     if antes:
         return SkillResult(speech=f"Nada segurado agora, senhor. O último resumo, com {len(antes)} "
@@ -90,6 +92,13 @@ def _parse_regra(norm: str, _original: str) -> Optional[dict]:
     return None
 
 
+def _excecoes(cat: str) -> str:
+    onde = atencao.sem_voz_mesmo_com_sempre(cat)
+    lista = ", ".join(onde[:-1]) + f" e {onde[-1]}"
+    dica = " Para falar também à noite, diga: pode me acordar em emergência." if "à noite" in onde else ""
+    return f"Só {lista}, mostro sem voz.{dica}"
+
+
 @skill(
     name="atencao_regra",
     title="mudar a regra de um tipo de aviso",
@@ -114,7 +123,7 @@ def atencao_regra(ctx: SkillContext, regra: str, categoria: str = "") -> SkillRe
         return SkillResult(ok=False, speech=str(exc))
     nome = atencao.info(categoria).rotulo
     return SkillResult(speech={
-        "sempre": f"Certo, senhor. {nome[:1].upper()}{nome[1:]}: sempre interrompo, até no foco e na gravação.",
+        "sempre": f"Certo, senhor. {nome[:1].upper()}{nome[1:]}: sempre interrompo, até no foco e na gravação. {_excecoes(categoria)}",
         "resumo": f"Certo, senhor. {nome[:1].upper()}{nome[1:]}: só no resumo.",
         "descartar": f"Certo, senhor. Não aviso mais de {nome}. Para voltar: avisos de {nome} ao normal.",
         "normal": f"Certo, senhor. {nome[:1].upper()}{nome[1:]}: voltei à regra normal."}[regra].replace(
@@ -158,6 +167,12 @@ def _parse_silencio(norm: str, _original: str) -> Optional[dict]:
     return {"minutos": 0} if _FIM_SILENCIO.match(norm.strip()) else None
 
 
+def _e_sempre() -> str:
+    """O que passa além do crítico, porque o senhor mandou "sempre me interrompe"."""
+    nomes = atencao.rotulos_sempre()
+    return f" ou da sua regra de sempre interromper ({', '.join(nomes)})" if nomes else ""
+
+
 @skill(
     name="atencao_silencio",
     title="silêncio por um tempo",
@@ -175,7 +190,7 @@ def atencao_silencio(ctx: SkillContext, minutos: int) -> SkillResult:
     minutos = min(minutos, 24 * 60)
     atencao.silenciar(minutos * 60)
     ate = datetime.fromtimestamp(time.time() + minutos * 60).strftime("%H:%M")
-    return SkillResult(speech=f"Silêncio até {ate}, senhor. Só o que for crítico interrompe; o resto conto no fim.")
+    return SkillResult(speech=f"Silêncio até {ate}, senhor. Só o que for crítico{_e_sempre()} interrompe; o resto conto no fim.")
 
 
 @skill(
@@ -193,7 +208,7 @@ def atencao_silencio(ctx: SkillContext, minutos: int) -> SkillResult:
 )
 def atencao_emergencia_noite(ctx: SkillContext, ligar: bool) -> SkillResult:
     atencao.permitir_emergencia_noite(ligar)
-    return SkillResult(speech="Certo, senhor. À noite, só um aviso crítico fala em voz alta." if ligar else
+    return SkillResult(speech=f"Certo, senhor. À noite, só um aviso crítico{_e_sempre()} fala em voz alta." if ligar else
                        "Certo, senhor. À noite não falo aviso nenhum, só mostro. Timer e lembrete que o senhor marcar continuam tocando.")
 
 
@@ -220,13 +235,23 @@ async def entregar_resumo(cabeca: str = "Senhor, segurei") -> bool:
 
     if access.is_restricted():
         return False
-    itens = await asyncio.to_thread(atencao.pegar_retidos)
+    itens = await asyncio.to_thread(lambda: atencao.reservar(itens=atencao.prontos()))
     if not itens:
         return False
-    fala = atencao.frase(itens, cabeca)
-    await runtime.manager.broadcast({"type": "response", "text": fala, "local": True, "cards": [atencao.cartao(itens)]})
-    runtime.track(speech.say_quietly(fala))
-    return True
+    entregue = False
+    try:
+        fala = atencao.frase(itens, cabeca)
+        entregue = await runtime.manager.broadcast({"type": "response", "text": fala, "local": True,
+                                                    "cards": [atencao.cartao(itens)]}) != 0
+        if entregue:
+            runtime.track(speech.say_quietly(fala))
+        elif len(itens) <= 3:  # nenhuma tela aberta: a voz sozinha só dá conta quando cabe tudo na fala
+            entregue = await speech.say_quietly(fala) is not False
+    except Exception:  # noqa: BLE001 - os avisos continuam na fila e a próxima rodada tenta de novo
+        log.exception("Central de atenção: não consegui entregar o resumo")
+    finally:
+        await asyncio.to_thread(atencao.concluir, itens, entregue)
+    return entregue
 
 
 def _ultima_conversa() -> float:
@@ -242,7 +267,6 @@ def _ultima_conversa() -> float:
 async def rodada() -> None:
     from core import confirm, session, watchers
     from modules import access
-    from skills.tempo_de_tela import idle_seconds
 
     if access.is_restricted() or session.busy or getattr(session, "speaking", 0):
         return
@@ -250,16 +274,17 @@ async def rodada() -> None:
         await entregar_resumo()
         return
     ultima = await asyncio.to_thread(_ultima_conversa)
-    await asyncio.to_thread(atencao.observar_reacoes, ultima, await asyncio.to_thread(idle_seconds) < 300)
+    await asyncio.to_thread(atencao.observar_reacoes, ultima)
     if confirm.pending():
         return
     cat = await asyncio.to_thread(atencao.sugestao_rebaixar)
     if cat and await asyncio.to_thread(atencao.pode_oferecer, "sugestao"):
-        await asyncio.to_thread(atencao.marcar_sugerida, cat)
-        confirm.offer("skill", {"name": "atencao_regra", "args": {"regra": "resumo", "categoria": cat}, "message": "",
-                                "origin": "atencao"})
-        await watchers.deliver_alert("sugestao", f"Senhor, os últimos avisos de {atencao.info(cat).rotulo} passaram sem resposta. "
-                                     "Quer que eles venham só no resumo? Diga sim.", celular=None)
+        acao = await watchers.deliver_alert("sugestao", f"Senhor, os últimos avisos de {atencao.info(cat).rotulo} passaram sem resposta. "
+                                     "Quer que eles venham só no resumo? Diga sim.", celular=None, pergunta=("skill", {
+                                         "name": "atencao_regra", "args": {"regra": "resumo", "categoria": cat}, "message": "",
+                                         "origin": "atencao"}))
+        if acao == "falar":
+            await asyncio.to_thread(atencao.marcar_sugerida, cat)
 
 
 @service("central_de_atencao")

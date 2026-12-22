@@ -109,12 +109,15 @@ def test_servico_um_aviso_por_noite(monkeypatch):
     from core import watchers
     from skills import tempo_de_tela
 
-    agora = datetime.now()
-    alvo_dt = agora.replace(second=0, microsecond=0)
+    class Relogio(datetime):  # hora fixa: com a do PC, o teste falhava do minuto 50 ao 59 de cada hora
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 19, 22, 35, 20)
+
+    monkeypatch.setattr(sono, "datetime", Relogio)
     safe_io.write_json(sono._PATH, {"lembrete": True})
     monkeypatch.setattr(sono, "acordar_em", lambda a, p: ("07:00", "teste"))
-    monkeypatch.setattr(sono, "horario_alvo", lambda a, h: (alvo_dt.replace(minute=(alvo_dt.minute + 10) % 60)
-                                                           if alvo_dt.minute < 50 else alvo_dt).strftime("%H:%M"))
+    monkeypatch.setattr(sono, "horario_alvo", lambda a, h: "22:45")
     monkeypatch.setattr(tempo_de_tela, "idle_seconds", lambda: 0.0)
     falas = []
 

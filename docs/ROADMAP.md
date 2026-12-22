@@ -18,6 +18,7 @@ Definido por Patrick em 17 de dezembro de 2026.
    desfazer de verdade (`modules/acoes.py`, `skills/historico.py`, aba 🕘 HISTÓRICO). **Recurso 2 feito (22/12):** memória
    única com fonte, validade, privacidade e correção (`modules/perfil_vivo.py`, `skills/memoria_controle.py`). **Recurso 3
    feito (22/12):** central de atenção (`modules/atencao.py`, `skills/central_de_atencao.py`).
+   Revisão de 22/12: 13 ajustes nos recursos 2 e 3 (`test_memoria_ajustes_963.py`, `test_atencao_ajustes_963.py`).
    **Segundo cérebro feito (V9.6.3, 22/12), pela proposta aceita:** `modules/anotacoes.py` e `skills/segundo_cerebro.py`
    (notas por assunto e ligadas, "o que eu sei sobre X", resumo pela IA, aba 🧩 CÉREBRO).
    **Guardião do PC/dados feito (V9.6.3, 20/12), pela proposta aceita:** `skills/guardiao_dados.py` (backup diário sem

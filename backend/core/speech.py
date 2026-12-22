@@ -155,15 +155,28 @@ async def speak_after(first: asyncio.Task, rest: str) -> None:
     await runtime.manager.broadcast({"type": "state", "state": "idle"})
 
 
-async def say_quietly(text: str, forcar: bool = False) -> None:
+async def say_quietly(text: str, forcar: bool = False) -> bool:
     """Fala sem mexer em estados da tela (avisos, erros). forcar (V9.6.3): só para o aviso que o senhor marcou como
-    "sempre me interrompe" durante a gravação, quando o silêncio é do próprio modo estúdio."""
+    "sempre me interrompe" durante a gravação, quando o silêncio é do próprio modo estúdio. Devolve se falou."""
     if prefs.is_silent_mode() and not forcar:
-        return
+        return False
     try:
         await generate_and_play_speech(text)
+        return True
     except Exception:  # noqa: BLE001
         log.exception("Falha ao falar aviso")
+        return False
+
+
+VOZ_FALHOU = "a voz não saiu, então ficou só na tela"
+
+
+async def dizer_aviso(rid: str, text: str, forcar: bool = False) -> bool:
+    """V9.6.3: fala um aviso; se a voz não sair, o registro da central de atenção não diz que falou."""
+    falou = await (say_quietly(text, forcar=True) if forcar else say_quietly(text)) is not False
+    if not falou:
+        await asyncio.to_thread(atencao.corrigir_registro, rid, "tela", VOZ_FALHOU)
+    return falou
 
 
 LOCKED_ALERT = (
@@ -182,7 +195,7 @@ async def announce(text: str, kind: str = "lembrete") -> None:
     d = await asyncio.to_thread(atencao.receber, kind, text)
     if d["acao"] in {"repetido", "descartar"}:
         return
-    if d["acao"] != "resumo" or d["ctx"] == "fora":
+    if d["acao"] != "resumo" or (d["ctx"] == "fora" and d["regra"] != "resumo"):
         runtime.notify("reminder", "Lembrete do JARVIS", text)
     if d["acao"] == "resumo":
         return
@@ -193,7 +206,7 @@ async def announce(text: str, kind: str = "lembrete") -> None:
         return
     # V6.7.1: os celulares com a central aberta também falam (o timer pedido na cozinha toca lá)
     await runtime.manager.broadcast({"type": "speak_everywhere", "text": text})
-    await (say_quietly(text, forcar=True) if d["forcar"] else say_quietly(text))
+    await dizer_aviso(d["id"], text, d["forcar"])
 
 
 async def announce_focus(text: str) -> None:
