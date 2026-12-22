@@ -209,7 +209,7 @@ def _lock_windows() -> None:
 
 
 async def _on_action(action: str, look: dict) -> None:
-    from core import runtime, speech
+    from core import runtime, speech, watchers
     from modules import access, lock_log
 
     p = _prefs()
@@ -222,8 +222,9 @@ async def _on_action(action: str, look: dict) -> None:
         text = f"Uma pessoa que não reconheço apareceu na frente do PC às {hhmm}, com a central bloqueada."
         add_event("intruso", text, photo)
         runtime.notify("security", "🚨 Pessoa não reconhecida", text + (" Toque para ver a foto." if photo else ""), photo=photo)
-        await runtime.manager.broadcast({"type": "alert", "text": "Pessoa não reconhecida na frente do PC. O dono foi avisado."})
-        runtime.track(speech.say_quietly("Não reconheço quem está aí. O acesso continua bloqueado e o dono foi avisado."))
+        await watchers.deliver_alert("vigia", "Pessoa não reconhecida na frente do PC. O dono foi avisado.", evento=False,
+                                     publico=True, celular=None,
+                                     fala="Não reconheço quem está aí. O acesso continua bloqueado e o dono foi avisado.")
     elif action == "estranho":
         access.lock("camera")
         lock_log.add("camera", "lock")
@@ -308,7 +309,7 @@ def new_drives(before: dict, now: dict) -> list[str]:
 
 @service("vigia_usb")
 async def usb_loop() -> None:
-    from core import runtime
+    from core import watchers
 
     known: Optional[dict] = None
     while True:
@@ -325,8 +326,8 @@ async def usb_loop() -> None:
             for desc in new_drives(known, current):
                 text = f"Pendrive ou HD externo ligado no PC às {datetime.now().strftime('%H:%M')}: {desc}."
                 add_event("usb", text)
-                runtime.notify("security", "🔌 Pendrive ligado", text)
-                await runtime.manager.broadcast({"type": "alert", "text": text})
+                await watchers.deliver_alert("pendrive", text, evento=False, publico=True,
+                                             celular=("security", "🔌 Pendrive ligado", ""))
         known = current
 
 

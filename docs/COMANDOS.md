@@ -405,6 +405,33 @@ DESFAZER na última ação desfazível). Rotas `GET /api/acoes`, `POST /api/acoe
 Ação externa (`nivel="externa"`: WhatsApp, Google Agenda) e sem volta (`nivel="irreversivel"`: fechar programa) só
 existem como CRITICAL, isto é, nunca rodam sem o "sim"; a sem volta avisa "Isso não tem volta." antes.
 
+### Central de atenção (V9.6.3, camada de confiança, skill `central_de_atencao`)
+
+Todo aviso automático passa por uma fila só (`core/watchers.deliver_alert` + `modules/atencao.py`), que decide pela urgência
+da categoria, pelo que o senhor está fazendo e pelas suas regras:
+
+| Contexto | Aviso comum | Aviso crítico (remédio, segurança, PC sobrecarregado) | Timer e lembrete |
+| --- | --- | --- | --- |
+| Livre | fala (os seguidos saem numa fala só; baixa urgência só na tela) | fala | fala |
+| Modo Foco / silêncio pedido | resumo no fim | fala | fala |
+| Modo Estúdio | resumo no checklist do fim | tela e celular, sem voz | tela, sem voz |
+| Jogo ou vídeo em tela cheia | tela, sem voz | tela, sem voz | fala (compromisso também) |
+| Noite (22h às 7h) | tela, sem voz | tela, sem voz (fala se o senhor permitir) | fala |
+| Fora de casa | celular e resumo | tela e celular | tela e celular |
+
+| Exemplo | O que faz |
+| --- | --- |
+| "O que você segurou para mim?" (`atencao_segurados`) | Conta e mostra o que ficou guardado. |
+| "Por que você me avisou isso agora?" (`atencao_porque`) | O motivo registrado do último aviso. |
+| "Isso é urgente, sempre me interrompe" / "esse tipo de aviso só no resumo" / "avisos de contas só no resumo" / "não me avisa mais de avisos de despensa" / "volta os avisos de contas ao normal" (`atencao_regra`) | Regra sua, que vence qualquer sugestão. O crítico nunca é ignorado. O resumo por regra sai às 19h. |
+| "Quais são as regras dos avisos?" (`atencao_regras`) | Lista as regras. |
+| "Silêncio por 1 hora, só emergência" / "acabou o silêncio" (`atencao_silencio`) | Segura tudo que não é crítico. |
+| "Pode me acordar em emergência" / "não me acorda nem em emergência" (`atencao_emergencia_noite`) | Permissão para o crítico falar à noite (começa desligada). |
+| "Saí de casa" / "cheguei" (`atencao_fora`) | Avisos no celular e no resumo da volta. "Tô saindo" também marca. |
+
+Se os últimos 5 avisos de um tipo passarem sem resposta, com o senhor no PC, ele pergunta (uma vez por mês) se quer só no
+resumo. Sem o "sim", nada muda.
+
 ### Memória com fonte e controle (V9.6.3, camada de confiança, skill `memoria_controle`)
 
 Uma memória só: o "lembre que ...", o que o senhor conta de si, as missões e o aprendizado sozinho ficam no perfil vivo

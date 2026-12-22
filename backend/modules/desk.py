@@ -612,7 +612,7 @@ async def habits_loop(interval: float = 60) -> None:
                 sent = {k for k in sent if k.startswith(now.strftime("%Y-%m-%d"))}
                 sent.add(key)
                 for text in habit_reminders(now):
-                    await speech.announce(text)
+                    await speech.announce(text, "habito")
         except Exception:  # noqa: BLE001
             log.exception("Lembretes dos hábitos falharam")
         await asyncio.sleep(interval - (time.time() % interval))

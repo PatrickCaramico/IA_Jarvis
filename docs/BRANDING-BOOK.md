@@ -780,6 +780,9 @@ Nada pessoal: a tela continua bloqueada.
   linha: ícone de resultado (✓ verde, ✕ vermelho, ◐ amarelo), título, "hoje 14:05 · ação · pedido seu" e a frase
   entre aspas. Só a última ação desfazível tem o botão DESFAZER; a desfeita fica apagada (opacidade 0,55). A fala
   nunca diz que deu certo o que falhou, e a pergunta das ações sem volta traz "Isso não tem volta." antes do "Diga sim".
+- **Central de atenção (V9.6.3):** interromper é exceção. Foco, gravação e silêncio pedido seguram o que não é crítico, e
+  tudo sai num cartão "AVISOS QUE EU SEGUREI" (hora, tipo, quantas vezes, "(já passou)" no que venceu) com até 3 avisos
+  falados. Avisos seguidos viram uma fala só. "Por que avisei" sempre tem resposta, com o motivo registrado.
 - **Memória com fonte (V9.6.3):** em "O que eu sei de você", a linha pequena de cada memória diz de onde veio, a
   validade e 🔒 quando é privada; a vencida fica em âmbar com o botão "✓ AINDA VALE". A fala nunca inventa a fonte
   ("Não sei de onde isso veio.") nem afirma o que venceu ("Isso ainda vale, senhor?"). Cartões "DE ONDE EU SEI" e

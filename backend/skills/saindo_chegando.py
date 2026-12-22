@@ -157,7 +157,7 @@ def _parse_saindo(norm: str, _original: str = "") -> Optional[dict]:
     examples=["tô saindo", "estou saindo de casa", "vou sair"],
 )
 async def saindo_de_casa(ctx: SkillContext) -> SkillResult:
-    from modules import protocols
+    from modules import atencao, protocols
 
     itens = checklist()
     chuva = await _seguro(asyncio.to_thread(_chuva_hoje), "chuva")
@@ -171,6 +171,7 @@ async def saindo_de_casa(ctx: SkillContext) -> SkillResult:
     data = _load()
     data.update({"saiu_em": time.time(), "musica": snap or None})
     await asyncio.to_thread(_save, data)
+    await asyncio.to_thread(atencao.marcar_fora, True)  # V9.6.3: os avisos vão para o celular e para o resumo
 
     falas = []
     if itens:
@@ -226,8 +227,10 @@ _CHEGUEI = re.compile(
     examples=["cheguei", "cheguei em casa", "voltei", "tô em casa"],
 )
 def cheguei_em_casa(ctx: SkillContext) -> SkillResult:
+    from modules import atencao
     from skills import o_que_perdi
 
+    atencao.marcar_fora(False)  # V9.6.3: a central de atenção entrega em seguida o que segurou
     data = _load()
     now = time.time()
     saiu = data.get("saiu_em")

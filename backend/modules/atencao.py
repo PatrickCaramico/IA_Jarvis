@@ -1,0 +1,470 @@
+"""Central de atenção (V9.6.3, camada de confiança, recurso 3): decide se um aviso interrompe agora, aparece sem som,
+espera o resumo ou é ignorado.
+
+Antes, 14 avisos passavam por watchers.deliver_alert e outros 9 lugares mostravam e falavam por conta própria: o Modo
+Foco segurava uns e não outros. Agora todo aviso automático passa por aqui, e `decidir` é a única regra:
+urgência da categoria + contexto (estúdio, silêncio pedido, foco, fora de casa, jogo, noite, livre) + regra do senhor.
+
+Garantias:
+- a regra manual vence sempre; a sugestão automática só vira regra depois do "sim";
+- só some o que o senhor mandou ignorar (e nunca um aviso crítico); mesmo assim fica no registro;
+- o que foi segurado vai para o disco e sai no resumo, inclusive depois de reiniciar; o que venceu sai marcado;
+- toda decisão guarda o motivo ("por que você me avisou isso agora?").
+
+Dois arquivos: as regras (atencao.json, que o "desfaz" cobre) e a fila (atencao_fila.json, que muda sozinha).
+"""
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Optional
+
+from config import settings
+from core import safe_io
+
+log = logging.getLogger("jarvis.atencao")
+
+_PATH = settings.DATA_DIR / "atencao.json"
+_FILA_PATH = settings.DATA_DIR / "atencao_fila.json"
+_lock = threading.RLock()
+
+REPETIDO_S = 600  # o mesmo aviso nesse prazo é agrupado com o anterior
+REPETIDO_CRITICO_S = 60
+MAX_REGISTRO, MAX_RETIDOS, MAX_ENTREGUES = 200, 500, 60
+HORA_RESUMO = 19  # o que tem regra "só no resumo" sai nesta hora, se ninguém perguntar antes
+REACAO_S = 300
+FORA_MAX_S = 16 * 3600
+IGNORADOS_PARA_SUGERIR, SUGERIR_DE_NOVO_S = 5, 30 * 86400
+
+
+@dataclass(frozen=True)
+class Categoria:
+    rotulo: str
+    urgencia: str = "normal"  # critica | alta | normal | baixa
+    validade_h: float = 24  # depois disso, no resumo, sai como "já passou"
+    marcado: bool = False  # foi o senhor quem marcou a hora (timer, hábito) ou ligou o modo: vale à noite
+    palavras: str = ""  # como o senhor chama a categoria (regex sobre a frase normalizada)
+
+
+CATEGORIAS: dict[str, Categoria] = {
+    "lembrete": Categoria("timers e lembretes", "critica", 12, True, r"timers?|lembretes?|alarmes?"),
+    "remedio": Categoria("remédios", "critica", 6, False, r"remedios?"),
+    "vigia": Categoria("segurança", "critica", 48, False, r"seguranca|vigia|camera"),
+    "cpu_high": Categoria("PC sobrecarregado", "critica", 1, False, r"processador|pc\s+sobrecarregado|sobrecarga"),
+    "foco": Categoria("toques do Modo Foco", "critica", 1, True, r"toques?\s+do\s+foco|modo\s+foco"),
+    "compromisso": Categoria("compromissos", "alta", 1, False, r"compromissos?|reunioes|reuniao|agenda"),
+    "mundo": Categoria("chuva forte e alertas da região", "alta", 3, False, r"alertas?\s+da\s+regiao|temporal|terremotos?"),
+    "conta": Categoria("contas", "alta", 48, False, r"contas?"),
+    "financas": Categoria("finanças", "alta", 48, False, r"financas|financeiros?|orcamento"),
+    "missao": Categoria("missões", "alta", 48, True, r"missao|missoes"),
+    "guardiao": Categoria("backup e disco", "alta", 72, False, r"backups?|discos?"),
+    "aniversario": Categoria("aniversários", "normal", 24, False, r"aniversarios?"),
+    "assinatura": Categoria("assinaturas", "normal", 72, False, r"assinaturas?"),
+    "despensa": Categoria("despensa", "normal", 48, False, r"despensa|validades?"),
+    "entrega": Categoria("entregas", "normal", 72, False, r"entregas?|encomendas?"),
+    "habito": Categoria("hábitos", "normal", 6, True, r"habitos?"),
+    "agua": Categoria("água", "normal", 2, False, r"agua|hidratacao"),
+    "water_behind": Categoria("água", "normal", 2, False),
+    "pausa": Categoria("pausas de tela", "normal", 1, False, r"pausas?"),
+    "sono": Categoria("sono", "normal", 3, False, r"sono|dormir"),
+    "rain_tomorrow": Categoria("chuva", "normal", 24, False, r"chuva|clima|tempo"),
+    "match_soon": Categoria("jogos do time", "normal", 2, False),
+    "torcedor": Categoria("jogos do time", "normal", 3, True, r"jogos?|futebol|palmeiras|gols?"),
+    "modo_fa": Categoria("Modo Fã", "normal", 24, False, r"modo\s+fa|filmes?"),
+    "sugestao": Categoria("sugestões", "normal", 1, False, r"sugestao|sugestoes"),
+    "notificacao": Categoria("notificações do Windows", "normal", 12, False, r"notificacao|notificacoes"),
+    "retrospectiva": Categoria("retrospectiva da semana", "normal", 48, False, r"retrospectiva"),
+    "pc": Categoria("memória do PC", "baixa", 6, False, r"memoria\s+do\s+pc"),
+    "saude": Categoria("saúde do JARVIS", "baixa", 72, False, r"saude\s+do\s+jarvis"),
+    "pendrive": Categoria("pendrive", "baixa", 12, False, r"pendrives?"),
+}
+PADRAO = Categoria("avisos que o senhor pediu", "normal", 24, False)  # vigias do "me avisa quando"
+CONTEXTOS = {"estudio": "o senhor está gravando", "silencio": "o senhor pediu silêncio", "foco": "o Modo Foco está ligado",
+             "fora": "o senhor está fora de casa", "jogo": "tem um programa em tela cheia", "noite": "é horário de silêncio",
+             "livre": "o senhor está livre"}
+SEM_REPETIDO = {"lembrete", "torcedor", "foco", "missao", "habito"}  # dois timers iguais são dois avisos
+NO_JOGO_FALA = {"lembrete", "compromisso"}
+
+
+def info(cat: str) -> Categoria:
+    return CATEGORIAS.get(cat, PADRAO)
+
+
+def categoria_por_nome(norm: str) -> Optional[str]:
+    for cat, c in CATEGORIAS.items():
+        if c.palavras and re.search(rf"\b(?:{c.palavras})\b", norm):
+            return cat
+    return None
+
+
+# ------------------------------------------------------------------ a regra (pura)
+def decidir(cat: str, ctx: str, regra: str = "", noite: bool = False, emergencia: bool = False) -> tuple[str, str]:
+    """(falar | tela | resumo | descartar, motivo). Sem ler nada de fora: tudo chega por parâmetro."""
+    c = info(cat)
+    critica, sempre = c.urgencia == "critica", regra == "sempre"
+    porque = f"a sua regra manda sempre interromper com {c.rotulo}" if sempre else f"{c.rotulo} é aviso crítico"
+    onde = CONTEXTOS[ctx]
+    if regra == "descartar" and not critica:
+        return "descartar", f"o senhor mandou ignorar {c.rotulo}"
+    if regra == "resumo":
+        return "resumo", f"a sua regra deixa {c.rotulo} só para o resumo"
+    if ctx == "estudio":
+        if sempre:
+            acao, motivo = "falar", f"{onde}, mas {porque}"
+        elif critica:
+            acao, motivo = "tela", f"{onde}, então mostrei sem voz; {porque}"
+        else:
+            return "resumo", f"{onde}"
+    elif ctx in {"foco", "silencio"}:
+        if not (critica or sempre):
+            return "resumo", onde
+        acao, motivo = "falar", f"{onde}, mas {porque}"
+    elif ctx == "fora":
+        if not (critica or sempre):
+            return "resumo", onde
+        acao, motivo = "tela", f"{onde}: mandei para o celular, porque {porque}"
+    elif ctx == "jogo":
+        if sempre or cat in NO_JOGO_FALA:
+            acao, motivo = "falar", f"{onde}, mas {porque if sempre or critica else c.rotulo + ' tem hora marcada'}"
+        else:
+            acao, motivo = "tela", f"{onde}, então mostrei sem voz"
+    elif c.urgencia == "baixa" and not sempre:
+        acao, motivo = "tela", f"{c.rotulo} é aviso de baixa urgência, então mostrei sem voz"
+    else:
+        acao, motivo = "falar", porque if critica or sempre else f"{onde} e o aviso é de {c.rotulo}"
+    if acao == "falar" and (noite or ctx == "noite") and not c.marcado and not (emergencia and (critica or sempre)):
+        return "tela", "é horário de silêncio, então mostrei sem voz"
+    return acao, motivo
+
+
+# ------------------------------------------------------------------ dados
+def _ler(path) -> dict[str, Any]:
+    try:
+        data = safe_io.read_json(path)
+    except FileNotFoundError:
+        return {}
+    except ValueError:
+        log.exception("Central de atenção: arquivo ilegível (%s); a cópia ficou guardada", path.name)
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _regras() -> dict[str, Any]:
+    data = _ler(_PATH)
+    if not isinstance(data.get("regras"), dict):
+        data["regras"] = {}
+    return data
+
+
+def _fila() -> dict[str, Any]:
+    data = _ler(_FILA_PATH)
+    for k in ("registro", "retidos", "entregues"):
+        data[k] = list(data[k]) if isinstance(data.get(k), list) else []
+    return data
+
+
+def _save_fila(data: dict[str, Any]) -> None:
+    data["registro"] = data["registro"][-MAX_REGISTRO:]
+    data["entregues"] = data["entregues"][-MAX_ENTREGUES:]
+    if len(data["retidos"]) > MAX_RETIDOS:
+        log.warning("Central de atenção: fila cheia, %d avisos antigos saíram", len(data["retidos"]) - MAX_RETIDOS)
+        data["retidos"] = data["retidos"][-MAX_RETIDOS:]
+    safe_io.write_json(_FILA_PATH, data)
+
+
+def regra_de(cat: str) -> str:
+    return _regras()["regras"].get(cat, "")
+
+
+def regras() -> dict[str, str]:
+    return dict(_regras()["regras"])
+
+
+def definir_regra(cat: str, regra: str) -> None:
+    """regra: sempre | resumo | descartar | "" (volta ao normal). ValueError quando não pode."""
+    c = info(cat)
+    if regra not in {"", "sempre", "resumo", "descartar"}:
+        raise ValueError("Regra desconhecida.")
+    if regra == "descartar" and c.urgencia == "critica":
+        raise ValueError(f"Avisos de {c.rotulo} são críticos, senhor: esses eu não ignoro.")
+    if regra == "resumo" and cat in {"lembrete", "foco"}:
+        raise ValueError(f"{c.rotulo[:1].upper()}{c.rotulo[1:]} têm hora certa, senhor: no resumo chegariam atrasados.")
+    iguais = [k for k, x in CATEGORIAS.items() if x.rotulo == c.rotulo] or [cat]  # água e jogos têm duas origens
+    with _lock:
+        data = _regras()
+        for k in iguais:
+            data["regras"].pop(k, None)
+            if regra:
+                data["regras"][k] = regra
+        safe_io.write_json(_PATH, data)
+
+
+def _ajuste(chave: str, valor: Any) -> None:
+    with _lock:
+        data = _regras()
+        data[chave] = valor
+        safe_io.write_json(_PATH, data)
+
+
+def silenciar(segundos: float) -> None:
+    _ajuste("silencio_ate", time.time() + segundos if segundos > 0 else 0)
+
+
+def silencio_restante() -> float:
+    return max(0.0, float(_regras().get("silencio_ate") or 0) - time.time())
+
+
+def marcar_fora(fora: bool) -> None:
+    if fora or _regras().get("fora"):
+        _ajuste("fora", time.time() if fora else 0)
+
+
+def permitir_emergencia_noite(ligar: bool) -> None:
+    _ajuste("emergencia_noite", bool(ligar))
+
+
+# ------------------------------------------------------------------ contexto
+def _gravando() -> bool:
+    try:
+        from skills import estudio
+
+        return bool(estudio._load().get("ativo"))  # noqa: SLF001
+    except Exception:  # noqa: BLE001
+        log.exception("Central de atenção: não consegui ler o modo estúdio")
+        return False
+
+
+def _em_tela_cheia() -> bool:
+    """Jogo ou vídeo em tela cheia (a própria central em tela cheia não conta)."""
+    try:
+        from modules import auto_update
+        from skills import foco
+
+        if not auto_update.fullscreen_app():
+            return False
+        exe, titulo = foco.janela_frente()
+        return "jarvis" not in f"{exe} {titulo}".lower()
+    except Exception:  # noqa: BLE001
+        log.exception("Central de atenção: não consegui ver a janela da frente")
+        return False
+
+
+def _agora_sp() -> datetime:
+    from modules import triggers
+
+    return datetime.now(triggers.SP_TZ)
+
+
+def _noite() -> bool:
+    from modules import triggers
+
+    return triggers.is_quiet(_agora_sp())
+
+
+def contexto() -> str:
+    from modules import focus
+
+    if _gravando():
+        return "estudio"
+    if silencio_restante():
+        return "silencio"
+    if focus.holding():
+        return "foco"
+    if time.time() - float(_regras().get("fora") or 0) < FORA_MAX_S:  # esqueceu de dizer "cheguei": passa sozinho
+        return "fora"
+    if _em_tela_cheia():
+        return "jogo"
+    return "noite" if _noite() else "livre"
+
+
+def _decidir_agora(cat: str) -> tuple[str, str, str, bool]:
+    """(ação, motivo, contexto, falar mesmo com o silêncio do estúdio)."""
+    from modules import prefs
+
+    ctx, regra = contexto(), regra_de(cat)
+    acao, motivo = decidir(cat, ctx, regra, _noite(), bool(_regras().get("emergencia_noite")))
+    forcar = False
+    if acao == "falar" and prefs.is_silent_mode():
+        from skills import estudio
+
+        # no estúdio, o modo silencioso é do próprio estúdio: só a regra "sempre me interrompe" fala por cima dele
+        forcar = ctx == "estudio" and regra == "sempre" and not estudio._load().get("silencio_antes")  # noqa: SLF001
+        if not forcar:
+            acao, motivo = "tela", "o modo silencioso está ligado, então mostrei sem voz"
+    return acao, motivo, ctx, forcar
+
+
+def pode_falar(cat: str) -> bool:
+    return _decidir_agora(cat)[0] == "falar"
+
+
+def pode_oferecer(cat: str) -> bool:
+    """Hora de fazer uma pergunta que espera "sim"? Segurada, a pergunta chegaria sem o "sim" valer mais."""
+    return _decidir_agora(cat)[0] in {"falar", "tela"} and contexto() == "livre"
+
+
+# ------------------------------------------------------------------ entrada de um aviso
+def _chave(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+def _reter(data: dict, cat: str, text: str, ctx: str, agora: float) -> None:
+    for r in data["retidos"]:
+        if r["cat"] == cat and _chave(r["texto"]) == _chave(text) and cat not in SEM_REPETIDO:
+            r["vezes"] = r.get("vezes", 1) + 1
+            return
+    data["retidos"].append({"cat": cat, "texto": text, "ts": agora, "ctx": ctx, "vezes": 1,
+                            "vence": agora + info(cat).validade_h * 3600})
+
+
+def receber(cat: str, text: str) -> dict[str, Any]:
+    """Decide, registra o motivo e, se for o caso, guarda para o resumo. Devolve {acao, motivo, ctx, forcar}."""
+    acao, motivo, ctx, forcar = _decidir_agora(cat)
+    agora = time.time()
+    prazo = REPETIDO_CRITICO_S if info(cat).urgencia == "critica" else REPETIDO_S
+    with _lock:
+        data = _fila()
+        if cat not in SEM_REPETIDO and acao != "resumo":
+            for r in reversed(data["registro"]):
+                if agora - r["ts"] > prazo:
+                    break
+                if r["cat"] == cat and r["acao"] in {"falar", "tela"} and _chave(r["texto"]) == _chave(text):
+                    r["vezes"] = r.get("vezes", 1) + 1
+                    _save_fila(data)
+                    return {"acao": "repetido", "motivo": "o mesmo aviso acabou de sair", "ctx": ctx, "forcar": False}
+        data["registro"].append({"cat": cat, "texto": text, "ts": agora, "acao": acao, "motivo": motivo, "ctx": ctx})
+        if acao == "resumo":
+            _reter(data, cat, text, "regra" if regra_de(cat) == "resumo" else ctx, agora)
+        _save_fila(data)
+    log.info("Central de atenção: %s -> %s (%s)", cat, acao, ctx)  # sem o texto: pode ser pessoal
+    return {"acao": acao, "motivo": motivo, "ctx": ctx, "forcar": forcar}
+
+
+def reter(cat: str, text: str, ctx: str) -> None:
+    """Guarda direto para o resumo (a fala agrupada que perdeu a vez, o Modo Foco)."""
+    with _lock:
+        data = _fila()
+        _reter(data, cat, text, ctx, time.time())
+        _save_fila(data)
+
+
+def ultimo(prazo_s: float = 1800) -> Optional[dict[str, Any]]:
+    """O último aviso que chegou ao senhor ("isso", "esse tipo de aviso")."""
+    for r in reversed(_fila()["registro"]):
+        if time.time() - r["ts"] > prazo_s:
+            return None
+        if r["acao"] in {"falar", "tela"}:
+            return r
+    return None
+
+
+# ------------------------------------------------------------------ resumo
+def retidos() -> list[dict[str, Any]]:
+    return _fila()["retidos"]
+
+
+def pegar_retidos() -> list[dict[str, Any]]:
+    """Tira da fila para entregar (ficam em "entregues", para poder perguntar de novo)."""
+    with _lock:
+        data = _fila()
+        itens = data["retidos"]
+        if itens:
+            agora = time.time()
+            data["entregues"] += [{**r, "entregue": agora} for r in itens]
+            data["retidos"] = []
+            _save_fila(data)
+        return itens
+
+
+def entregues_recentes(prazo_s: float = 12 * 3600) -> list[dict[str, Any]]:
+    """O último resumo entregue."""
+    itens = _fila()["entregues"]
+    if not itens or time.time() - itens[-1]["entregue"] > prazo_s:
+        return []
+    return [r for r in itens if r["entregue"] == itens[-1]["entregue"]]
+
+
+def venceu(r: dict[str, Any]) -> bool:
+    return time.time() > float(r.get("vence") or 0)
+
+
+def frase(itens: list[dict[str, Any]], cabeca: str = "Enquanto isso, guardei") -> str:
+    """Resumo falado: até 3 avisos; o que já passou não é dito como se valesse, mas está no cartão."""
+    if not itens:
+        return ""
+    n = len(itens)
+    ordem = {"critica": 0, "alta": 1, "normal": 2, "baixa": 3}
+    valem = sorted((r for r in itens if not venceu(r)), key=lambda r: ordem[info(r["cat"]).urgencia])
+    passou = n - len(valem)
+    partes = [f"{cabeca} 1 aviso:" if n == 1 and valem else f"{cabeca} {n} {'aviso' if n == 1 else 'avisos'}."]
+    partes += [r["texto"] for r in valem[:3]]
+    if len(valem) > 3:
+        partes.append(f"E mais {len(valem) - 3} na tela.")
+    if passou:
+        partes.append("1 já passou da hora e está na tela." if passou == 1 else f"{passou} já passaram da hora e estão na tela.")
+    return " ".join(partes)
+
+
+def cartao(itens: list[dict[str, Any]], origem: str = "") -> dict[str, Any]:
+    rows = []
+    for r in itens:
+        vezes = f" ({r['vezes']} vezes)" if r.get("vezes", 1) > 1 else ""
+        rows.append({"label": f"{datetime.fromtimestamp(r['ts']):%H:%M} · {info(r['cat']).rotulo}",
+                     "value": f"{r['texto']}{vezes}{' (já passou)' if venceu(r) else ''}"})
+    return {"type": "skill", "data": {"tag": "AVISOS QUE EU SEGUREI", "source": origem or f"{len(itens)} no total", "rows": rows}}
+
+
+def hora_do_resumo(agora: Optional[datetime] = None) -> bool:
+    """O serviço pode entregar o resumo sozinho? Só com o senhor livre: o que esperava um contexto sai quando ele acaba;
+    o que tem regra "só no resumo" sai às 19h (ou no dia seguinte, se o PC estava desligado)."""
+    itens = retidos()
+    if not itens or contexto() != "livre":
+        return False
+    agora = agora or datetime.now()
+    return any(r["ctx"] != "regra" for r in itens) or agora.hour >= HORA_RESUMO or any(
+        agora.timestamp() - r["ts"] > 86400 for r in itens)
+
+
+# ------------------------------------------------------------------ sugestão de rebaixar (nunca muda nada sozinha)
+def observar_reacoes(ultima_conversa_ts: float, presente: bool) -> None:
+    """Aviso falado com o senhor no PC e sem nenhuma conversa nos 5 minutos seguintes = não teve reação."""
+    agora = time.time()
+    with _lock:
+        data = _fila()
+        mudou = False
+        for r in data["registro"]:
+            if r["acao"] != "falar" or "reagiu" in r:
+                continue
+            if r["ts"] <= ultima_conversa_ts <= r["ts"] + REACAO_S:
+                r["reagiu"], mudou = True, True
+            elif agora - r["ts"] > REACAO_S:
+                r["reagiu"], mudou = (False if presente else None), True  # None: não estava, não conta
+        if mudou:
+            _save_fila(data)
+
+
+def sugestao_rebaixar() -> Optional[str]:
+    """Categoria em que os últimos 5 avisos falados não tiveram reação, sem regra sua e não sugerida há 30 dias."""
+    data, regras_ = _fila(), regras()
+    feitas = data.get("sugeridas") or {}
+    vistos: dict[str, list[bool]] = {}
+    for r in reversed(data["registro"]):
+        if r.get("reagiu") is not None:
+            vistos.setdefault(r["cat"], []).append(r["reagiu"])
+    for cat, reacoes in vistos.items():
+        if (cat in CATEGORIAS and info(cat).urgencia in {"normal", "baixa"} and cat not in regras_ and cat != "sugestao"
+                and len(reacoes) >= IGNORADOS_PARA_SUGERIR and not any(reacoes[:IGNORADOS_PARA_SUGERIR])
+                and time.time() - float(feitas.get(cat) or 0) > SUGERIR_DE_NOVO_S):
+            return cat
+    return None
+
+
+def marcar_sugerida(cat: str) -> None:
+    with _lock:
+        data = _fila()
+        data["sugeridas"] = {**(data.get("sugeridas") or {}), cat: time.time()}
+        _save_fila(data)

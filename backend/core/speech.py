@@ -5,7 +5,7 @@ import asyncio
 from datetime import datetime
 from config import settings
 from modules import tools, prefs, reminders, focus, alarms
-from modules import access, sentinel
+from modules import access, atencao, sentinel
 from modules import tts as tts_module
 from modules.tts import generate_and_play_speech
 from core import runtime, session
@@ -155,9 +155,10 @@ async def speak_after(first: asyncio.Task, rest: str) -> None:
     await runtime.manager.broadcast({"type": "state", "state": "idle"})
 
 
-async def say_quietly(text: str) -> None:
-    """Fala sem mexer em estados da tela (avisos, erros)."""
-    if prefs.is_silent_mode():
+async def say_quietly(text: str, forcar: bool = False) -> None:
+    """Fala sem mexer em estados da tela (avisos, erros). forcar (V9.6.3): só para o aviso que o senhor marcou como
+    "sempre me interrompe" durante a gravação, quando o silêncio é do próprio modo estúdio."""
+    if prefs.is_silent_mode() and not forcar:
         return
     try:
         await generate_and_play_speech(text)
@@ -170,19 +171,34 @@ LOCKED_ALERT = (
 )
 
 
-async def announce(text: str) -> None:
+async def announce(text: str, kind: str = "lembrete") -> None:
     """Aviso de timer/lembrete: aparece na tela e é falado.
 
     Com a central bloqueada (ou no modo visitante), o aviso é genérico: o conteúdo pode ser pessoal.
     O celular pareado (V4.5) recebe o texto completo: ele é do dono e pede a chave de pareamento.
     """
-    runtime.notify("reminder", "Lembrete do JARVIS", text)
+    # V9.6.3: a central de atenção decide. Timer e lembrete são críticos e com hora marcada: passam no foco e à noite,
+    # e na gravação aparecem sem voz. Hábito, finanças e alertas da região (kind) esperam o resumo.
+    d = await asyncio.to_thread(atencao.receber, kind, text)
+    if d["acao"] in {"repetido", "descartar"}:
+        return
+    if d["acao"] != "resumo" or d["ctx"] == "fora":
+        runtime.notify("reminder", "Lembrete do JARVIS", text)
+    if d["acao"] == "resumo":
+        return
     if access.is_restricted():
         text = LOCKED_ALERT
     await runtime.manager.broadcast({"type": "alert", "text": text})
+    if d["acao"] != "falar":
+        return
     # V6.7.1: os celulares com a central aberta também falam (o timer pedido na cozinha toca lá)
     await runtime.manager.broadcast({"type": "speak_everywhere", "text": text})
-    await say_quietly(text)
+    await (say_quietly(text, forcar=True) if d["forcar"] else say_quietly(text))
+
+
+async def announce_focus(text: str) -> None:
+    """V9.6.3: as falas do próprio Modo Foco (fim da sessão e da pausa)."""
+    await announce(text, "foco")
 
 
 async def announce_everywhere(text: str) -> None:
@@ -245,7 +261,7 @@ from modules import shopping as _shopping  # noqa: E402
 _shopping.configure(broadcast=runtime.manager.broadcast)
 
 
-focus.set_focus_announcer(announce)
+focus.set_focus_announcer(announce_focus)
 
 
 focus.set_ws_broadcaster(runtime.manager.broadcast)

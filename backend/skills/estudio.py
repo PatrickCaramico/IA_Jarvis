@@ -228,7 +228,7 @@ _SAIR = (r"^(?:jarvis\s+)?(?:(?:sai|sair|saia|desliga|encerra)\s+(?:do\s+)?modo\
     examples=["terminei de gravar", "sai do modo estúdio"],
 )
 async def estudio_sair(ctx: SkillContext) -> SkillResult:
-    from modules import focus, prefs
+    from modules import access, atencao, focus, prefs
 
     data = await asyncio.to_thread(_load)
     if not data["ativo"]:
@@ -239,10 +239,19 @@ async def estudio_sair(ctx: SkillContext) -> SkillResult:
     await asyncio.to_thread(prefs.set_silent_mode, bool(data.get("silencio_antes")))
     extra = ""
     if focus.session.active and focus.session.tarefa == "gravação":
-        extra = focus.stop_focus().replace("Modo Foco cancelado e som desligado.", "").strip()
+        focus.stop_focus()  # os avisos saem logo abaixo, no checklist da gravação
+    # V9.6.3: o que a gravação segurou entra no checklist do fim. Com a central bloqueada, fica guardado.
+    cards = [{"type": "skill", "data": {"tag": "CHECKLIST DE PUBLICAÇÃO", "source": f"{len(CHECKLIST)} itens",
+                                        "rows": [{"label": n, "value": v} for n, v in CHECKLIST]}}]
+    ctx_agora = await asyncio.to_thread(atencao.contexto)
+    if not access.is_restricted() and ctx_agora not in {"foco", "silencio"}:
+        itens = await asyncio.to_thread(atencao.pegar_retidos)
+        if itens:
+            extra = atencao.frase(itens)
+            cards.insert(0, atencao.cartao(itens, "durante a gravação"))
     tempo = f" Foram {minutos} minutos de estúdio." if minutos >= 1 else ""
     return SkillResult(speech=f"Fim da gravação, senhor.{tempo} Quando quiser, diga \"gravei o vídeo de\" e o nome, "
-                              f"que eu marco no banco de ideias. {extra}".strip())
+                              f"que eu marco no banco de ideias. {extra}".strip(), cards=cards)
 
 
 # ------------------------------------------------------------------ ideias de vídeo

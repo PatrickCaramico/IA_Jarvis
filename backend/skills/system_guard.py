@@ -302,21 +302,20 @@ def alert_text(kind: str, top: list[dict], cpu: float, ram: float) -> tuple[str,
 
 async def _soft_alert(ram: float) -> None:
     """V9.2: memória acima de 85% há uns minutos: aviso calmo na tela e no celular, com a dica da auto-análise."""
-    from core import runtime
+    from core import watchers
     from skills import auto_analise
 
     snap = await asyncio.to_thread(auto_analise.snapshot)
     result = auto_analise.diagnose(snap)
     tip = result["tips"][0] if result["tips"] else ""
     text = f"Senhor, a memória está em {snap['ram']:.0f}% há alguns minutos.{(' ' + tip) if tip else ''} Diga 'faz uma auto análise' para ver tudo."
-    runtime.notify("system", "🧠 Memória alta", text)
-    await runtime.manager.broadcast({"type": "alert", "text": text})
+    await watchers.deliver_alert("pc", text, evento=False, publico=True, celular=("system", "🧠 Memória alta", ""))
     log.info("Vigia do sistema (aviso calmo): %s", text)
 
 
 async def _alert(kind: str, cpu: float, ram: float) -> None:
-    from core import confirm, runtime, session, speech
-    from modules import access
+    from core import confirm, session, watchers
+    from modules import access, atencao
 
     if kind == "ram_suave":
         await _soft_alert(ram)
@@ -324,14 +323,13 @@ async def _alert(kind: str, cpu: float, ram: float) -> None:
 
     top = [p for p in await asyncio.to_thread(processes) if not p["protected"]]
     text, victim = alert_text(kind, top, cpu, ram)
-    if victim and confirm.pending() is None and not session.busy:
+    # V9.6.3: com a regra "só no resumo", não pergunta (o "sim" não valeria mais quando o aviso saísse)
+    if victim and confirm.pending() is None and not session.busy and atencao.regra_de("cpu_high") != "resumo":
         confirm.offer("skill", {"name": "fechar_programa", "args": {"programa": re.sub(r"\.exe$", "", victim, flags=re.I)},
                                 "origin": "vigia", "message": ""})
         text += " Quer que eu feche? Diga sim para fechar."
-    runtime.notify("system", "⚠️ PC sobrecarregado", text)
-    await runtime.manager.broadcast({"type": "alert", "text": text})
-    if not access.is_restricted() and not session.busy:
-        runtime.track(speech.say_quietly(text))
+    await watchers.deliver_alert("cpu_high", text, evento=False, publico=True, celular=("system", "⚠️ PC sobrecarregado", ""),
+                                 falar=not access.is_restricted() and not session.busy)
     log.info("Vigia do sistema: %s", text)
 
 
