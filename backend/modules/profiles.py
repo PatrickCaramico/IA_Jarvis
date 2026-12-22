@@ -167,6 +167,7 @@ def _esquecer_o_anterior() -> None:
         "atencao": lambda m: m._reservados.clear(),  # noqa: SLF001
         "partida": lambda m: m.esquecer(),
         "ingles": lambda m: m.fechar(),
+        "rota_ia": lambda m: m.esquecer(),
         "caixa_entrada": lambda m: (m._nomes.clear(), m._citados.clear()),  # noqa: SLF001
         "skills.voz_natural": lambda m: m._ultimo.clear(),  # noqa: SLF001
         "skills.context_autopilot": lambda m: m._events_cache.update(at=0.0, items=[]),  # noqa: SLF001

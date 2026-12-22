@@ -17,7 +17,7 @@ from typing import Optional
 
 from core import turn_timing
 from core.skills import Permission, SkillContext, SkillResult, service, skill
-from modules import autodiagnostico, saude
+from modules import autodiagnostico, rota_ia, saude
 
 log = logging.getLogger("jarvis.skills.saude")
 
@@ -37,6 +37,7 @@ _STATUS = (
 _SPEED = (
     re.compile(rf"\bpor\s*que\s+{_V}\s+(?:demorou|esta|ta|anda)\b.*\b(?:responder|resposta|lento|devagar)\b"),
     re.compile(rf"\b{_V}\s+(?:esta|ta|anda)\s+(?:muito\s+)?(?:lento|devagar)\b"),
+    re.compile(r"^(?:jarvis\s+)?(?:e\s+)?por\s*que\s+(?:demorou|a\s+demora)(?:\s+(?:tanto|assim))?$"),  # V9.6.3
 )
 _STARTUP = (
     re.compile(rf"\bpor\s*que\s+{_V}\s+(?:demorou|levou tanto)\b"),
@@ -125,7 +126,9 @@ async def saude_do_jarvis(ctx: SkillContext, foco: str = "geral") -> SkillResult
     speech = SPEECH.get(foco, saude.speech_status)(r)
     cards, data = [_card(r)], _data(r)
     if foco == "rapidez":
-        speech = f"{autodiagnostico.fala_ultima_resposta(ultima)} {speech}".strip()
+        rota = rota_ia.ULTIMA if ultima and ultima.get("caminho") == "ia" else {}
+        porque = f" Usei a rota {rota_ia.ROTULOS[rota['rota']]}: {rota['motivo']}." if rota else ""  # V9.6.3
+        speech = f"{autodiagnostico.fala_ultima_resposta(ultima)}{porque} {speech}".strip()
     if pecas:
         itens = await pecas
         speech = autodiagnostico.fala_geral(itens, speech, r["nivel"])

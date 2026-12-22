@@ -12,6 +12,7 @@ import threading
 
 from config import settings
 from core import safe_io
+from modules import rota_ia
 
 PROVIDERS = {
     "groq": {"env": "GROQ_API_KEY", "attr": "GROQ_API_KEY", "nome": "Groq", "papel": "A principal: muito rápida.",
@@ -90,6 +91,8 @@ def save_key(provider: str, key: str) -> dict:
         _write_env(data["env"], "")  # V9.6.2: a cópia antiga em texto puro sai do .env
         setattr(settings, data["attr"], key)
     _drop_client(provider)
+    if provider == "anthropic":  # V9.6.3: chave nova: a recusa era da antiga
+        rota_ia._claude["recusada"] = False  # noqa: SLF001
     return status()
 
 
@@ -116,6 +119,10 @@ def status() -> dict:
         rest = llm_orchestrator.provider_rest(pid)
         itens.append({"id": pid, "nome": info["nome"], "papel": info["papel"], "link": info["link"],
                       "conectada": keys[pid], "descansando": rest})
+    # V9.6.3: o Claude (pago) aparece à parte: é dele o modo caprichado e o pedido com dado pessoal
+    pagas = [{"id": "anthropic", "nome": "Claude", "link": PAGAS["anthropic"]["link"], "paga": True, "conectada": keys["anthropic"],
+              "recusada": keys["anthropic"] and rota_ia.claude_recusado(), "descansando": 0,
+              "papel": "Pago por uso: responde no modo caprichado e nos pedidos com dado pessoal."}]
     auto_ok = chosen == "auto" and (keys["groq"] or keys["gemini"])
-    return {"modo": chosen, "automatico": auto_ok, "ativa": llm_orchestrator.last_provider(), "provedores": itens,
+    return {"modo": chosen, "automatico": auto_ok, "ativa": llm_orchestrator.last_provider(), "provedores": itens, "pagas": pagas,
             "outras": {k: v for k, v in keys.items() if k not in PROVIDERS}}

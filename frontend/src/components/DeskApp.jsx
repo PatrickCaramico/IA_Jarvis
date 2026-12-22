@@ -870,7 +870,7 @@ function KeyCard({ api, p, onChange }) {
       setMsg(err.message);
     }
   };
-  if (p.conectada) {
+  if (p.conectada && !p.recusada) {
     return (
       <div className="dk-keycard is-ok">
         <span className="dk-keyok">✓</span>
@@ -882,8 +882,9 @@ function KeyCard({ api, p, onChange }) {
   }
   return (
     <div className="dk-keycard">
-      <div className="dk-keyhead"><b>{p.nome}</b><span className="dk-pill is-free">Grátis</span></div>
+      <div className="dk-keyhead"><b>{p.nome}</b><span className={`dk-pill${p.paga ? "" : " is-free"}`}>{p.paga ? "Pago" : "Grátis"}</span></div>
       <small>{p.papel}</small>
+      {p.recusada && <p className="dk-err" role="alert">A chave guardada foi recusada. Cole uma nova.</p>}
       <ol className="dk-keysteps">
         <li>Entre com a sua conta em <a href={p.link} target="_blank" rel="noreferrer">{p.link.replace("https://", "")}</a> e clique em <b>Create API key</b> (Criar chave).</li>
         <li>Copie a chave e cole aqui (conecta sozinho):</li>
@@ -959,6 +960,8 @@ function Brain({ api }) {
         {provs.map((p) => <KeyCard key={p.id} api={api} p={p} onChange={setSt} />)}
         {!st && <p className="dk-muted">Carregando…</p>}
       </div>
+      {st?.pagas?.length > 0 && <small className="dk-label">3 · CLAUDE, PARA O MODO CAPRICHADO E OS PEDIDOS PESSOAIS</small>}
+      {st?.pagas?.length > 0 && <div className="dk-keys">{st.pagas.map((p) => <KeyCard key={p.id} api={api} p={p} onChange={setSt} />)}</div>}
       <small className="dk-label">TESTAR</small>
       <p className="dk-muted">Manda uma mensagem e mostra a resposta e o tempo.</p>
       <div className="dk-row"><button type="button" className="dk-btn is-main" onClick={run} disabled={busy}>{busy ? "Testando…" : "▶ TESTAR ESTA IA"}</button></div>
