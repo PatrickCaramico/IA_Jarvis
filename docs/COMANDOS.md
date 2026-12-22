@@ -416,9 +416,11 @@ As anotações (`modules/anotacoes.py`, o mesmo `data/anotacoes.json` de sempre)
 | "Resume o que eu sei sobre a reforma" (`cerebro_resumir`) | A IA resume só o que está guardado; memória privada fica de fora. |
 | "Mostra as notas da viagem" (`cerebro_notas`) / "quais são meus assuntos?" / "minhas anotações" (`cerebro_listar`) | Lista. |
 | "Coloca essa nota no assunto casa" (`cerebro_mover`) / "liga essa nota com a do orçamento" (`cerebro_ligar`) | Organiza. "Essa nota" vale por 10 minutos. |
-| "Apaga a nota sobre o adaptador" (`cerebro_apagar`) / "apaga todas as anotações" (`cerebro_apagar_todas`) | Uma só apaga direto (dá para desfazer); várias ou todas, só com o "sim". |
+| "Apaga a nota sobre o adaptador" (`cerebro_apagar`) / "apaga todas as anotações" (`cerebro_apagar_todas`) | Uma só apaga direto (dá para desfazer); várias ou todas, só com o "sim", e apaga exatamente as que existiam na pergunta. |
 
 As ligações automáticas pedem duas palavras importantes em comum. Senha e dado de banco são recusados (vão para o cofre).
+Nota antiga que já tinha dado de acesso fica no bloco, mas fora da busca, do "o que eu sei sobre", das ligações e da IA; ele
+avisa que deixou de fora.
 Na central: aba 🧩 CÉREBRO da Central de Agentes. Rotas `/api/notas` (GET, POST), `/api/notas/{id}` (PATCH, DELETE) e
 `/api/notas/{id}/ligar`.
 
