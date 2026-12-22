@@ -54,7 +54,7 @@ function microphoneError(error) {
   return "Não foi possível acessar o microfone. Verifique as permissões do navegador e tente novamente.";
 }
 
-export default function useSpeechRecognition({ onFinal, onError, deviceId }) {
+export default function useSpeechRecognition({ onFinal, onError, deviceId, langRef }) {
   const recRef = useRef(null);
   const canceledRef = useRef(false);
   const onFinalRef = useRef(onFinal);
@@ -144,7 +144,7 @@ export default function useSpeechRecognition({ onFinal, onError, deviceId }) {
     }
 
     const rec = new SR();
-    rec.lang = "pt-BR";
+    rec.lang = langRef?.current || "pt-BR"; // V9.6.3: "en-US" só na resposta do desafio de inglês
     rec.interimResults = true;
     rec.continuous = true; // Permite ficar ouvindo por mais tempo sem desligar no primeiro silêncio
     rec.maxAlternatives = 1;
@@ -232,7 +232,7 @@ export default function useSpeechRecognition({ onFinal, onError, deviceId }) {
     } finally {
       startingRef.current = false;
     }
-  }, [deviceId, startNative]);
+  }, [deviceId, startNative, langRef]);
   startRef.current = start;
 
   const stop = useCallback(() => {

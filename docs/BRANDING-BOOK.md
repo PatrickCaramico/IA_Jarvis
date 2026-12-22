@@ -786,6 +786,8 @@ Nada pessoal: a tela continua bloqueada.
 - **Modo Família (V9.6.3):** a tela de visitante com o selo 🏠 MODO FAMÍLIA e três cartões de vidro: LISTA DA CASA, PARA VER JUNTOS e
   COMBINADOS. Cada linha traz o item à esquerda e quem pôs à direita, apagado; o dia do combinado em âmbar. No HUD, só o bloco DA CASA. A resposta pessoal
   de quem mostrou o rosto abre no topo, com FECHAR, e some em 30 segundos.
+- **Treinador de inglês (V9.6.3):** "Certo, senhor." ou "Quase, senhor.", um ponto e a frase certa. Sem elogio exagerado, sem lista de
+  erros, sem cobrança e sem ranking. A frase em inglês sai na voz Andrew (multilíngue); o resto, na voz do JARVIS.
 - **Companheiro de jogo (V9.6.3):** na partida, uma frase curta e só quando chamado ("Clipe marcado em 3:10, senhor."). Só a emergência
   e o timer do senhor falam; o lembrete vai para o celular. Cartão SESSÃO DE JOGO: TEMPO, os marcadores, IDEIA e PODE VIRAR CORTE.
   O canal é só entretenimento de games: título, descrição e tags que falem de trabalho ou tecnologia são descartados.

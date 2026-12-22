@@ -157,6 +157,11 @@ async def answer(norm: str) -> Optional[str]:
 
         session.pending_action = None
         return rotinas_sugeridas.recusar(data["rotina_sugerida"], sempre=bool(NEVER_RE.search(norm)))
+    if data.get("ingles") and norm in NO:  # V9.6.3: "hoje não" ao desafio de inglês: não pergunta de novo no dia
+        from modules import ingles
+
+        session.pending_action = None
+        return ingles.adiar()
     if norm in NO:
         session.pending_action = None
         if kind == "mission":  # V9.6.2: "não" a um passo da Missão (pula o opcional ou para a missão)

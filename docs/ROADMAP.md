@@ -25,7 +25,7 @@ Definido por Patrick em 17 de dezembro de 2026.
    dizendo "Jarvis", decisão do usuário); 2) guardião da caixa de entrada, feito (`skills/caixa_de_entrada.py`); 3) Modo Família, feito (`skills/familia.py`; com ele ligado, quem fala é visita até mostrar o rosto).
    **Últimas três ideias da fila (pedido de 22/12):** 1) companheiro de jogo e canal, feito (`modules/partida.py`,
    `skills/companheiro.py`; na partida só a emergência e o timer falam, e o lembrete vai para o celular, decisão do usuário);
-   2) treinador de inglês de 2 minutos; 3) roteador inteligente de IA (o Claude só quando ele pedir ou no pedido privado; teto de R$ 20).
+   2) treinador de inglês de 2 minutos, feito (`modules/ingles.py`, `skills/treinador_ingles.py`); 3) roteador inteligente de IA (o Claude só quando ele pedir ou no pedido privado; teto de R$ 20).
    **Segundo cérebro feito (V9.6.3, 22/12), pela proposta aceita:** `modules/anotacoes.py` e `skills/segundo_cerebro.py`
    (notas por assunto e ligadas, "o que eu sei sobre X", resumo pela IA, aba 🧩 CÉREBRO).
    **Guardião do PC/dados feito (V9.6.3, 20/12), pela proposta aceita:** `skills/guardiao_dados.py` (backup diário sem

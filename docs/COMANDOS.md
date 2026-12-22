@@ -405,6 +405,24 @@ da janela só é lido quando o programa está numa pasta de jogos. Alt-tab de at
 
 Marcador e ideia têm "desfaz". Ao parar de jogar, o resumo aparece na tela, sem voz, se houver marcador ou ideia.
 
+### Treinador de inglês de 2 minutos (V9.6.3, skill `treinador_ingles`)
+
+Uma frase útil (jogo, filme, compras, rotina ou uma que o senhor perguntou), uma resposta, uma correção e acaba. Dados em
+`data/ingles.json`, só neste PC (`modules/ingles.py`). Fora do desafio, ele nunca corrige.
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Desafio de inglês" (`ingles_desafio`) | Diz a frase e espera a resposta por 3 minutos, falada ou digitada. |
+| (a resposta, em inglês) (`ingles_a_resposta`) | Certo: encerra. Errado: um ponto só e a frase certa. Pedido em português no meio segue normal. |
+| "Hoje não" (`ingles_hoje_nao`) | Adia: não oferece mais naquele dia. |
+| "Como falo isso em inglês: estou sem bateria" (`ingles_como_falo`) | Traduz e guarda para um desafio. Frase com dado pessoal não é guardada; senha não é enviada. |
+| "Desafio de inglês todo dia às 19h" / "desliga o desafio de inglês" (`ingles_horario`) | Oferece nesse horário (até 4 h depois), só com o senhor livre. Sem horário escolhido, não oferece. |
+| "Como está meu inglês?" (`ingles_progresso`) | Frases praticadas e dominadas. |
+
+Revisão: errou, volta em 2 dias com outra frase da mesma construção; acertou, em 5 e em 14 dias; três acertos seguidos aposentam.
+O microfone da central (Chrome/Edge) ouve em inglês só essa resposta e volta ao português. No app do Windows sem a chave da
+Groq e no app do celular, a resposta em inglês é digitada.
+
 ### Histórico de ações e desfazer (V9.6.3, camada de confiança, skill `historico`)
 
 Toda ação pedida (skill ou função antiga) fica em `data/acoes.json` com o que foi feito, quando, por quê (pedido

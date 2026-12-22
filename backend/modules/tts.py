@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 import wave
+from collections import deque
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Awaitable, Callable, Optional
@@ -102,6 +103,10 @@ def _split_chunks(text: str, max_chunks: int = 4) -> list[str]:
     Antes a primeira frase saía sozinha (para começar mais rápido) e cada pedaço recomeçava a entonação,
     o que deixava a voz picotada e robótica.
     """
+    for frase in _frases_ingles:  # V9.6.3: a frase em inglês sai num pedaço só dela, com outra voz
+        if frase in text and frase != text:
+            antes, depois = text.split(frase, 1)
+            return [p.strip() for p in (antes, frase, depois) if speakable(p)]
     if len(text) <= ONE_PIECE_MAX:
         return [text] if text else []
     parts = [p.strip() for p in re.split(r"(?<=[.!?…])\s+", text) if p.strip()]
@@ -220,6 +225,23 @@ def voice_params() -> tuple[str, str, str]:
     return (style["voice"] or settings.TTS_VOICE, rate, pitch)
 
 
+# V9.6.3 (treinador de inglês): a frase marcada sai numa voz que fala inglês e português. A voz do JARVIS lê inglês como se
+# fosse português. Só o pedaço que tem a frase muda de voz.
+VOZ_INGLES = "en-US-AndrewMultilingualNeural"
+_frases_ingles: deque[str] = deque(maxlen=12)
+
+
+def marcar_ingles(frase: str) -> None:
+    frase = _clean_for_speech(frase)  # como ela chega à voz
+    if frase and frase not in _frases_ingles:
+        _frases_ingles.append(frase)
+
+
+def voz_do_texto(text: str) -> tuple[str, str, str]:
+    voice, rate, pitch = voice_params()
+    return (VOZ_INGLES if any(f in text for f in _frases_ingles) else voice), rate, pitch
+
+
 def combine_pitch(base: str, delta_hz: int) -> str:
     """"-3Hz" com -10 vira "-13Hz" (limitado a ±40 Hz, para a voz não ficar caricata)."""
     m = re.fullmatch(r"\s*([+-]?\d+)\s*Hz\s*", str(base or "+0Hz"))
@@ -229,7 +251,7 @@ def combine_pitch(base: str, delta_hz: int) -> str:
 
 
 def _cache_key(text: str, volume: str) -> str:
-    voice, rate, pitch = voice_params()
+    voice, rate, pitch = voz_do_texto(text)
     return hashlib.sha1(f"{voice}|{rate}|{pitch}|{volume}|{text}".encode("utf-8")).hexdigest()
 
 
@@ -520,7 +542,7 @@ def speakable(text: str) -> bool:
 
 async def _synthesize_remote(text: str, path: str, volume: str) -> None:
     edge_tts = _get_edge_tts() if _edge_tts is not None else await asyncio.to_thread(_get_edge_tts)
-    voice, rate, pitch = voice_params()
+    voice, rate, pitch = voz_do_texto(text)
     for attempt in range(len(RETRY_DELAYS) + 1):
         try:
             await edge_tts.Communicate(text, voice, rate=rate, volume=volume, pitch=pitch).save(path)

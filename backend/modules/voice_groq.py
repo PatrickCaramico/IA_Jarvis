@@ -42,8 +42,8 @@ def file_name(mime: str) -> str:
     return f"fala.{_EXT.get(base, 'webm')}"
 
 
-def transcribe(data: bytes, mime: str = "audio/webm", client_factory=None) -> str:
-    """Áudio -> texto em português. VoiceError com a mensagem certa quando não dá."""
+def transcribe(data: bytes, mime: str = "audio/webm", client_factory=None, idioma: str = "pt") -> str:
+    """Áudio -> texto em português (ou em inglês, na resposta do desafio: V9.6.3). VoiceError com a mensagem certa quando não dá."""
     if not available():
         raise VoiceError("Para eu entender a sua voz aqui, conecte a Groq em Cérebro (IA). É grátis.", 409)
     if len(data) > MAX_BYTES:
@@ -53,7 +53,7 @@ def transcribe(data: bytes, mime: str = "audio/webm", client_factory=None) -> st
     try:
         res = (client_factory or _client)().audio.transcriptions.create(
             model=MODEL, file=(file_name(mime), data, (mime or "audio/webm").split(";")[0]),
-            language="pt", response_format="json", temperature=0)
+            language=idioma, response_format="json", temperature=0)
     except Exception as exc:  # noqa: BLE001 - a mensagem da Groq pode trazer detalhes: vai só para o log
         log.warning("Transcrição pela Groq falhou: %s", exc)
         raise VoiceError("A Groq não conseguiu entender o áudio agora. Tente de novo ou escreva.", 502) from exc

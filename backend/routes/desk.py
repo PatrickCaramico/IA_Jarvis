@@ -302,7 +302,7 @@ async def voice_transcribe(request: Request) -> dict:
 
     Só para este PC (o app e a ilha rodam aqui); o áudio não é guardado."""
     from core import runtime
-    from modules import voice_groq
+    from modules import ingles, voice_groq
 
     if not runtime.is_local_conn(request):
         raise HTTPException(status_code=403, detail="A voz pela Groq é só para o app deste PC.")
@@ -314,7 +314,8 @@ async def voice_transcribe(request: Request) -> dict:
         raise HTTPException(status_code=413, detail="Áudio grande demais. Fale um pedido mais curto.")
     data = await request.body()
     try:
-        texto = await asyncio.to_thread(voice_groq.transcribe, data, request.headers.get("content-type", "audio/webm"))
+        texto = await asyncio.to_thread(voice_groq.transcribe, data, request.headers.get("content-type", "audio/webm"),
+                                        idioma="en" if ingles.aberto() else "pt")
     except voice_groq.VoiceError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     return {"texto": texto}

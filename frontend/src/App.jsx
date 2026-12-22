@@ -667,6 +667,8 @@ export default function App() {
   const pendingRequestRef = useRef(pendingRequest);
   pendingRequestRef.current = pendingRequest;
   const wakeHandledRef = useRef(false);
+  const micLangRef = useRef(""); // V9.6.3: "en-US" enquanto o desafio de inglês espera a resposta
+  const englishTimerRef = useRef(null);
   const lastVoiceRef = useRef(false); // o último pedido veio por voz? (conversa contínua)
   // Verificação rápida ao abrir: rosto reconhecido entra sozinho na central (sem clicar em ENTRAR)
   const quickEnterRef = useRef(false);
@@ -956,6 +958,12 @@ export default function App() {
       case "speak_on_device":
         // V5.7: a resposta a um pedido DESTE aparelho: a voz toca aqui (o PC ficou em silêncio)
         if (msg.client_id && msg.client_id === clientId() && msg.text) enqueueHere(msg.text, msg.say_id, Boolean(msg.alto));
+        break;
+      case "ingles": // V9.6.3: o microfone ouve em inglês só a resposta do desafio, e volta sozinho ao português
+        clearTimeout(englishTimerRef.current);
+        micLangRef.current = msg.aberto ? "en-US" : "";
+        if (msg.aberto && msg.ouvido && screenRef.current === "main" && !document.hidden) lastVoiceRef.current = true;
+        if (msg.aberto) englishTimerRef.current = setTimeout(() => { micLangRef.current = ""; }, (msg.segundos || 180) * 1000);
         break;
       case "reminder_due": // V9.5.6: lembrete venceu: aviso que fica na tela até OK/ADIAR, com sinal
         if (!msg.mudo) soundManager.playAlert(); // V9.6.3: na partida e na gravação, sem som
@@ -2557,6 +2565,7 @@ export default function App() {
     },
     onError: setError,
     deviceId: microphoneId,
+    langRef: micLangRef,
   });
 
   // Mantém a transcrição disponível por um minuto após a última interação,
@@ -2986,12 +2995,21 @@ export default function App() {
     },
   });
 
+  const startMicRef = useRef(null);
+  startMicRef.current = start;
+
   // Conversa contínua: terminou de responder um pedido de voz -> fica 8 s ouvindo a próxima pergunta
   const prevStateRef = useRef(jarvisState);
   useEffect(() => {
     const was = prevStateRef.current;
     prevStateRef.current = jarvisState;
     if (jarvisState !== "idle" || was === "idle") return;
+    if (micLangRef.current && screen === "main" && !IS_JARVIS_APP && !pushToTalkRef.current && appPrefs.hands_free_enabled !== false
+      && !document.hidden && lastVoiceRef.current) {
+      lastVoiceRef.current = false;
+      startMicRef.current?.(); // o ouvido contínuo é em português: a resposta do desafio usa o microfone em inglês
+      return;
+    }
     if (!lastVoiceRef.current) return;
     lastVoiceRef.current = false;
     if (screen === "main" && appPrefs.follow_up_enabled !== false && appPrefs.hands_free_enabled !== false && !IS_JARVIS_APP
