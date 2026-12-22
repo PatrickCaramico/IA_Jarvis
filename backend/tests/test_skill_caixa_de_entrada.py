@@ -334,6 +334,16 @@ def test_regra_so_vale_com_o_sim(imap):
     assert not caixa.interrompe(caixa.ler()[0]) and caixa.importante(caixa.ler()[0])
 
 
+def test_tirar_a_regra_tambem_pede_o_sim(imap):
+    imap.chega("Enel <fatura@enel.com>", "Sua fatura chegou", lista=True)
+    diz("o que pede minha atenção no e-mail?")
+    caixa.salvar_regra("fatura@enel.com", "Enel", "resumo")
+    assert diz("tira a regra dos e-mails da Enel").speech == "Tiro a regra de Enel, senhor?"
+    assert caixa.regras()
+    responde("sim")
+    assert not caixa.regras()
+
+
 def test_esse_remetente_com_varios_pergunta_qual(imap):
     cheia(imap)
     diz("como está meu e-mail?")

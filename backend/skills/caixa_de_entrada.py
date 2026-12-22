@@ -276,7 +276,7 @@ _REGRA = (
 def _parse_regra(norm: str, original: str) -> Optional[dict]:
     for regra, rx in _REGRA:
         if m := rx.match(norm):
-            return {"regra": regra, "nome": m.group("nome") or ""}
+            return {"regra": regra or "nenhuma", "nome": m.group("nome") or ""}
     return None
 
 
@@ -294,12 +294,13 @@ def _oferta_regra(addr: str, nome: str, regra: str) -> dict:
     llm=False,
     parse=_parse_regra,
     params={"type": "object", "required": ["regra"], "properties": {
-        "regra": {"type": "string", "enum": ["sempre", "resumo", "ruido", ""]}, "nome": {"type": "string"}}},
+        "regra": {"type": "string", "enum": ["sempre", "resumo", "ruido", "nenhuma"]}, "nome": {"type": "string"}}},
     examples=["esse remetente só no resumo", "e-mails da Enel sempre me avisa"],
 )
 def caixa_regra(ctx: SkillContext, regra: str, nome: str = "") -> SkillResult:
     from core import confirm
 
+    regra = "" if regra == "nenhuma" else regra  # um enum com "" faz o Gemini recusar a lista de ferramentas
     achados = caixa.achar_remetente(nome)
     if nome and not achados:
         if erro := _indisponivel():
