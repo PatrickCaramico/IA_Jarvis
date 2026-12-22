@@ -616,6 +616,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         try:
             await runtime.doing("cuidando do pedido")
             antes_legado = await asyncio.to_thread(acoes.foto)  # V9.6.3: histórico de ações (e o desfazer)
+            marca_legado = acoes.vigiar_registro()
             tool_reply = await tools.run(message, name)
             turn_timing.mark("legado")
         except Exception as exc:  # noqa: BLE001
@@ -641,7 +642,8 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             return await finish_local(browser_choice.question())
         if tool_reply:
             skills_executor.notify({"kind": "phrase", "message": message})  # V9.4: o modo gravar guarda a frase
-            await _registrar_legado(message, tool_reply, antes_legado)
+            if not marca_legado["feito"]:  # a rotina já registrou os próprios passos
+                await _registrar_legado(message, tool_reply, antes_legado)
             if "Não consegui ler os resultados, senhor. Quer que eu use a pesquisa profunda?" in tool_reply:
                 session.pending_deep_search_query = tools.extract_search_query(message) or message
             return await finish_local(tool_reply)

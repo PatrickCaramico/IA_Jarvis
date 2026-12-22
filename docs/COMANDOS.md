@@ -1247,6 +1247,24 @@ O JARVIS abre o navegador com um **perfil próprio** (`data/chrome_jarvis`) e a 
   {"digitar": "#usuario", "texto": "meu.usuario"}, {"clicar": "button[type=submit]"}]}}}
 ```
 
+**Rotinas sugeridas e prévia (V9.6.3, `modules/rotinas_sugeridas.py` e `modules/rotina_previa.py`)** — ele percebe no histórico o que
+o senhor pede junto (até 15 min entre um pedido e outro) em 3 dias diferentes ou mais, e sugere uma rotina. Nada é criado sem o "sim".
+
+| Exemplo | O que faz | Skill |
+| --- | --- | --- |
+| "Que rotinas você sugere?" | Mostra a evidência (quantos dias e quais passos) e a prévia. | `rotinas_que_sugiro` |
+| "Cria uma rotina com o que eu acabei de fazer" | Usa os últimos pedidos e diz o que não entrou. | `rotina_do_que_fiz` |
+| "Executa o modo gravação" / "... hoje sem o OBS" | Roda a rotina; nova, mudada ou sem um passo, mostra a prévia antes. | `rotina_pedir` |
+| "Mostra a prévia do modo dormir" | Só mostra e pergunta. | `rotina_pedir` |
+| Com a prévia na tela: "tira o Spotify", "adiciona abre o Discord", "muda o nome para...", "quando eu disser..." | Ajusta e mostra de novo. | `rotina_editar` |
+| "Mostra a prévia antes de executar" / "pode executar direto" | Prévia em toda rotina, ou só nas novas e mudadas. | `rotina_previa_sempre` |
+| "Não" / "não sugere mais isso" | O "não" vale 30 dias; o segundo "não", ou "não sugere mais", é para sempre. | `parar_sugestoes` |
+
+O "sim" executa exatamente o que a prévia mostrou: se a rotina mudar nesse meio tempo, o que entrou depois fica de fora. Passo que pede
+confirmação própria não roda dentro de rotina e aparece em FICA DE FORA. As rotinas que já existiam rodam direto, como antes. Cada
+execução entra no histórico, e "desfaz a última coisa" volta volume, silêncio, foco e dados; programa aberto ou fechado fica como está.
+A sugestão sai no máximo uma vez por dia, só com o senhor livre. As sugestões por horário usam a mesma regra de recusa.
+
 **O JARVIS se cuidando (V9.6.3, `modules/autodiagnostico.py`)** — "como você está?" também verifica as peças na hora: internet, IA,
 voz, microfone, saída de som, última resposta, agenda, Spotify, nuvem, fila de avisos, histórico, dados, backup, disco e versão.
 O que está fora aparece como fora, com o motivo só quando o erro diz qual é; o que não deu para verificar é dito. Sem internet

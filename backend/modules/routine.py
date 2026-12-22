@@ -29,6 +29,7 @@ MAX_EVENTS = 500
 LOOKBACK_DAYS = 14
 MIN_DAYS = 3
 WINDOW_MIN = 30          # tolerância em torno do horário de costume
+RECUSA_DIAS = 30
 SUGGEST_BEFORE_MIN = 10  # oferece a partir de 10 min antes do horário de costume
 
 _lock = threading.Lock()
@@ -119,7 +120,7 @@ def due_suggestion(now: Optional[datetime] = None) -> Optional[dict]:
             key = habit["key"]
             if key in data["muted"] or key in done_today:
                 continue
-            if data["dismissed"].get(key) == today or data["suggested"].get(key) == today:
+            if data["dismissed"].get(key, "") >= today or data["suggested"].get(key) == today:
                 continue
             if not habit["minute"] - SUGGEST_BEFORE_MIN <= current <= habit["minute"] + WINDOW_MIN:
                 continue
@@ -145,14 +146,19 @@ def dismiss(key: str, forever: bool = False, now: Optional[datetime] = None) -> 
             if key not in data["muted"]:
                 data["muted"].append(key)
         else:
-            data["dismissed"][key] = now.date().isoformat()
+            # V9.6.3: antes, o "não" só valia no dia. Agora vale 30 dias, e o segundo "não" é para sempre
+            vezes = int(data.setdefault("recusas", {}).get(key) or 0) + 1
+            data["recusas"][key] = vezes
+            data["dismissed"][key] = (now + timedelta(days=RECUSA_DIAS)).date().isoformat()
+            if vezes >= 2 and key not in data["muted"]:
+                data["muted"].append(key)
         _save(data)
 
 
 def unmute_all() -> None:
     with _lock:
         data = _load()
-        data["muted"] = []
+        data.update(muted=[], dismissed={}, recusas={})
         _save(data)
 
 
@@ -170,7 +176,8 @@ async def execute(habit: dict) -> str:
     if habit["kind"] == "protocol":
         from modules import protocols
 
-        return (await protocols.run(habit["value"]))["reply"]
+        hit = protocols.find(habit["value"], protocols.all_protocols())
+        return await protocols.pedir(*hit) if hit else (await protocols.run(habit["value"]))["reply"]
     from modules import tools
 
     return await tools.run(f"abrir {habit['value']}") or f"Abrindo {habit['label']}, senhor."

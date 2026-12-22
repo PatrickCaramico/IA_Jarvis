@@ -243,6 +243,7 @@ async def _run_step(step: dict) -> Optional[str]:
 
 async def _run_command(phrase: str) -> Optional[str]:
     """V9.6.2: um pedido comum como passo de rotina. Devolve o problema (texto) ou None."""
+    from core import confirm
     from core.skills import Permission, executor, registry
     from core.skills.base import SkillContext
     from modules import agents, tools
@@ -256,14 +257,20 @@ async def _run_command(phrase: str) -> Optional[str]:
         sk, args = hit
         if sk.permission == Permission.CRITICAL:
             return f"{phrase} pede confirmação: diga sozinho"
-        result = await executor.execute(sk.name, args, SkillContext(message=phrase, norm=norm, origin="rotina"))
+        # depth=1: quem registra o passo no histórico é a rotina (com o motivo certo), não cada skill
+        result = await executor.execute(sk.name, args, SkillContext(message=phrase, norm=norm, origin="rotina", depth=1))
+        if result.pending:
+            return f"{phrase} ficou esperando o seu sim"
         return None if result.ok else f"{phrase}: {result.speech or 'não deu certo'}"
     reply = await agents.handle(phrase)
     if reply:
         return None
+    espera = confirm.pending()
     reply = await tools.run(phrase)
     if not reply:
         return f"não entendi {phrase}"
+    if confirm.pending() is not espera:  # V9.6.3: só perguntou; antes contava como feito
+        return f"{phrase} ficou esperando o seu sim"
     if reply.startswith(("Não encontrei", "Não consegui", "Não entendi")):
         return f"{phrase}: {reply.rstrip('.')}"
     return None
@@ -345,11 +352,96 @@ async def run(name: str, user: Optional[dict] = None, record: bool = True) -> di
         return {"ok": False, "label": name, "problems": [],
                 "reply": f"Não encontrei o protocolo {name}, senhor. Disponíveis: {names}."}
     key, proto = hit
-    label = proto.get("label", key)
+    return await executar(key, proto.get("label", key), proto["steps"], record)
+
+
+def _volume() -> int:
+    from modules import system_control
+
+    return system_control._get_volume()  # noqa: SLF001
+
+
+def _estado() -> dict[str, Any]:
+    """O que o desfazer da rotina consegue devolver: volume, silêncio e foco."""
+    from modules import focus, prefs
+
+    out: dict[str, Any] = {"silent": prefs.is_silent_mode(), "focus": focus.session.active}
+    try:
+        out["volume"] = _volume()
+    except Exception:  # noqa: BLE001 - sem caixa de som: o volume só não volta
+        log.warning("Rotina: não li o volume de antes", exc_info=True)
+    return out
+
+
+def _para_voltar(antes: dict[str, Any], feitos: list[dict]) -> list[dict]:
+    """[{action, antes, depois}] só do que os passos feitos mudaram."""
+    out = []
+    for a in ("volume", "silent", "focus"):
+        ultimo = next((s for s in reversed(feitos) if s["action"] == a), None)
+        if ultimo is None or a not in antes:
+            continue
+        depois = True if a == "focus" else ultimo["value"]
+        if antes[a] != depois:
+            out.append({"action": a, "antes": antes[a], "depois": depois})
+    return out
+
+
+def voltar(itens: list[dict]) -> bool:
+    """Desfaz volume, silêncio e foco de uma rotina. O que o senhor já mudou depois fica como está."""
+    from modules import focus, prefs, system_control
+
+    ok = True
+    for i in itens:
+        try:
+            if i["action"] == "volume" and abs(_volume() - int(i["depois"])) <= 1:
+                system_control._set_volume(int(i["antes"]))  # noqa: SLF001
+            elif i["action"] == "silent" and prefs.is_silent_mode() == i["depois"]:
+                prefs.set_silent_mode(bool(i["antes"]))
+            elif i["action"] == "focus" and focus.session.active:
+                focus.stop_focus()
+        except Exception:  # noqa: BLE001 - os outros ainda voltam; quem chamou diz que não foi por completo
+            log.exception("Rotina: não consegui voltar %s", i["action"])
+            ok = False
+    return ok
+
+
+async def _registrar(label: str, feitos: list[dict], falhas: list[tuple[dict, str]], antes, estado: dict) -> None:
+    """V9.6.3: cada passo e a rotina inteira no histórico. O desfazer fica na rotina: volta tudo de uma vez."""
+    from modules import acoes, rotina_previa
+
+    def gravar() -> None:
+        from skills import rotinas
+
+        motivo = acoes.motivo_atual() or f"rotina {label}"
+        with acoes.motivo(motivo):
+            for s in feitos:
+                acoes.registrar(titulo=rotinas.describe(s)[:80], nivel="acao", resultado="sucesso", reversivel=False)
+            for s, _porque in falhas:
+                acoes.registrar(titulo=rotinas.describe(s)[:80], nivel="acao", resultado="falha")
+        nao_volta = any(not rotina_previa.analisar(s)["volta"] for s in feitos)
+        acoes.registrar(titulo=f"rotina {label}", nivel="acao", alteracoes=acoes.mudancas(antes),
+                        resultado="sucesso" if not falhas else "parcial" if feitos else "falha",
+                        volta=_para_voltar(estado, feitos),
+                        resta="O que ela abriu ou fechou ficou como está." if nao_volta else "")
+
+    try:
+        await asyncio.to_thread(gravar)
+    except Exception:  # noqa: BLE001 - o histórico nunca atrapalha a rotina
+        log.exception("Histórico: não registrei a rotina %s", label)
+    acoes.ja_registrei()
+
+
+async def executar(key: str, label: str, steps: list[dict], record: bool = True) -> dict[str, Any]:
+    """Roda exatamente estes passos (os da rotina salva ou os de uma prévia aprovada)."""
+    from modules import acoes
+
+    antes, estado = await asyncio.gather(asyncio.to_thread(acoes.foto), asyncio.to_thread(_estado))
+    feitos: list[dict] = []
+    falhas: list[tuple[dict, str]] = []
     problems: list[str] = []
     say_parts: list[str] = []
     silence_after = False
-    for step in proto["steps"]:
+    for step in steps:
         if step["action"] == "say":
             say_parts.append(str(step["value"]))
             continue
@@ -360,10 +452,15 @@ async def run(name: str, user: Optional[dict] = None, record: bool = True) -> di
             continue
         if step["action"] == "silent" and step.get("value") is True:
             silence_after = True  # liga depois da fala, senão a confirmação não seria ouvida
+            feitos.append(step)
             continue
         problem = await _run_step(step)
         if problem:
             problems.append(problem)
+            falhas.append((step, problem))
+        else:
+            feitos.append(step)
+    await _registrar(label, feitos, falhas, antes, estado)
     reply = " ".join(say_parts) or f"Protocolo {label} executado, senhor."
     if problems:
         reply += " Atenção: " + "; ".join(problems) + "."
@@ -405,8 +502,20 @@ async def handle_natural(norm: str) -> Optional[str]:
                 break
     if hit is None:
         return None
-    result = await run(hit[0])
-    return result["reply"]
+    return await pedir(*hit)
+
+
+async def pedir(key: str, proto: dict, sem: str = "", previa: bool = False) -> str:
+    """V9.6.3: o senhor pediu esta rotina. Roda direto, ou mostra a prévia e espera o "sim" (modules/rotina_previa.py)."""
+    from modules import acoes, rotina_previa
+
+    if not (sem or previa or await asyncio.to_thread(rotina_previa.precisa, proto)):
+        return (await run(key))["reply"]
+    acoes.ja_registrei()  # só perguntou: não é uma ação feita
+    token = rotina_previa.previa_da_rotina(key, proto, sem)
+    if token is None:
+        return f"Não achei {sem} na rotina {proto.get('label', key)}, senhor. Não executei nada."
+    return rotina_previa.oferecer(token)[0]
 
 
 async def handle_voice(norm: str) -> Optional[str]:
@@ -418,5 +527,7 @@ async def handle_voice(norm: str) -> Optional[str]:
     m = _RUN_RE.match(norm)
     if not m:
         return None
-    result = await run(m.group(1).strip())
-    return result["reply"]
+    hit = find(m.group(1).strip(), all_protocols())
+    if hit:
+        return await pedir(*hit)
+    return (await run(m.group(1).strip()))["reply"]

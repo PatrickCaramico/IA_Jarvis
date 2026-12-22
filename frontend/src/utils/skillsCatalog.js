@@ -11,6 +11,7 @@ export const GROUPS = {
   clipboard_ai: { label: "Área de transferência", icon: "📋", order: 5 },
   dia_a_dia: { label: "Dia a dia", icon: "☀️", order: 6 },
   datas: { label: "Datas", icon: "🗓️", order: 7 }, // V8.13
+  rotinas_sugeridas: { label: "Rotinas sugeridas", icon: "🧭", order: 4.6 }, // V9.6.3
   autodiagnostico: { label: "Autodiagnóstico", icon: "🩹", order: 7.6 }, // V9.6.3
   saude_do_jarvis: { label: "Saúde do JARVIS", icon: "🩺", order: 7.5 }, // V9.6.2
   sorteio: { label: "Sorteios", icon: "🎲", order: 8 }, // V8.13

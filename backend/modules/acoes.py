@@ -47,6 +47,8 @@ FORA = {"acoes.json", "eventos.json", "tempo_de_tela.json", "health_telemetry.js
         "aparelhos.json", "chaves_aparelho.json", "spotify_token.json", "lock_pin.json", "cofre.json",
         "guardiao_dados.json", "olho_avisos.json", "olho_tle.json", "fan_cache.json", "fan_news_cache.json",
         "atencao_fila.json", "piloto_agenda.json", "saude.json", "seguranca.json", "escalacao.json",
+        "rotina.json", "rotinas_agenda.json", "rotinas_sugeridas.json",  # V9.6.3: "abre o OBS" conta em rotina.json, e isso o
+        # fazia parecer desfazível ("Desfeito, senhor" com o programa aberto)
         "copiados.json"}  # copiados: muda sozinho e pode ter senha copiada (nunca vai para a cópia do desfazer)
 FORA_RX = re.compile(r"(?:_cache|_avisos|_avisados)\.json$")
 _SEGREDO = re.compile(r"senha|password|token|segredo|secret|chave|key|pin|codigo|code|cvv|cartao", re.I)
@@ -63,6 +65,23 @@ def motivo(texto: str) -> Iterator[None]:
         yield
     finally:
         _motivo.reset(tok)
+
+
+# V9.6.3: quem já registrou a própria ação (a rotina, com todos os passos) avisa quem a chamou para não registrar de novo.
+# É um dicionário compartilhado porque a skill roda em outra tarefa, e o valor posto lá não voltaria.
+_marca: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar("acoes_marca", default=None)
+
+
+def vigiar_registro() -> dict:
+    m = {"feito": False}
+    _marca.set(m)
+    return m
+
+
+def ja_registrei() -> None:
+    m = _marca.get()
+    if m is not None:
+        m["feito"] = True
 
 
 def motivo_atual() -> Optional[str]:
@@ -198,8 +217,9 @@ def frase_segura(texto: str) -> str:
 
 def registrar(*, titulo: str, nivel: str, resultado: str, origem: str = "voice", frase: str = "", skill: str = "",
               args: Optional[dict] = None, alteracoes: Optional[dict] = None, detalhe: str = "",
-              reversivel: Optional[bool] = None) -> str:
-    """Grava uma ação. ``alteracoes`` (de mudancas()) torna a ação desfazível. Devolve o id."""
+              reversivel: Optional[bool] = None, volta: Optional[list[dict]] = None, resta: str = "") -> str:
+    """Grava uma ação. ``alteracoes`` (de mudancas()) torna a ação desfazível. Devolve o id.
+    ``volta``: volume, silêncio e foco de antes (protocols.voltar); ``resta``: o que dizer que não voltou ao desfazer."""
     if nivel not in NIVEIS:
         nivel = "acao"
     if resultado not in ("sucesso", "falha", "parcial"):
@@ -207,11 +227,15 @@ def registrar(*, titulo: str, nivel: str, resultado: str, origem: str = "voice",
     ident = uuid.uuid4().hex[:10]
     alteracoes = alteracoes or {}
     # só o que mexeu nos dados locais volta atrás: mensagem enviada e programa fechado não têm desfazer
-    pode = bool(alteracoes) and nivel == "acao" and resultado != "falha" and reversivel is not False
+    pode = bool(alteracoes or volta) and nivel == "acao" and resultado != "falha" and reversivel is not False
     entrada = {"id": ident, "em": datetime.now().isoformat(timespec="seconds"), "titulo": titulo[:80],
                "nivel": nivel, "resultado": resultado, "porque": porque(origem, frase), "frase": frase_segura(frase),
                "skill": skill, "args": limpar_args(args), "arquivos": sorted(alteracoes)[:12],
                "reversivel": pode, "desfeito": False}
+    if volta:
+        entrada["volta"] = volta
+    if resta:
+        entrada["resta"] = resta
     if detalhe:
         entrada["detalhe"] = detalhe[:160]
     with _lock:
@@ -301,6 +325,11 @@ def desfazer(ident: Optional[str] = None) -> tuple[bool, str]:
                 log.exception("Histórico: não consegui devolver %s", nome)
                 return False, "Não consegui desfazer por completo, senhor. O detalhe ficou no log."
         safe_io.forget_json_cache()
+        if alvo.get("volta"):
+            from modules import protocols
+
+            if not protocols.voltar(alvo["volta"]):
+                return False, "Não consegui desfazer por completo, senhor. O detalhe ficou no log."
         alvo["desfeito"] = True
         alvo["desfeito_em"] = datetime.now().isoformat(timespec="seconds")
         _save(entradas)
@@ -310,7 +339,7 @@ def desfazer(ident: Optional[str] = None) -> tuple[bool, str]:
             log.exception("Histórico: não apaguei a cópia de %s", alvo["id"])
     registrar(titulo=f"desfazer: {alvo['titulo']}", nivel="acao", resultado="sucesso", origem="voice",
               reversivel=False)
-    return True, f"Desfeito, senhor: {alvo['titulo']}."
+    return True, f"Desfeito, senhor: {alvo['titulo']}. {alvo.get('resta', '')}".strip()
 
 
 # ------------------------------------------------------------------ consulta
