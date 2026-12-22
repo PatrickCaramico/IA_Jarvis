@@ -38,6 +38,45 @@ def cancel(data: dict) -> None:
         session.pending_action = None
 
 
+def falando(texto: str) -> None:
+    """V9.6.3: uma fala começou. A primeira pergunta depois da oferta é a dela; se ele fizer OUTRA pergunta antes do
+    "sim", a resposta pode ser para a outra."""
+    action = pending()
+    if not action or "?" not in texto:
+        return
+    if action.setdefault("pergunta", texto) not in texto:
+        action["outra"] = True
+
+
+def marcar_cortada(texto: str) -> None:
+    """V9.6.3: a pergunta foi cortada no meio ("Jarvis"): o senhor pode não ter ouvido o que vai confirmar."""
+    action = pending()
+    if action and action.get("pergunta") and action["pergunta"] in texto:
+        action["cortada"] = True
+
+
+CONF_SIM = 0.7
+NAO_OUVI = "Não ouvi bem, então não confirmei nada, senhor. Chame meu nome e diga sim na mesma frase."
+
+
+def _duvida(action: dict) -> Optional[str]:
+    """O "sim" dito pela voz vale? Só ouvido por inteiro e para uma pergunta que foi falada inteira. Pelo teclado e pelos
+    botões (o senhor leu a pergunta) não muda nada."""
+    from modules import palavra_jarvis
+
+    if not palavra_jarvis.from_voice():
+        return None
+    cortada, outra = action.pop("cortada", False), action.pop("outra", False)
+    if cortada or outra:
+        action["expires"] = time.time() + TTL_S
+        inicio = "O senhor me interrompeu antes do fim, então não confirmei nada." if cortada else "Só para ter certeza, senhor."
+        return f"{inicio} {action['pergunta']}"
+    voz = palavra_jarvis.VOZ.get() or {}
+    if float(voz.get("conf") or 1.0) < CONF_SIM or (voz.get("som") and not voz.get("nome")):
+        return NAO_OUVI  # palavra mal ouvida, ou um "sim" solto com som saindo da caixa (pode ser o vídeo)
+    return None
+
+
 async def answer(norm: str) -> Optional[str]:
     """`norm` normalizado (sem acentos). Devolve a resposta se a frase respondeu à pendência."""
     action = pending()
@@ -76,6 +115,9 @@ async def answer(norm: str) -> Optional[str]:
             return "Tudo bem, senhor. Não pergunto isso de novo por um bom tempo."
         return "Certo, senhor. Não mexi em nada."
     if norm in YES:
+        duvida = _duvida(action)
+        if duvida:
+            return duvida
         session.pending_action = None
         if kind == "routine":
             from modules import routine

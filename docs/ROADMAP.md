@@ -21,6 +21,8 @@ Definido por Patrick em 17 de dezembro de 2026.
    Revisão de 22/12: 13 ajustes nos recursos 2 e 3 (`test_memoria_ajustes_963.py`, `test_atencao_ajustes_963.py`).
    **Onda de presença e utilidade (pedido de 22/12):** 1) autodiagnóstico, feito (`modules/autodiagnostico.py`); 2) rotinas
    sugeridas com prévia, feito (`modules/rotinas_sugeridas.py`, `modules/rotina_previa.py`); 3) HUD contextual no segundo monitor, feito (`modules/hud.py`, `skills/hud.py`).
+   **Próximos três recursos (pedido de 22/12):** 1) voz mais natural e rápida, feito (`skills/voz_natural.py`; interromper é
+   dizendo "Jarvis", decisão do usuário); 2) guardião da caixa de entrada; 3) Modo Família (com ele ligado, quem fala é visita).
    **Segundo cérebro feito (V9.6.3, 22/12), pela proposta aceita:** `modules/anotacoes.py` e `skills/segundo_cerebro.py`
    (notas por assunto e ligadas, "o que eu sei sobre X", resumo pela IA, aba 🧩 CÉREBRO).
    **Guardião do PC/dados feito (V9.6.3, 20/12), pela proposta aceita:** `skills/guardiao_dados.py` (backup diário sem

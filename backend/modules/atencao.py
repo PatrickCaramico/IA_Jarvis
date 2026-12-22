@@ -188,6 +188,12 @@ def regra_de(cat: str) -> str:
     return _regras()["regras"].get(cat, "")
 
 
+def fura_sussurro(cat: str) -> bool:
+    """V9.6.3: crítico, com hora marcada ou "sempre me interrompe": sai no volume normal mesmo com ele falando baixo."""
+    c = info(cat)
+    return c.urgencia == "critica" or c.marcado or regra_de(cat) == "sempre"
+
+
 def regras() -> dict[str, str]:
     return dict(_regras()["regras"])
 

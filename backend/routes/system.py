@@ -22,8 +22,17 @@ router = APIRouter()
 
 
 # ---------------------------------------------------------------- rotas
+class VozOuvida(BaseModel):
+    """V9.6.3: como o ouvido offline ouviu o pedido (o "sim" mal ouvido não confirma nada)."""
+
+    nome: bool = True
+    conf: float = 1.0
+    som: bool = False
+
+
 class ChatRequest(BaseModel):
     message: str
+    voz: VozOuvida | None = None
 
 
 class TriggerRequest(BaseModel):
@@ -347,11 +356,15 @@ async def timer_action(tid: int, acao: str, seconds: int = 60) -> dict:
 
 
 @router.post("/api/cancel")
-async def cancel_operation() -> dict:
+async def cancel_operation(request: Request = None) -> dict:
     """Botão Cancelar: corta a voz na hora, para os avisos e descarta a resposta que estiver a caminho.
 
     Timers e lembretes já programados NÃO são cancelados (para isso: "cancele os timers").
     """
+    from modules import alarms
+
+    if request is not None and request.headers.get("X-Jarvis-Client") == "ouvido" and alarms.is_ringing():
+        await alarms.handle_ringing_voice("parar")  # V9.6.3: "Jarvis, para" com o alarme tocando é para o alarme
     session.turn_id += 1  # invalida qualquer resposta que ainda esteja sendo gerada
     from core import turn_queue
 
@@ -379,9 +392,11 @@ async def chat(req: ChatRequest, request: Request) -> dict:
     desk.xp_quietly("conversa")  # V8.0: XP do Modo Desk
     # V9.6.2: pedido da voz do ouvido offline (palavra "Jarvis"): no bloqueio, pergunta antes de conferir o rosto
     origin = palavra_jarvis.ORIGIN.set("ouvido" if request.headers.get("X-Jarvis-Client") == "ouvido" else "")
+    voz = palavra_jarvis.VOZ.set(req.voz.model_dump() if req.voz else None)
     try:
         return await turns.handle_turn(req.message, routine=False)
     finally:
+        palavra_jarvis.VOZ.reset(voz)
         palavra_jarvis.ORIGIN.reset(origin)
 
 
@@ -390,6 +405,7 @@ class WakeRequest(BaseModel):
     heard: str = ""
     conf: float | None = None
     test: bool = False
+    cortou: bool = False  # V9.6.3
 
 
 class WakeEndRequest(BaseModel):
@@ -410,7 +426,13 @@ async def wake_heard(req: Optional[WakeRequest] = None) -> dict:
     from modules import palavra_jarvis
 
     req = req or WakeRequest()
-    return await palavra_jarvis.on_wake(req.heard[:120], req.conf, req.test)
+    return await palavra_jarvis.on_wake(req.heard[:120], req.conf, req.test, req.cortou)
+
+
+@router.post("/api/voice/interrupt")
+async def voice_interrupt() -> dict:
+    """V9.6.3: o ouvido ouviu "Jarvis" com o JARVIS falando: ele se cala. {"cortou", "eco"}: eco = era a voz dele mesmo."""
+    return await speech.cortar_por_voz()
 
 
 @router.post("/api/voice/wake/end")

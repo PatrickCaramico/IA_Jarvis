@@ -352,8 +352,8 @@ def fala_offline(itens: list[dict]) -> str:
     """Com algo essencial fora: o que continua e o que não."""
     fora = {x["id"] for x in itens if x["status"] == FORA}
     if "internet" in fora:
-        return (" Sem internet, continuam os comandos do PC, timers, lembretes, notas e memórias, com a voz do Windows. Ficam fora a "
-                "IA, as pesquisas, o clima e a música.")
+        return (" Sem internet, continuam timer, volume, música do PC (tocar, pausar, trocar), HUD, foco, lembretes e notas, "
+                "com a voz do Windows. Ficam fora a IA, as pesquisas, o clima e o catálogo do Spotify.")
     if "ia" in fora:
         return " Sem a IA, continuam os comandos prontos, timers, lembretes, notas e agenda. Ficam fora conversa, resumos e pesquisas."
     return ""
@@ -379,6 +379,8 @@ def fala_ultima_resposta(t: Optional[dict]) -> str:
     total = saude.turn_total(t)
     if total < LENTO_S / 2:
         return f"A última resposta levou {_s(total)}, senhor, dentro do normal."
+    if t.get("avisou"):
+        return fala_ultima_resposta({k: v for k, v in t.items() if k != "avisou"}) + " Passou do prazo, e eu pedi um momento."
     etapas = saude.turn_stages(t)
     pior = max(etapas, key=etapas.get)
     if etapas[pior] >= total / 2:

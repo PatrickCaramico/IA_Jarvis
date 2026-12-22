@@ -233,7 +233,7 @@ def turn_total(t: dict) -> float:
     """Tempo do pedido como o usuário sente: até a voz começar (sem voz, a última etapa)."""
     if "voz" in t:
         return t["voz"]
-    vals = [v for k, v in t.items() if k not in ("ts", "caminho")]
+    vals = [v for k, v in t.items() if k not in ("ts", "caminho", "avisou")]
     return max(vals) if vals else 0.0
 
 

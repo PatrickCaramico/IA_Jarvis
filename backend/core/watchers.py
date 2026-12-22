@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable
 from datetime import datetime
 
-from modules import access, atencao, event_log, fan_mode, notifications, prefs, routine, sports_provider, triggers, water
+from modules import access, atencao, event_log, fan_mode, notifications, prefs, routine, sports_provider, triggers, tts, water
 from core import confirm, runtime, session, speech
 
 log = logging.getLogger("jarvis.watchers")
@@ -355,6 +355,15 @@ async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento
     if locked:
         hold(kind, text)
     vai_falar = acao == "falar" and falar
+    alto = tts.falar_alto(atencao.fura_sussurro(kind))  # V9.6.3: o sussurro da noite não abaixa a emergência
+    try:
+        return await _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extra, pergunta, ao_perguntar)
+    finally:
+        tts.reset_alto(alto)
+
+
+async def _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extra, pergunta, ao_perguntar) -> str:
+    acao = d["acao"]
     perguntar = bool(pergunta) and vai_falar and not locked
     shown = (travado or TRIGGER_LOCKED_TEXT) if locked else (fala or text) if perguntar else text
     await runtime.manager.broadcast({"type": "alert", "text": shown, "trigger": kind, **(extra or {})})

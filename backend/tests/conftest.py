@@ -129,6 +129,10 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     from core import watchers
     from modules import atencao, autostart, device_access
 
+    from modules import rede
+
+    monkeypatch.setattr(rede, "sem_internet", lambda: False)  # V9.6.3: nenhum teste depende da internet deste PC
+    rede._cache.update(em=0.0, fora=False)  # noqa: SLF001
     # V9.6.3: os testes não dependem da hora nem do que está em tela cheia neste PC
     monkeypatch.setattr(atencao, "_em_tela_cheia", lambda: False)
     monkeypatch.setattr(atencao, "_presente", lambda: True)
@@ -289,6 +293,9 @@ def real_skills():
 
     registry.reset_for_tests()
     names = registry.use_package_skills()
+    from skills import voz_natural
+
+    voz_natural._ultimo.clear()  # noqa: SLF001 - V9.6.3: o pedido de outro teste não é "o anterior"
     access.reset_for_tests(access.UNLOCKED)
     session.pending_action = None
     session.busy = False

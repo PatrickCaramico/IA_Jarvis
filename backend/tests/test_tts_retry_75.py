@@ -62,10 +62,10 @@ def test_offline_voice_fallback(monkeypatch, tmp_path):
     monkeypatch.setattr(tts, "_synthesize_remote", boom)
     monkeypatch.setattr(tts, "_from_cache", lambda *a: False)
     monkeypatch.setattr(tts, "_to_cache", lambda *a: cached.append(a))
-    monkeypatch.setattr(tts, "synthesize_offline", lambda text, path: True)
+    monkeypatch.setattr(tts, "synthesize_offline", lambda text, path, volume="+0%": True)
     asyncio.run(tts._synthesize("Olá, senhor.", str(tmp_path / "a.mp3")))
     assert cached == []
-    monkeypatch.setattr(tts, "synthesize_offline", lambda text, path: False)
+    monkeypatch.setattr(tts, "synthesize_offline", lambda text, path, volume="+0%": False)
     import pytest
 
     with pytest.raises(RuntimeError):

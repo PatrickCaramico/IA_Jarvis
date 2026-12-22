@@ -172,6 +172,23 @@ def combine_rate(base: str, speed: float) -> str:
     return f"{total:+d}%"
 
 
+# V9.6.3 (sussurro): o aviso crítico e o alarme saem no volume normal mesmo com o JARVIS falando baixo. ContextVar, como a
+# velocidade: a tarefa da fala copia o valor de quem pediu.
+_alto_var: ContextVar[bool] = ContextVar("jarvis_tts_alto", default=False)
+
+
+def falar_alto(ligar: bool = True) -> object:
+    return _alto_var.set(bool(ligar))
+
+
+def reset_alto(token) -> None:
+    _alto_var.reset(token)
+
+
+def alto() -> bool:
+    return _alto_var.get()
+
+
 def voice_params() -> tuple[str, str, str]:
     """(voz, velocidade, tom) do estilo escolhido nas preferências."""
     all_prefs: dict = {}
@@ -298,6 +315,17 @@ def _play_audio_blocking(path: str) -> None:
     pygame.mixer.music.unload()  # libera o arquivo (necessário para apagá-lo no Windows)
 
 
+# V9.6.3 (interromper falando): cada corte muda o número, e a fala em andamento vê que não deve tocar os próximos pedaços.
+# Antes, stop_playback parava só o pedaço que tocava: num aviso com várias frases, a próxima começava em seguida.
+_corte = 0
+
+
+def cortar_fala() -> None:
+    global _corte
+    _corte += 1
+    stop_playback()
+
+
 def stop_playback() -> None:
     """Corta na hora o áudio que estiver tocando (usado pelo botão Cancelar)."""
     try:
@@ -322,6 +350,10 @@ async def _synthesize(text: str, path: str) -> None:
     volume = _current_volume()
     if _from_cache(text, volume, path):
         return
+    from modules import rede
+
+    if rede.fora_recente() and await asyncio.to_thread(synthesize_offline, text, path, volume):
+        return  # V9.6.3: sabidamente sem internet: nem tenta a voz da Microsoft (a resposta saía mais tarde)
     task = _prefetched.pop(_cache_key(text, volume), None)
     if task is not None:  # V6.5.1: já estava sendo gerada antes (briefing): só espera terminar
         try:
@@ -336,7 +368,7 @@ async def _synthesize(text: str, path: str) -> None:
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 - V8.1.5: a voz da Microsoft falhou: fala com a voz do Windows
-        if not await asyncio.to_thread(synthesize_offline, text, path):
+        if not await asyncio.to_thread(synthesize_offline, text, path, volume):
             raise
         log.warning("Voz da Microsoft indisponível (%s); falei com a voz do Windows.", str(exc)[:80])
         return  # não guarda no cache: na próxima, tenta a voz normal de novo
@@ -351,19 +383,25 @@ _OFFLINE_PS = (
     "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;"
     "$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -like 'pt-*' } | Select-Object -First 1;"
     "if ($v) { $s.SelectVoice($v.VoiceInfo.Name) };"
-    "$s.Rate = 1;"
+    "$s.Rate = 1; $s.Volume = [int]$env:JARVIS_TTS_VOL;"
     "$s.SetOutputToWaveFile($env:JARVIS_TTS_OUT);"
     "$s.Speak([Console]::In.ReadToEnd());"
     "$s.Dispose()"
 )
 
 
-def synthesize_offline(text: str, path: str) -> bool:
+def _volume_sapi(volume: str) -> int:
+    """"-50%" (edge-tts) vira 50 na voz do Windows (0 a 100)."""
+    m = re.fullmatch(r"([+-]?\d+)%", volume or "")
+    return max(10, min(100, 100 + int(m.group(1)))) if m else 100
+
+
+def synthesize_offline(text: str, path: str, volume: str = "+0%") -> bool:
     """Gera a fala com a voz do Windows. Devolve False fora do Windows ou se falhar."""
     if sys.platform != "win32" or not (text or "").strip():
         return False
     try:
-        env = {**os.environ, "JARVIS_TTS_OUT": str(path)}
+        env = {**os.environ, "JARVIS_TTS_OUT": str(path), "JARVIS_TTS_VOL": str(_volume_sapi(volume))}
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         r = subprocess.run(  # noqa: S603,S607 - comando fixo; o texto entra pela stdin
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", _OFFLINE_PS],
@@ -471,7 +509,7 @@ async def render_file(text: str, path: str, volume: str = "+0%") -> str:
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 - cai na voz do Windows; se ela também falhar, quem chamou fica sabendo
-        if not await asyncio.to_thread(synthesize_offline, text, path):
+        if not await asyncio.to_thread(synthesize_offline, text, path, volume):
             raise
         log.warning("Voz da Microsoft indisponível ao preparar um áudio (%s); usei a voz do Windows.", str(exc)[:80])
         return "reserva"
@@ -495,6 +533,7 @@ async def generate_and_play_speech(
         os.close(fd)
         paths.append(p)
 
+    corte = _corte
     # Começa a sintetizar tudo já (inclusive enquanto outra fala ainda toca).
     tasks = [asyncio.create_task(_synthesize(c, p)) for c, p in zip(chunks, paths)]
     try:
@@ -502,6 +541,8 @@ async def generate_and_play_speech(
             started = False
             for task, path in zip(tasks, paths):
                 await task
+                if corte != _corte:  # V9.6.3: "Jarvis" no meio da fala: os pedaços que faltam não tocam
+                    break
                 if not started:
                     started = True
                     if on_playback_start:
