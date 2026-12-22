@@ -137,6 +137,8 @@ def contexto() -> tuple[str, bool]:
     from modules import atencao, focus
 
     ctx, noite = atencao.contexto(), atencao._noite()  # noqa: SLF001
+    if ctx == "partida":
+        ctx = "jogo"  # V9.6.3: a mesma tela do programa em tela cheia
     if ctx == "silencio":
         ctx = "foco" if focus.holding() else "noite" if noite else "livre"
     return ctx, noite

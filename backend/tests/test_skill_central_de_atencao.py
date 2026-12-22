@@ -7,7 +7,7 @@ import pytest
 
 from core import confirm, runtime, session, speech, watchers
 from core.skills import registry, router
-from modules import access, atencao, focus, memory, prefs, triggers
+from modules import access, atencao, focus, memory, partida, prefs, triggers
 from skills import central_de_atencao as central
 
 CONTA = "Senhor, a conta de luz vence amanhã."
@@ -56,6 +56,8 @@ def entrar(monkeypatch, ctx):
         focus.session.active, focus.session.phase = True, "work"
     elif ctx == "jogo":
         monkeypatch.setattr(atencao, "_em_tela_cheia", lambda: True)
+    elif ctx == "partida":
+        monkeypatch.setattr(partida, "jogo_da_frente", lambda: "Hades II")
     elif ctx == "noite":
         monkeypatch.setattr(triggers, "is_quiet", lambda now: True)
     elif ctx == "fora":
@@ -66,19 +68,20 @@ def entrar(monkeypatch, ctx):
 
 
 # ------------------------------------------------------------------ cada contexto
-@pytest.mark.parametrize("ctx,normal,critico,lembrete", [
+@pytest.mark.parametrize("ctx,normal,critico,timer", [
     ("livre", "falar", "falar", "falar"),
     ("foco", "resumo", "falar", "falar"),
     ("silencio", "resumo", "falar", "falar"),
     ("estudio", "resumo", "tela", "tela"),
     ("jogo", "tela", "tela", "falar"),
+    ("partida", "resumo", "falar", "falar"),
     ("noite", "tela", "tela", "falar"),
     ("fora", "resumo", "tela", "tela"),
 ])
-def test_contextos(monkeypatch, saida, ctx, normal, critico, lembrete):
+def test_contextos(monkeypatch, saida, ctx, normal, critico, timer):
     tela, voz, _ = saida
     entrar(monkeypatch, ctx)
-    assert avisar(("conta", CONTA), ("remedio", REMEDIO), ("lembrete", "Timer do bolo.")) == [normal, critico, lembrete]
+    assert avisar(("conta", CONTA), ("remedio", REMEDIO), ("timer", "Timer do bolo.")) == [normal, critico, timer]
     assert (REMEDIO in [m["text"] for m in tela]) and (CONTA in [m["text"] for m in tela]) == (normal != "resumo")
     assert (REMEDIO in voz) == (critico == "falar")
     assert [r["texto"] for r in atencao.retidos()] == ([CONTA] if normal == "resumo" else [])

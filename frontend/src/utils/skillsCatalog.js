@@ -65,6 +65,7 @@ export const GROUPS = {
   foco: { label: "Modo Foco", icon: "🎯", order: 41 }, // V9.6.3: guardião da atenção
   hud: { label: "HUD do segundo monitor", icon: "🖥", order: 41.5 }, // V9.6.3
   estudio: { label: "Estúdio do canal", icon: "🎬", order: 42 }, // V9.6.3: modo estúdio, ideias de vídeo e títulos
+  companheiro: { label: "Companheiro de jogo", icon: "🎮", order: 42.5 }, // V9.6.3: sessão, marcadores, cortes e títulos
   guardiao_dados: { label: "Guardião dos dados", icon: "🛟", order: 43 }, // V9.6.3: backup automático e disco
   historico: { label: "Histórico de ações", icon: "🕘", order: 44 }, // V9.6.3: o que fiz, por quê e desfazer
   memoria_controle: { label: "Memória com fonte", icon: "🧠", order: 45 }, // V9.6.3: de onde sei, corrigir, validade

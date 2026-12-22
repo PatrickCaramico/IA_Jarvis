@@ -387,6 +387,24 @@ Para o canal. O JARVIS não publica nada.
 | "Títulos para o vídeo da tier list" (`estudio_titulos`) | A IA sugere 5 títulos, a descrição e as tags; copia tudo (ação: troca a área de transferência). O canal é só entretenimento de games: nada sobre vida profissional, carreira, tecnologia, desenvolvimento ou suporte técnico. |
 | "Checklist de publicação" (`estudio_checklist`) | Miniatura, título, descrição, capítulos, tags, legenda, tela final e comentário fixado. |
 
+### Companheiro de jogo e canal (V9.6.3, skill `companheiro`, com o estúdio)
+
+O JARVIS vê sozinho quando há um jogo na frente (`modules/partida.py`, a cada 10 s) e guarda só o nome e o tempo, no PC. O título
+da janela só é lido quando o programa está numa pasta de jogos. Alt-tab de até 5 minutos é a mesma sessão, e o tempo fora não conta.
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Marca isso" / "clipe" / "clipe: susto no corredor" (`estudio_marcar_clipe`) | Guarda o tempo, o jogo e a nota falada. Vale na partida e no modo estúdio, na mesma lista. Nota com senha ou documento não é guardada. |
+| "Comecei a gravar" (`estudio_gravando`) | O tempo passa a contar do vídeo. Sem isso, conta do começo da partida, e ele avisa. |
+| "Anota ideia: desafio sem escudo" (`estudio_ideia`) | Jogando ou gravando, vai para o banco de ideias de vídeo. Fora disso, continua indo para o 💡 bloco de ideias. |
+| "Como foi a sessão?" (`companheiro_resumo`) | Tempo jogado, marcadores, ideias e os trechos que podem virar corte vertical (25 s antes a 5 s depois da marca). Ele não edita nada. |
+| "Quais marcadores de hoje?" (`companheiro_marcadores`) | Todos os de hoje. Ficam guardados por 30 dias. |
+| "Tô jogando Elden Ring" / "parei de jogar" (`companheiro_jogando`, `companheiro_parei`) | Para o videogame ou um jogo que ele não viu. Dura no máximo 4 h. |
+| "Sugere título e descrição para a sessão" (`companheiro_titulos`) | A IA recebe só o jogo e as notas. O que falar de trabalho ou tecnologia é descartado antes e depois. |
+| "Publica o vídeo" (`companheiro_publicar`) | Ele diz que não publica nem agenda: isso é com o senhor. |
+
+Marcador e ideia têm "desfaz". Ao parar de jogar, o resumo aparece na tela, sem voz, se houver marcador ou ideia.
+
 ### Histórico de ações e desfazer (V9.6.3, camada de confiança, skill `historico`)
 
 Toda ação pedida (skill ou função antiga) fica em `data/acoes.json` com o que foi feito, quando, por quê (pedido
@@ -433,8 +451,9 @@ da categoria, pelo que o senhor está fazendo e pelas suas regras:
 | --- | --- | --- | --- |
 | Livre | fala (os seguidos saem numa fala só; baixa urgência só na tela) | fala | fala |
 | Modo Foco / silêncio pedido | resumo no fim | fala | fala |
-| Modo Estúdio | resumo no checklist do fim | tela e celular, sem voz | tela, sem voz |
-| Jogo ou vídeo em tela cheia | tela, sem voz | tela, sem voz | fala (compromisso também) |
+| Modo Estúdio | resumo no checklist do fim (compromisso também no celular) | tela e celular, sem voz | tela e celular, sem voz |
+| Partida (jogo na frente ou "tô jogando ...") | resumo quando parar | fala | o timer toca; lembrete e compromisso vão na hora para o celular |
+| Vídeo em tela cheia | tela, sem voz | tela, sem voz | fala (compromisso também) |
 | Noite (22h às 7h) | tela, sem voz | tela, sem voz (fala se o senhor permitir) | fala |
 | Fora de casa | celular e resumo | tela e celular | tela e celular |
 

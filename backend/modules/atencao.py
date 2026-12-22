@@ -53,6 +53,7 @@ class Categoria:
 
 CATEGORIAS: dict[str, Categoria] = {
     "lembrete": Categoria("timers e lembretes", "critica", 12, True, r"timers?|lembretes?|alarmes?"),
+    "timer": Categoria("timers e lembretes", "critica", 12, True),  # V9.6.3: o que o senhor ligou agora toca até na partida
     "remedio": Categoria("remédios", "critica", 6, False, r"remedios?"),
     "vigia": Categoria("segurança", "critica", 48, False, r"seguranca|vigia|camera"),
     "cpu_high": Categoria("PC sobrecarregado", "critica", 1, False, r"processador|pc\s+sobrecarregado|sobrecarga"),
@@ -84,15 +85,17 @@ CATEGORIAS: dict[str, Categoria] = {
     "email": Categoria("e-mails importantes", "alta", 24, False, r"e\s?mails?\s+importantes?"),  # V9.6.3
     "email_resumo": Categoria("resumo do e-mail", "normal", 12, False, r"resumo\s+do\s+e\s?mail"),
     "familia": Categoria("itens escondidos da casa", "normal", 72, False, r"itens?\s+escondidos?"),  # V9.6.3
+    "sessao_jogo": Categoria("resumo da partida", "baixa", 12, False, r"resumo\s+da\s+partida"),  # V9.6.3
     "falha": Categoria("falhas do JARVIS", "alta", 24, False, r"falhas?\s+do\s+jarvis|falhas?\s+suas?"),
     "pendrive": Categoria("pendrive", "baixa", 12, False, r"pendrives?"),
 }
 PADRAO = Categoria("avisos que o senhor pediu", "normal", 24, False)  # vigias do "me avisa quando"
 CONTEXTOS = {"estudio": "o senhor está gravando", "silencio": "o senhor pediu silêncio", "foco": "o Modo Foco está ligado",
-             "fora": "o senhor está fora de casa", "jogo": "tem um programa em tela cheia", "noite": "é horário de silêncio",
+             "fora": "o senhor está fora de casa", "partida": "o senhor está jogando", "jogo": "tem um programa em tela cheia", "noite": "é horário de silêncio",
              "livre": "o senhor está livre"}
-SEM_REPETIDO = {"lembrete", "torcedor", "foco", "missao", "habito"}  # dois timers iguais são dois avisos
-NO_JOGO_FALA = {"lembrete", "compromisso"}
+SEM_REPETIDO = {"lembrete", "timer", "torcedor", "foco", "missao", "habito"}  # dois timers iguais são dois avisos
+NO_JOGO_FALA = {"lembrete", "timer", "compromisso"}  # vídeo em tela cheia
+HORA_MARCADA = {"lembrete", "compromisso"}  # na partida e na gravação, vão na hora para o celular, sem voz no PC
 
 
 def info(cat: str) -> Categoria:
@@ -132,6 +135,11 @@ def decidir(cat: str, ctx: str, regra: str = "", noite: bool = False, emergencia
         if not (critica or sempre):
             return "resumo", onde
         acao, motivo = "tela", f"{onde}: mandei para o celular, porque {porque}"
+    elif ctx == "partida":
+        # V9.6.3 (pedido do senhor): na partida só a emergência fala. O lembrete vai para o celular; o timer é dele e toca
+        if not (sempre or cat == "timer" or (critica and cat not in HORA_MARCADA)):
+            return "resumo", f"{onde}" + (", então mandei para o celular" if cat in HORA_MARCADA else "")
+        acao, motivo = "falar", f"{onde}, mas {porque}"
     elif ctx == "jogo":
         if sempre or cat in NO_JOGO_FALA:
             acao, motivo = "falar", f"{onde}, mas {porque if sempre or critica else c.rotulo + ' tem hora marcada'}"
@@ -188,7 +196,16 @@ def _save_fila(data: dict[str, Any]) -> None:
 
 
 def regra_de(cat: str) -> str:
-    return _regras()["regras"].get(cat, "")
+    regras = _regras()["regras"]
+    if cat == "timer":  # regra salva quando timer e lembrete eram uma categoria só
+        return regras.get("timer") or regras.get("lembrete", "")
+    return regras.get(cat, "")
+
+
+def so_no_celular(cat: str, d: dict[str, Any]) -> bool:
+    """O aviso ficou para o resumo, mas o celular recebe na hora: fora de casa, ou com hora marcada na partida e na gravação."""
+    return d["acao"] == "resumo" and d["regra"] != "resumo" and (
+        d["ctx"] == "fora" or (d["ctx"] in {"partida", "estudio"} and cat in HORA_MARCADA))
 
 
 def regra_do_dono(cat: str) -> str:
@@ -292,6 +309,16 @@ def _em_tela_cheia() -> bool:
         return False
 
 
+def _em_partida() -> bool:
+    try:
+        from modules import partida
+
+        return partida.jogando()
+    except Exception:  # noqa: BLE001
+        log.exception("Central de atenção: não consegui ver se há partida")
+        return False
+
+
 def _agora_sp() -> datetime:
     from modules import triggers
 
@@ -315,6 +342,8 @@ def contexto() -> str:
         return "foco"
     if time.time() - float(_regras().get("fora") or 0) < FORA_MAX_S:  # esqueceu de dizer "cheguei": passa sozinho
         return "fora"
+    if _em_partida():
+        return "partida"
     if _em_tela_cheia():
         return "jogo"
     return "noite" if _noite() else "livre"

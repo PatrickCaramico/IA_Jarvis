@@ -28,6 +28,10 @@ def _parse_add(norm: str, original: str) -> Optional[dict]:
     m = _ADD.match(norm.strip(" .!?"))
     if not m:
         return None
+    from skills import estudio
+
+    if estudio.ideia_de_jogo(norm):
+        return None  # V9.6.3: jogando ou gravando, é ideia de vídeo e vai para o banco do estúdio
     kind = m.group("kind1") or m.group("kind2") or m.group("kind3") or ""
     # o texto sai da frase ORIGINAL (com acentos e maiúsculas): pula as mesmas palavras do começo do pedido
     prefix_words = len(norm.strip(" .!?")[: m.start("texto")].split())

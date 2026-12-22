@@ -958,7 +958,7 @@ export default function App() {
         if (msg.client_id && msg.client_id === clientId() && msg.text) enqueueHere(msg.text, msg.say_id, Boolean(msg.alto));
         break;
       case "reminder_due": // V9.5.6: lembrete venceu: aviso que fica na tela até OK/ADIAR, com sinal
-        soundManager.playAlert();
+        if (!msg.mudo) soundManager.playAlert(); // V9.6.3: na partida e na gravação, sem som
         setRemindersDue((list) => [...list.filter((r) => r.id !== msg.id || msg.id == null),
           { key: `${msg.id ?? "x"}-${Date.now()}`, id: msg.id, texto: msg.texto, hora: msg.hora, atrasado: msg.atrasado }].slice(-5));
         break;

@@ -179,7 +179,8 @@ async def estudio_entrar(ctx: SkillContext) -> SkillResult:
     data["silencio_antes"] = bool(prefs.is_silent_mode())
     data["ativo"] = True
     data["desde"] = time.time()
-    data.update(gravando_desde=None, marcas=[])  # V9.6.3: os marcadores são da gravação de agora
+    # V9.6.3: a gravação começa com zero marcadores, mas os dos últimos 30 dias ficam ("quais marcadores de hoje?")
+    data.update(gravando_desde=None, fim=None, marcas=_marcas_recentes(data))
     await asyncio.to_thread(_save, data)
     # Revisão da Muse (PR #187): a fala diz só o que aconteceu de verdade (antes, sempre "música pausada").
     musica = "sem"  # Spotify não conectado: não fala de música
@@ -217,12 +218,51 @@ async def estudio_entrar(ctx: SkillContext) -> SkillResult:
 
 
 # ------------------------------------------------------------------ V9.6.3: marcadores de clipe (HUD do segundo monitor)
+def _marcas(data: dict) -> list[dict]:
+    return [m for m in (data.get("marcas") or []) if isinstance(m, dict) and "seg" in m]
+
+
+def _marcas_recentes(data: dict) -> list[dict]:
+    corte = time.time() - 30 * 86400
+    return [m for m in _marcas(data) if float(m.get("quando") or 0) > corte][-500:]
+
+
+def em_sessao() -> str:
+    """ "estudio" (modo estúdio ligado), "partida" (jogando) ou "": onde o marcador e a ideia do jogo valem."""
+    from modules import partida
+
+    if _load()["ativo"]:
+        return "estudio"
+    if partida.atual() is None:
+        partida.olhar()  # o serviço passa a cada 10 s; o senhor pode ter acabado de abrir o jogo
+    return "partida" if partida.atual() else ""
+
+
 def sessao() -> dict:
     """{gravando, segundos, marcas} para o HUD. O tempo conta do "comecei a gravar"; antes dele, do modo estúdio."""
     data = _load()
     inicio = data.get("gravando_desde") or data.get("desde") or time.time()
     return {"gravando": bool(data.get("gravando_desde")), "segundos": max(0, int(time.time() - float(inicio))),
-            "marcas": [m for m in (data.get("marcas") or []) if isinstance(m, dict) and "seg" in m]}
+            "marcas": [m for m in _marcas(data) if m.get("onde") != "partida"
+                       and float(m.get("quando") or time.time()) >= float(data.get("desde") or 0)]}
+
+
+def _relogio_da_partida(data: dict) -> tuple[int, bool]:
+    """(segundos, contando da gravação?) da partida de agora, sem o modo estúdio."""
+    from modules import partida
+
+    p = partida.atual() or {"inicio": time.time()}
+    gravou = float(data.get("gravando_partida") or 0)
+    contando = gravou >= p["inicio"]
+    return max(0, int(time.time() - (gravou if contando else p["inicio"]))), contando
+
+
+def nota_segura(nota: str) -> str:
+    """Senha, documento ou dado de banco falado por engano não entra no marcador (ele aparece no HUD e no resumo)."""
+    from modules import anotacoes, desk
+
+    nota = " ".join(str(nota or "").split())[:60]
+    return "" if desk.looks_secret(nota) or anotacoes.tem_acesso({"texto": nota}) else nota
 
 
 def tempo(seg: float) -> str:
@@ -249,6 +289,10 @@ def _cartao_marcas(marcas: list[dict]) -> dict:
 def estudio_gravando(ctx: SkillContext) -> SkillResult:
     data = _load()
     if not data["ativo"]:
+        if em_sessao() == "partida":  # V9.6.3: gravando pelo próprio jogo, sem o modo estúdio
+            data["gravando_partida"] = time.time()
+            _save(data)
+            return SkillResult(speech="Contando, senhor. Para marcar um trecho, diga: marca isso.")
         return SkillResult(ok=False, speech="O modo estúdio não está ligado, senhor. Diga \"modo estúdio\" primeiro.")
     data["gravando_desde"] = time.time()
     _save(data)
@@ -258,9 +302,22 @@ def estudio_gravando(ctx: SkillContext) -> SkillResult:
 _MARCA = re.compile(r"^(?:jarvis\s+)?(?:marca|marque)\s+(?:(?:esse|este|o|um)\s+)?(?:clipe|clip|momento|trecho)(?!\s+(?:com|para|pra|na|no|as|amanha)\b)(?:\s*[:,-]?\s+(?P<nota>.{2,60}))?$")
 
 
-def _parse_marca(norm: str, _original: str = "") -> Optional[dict]:
-    m = _MARCA.match((norm or "").strip(" .!?"))
-    return None if not m else {"nota": m.group("nota")} if m.group("nota") else {}
+# V9.6.3 (companheiro de jogo): "marca isso" e "clipe". Com nota, só jogando ou gravando: fora disso, "marca isso na agenda"
+# e "clipe da música tal" são outros pedidos.
+_MARCA_ISSO = re.compile(r"^(?:jarvis\s+)?(?:(?:marca|marque)\s+(?:isso|essa|esse|aqui)(?:\s+(?:ai|aqui))?|clip[ae]?(?:\s+isso)?)"
+                         r"(?:\s+(?P<nota>.{2,60}))?$")
+_NAO_E_NOTA = re.compile(r"^(?:(?:n[ao]\s+(?:minha\s+|meu\s+)?(?:agenda|calendario|lista)|com[oa]?|para|pra|amanha|hoje|de\s+novo)\b|"
+                         r"(?:d[aeo]\s+)?(?:musica|banda|cantora?|video)\b)")
+
+
+def _parse_marca(norm: str, original: str = "") -> Optional[dict]:
+    norm = (norm or "").strip(" .!?")
+    m = _MARCA.match(norm)
+    if not m:
+        m = _MARCA_ISSO.match(norm)
+        if not m or (m.group("nota") and (_NAO_E_NOTA.match(m.group("nota")) or not em_sessao())):
+            return None
+    return {"nota": _com_acento(m.group("nota"), original)} if m.group("nota") else {}
 
 
 @skill(
@@ -272,19 +329,33 @@ def _parse_marca(norm: str, _original: str = "") -> Optional[dict]:
     llm=False,
     parse=_parse_marca,
     params={"type": "object", "properties": {"nota": {"type": "string"}}},
-    examples=["marca esse clipe", "marca esse clipe: susto no corredor"],
+    examples=["marca isso", "clipe: susto no corredor", "marca esse clipe"],
 )
 def estudio_marcar_clipe(ctx: SkillContext, nota: str = "") -> SkillResult:
-    data = _load()
-    if not data["ativo"]:
-        return SkillResult(ok=False, speech="O modo estúdio não está ligado, senhor, então não tenho o tempo da gravação.")
-    s = sessao()
-    if len(s["marcas"]) >= MAX_MARCAS:
-        return SkillResult(ok=False, speech=f"Já são {MAX_MARCAS} marcadores nesta gravação, senhor. Não marquei este.")
-    data["marcas"] = [*s["marcas"], {"seg": s["segundos"], "nota": nota.strip(), "gravando": s["gravando"]}]
+    from modules import partida
+
+    onde, data = em_sessao(), _load()
+    if not onde:
+        return SkillResult(ok=False, speech="O modo estúdio não está ligado e não vi nenhum jogo aberto, senhor, então não tenho o "
+                                            "tempo para marcar. Se está jogando, diga \"tô jogando\" e o nome do jogo.")
+    p = partida.atual() or {}
+    if onde == "estudio":
+        s = sessao()
+        seg, gravando, ja = s["segundos"], s["gravando"], len(s["marcas"])
+    else:
+        seg, gravando = _relogio_da_partida(data)
+        ja = sum(1 for m in _marcas(data) if float(m.get("quando") or 0) >= p["inicio"])
+    if ja >= MAX_MARCAS:
+        return SkillResult(ok=False, speech=f"Já são {MAX_MARCAS} marcadores nesta sessão, senhor. Não marquei este.")
+    limpa = nota_segura(nota)
+    data["marcas"] = [*_marcas(data), {"seg": seg, "nota": limpa, "gravando": gravando, "quando": time.time(), "onde": onde,
+                                       "jogo": p.get("jogo", "")}]
     _save(data)
-    aviso = "" if s["gravando"] else " Contei desde o modo estúdio, porque o senhor não disse \"comecei a gravar\"."
-    return SkillResult(speech=f"Clipe marcado em {tempo(s['segundos'])}, senhor.{aviso}")
+    aviso = "" if gravando else (" Contei desde o modo estúdio" if onde == "estudio" else " Contei desde o começo da partida") + \
+        ", porque o senhor não disse \"comecei a gravar\"."
+    if nota and not limpa:
+        aviso += " A nota parecia ter dado de acesso, então não guardei."
+    return SkillResult(speech=f"Clipe marcado em {tempo(seg)}, senhor.{aviso}")
 
 
 @skill(
@@ -325,6 +396,7 @@ async def estudio_sair(ctx: SkillContext) -> SkillResult:
     if not data["ativo"]:
         return SkillResult(speech="O modo estúdio não está ligado, senhor.")
     data["ativo"] = False
+    data["fim"] = time.time()  # V9.6.3: o resumo da sessão sabe até quando foi
     minutos = int((time.time() - float(data.get("desde") or time.time())) // 60)
     await asyncio.to_thread(_save, data)
     await asyncio.to_thread(prefs.set_silent_mode, bool(data.get("silencio_antes")))
@@ -354,8 +426,16 @@ _IDEIA = re.compile(r"^(?:jarvis\s+)?(?:(?:anota|anote|salva|guarda|registra)\s+
                     r"ideia\s+(?:de|pra|para)\s+(?:um\s+)?video\s*[:,-]?\s+(?:sobre\s+)?(?P<titulo>.{3,80})$")
 
 
+# V9.6.3: no meio do jogo ou da gravação, "anota ideia: ..." é ideia de vídeo; fora disso, vai para o 💡 bloco de ideias
+_IDEIA_JOGO = re.compile(r"^(?:jarvis\s+)?(?:anota|anote)\s+(?:uma\s+|essa\s+|a\s+)?ideia\s+(?!de\s+projeto\b)(?P<titulo>.{3,80})$")
+
+
+def ideia_de_jogo(norm: str) -> bool:
+    return bool(_IDEIA_JOGO.match((norm or "").strip(" .!?")) and em_sessao())
+
+
 def _parse_ideia(norm: str, original: str) -> Optional[dict]:
-    m = _IDEIA.match(norm)
+    m = _IDEIA.match(norm) or (_IDEIA_JOGO.match(norm) if ideia_de_jogo(norm) else None)
     if not m:
         return None
     return {"titulo": _com_acento(m.group("titulo").strip(), original)}
@@ -369,7 +449,7 @@ def _parse_ideia(norm: str, original: str) -> Optional[dict]:
     timeout=5,
     parse=_parse_ideia,
     params={"type": "object", "properties": {"titulo": {"type": "string", "maxLength": 80}}, "required": ["titulo"]},
-    examples=["ideia de vídeo: tier list dos jogos de 2026", "anota uma ideia de vídeo sobre o setup novo"],
+    examples=["ideia de vídeo: tier list dos jogos de 2026", "anota ideia: desafio sem escudo (jogando)"],
 )
 def estudio_ideia(ctx: SkillContext, titulo: str) -> SkillResult:
     data = _load()
@@ -385,7 +465,12 @@ def estudio_ideia(ctx: SkillContext, titulo: str) -> SkillResult:
         velhos = {id(i) for i in sorted(publicados, key=lambda i: i.get("publicado") or "")[:len(publicados) - MAX_PUBLICADOS]}
         data["ideias"] = [i for i in data["ideias"] if id(i) not in velhos]
     titulo = titulo[:1].upper() + titulo[1:]
-    data["ideias"].append({"titulo": titulo, "etapa": "ideia", "criado": time.strftime("%Y-%m-%d")})
+    nova = {"titulo": titulo, "etapa": "ideia", "criado": time.strftime("%Y-%m-%d")}
+    if em_sessao():
+        from modules import partida
+
+        nova.update(quando=time.time(), jogo=(partida.atual() or {}).get("jogo", ""))  # entra no resumo da sessão
+    data["ideias"].append(nova)
     _save(data)
     n = sum(1 for i in data["ideias"] if i["etapa"] != "publicado")
     total = "É a primeira do banco." if n == 1 else f"Agora são {n} no banco."
@@ -530,6 +615,24 @@ def titulos_prompt(tema: str) -> str:
             "vida profissional do criador, carreira, tecnologia, desenvolvimento, programação ou suporte técnico.")
 
 
+# O pedido para a IA já diz a regra, mas a IA pode escapar: o que sai também é conferido, e a linha que foge da regra cai
+_FORA_DO_CANAL = re.compile(
+    r"\b(?:carreiras?|empregos?|curriculos?|profissional|profissionais|profissao|home\s+office|escritorio|"
+    r"tecnologias?|tech|programa(?:cao|dor(?:a|es)?)|programar|desenvolved(?:or|ora|ores)|desenvolvimento|devs?|software|"
+    r"codigos?\s+fonte|suporte\s+tecnico|tecnico\s+de\s+(?:ti|informatica)|help\s?desk|informatica|inteligencia\s+artificial)\b"
+    r"|\bmeu\s+trabalho\b|\btrabalho\s+(?:com|como|de)\b")
+
+
+def fora_do_canal(texto: str) -> bool:
+    return bool(_FORA_DO_CANAL.search(_norm(texto)))
+
+
+def so_do_canal(titulos: list[str], desc: str, tags: str) -> tuple[list[str], str, str]:
+    """Tira o título, a descrição e as tags que falam de trabalho ou tecnologia."""
+    boas = [t.strip() for t in tags.split(",") if t.strip() and not fora_do_canal(t)]
+    return [t for t in titulos if not fora_do_canal(t)], "" if fora_do_canal(desc) else desc, ", ".join(boas)
+
+
 def titulos_partes(texto: str) -> tuple[list[str], str, str]:
     titulos, desc, tags, parte = [], "", "", ""
     for linha in (texto or "").replace("*", "").splitlines():
@@ -568,15 +671,24 @@ def titulos_partes(texto: str) -> tuple[list[str], str, str]:
     examples=["títulos para o vídeo da tier list", "me dá títulos pro vídeo sobre o setup novo"],
 )
 def estudio_titulos(ctx: SkillContext, tema: str) -> SkillResult:
+    return gerar_titulos(tema)
+
+
+def gerar_titulos(tema: str, contexto: str = "") -> SkillResult:
+    """contexto: o que aconteceu no jogo (notas dos marcadores). Nada é publicado: fica na tela e na área de transferência."""
     from services import llm_orchestrator as llm
     from skills.clipboard_ai import write_clipboard
 
     try:
-        texto = llm.ask_text(titulos_prompt(tema), max_tokens=500)
+        texto = llm.ask_text(titulos_prompt(tema) + contexto, max_tokens=500)
     except Exception as exc:  # noqa: BLE001
         log.exception("Estúdio: a IA não sugeriu os títulos")
         return SkillResult(ok=False, speech=llm.friendly_error(exc))
     titulos, desc, tags = titulos_partes(texto)
+    if titulos:
+        titulos, desc, tags = so_do_canal(titulos, desc, tags)
+        if not titulos:
+            return SkillResult(ok=False, speech="Os títulos que vieram fugiam da regra do canal, senhor, então descartei. Peça de novo.")
     if not titulos:
         return SkillResult(ok=False, speech="A inteligência artificial não devolveu os títulos desta vez, senhor. "
                                             "Tente de novo.")

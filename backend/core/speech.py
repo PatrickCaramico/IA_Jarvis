@@ -269,7 +269,7 @@ async def announce(text: str, kind: str = "lembrete") -> None:
     d = await asyncio.to_thread(atencao.receber, kind, text)
     if d["acao"] in {"repetido", "descartar"}:
         return
-    if d["acao"] != "resumo" or (d["ctx"] == "fora" and d["regra"] != "resumo"):
+    if d["acao"] != "resumo" or atencao.so_no_celular(kind, d):
         runtime.notify("reminder", "Lembrete do JARVIS", text, perfil=de_quem)
     if d["acao"] == "resumo":
         return
@@ -285,6 +285,11 @@ async def announce(text: str, kind: str = "lembrete") -> None:
         await dizer_aviso(d["id"], text, d["forcar"])
     finally:
         tts_module.reset_alto(token)
+
+
+async def announce_timer(text: str) -> None:
+    """V9.6.3: o timer que o senhor ligou toca até na partida; o lembrete agendado vai para o celular."""
+    await announce(text, "timer")
 
 
 async def announce_focus(text: str) -> None:
@@ -346,7 +351,7 @@ def volume_da_fala() -> str:
 tts_module.volume_provider = volume_da_fala
 
 
-tools.set_announcer(announce)
+tools.set_announcer(announce_timer)
 
 
 reminders.set_announcer(announce)
@@ -361,6 +366,8 @@ async def reminder_due(info: dict) -> None:
     await asyncio.to_thread(event_log.add, "reminder", str(info.get("texto") or "lembrete"), str(info.get("hora") or ""))
     await runtime.manager.broadcast({"type": "reminder_due", "id": info.get("id"), "hora": info.get("hora"),
                                      "atrasado": info.get("atrasado", False),
+                                     # V9.6.3: o sinal tocava no meio da partida e da gravação
+                                     "mudo": await asyncio.to_thread(atencao.contexto) in {"partida", "estudio"},
                                      "texto": None if private else info.get("texto")})
     await runtime.manager.broadcast({"type": "reminders_updated"})
 

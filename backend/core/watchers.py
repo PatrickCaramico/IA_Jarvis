@@ -345,7 +345,7 @@ async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento
         await asyncio.to_thread(event_log.add, "trigger", kind, text)
     para_celular = celular and (celular[0], celular[1], celular[2] or text)
     if acao in {"resumo", "descartar"}:
-        if acao == "resumo" and d["ctx"] == "fora" and d["regra"] != "resumo" and para_celular:
+        if para_celular and atencao.so_no_celular(kind, d):
             runtime.notify(*para_celular, perfil=de_quem)
         return acao
     if para_celular:

@@ -85,6 +85,7 @@ _WRITABLE_SKILLS = (
     ("skills.foco", "_PATH", "foco.json"),  # V9.6.3
     ("skills.estudio", "_PATH", "estudio.json"),  # V9.6.3
     ("modules.rotinas_sugeridas", "_PATH", "rotinas_sugeridas.json"),  # V9.6.3
+    ("modules.partida", "_PATH", "partida.json"),  # V9.6.3
     ("modules.hud", "_PATH", "hud.json"),  # V9.6.3
     ("modules.caixa_entrada", "_PATH", "caixa_regras.json"),  # V9.6.3
     ("modules.caixa_entrada", "_ESTADO", "caixa_avisos.json"),
@@ -131,7 +132,7 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
         if hasattr(module, attr):
             monkeypatch.setattr(module, attr, base / filename)
     from core import watchers
-    from modules import atencao, autostart, device_access
+    from modules import atencao, autostart, device_access, partida
 
     from modules import rede
 
@@ -144,7 +145,9 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     # V9.6.3: os testes não dependem da hora nem do que está em tela cheia neste PC
     monkeypatch.setattr(atencao, "_em_tela_cheia", lambda: False)
     monkeypatch.setattr(atencao, "_presente", lambda: True)
+    monkeypatch.setattr(partida, "jogo_da_frente", lambda: "")
     atencao._reservados.clear()  # noqa: SLF001
+    partida.esquecer()  # V9.6.3: a partida de um teste não segue no outro
     monkeypatch.setattr(atencao, "_agora_sp", lambda: __import__("datetime").datetime(2026, 12, 22, 12, 0))
     watchers._voz.update(ultima=0.0, fila=[], tarefa=None)  # noqa: SLF001
     # V9.6: nenhum teste lê nem grava a inicialização de verdade do Windows (registro StartupApproved)
