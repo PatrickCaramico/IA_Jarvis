@@ -1261,8 +1261,13 @@ O JARVIS abre o navegador com um **perfil próprio** (`data/chrome_jarvis`) e a 
 - **Nunca entram numa limpeza:** conta, segurança, entrega e pessoa, mesmo com regra de ruído. Na dúvida, é pessoa.
 - **"Apagar" é mandar para a lixeira do e-mail.** O JARVIS nunca apaga de vez. E-mail sem identificação (não daria para desfazer) fica de fora.
 - **Interrompem:** só conta, prazo, segurança e remetente com "sempre me avisa", pela central de atenção. O resto espera o resumo.
-- **Privacidade:** o texto do e-mail aparece na tela, mas não entra na memória, no histórico, no log nem na IA. Em visita, nada é dito.
-- Remetente que entrou em 3 limpezas: ele pergunta uma vez se pode tratar como ruído.
+  O prazo de uma promoção ("último dia: 50% off") conta como importante e fica fora da limpeza, mas não interrompe.
+- **Limites:** lê os 600 e-mails mais recentes do período e diz quantos ficaram de fora. A conferência de novos não pula nenhum.
+- **Conexão caiu na limpeza:** ele confere as duas pastas antes de dizer o que moveu. Se não der, avisa quantos não conferiu, deixa
+  o desfazer pronto e confere antes de limpar de novo.
+- **Privacidade:** o texto do e-mail aparece na tela, mas não entra na memória, no histórico, no log nem na IA. Em visita ou bloqueada, nada é
+  dito nem mostrado: o celular do dono recebe um aviso sem remetente, e a central avisa quando liberar.
+- Remetente que saiu da caixa em 3 limpezas (só a prévia não conta): ele pergunta uma vez se pode tratar como ruído.
 
 **Modo Família (V9.6.3, `modules/familia.py`, `skills/familia.py`)**
 

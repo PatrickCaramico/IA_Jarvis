@@ -12,7 +12,6 @@ destas skills é oferecida à IA, e a conversa guardada recebe só a frase neutr
 from __future__ import annotations
 
 import asyncio
-import imaplib
 import logging
 import re
 from collections import Counter
@@ -26,7 +25,7 @@ log = logging.getLogger("jarvis.caixa_de_entrada")
 _J = r"^(?:jarvis\s+)?"
 _MAIL = r"e\s?mails?"
 INTERVALO_S = 600
-ERROS = (imaplib.IMAP4.error, OSError)
+ERROS = caixa.ERROS
 
 
 def _indisponivel() -> Optional[SkillResult]:
@@ -54,6 +53,10 @@ def _lista(itens: list[str]) -> str:
 
 def _n(n: int, um: str = "e-mail", varios: str = "e-mails") -> str:
     return f"{n} {um if n == 1 else varios}"
+
+
+def _sem_ler(msgs) -> str:
+    return f" Li só os {caixa.MAX_LEITURA} mais recentes; {_n(msgs.sobra, 'mais antigo ficou', 'mais antigos ficaram')} sem conferir." if msgs.sobra else ""
 
 
 def _rotulo(m: dict) -> str:
@@ -109,6 +112,7 @@ def caixa_resumo(ctx: SkillContext) -> SkillResult:
     fala += f"{len(imp)} {'importante' if len(imp) == 1 else 'importantes'}: {_falar_importantes(imp)}." if imp else "Nenhum é importante."
     if ruido:
         fala += f" {'Um é' if len(ruido) == 1 else f'{len(ruido)} são'} ruído."
+    fala += _sem_ler(msgs)
     rows = [{"label": f"{_rotulo(m).upper()} · {m['de']}", "value": m["assunto"]} for m in imp[:8]] + _linhas_ruido(ruido)
     return SkillResult(speech=fala, guardar=f"Resumo do e-mail: {len(msgs)} desde ontem, {len(imp)} importantes.",
                        cards=[{"type": "skill", "data": {"tag": "E-MAIL", "source": f"{len(msgs)} desde ontem", "rows": rows}}])
@@ -130,14 +134,15 @@ def caixa_atencao(ctx: SkillContext) -> SkillResult:
     if erro := _indisponivel():
         return erro
     try:
-        msgs = sorted((m for m in caixa.ler(dias=7, so_nao_lidos=True) if caixa.importante(m)), key=_ordem)
+        lidos = caixa.ler(dias=7, so_nao_lidos=True)
+        msgs = sorted((m for m in lidos if caixa.importante(m)), key=_ordem)
     except ERROS as exc:
         return _falhou(exc)
     caixa.citar(msgs)
     if not msgs:
-        return SkillResult(speech="Nada pede a sua atenção no e-mail, senhor.")
+        return SkillResult(speech="Nada pede a sua atenção no e-mail, senhor." + _sem_ler(lidos))
     return SkillResult(
-        speech=f"{_n(len(msgs))} sem ler {'pede' if len(msgs) == 1 else 'pedem'} atenção, senhor: {_falar_importantes(msgs)}.",
+        speech=f"{_n(len(msgs))} sem ler {'pede' if len(msgs) == 1 else 'pedem'} atenção, senhor: {_falar_importantes(msgs)}." + _sem_ler(lidos),
         guardar=f"{_n(len(msgs))} sem ler com algo importante.",
         cards=[{"type": "skill", "data": {"tag": "PEDEM ATENÇÃO", "source": f"{len(msgs)} sem ler", "rows": [
             {"label": f"{_rotulo(m).upper()} · {m['de']}", "value": m["assunto"]} for m in msgs[:12]]}}])
@@ -149,6 +154,10 @@ _GRUPOS = {"promocoes": r"promoc\w+|ofertas|propagandas?", "vagas": r"vagas(?:\s
            "ruido": rf"ruidos?|lixo\s+do\s+{_MAIL}|{_MAIL}\s+(?:de\s+)?ruido"}
 _LIMPA = re.compile(_J + rf"(?P<a>arquiva|arquive|arquivar|limpa|limpe|limpar|apaga|apague|apagar|exclui|excluir)\s+(?:todos\s+|todas\s+)?"
                          rf"(?:os\s+|as\s+|o\s+)?(?:{_MAIL}\s+de\s+)?(?P<g>.+?)(?:\s+do\s+(?:meu\s+)?{_MAIL})?$")
+
+
+def _nao_li(sobra: int) -> str:
+    return f" Li os {caixa.MAX_LEITURA} mais recentes; {_n(sobra, 'mais antigo fica', 'mais antigos ficam')} para outra limpeza." if sobra else ""
 
 
 def _parse_limpar(norm: str, original: str) -> Optional[dict]:
@@ -185,12 +194,14 @@ def caixa_limpar(ctx: SkillContext, acao: str, grupo: str) -> SkillResult:
     itens, nome = plano["itens"], caixa.RUIDO.get(grupo, "ruído")
     fora = _lista([f"{n} ({motivo})" for motivo, n in plano["fora"].items()])
     if not itens:
-        return SkillResult(speech=f"Nada para limpar em {nome}, senhor." + (f" Deixei de fora {fora}." if fora else ""))
+        return SkillResult(speech=f"Nada para limpar em {nome}, senhor." + (f" Deixei de fora {fora}." if fora else "")
+                           + _nao_li(plano["sobra"]))
     de = Counter(m["de"] for m in itens)
     onde = "vão para a lixeira do e-mail" if acao == "apagar" else "saem da caixa e ficam no arquivo"
     fala = (f"Prévia: {_n(len(itens))} de {nome}, dos últimos {caixa.DIAS_LIMPEZA} dias, como {_lista([k for k, _ in de.most_common(3)])}. "
             f"{'Ficam' if sum(plano['fora'].values()) > 1 else 'Fica'} de fora {fora}. " if fora else
             f"Prévia: {_n(len(itens))} de {nome}, dos últimos {caixa.DIAS_LIMPEZA} dias, como {_lista([k for k, _ in de.most_common(3)])}. ")
+    fala += _nao_li(plano["sobra"]).lstrip() + (" " if plano["sobra"] else "")
     fala += f"Eles {onde}, e dá para desfazer. Posso {acao}, senhor?"
     token = rotina_previa.congelar("email", acao=acao, plano=plano)
     confirm.offer("skill", {"name": "caixa_executar", "args": {"previa": token}, "message": ctx.message, "remote": ctx.remote})
@@ -199,6 +210,8 @@ def caixa_limpar(ctx: SkillContext, acao: str, grupo: str) -> SkillResult:
         rows.append({"label": "SAEM DA CAIXA", "value": f"mais {len(de) - 10} remetentes · {sum(n for _, n in de.most_common()[10:])}"})
     rows += [{"label": "EXEMPLO", "value": f"{m['de']}: {m['assunto']}"} for m in itens[:4]]
     rows += [{"label": "FICA DE FORA", "value": f"{n} · {motivo}"} for motivo, n in plano["fora"].items()]
+    if plano["sobra"]:
+        rows.append({"label": "FICA DE FORA", "value": f"{_n(plano['sobra'])} mais antigos do período, que não cheguei a ler"})
     rows += [{"label": "FICA DE FORA", "value": "o que chegar depois desta prévia"},
              {"label": "VOLTA?", "value": "Sim: \"desfaz a última limpeza\"" + (" (até o provedor esvaziar a lixeira)" if acao == "apagar" else "")}]
     return SkillResult(speech=fala, pending=True, guardar=f"Prévia da limpeza do e-mail: {_n(len(itens))} de {nome}.",
@@ -228,18 +241,22 @@ def caixa_executar(ctx: SkillContext, previa: str) -> SkillResult:
     except ERROS as exc:
         log.warning("Limpeza do e-mail: %s", type(exc).__name__)
         return SkillResult(ok=False, speech="Não consegui limpar o e-mail, senhor. Confira a caixa antes de tentar de novo.")
-    n = r["feitos"]
-    if not n:
+    n, duvida = r["feitos"], r["duvida"]
+    if not n and not duvida:
         return SkillResult(ok=False, speech="Esses e-mails já não estavam na caixa, senhor. Não mexi em nada.")
     feito = "para a lixeira" if acao == "apagar" else "para o arquivo"
     acoes.registrar(titulo=f"limpeza do e-mail: {_n(n)} {feito}", nivel="externa", resultado="sucesso" if n == total else "parcial",
                     origem=ctx.origin, frase=ctx.message, skill="caixa_executar", volta=[r["volta"]],
-                    detalhe="" if n == total else f"{total - n} já não estavam na caixa ou não foram movidos")
+                    detalhe="" if n == total else f"{total - n} já não estavam na caixa ou não foram movidos"
+                    + (f"; {duvida} sem conferir, a conexão caiu" if duvida else ""))
     acoes.ja_registrei()
     try:
-        caixa.anotar_limpeza(p["plano"]["itens"])
+        caixa.anotar_limpeza(r["movidos"])  # só o que saiu mesmo: a prévia não é uma escolha do senhor
     except (OSError, ValueError):
         log.exception("Limpeza do e-mail: não anotei os remetentes")
+    if duvida:
+        return SkillResult(speech=f"A conexão caiu no meio, senhor. {_n(n)} {'foi' if n == 1 else 'foram'} {feito}, e {duvida} eu não consegui "
+                                  "conferir. Dá para desfazer, e confiro antes de limpar de novo.")
     fala = f"Pronto, senhor: {_n(n)} {'foi' if n == 1 else 'foram'} {feito}."
     return SkillResult(speech=fala + (f" {total - n} ficaram como estavam." if n < total else ""))
 
@@ -384,6 +401,15 @@ def texto_aviso(msgs: list[dict]) -> str:
     return f"Senhor, {'chegou' if len(msgs) == 1 else 'chegaram'} {_n(len(msgs))} de {_lista(list(grupos))}. Pergunte o que pede sua atenção no e-mail."
 
 
+async def _so_no_celular(msgs: list[dict]) -> None:
+    from core import runtime
+    from modules import atencao
+
+    if msgs and atencao.regra_de("email") not in ("resumo", "descartar"):
+        runtime.notify("trigger", "Aviso do JARVIS", texto_aviso(msgs))
+        await asyncio.to_thread(caixa.anotar_estado, celular=max(m["uid"] for m in msgs))
+
+
 async def rodada(agora: Optional[datetime] = None) -> None:
     from core import confirm, watchers
     from core.skills import registry
@@ -393,12 +419,21 @@ async def rodada(agora: Optional[datetime] = None) -> None:
         return
     msgs = await asyncio.to_thread(caixa.novos)
     avisar = [m for m in msgs if caixa.interrompe(m)]
+    no_celular = int(caixa.estado().get("celular") or 0)
+    if access.is_restricted():
+        # em visita ou bloqueada: nada de voz nem de tela, e o marcador fica onde está, para o aviso sair quando liberar.
+        # Só o celular do dono recebe já, uma vez por e-mail (antes a caixa de som dizia que havia um aviso)
+        await _so_no_celular([m for m in avisar if m["uid"] > no_celular])
+        return
     if avisar:
         caixa.citar(avisar)
-        await watchers.deliver_alert("email", texto_aviso(avisar))
+        ja_foi = all(m["uid"] <= no_celular for m in avisar)
+        acao = await watchers.deliver_alert("email", texto_aviso(avisar), so_celular_travado=True,
+                                            **({"celular": None} if ja_foi else {}))
+        if acao == "celular":  # travou entre a conferência e a entrega
+            await asyncio.to_thread(caixa.anotar_estado, celular=max(m["uid"] for m in avisar))
+            return
     await asyncio.to_thread(caixa.vistos, msgs)
-    if access.is_restricted():
-        return  # em visita ou bloqueada, o resumo e a sugestão esperam
     agora = agora or datetime.now()
     hora, hoje, est = caixa.hora_do_resumo(), agora.strftime("%Y-%m-%d"), caixa.estado()
     if hora and agora.strftime("%H:%M") >= hora and est.get("resumo_em") != hoje:

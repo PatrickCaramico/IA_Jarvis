@@ -1289,6 +1289,8 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* V9.6.3: o rótulo do cartão ("09:00", "CONTA · Enel") saía colado no texto: nenhum estilo separava os dois */
+.rc-event-time { margin-right: 0.6em; opacity: 0.75; }
 .rc-head {
   display: flex;
   align-items: center;

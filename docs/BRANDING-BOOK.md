@@ -788,6 +788,7 @@ Nada pessoal: a tela continua bloqueada.
   de quem mostrou o rosto abre no topo, com FECHAR, e some em 30 segundos.
 - **Caixa de entrada (V9.6.3):** cartão E-MAIL com o importante primeiro ("CONTA · Enel") e o ruído numa linha por tipo. A limpeza usa
   o mesmo cartão PRÉVIA das rotinas: SAEM DA CAIXA, EXEMPLO, FICA DE FORA e VOLTA?. Aviso falado sem remetente nem assunto.
+  Em visita, o aviso de e-mail espera a central liberar, sem voz nem tela. Se a conexão cair, ele diz quantos não conferiu.
 - **Voz com etiqueta (V9.6.3):** chamado pelo nome, ele para no meio da frase e escuta, sem "Às ordens" por cima. Fala o principal
   (até 3 frases) e termina com "O resto está na tela, senhor.". À noite sussurra; emergência e alarme não, e o alarme fala até no modo silencioso. Demorou: "Um momento,
   senhor.", uma vez. Corrigido ("não, o outro"), refaz sem se justificar. Na dúvida sobre um "sim", pergunta de novo.
