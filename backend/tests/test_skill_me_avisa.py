@@ -227,7 +227,7 @@ def test_locked_alert_hides_the_name(monkeypatch):
         sent.append(event)
 
     monkeypatch.setattr(runtime.manager, "broadcast", broadcast)
-    monkeypatch.setattr(runtime, "notify", lambda *a: notified.append(a))
+    monkeypatch.setattr(runtime, "notify", lambda *a, **k: notified.append(a))
     monkeypatch.setattr(runtime, "track", lambda coro: coro.close())
     monkeypatch.setattr(event_log, "add", lambda *a: None)
     access.reset_for_tests(access.LOCKED)

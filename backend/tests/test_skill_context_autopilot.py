@@ -142,7 +142,7 @@ def test_locked_central_only_notifies_the_phone(real_skills, monkeypatch, creden
     from core import runtime
 
     notified, sent = [], []
-    monkeypatch.setattr(runtime, "notify", lambda kind, title, body: notified.append(body))
+    monkeypatch.setattr(runtime, "notify", lambda kind, title, body, **k: notified.append(body))
 
     async def fake_broadcast(event):
         sent.append(event)

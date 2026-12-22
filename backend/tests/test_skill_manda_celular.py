@@ -23,7 +23,7 @@ def say(phrase):
 def phone(real_skills, monkeypatch):
     sent = []
     state = {"devices": [{"id": "a1", "name": "Moto G", "kind": "celular"}]}
-    monkeypatch.setattr(runtime, "notify", lambda kind, title, body: sent.append((kind, title, body)) or {})
+    monkeypatch.setattr(runtime, "notify", lambda kind, title, body, **k: sent.append((kind, title, body)) or {})
     monkeypatch.setattr(device_access, "list_devices", lambda: list(state["devices"]))
     mc.reset_for_tests()
     return sent, state

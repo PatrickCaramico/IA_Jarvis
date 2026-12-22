@@ -122,7 +122,7 @@ def test_alert_offers_to_close(guard, monkeypatch):
     from core import runtime, speech
 
     notified, said = [], []
-    monkeypatch.setattr(runtime, "notify", lambda kind, title, body: notified.append(body))
+    monkeypatch.setattr(runtime, "notify", lambda kind, title, body, **k: notified.append(body))
     monkeypatch.setattr(speech, "say_quietly", lambda text: _record(said, text))
     run(_alert_then_settle())
     assert "Quer que eu feche?" in said[0]
