@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { VOLUME_BAIXO, volumeDaVoz } from "./sussurro.js";
+import { VOLUME_BAIXO, volumeDaVoz } from "../src/utils/sussurro.js";
 
 const NOITE = new Date("2026-12-23T02:00:00Z"); // 23h em São Paulo
 const DIA = new Date("2026-12-22T17:00:00Z"); // 14h
