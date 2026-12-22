@@ -19,8 +19,31 @@ export function originText(fact) {
   if (o.como === "dito") return `o senhor pediu para anotar${em}${quote}`;
   if (o.como === "tela") return `escrito nesta tela${em}`;
   if (o.como === "memoria") return `aprendido antes da versão 9.6.2${em}`;
-  return `aprendi numa conversa${em}${quote}`;
+  if (o.como === "missao") return `respondido numa missão do Modo Desk${em}`;
+  if (o.como === "conversa") return `aprendi numa conversa${em}${quote}`;
+  // V9.6.3: nunca inventar a fonte
+  if (o.como === "antiga") return `na memória antiga${day ? ` desde ${day}` : ""}; não sei como aprendi`;
+  return "não sei de onde veio";
 }
+
+/** V9.6.3: até quando a memória vale (vazio = permanente). */
+export function validityText(fact) {
+  const v = fact?.validade || {};
+  if (fact?.vencida) return "venceu: confirme se ainda vale";
+  if (v.tipo === "ate") return `vale até ${fmtDate(v.data)}`;
+  if (v.tipo === "reconfirmar") return `reconfirmar a cada ${v.dias} ${v.dias === 1 ? "dia" : "dias"}`;
+  return "";
+}
+
+/** Escolha do menu de validade -> corpo do pedido (null = falta a data). */
+export function validityPatch(kind, date = "") {
+  if (kind === "permanente") return { validade: { tipo: "permanente" } };
+  if (kind === "ate") return /^\d{4}-\d{2}-\d{2}$/.test(date) ? { validade: { tipo: "ate", data: date } } : null;
+  const dias = Number(kind);
+  return Number.isInteger(dias) && dias > 0 ? { validade: { tipo: "reconfirmar", dias } } : null;
+}
+
+export const WIPE_WORDS = "APAGAR TUDO";
 
 /** Selo de confiança: confirmado (com a data) ou o quanto o JARVIS tem certeza. */
 export function confidenceLabel(fact) {
@@ -87,6 +110,10 @@ export const VOICE_HINTS = [
   "o que você sabe de mim?",
   "anota que eu gosto de café sem açúcar",
   "esquece que eu gosto de café",
+  "de onde você tirou isso?",
+  "isso mudou: agora é às 19h",
+  "isso vale só até sexta",
+  "o que você lembra sobre a Ana?",
   "não guarda mais isso",
   "para de sugerir isso",
 ];

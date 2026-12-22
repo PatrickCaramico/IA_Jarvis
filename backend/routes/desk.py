@@ -127,23 +127,12 @@ class ForgetRequest(BaseModel):
 @router.post("/api/desk/memory/forget")
 async def memory_forget(req: ForgetRequest) -> dict:
     """Apaga uma memória do mapa (fato, rotina ou preferência "chave: valor")."""
-    from modules import memory
-
     texto = (req.texto or "").strip()
     if not texto:
         raise HTTPException(status_code=400, detail="Qual memória?")
-    data = memory.get_memory()
-    n = 0
-    for cat in ("facts", "routine"):
-        keep = [x for x in data.get(cat, []) if x.get("text") != texto]
-        n += len(data.get(cat, [])) - len(keep)
-        data[cat] = keep
-    key = texto.split(": ", 1)[0]
-    if ": " in texto and key in (data.get("preferences") or {}):
-        data["preferences"].pop(key)
-        n += 1
-    if n:
-        memory._save(data)
+    from modules import perfil_vivo
+
+    n = sum(1 for f in perfil_vivo.facts() if f["texto"] == texto and perfil_vivo.delete(f["id"]))
     return {"apagadas": n, **desk.memory_map()}
 
 

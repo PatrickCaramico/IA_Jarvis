@@ -142,7 +142,7 @@ def limpar_args(args: Optional[dict]) -> dict:
         if _SEGREDO.search(str(k)):
             continue
         if isinstance(v, str):
-            out[k] = v[:80]
+            out[k] = frase_segura(v)[:80]
         elif isinstance(v, (int, float, bool)) or v is None:
             out[k] = v
         elif isinstance(v, list):
@@ -150,8 +150,46 @@ def limpar_args(args: Optional[dict]) -> dict:
     return out
 
 
+APAGADA = "(memória apagada a pedido)"
+
+
+def esquecer_frases(gone: list[dict]) -> None:
+    """V9.6.3: a memória apagada também sai das frases e parâmetros do histórico (a ação continua registrada)."""
+    from modules import perfil_vivo
+
+    def fala(t) -> bool:
+        return any(perfil_vivo.fala_de(f, str(t)) for f in gone)
+
+    with _lock:
+        entradas = _load()
+        mudou = False
+        for e in entradas:
+            for campo in ("titulo", "frase"):
+                if fala(e.get(campo) or ""):
+                    e[campo], mudou = APAGADA, True
+            if any(fala(v) for v in (e.get("args") or {}).values()):
+                e["args"], mudou = {}, True
+        if mudou:
+            _save(entradas)
+
+
+def esquecer_copias(nomes: set[str]) -> None:
+    """Joga fora as cópias de desfazer que contêm esses arquivos ("apagar tudo" não deixa cópia para trás)."""
+    with _lock:
+        entradas = _load()
+        for e in entradas:
+            if e.get("reversivel") and nomes & set(e.get("arquivos") or []):
+                e["reversivel"] = False
+        _save(entradas)
+        _podar_fotos(entradas)
+
+
 def frase_segura(texto: str) -> str:
     t = re.sub(r"\s+", " ", texto or "").strip()
+    from modules import perfil_vivo
+
+    if t and perfil_vivo.recem_apagado(t):
+        return APAGADA
     if _SEGREDO.search(t) and re.search(r"\d{4,}", t):
         return "(frase com dado sensível omitida)"
     return t[:120]

@@ -780,6 +780,10 @@ Nada pessoal: a tela continua bloqueada.
   linha: ícone de resultado (✓ verde, ✕ vermelho, ◐ amarelo), título, "hoje 14:05 · ação · pedido seu" e a frase
   entre aspas. Só a última ação desfazível tem o botão DESFAZER; a desfeita fica apagada (opacidade 0,55). A fala
   nunca diz que deu certo o que falhou, e a pergunta das ações sem volta traz "Isso não tem volta." antes do "Diga sim".
+- **Memória com fonte (V9.6.3):** em "O que eu sei de você", a linha pequena de cada memória diz de onde veio, a
+  validade e 🔒 quando é privada; a vencida fica em âmbar com o botão "✓ AINDA VALE". A fala nunca inventa a fonte
+  ("Não sei de onde isso veio.") nem afirma o que venceu ("Isso ainda vale, senhor?"). Cartões "DE ONDE EU SEI" e
+  "O QUE EU LEMBRO". Apagar tudo exige escrever APAGAR TUDO.
 - **Guardião dos dados (V9.6.3):** cartões "BACKUP DOS DADOS" (Destino, Último, Guardados "3 de 7" e, se falhou,
   "Atenção") e "ARQUIVOS GRANDES ESQUECIDOS" (nome à esquerda; "8,0 GB · Downloads" à direita; fonte "nada foi
   apagado"). A fala sempre diz o que ficou de fora do backup e que nada foi apagado.

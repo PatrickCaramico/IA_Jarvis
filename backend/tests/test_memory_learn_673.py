@@ -30,7 +30,7 @@ def test_learns_durable_facts_without_repeating(fake_llm):
         "Gosta de café sem açúcar", "Treina às 18h de segunda a sexta"]
     # V9.6.2: o que a IA aprende vai para o perfil vivo (com origem "conversa"), não mais para memoria.json
     assert all(f["origem"]["como"] == "conversa" for f in perfil_vivo.facts())
-    assert memory.facts(50) == []
+    assert memory._load()["facts"] == []  # V9.6.3: memoria.json não guarda mais fatos  # noqa: SLF001
     # o que já sabe vai junto no pedido e não é guardado de novo
     fake_llm('["Gosta de café sem açúcar.", "A esposa se chama Ana"]')
     assert learn("minha esposa Ana também gosta de café") == ["A esposa se chama Ana"]

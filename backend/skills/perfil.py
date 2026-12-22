@@ -9,8 +9,8 @@ Frases:
   que volte, inclusive pelo aprendizado sozinho da IA.
 
 Antes, "lembre que ..." guardava uma frase solta em memoria.json, sem categoria nem origem, e o aprendizado
-sozinho não tinha como ser corrigido. O "lembre que" de anotações gerais ("lembre que o wifi da praia é ...")
-continua em modules/memory.py: aqui só entra o que o senhor diz DE SI ("eu ...", "meu/minha ...").
+sozinho não tinha como ser corrigido. O "lembre que" de anotações gerais ("lembre que o wifi da praia é ...") entra por
+modules/memory.py e, desde a V9.6.3, fica guardado neste mesmo perfil (fonte, correção e validade: memoria_controle.py).
 Dado pessoal: nenhuma destas skills é pública (com a central bloqueada ou no modo visitante, o executor recusa).
 """
 from __future__ import annotations
@@ -120,10 +120,14 @@ def _lower_first(text: str) -> str:
 
 
 def _card(groups: list[dict], source: str) -> dict:
+    from modules import perfil_vivo
+
     rows = []
     for g in groups:
         for f in g["fatos"][:4]:
-            rows.append({"label": f"{g['icone']} {g['rotulo']}", "value": f["texto"]})
+            venceu = " (venceu: ainda vale?)" if perfil_vivo.vencida(f) else ""
+            rows.append({"label": f"{g['icone']} {g['rotulo']}", "value": "🔒 memória privada" if f.get("privada") else
+                         f["texto"] + venceu})
     return {"type": "skill", "data": {"tag": "O QUE EU SEI DE VOCÊ", "source": source, "rows": rows[:14]}}
 
 
@@ -146,12 +150,14 @@ def o_que_sabe_de_mim(ctx: SkillContext) -> SkillResult:
     if not total:
         return SkillResult(speech=("Ainda não sei nada do senhor. Diga, por exemplo: anota que eu gosto de café sem "
                                    "açúcar. Tudo fica só neste computador."), data={"fatos": []})
-    highlights = [g["fatos"][0]["texto"] for g in groups][:3]
+    # V9.6.3: o que venceu não é afirmado, e o que é privado só é dito quando perguntam dele
+    falaveis = [[f for f in g["fatos"] if not perfil_vivo.vencida(f) and not f.get("privada")] for g in groups]
+    highlights = [fs[0]["texto"] for fs in falaveis if fs][:3]
     cats = ", ".join(g["rotulo"].lower() for g in groups[:4])
-    speech = (f"Sei {total} {'coisa' if total == 1 else 'coisas'} do senhor, sobre {cats}. Por exemplo: "
-              f"{'; '.join(_lower_first(h) for h in highlights)}. A lista completa está nas Configurações, em O que eu "
+    speech = (f"Sei {total} {'coisa' if total == 1 else 'coisas'} do senhor, sobre {cats}."
+              f"{' Por exemplo: ' + '; '.join(_lower_first(h) for h in highlights) + '.' if highlights else ''} A lista completa está nas Configurações, em O que eu "
               f"sei de você, onde dá para corrigir ou apagar.")
-    data = {"fatos": [{"texto": f["texto"], "categoria": g["rotulo"]} for g in groups for f in g["fatos"]][:40]}
+    data = {"fatos": [{"texto": f["texto"], "categoria": g["rotulo"]} for g, fs in zip(groups, falaveis) for f in fs][:40]}
     return SkillResult(speech=speech, cards=[_card(groups, f"{total} fatos · só neste PC")], data=data)
 
 
@@ -203,16 +209,20 @@ def anotar_sobre_mim(ctx: SkillContext, fato: str, categoria: str = "") -> Skill
     examples=["esquece que eu gosto de café"],
 )
 def esquecer_sobre_mim(ctx: SkillContext, assunto: str) -> SkillResult:
-    from modules import memory, perfil_vivo
+    from modules import perfil_vivo
 
-    gone = perfil_vivo.forget(third_person(assunto)) or perfil_vivo.forget(assunto)
-    old = memory.forget(assunto)  # as anotações antigas ("lembre que ...") também
-    if not gone and not old:
+    alvo = third_person(assunto)
+    achados = perfil_vivo.achar(alvo)
+    if not achados:
+        alvo, achados = assunto, perfil_vivo.achar(assunto)
+    if len(achados) > perfil_vivo.LOTE:  # V9.6.3: apagar em lote mostra antes e espera o "sim"
+        return SkillResult(speech=perfil_vivo.perguntar_lote(alvo, achados), pending=True)
+    gone = perfil_vivo.forget(alvo)
+    if not gone:
         return SkillResult(speech="Não achei isso no que sei do senhor. Nada foi apagado.")
-    if len(gone) == 1 and not old:
+    if len(gone) == 1:
         return SkillResult(speech=f"Pronto, senhor. Esqueci: {_lower_first(gone[0]['texto'])}.")
-    n = len(gone) + old
-    return SkillResult(speech=f"Pronto, senhor. Apaguei {n} {'item' if n == 1 else 'itens'} sobre isso.")
+    return SkillResult(speech=f"Pronto, senhor. Apaguei {len(gone)} itens sobre isso.")
 
 
 @skill(

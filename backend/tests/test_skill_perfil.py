@@ -175,13 +175,15 @@ def test_edit_confirm_delete_and_search():
 
 
 def test_old_auto_memory_moves_to_the_profile_once():
-    memory.remember("Torce para o Palmeiras", source="auto")
-    memory.remember("O wifi da praia é Praia2026")  # anotação dita: fica na memória
-    assert perfil_vivo.texts() == ["Torce para o Palmeiras"]
-    assert perfil_vivo.facts()[0]["origem"]["como"] == "memoria"
-    assert memory.facts() == ["O wifi da praia é Praia2026"]
-    perfil_vivo.texts()
-    assert perfil_vivo.texts() == ["Torce para o Palmeiras"]  # não duplica
+    # V9.6.3: uma memória só. As anotações ditas também vêm (antes ficavam em memoria.json), com a fonte que se sabe.
+    memory._save({**memory._fresh(), "facts": [  # noqa: SLF001
+        {"text": "Torce para o Palmeiras", "created_at": "2026-05-01T10:00:00", "source": "auto"},
+        {"text": "O wifi da praia é Praia2026", "created_at": "2026-05-02T10:00:00"}], "preferences": {"cidade": "Campinas"}})
+    todos = ["Torce para o Palmeiras", "O wifi da praia é Praia2026", "Cidade: Campinas"]
+    assert perfil_vivo.texts() == todos
+    assert [f["origem"]["como"] for f in perfil_vivo.facts()] == ["memoria", "antiga", "desconhecida"]
+    assert memory._load()["facts"] == [] and memory._load()["preferences"] == {}  # noqa: SLF001
+    assert perfil_vivo.texts() == todos  # não duplica
 
 
 def test_prompt_context_is_short_relevant_and_only_unlocked(credentials):
