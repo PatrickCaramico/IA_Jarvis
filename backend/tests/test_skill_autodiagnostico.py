@@ -168,7 +168,11 @@ def test_arquivo_com_bom_nao_e_dano_e_o_dano_de_verdade_tem_nome(monkeypatch, tm
     assert asyncio.run(ad.ver_dados(False))["status"] == ad.OK
     (tmp_path / "notas.json").write_text("{quebrado", encoding="utf-8")
     x = asyncio.run(ad.ver_dados(False))
-    assert x["status"] == ad.FORA and "notas.json" in x["detalhe"]
+    assert x["status"] == ad.FORA and x["detalhe"] == "danificado: notas.json"
+    for n in ("a", "b", "c"):
+        (tmp_path / f"{n}.json").write_text("{", encoding="utf-8")
+    d = asyncio.run(ad.ver_dados(False))["detalhe"]
+    assert d.endswith(" e mais 2") and d.count(".json") == 2
 
 
 def test_fila_de_avisos_presa(monkeypatch):
@@ -276,6 +280,96 @@ def test_nao_consegui_verificar_nao_fecha_a_falha():
     assert not ad.falhas(agora=AGORA)[0][0].get("fim")
 
 
+def test_sem_uso_recente_nao_fecha_a_falha_da_ia(monkeypatch):
+    monkeypatch.setattr(llm_orchestrator, "provider_keys", lambda: {"groq": True})
+    monkeypatch.setattr(ad, "VERIFICACOES", (("ia", "Inteligência artificial", ad.ver_ia),))
+    servicos.anotar("ia", RuntimeError("429 quota"))
+    rodada()
+    servicos.ESTADO["ia"]["erro"] -= ad.USO_RECENTE_S + 60  # 11 min sem ninguém usar
+    rodada()
+    f = ad.falhas()[0]
+    assert len(f) == 1 and not f[0].get("fim") and ad.ULTIMA["itens"][0]["status"] == ad.NAO_SEI
+    servicos.anotar("ia")  # agora respondeu de verdade
+    rodada()
+    assert ad.falhas()[0][0]["fim"]
+
+
+@pytest.mark.parametrize("ver", [ad.ver_ia, ad.ver_voz, ad.ver_historico, ad.ver_nuvem])
+def test_sem_uso_nunca_e_ok_nem_polui_a_fala(monkeypatch, ver):
+    from modules import cloud_sync
+
+    monkeypatch.setattr(llm_orchestrator, "provider_keys", lambda: {"groq": True})
+    monkeypatch.setattr(cloud_sync, "enabled", lambda: True)
+    monkeypatch.setattr(cloud_sync, "STATE", {})
+    x = asyncio.run(ver(False))
+    assert x["status"] == ad.NAO_SEI and ad.fala_geral([x], "Tudo em ordem, senhor.", "ok") == "Tudo em ordem, senhor."
+
+
+def test_quebrada_por_mais_de_24h_avisa_de_novo():
+    assert ad.registrar([ruim()], AGORA) == []
+    avisos = []
+    for m in range(10, 60 * 50, 10):  # 50 h, uma rodada a cada 10 min
+        t = AGORA + timedelta(minutes=m)
+        if ad.registrar([ruim()], t):
+            avisos.append(m)
+            ad.marcar_avisado({"ia"}, t)
+    assert avisos == [10, 10 + 24 * 60, 10 + 48 * 60]
+
+
+def test_skill_desligada_nao_gasta_o_aviso(monkeypatch, saida):
+    from core.skills import registry
+
+    pecas(monkeypatch, ruim())
+    registry.set_enabled("saude_do_jarvis", False)
+    for _ in range(3):
+        rodada()
+    assert alertas(saida) == [] and ad.falhas()[0][0]["avisado"] == ""
+    registry.set_enabled("saude_do_jarvis", True)
+    rodada()
+    rodada()
+    assert len(alertas(saida)) == 1 and ad.falhas()[0][0]["avisado"]
+
+
+def test_entrega_que_falhou_tenta_de_novo(monkeypatch, saida):
+    pecas(monkeypatch, ruim())
+    certo, respostas = watchers.deliver_alert, [RuntimeError("caiu"), "repetido"]
+
+    async def falha(*a, **k):
+        r = respostas.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    rodada()
+    monkeypatch.setattr(watchers, "deliver_alert", falha)
+    with pytest.raises(RuntimeError):
+        rodada()
+    rodada()
+    assert ad.falhas()[0][0]["avisado"] == ""
+    monkeypatch.setattr(watchers, "deliver_alert", certo)
+    rodada()
+    rodada()
+    assert len(alertas(saida)) == 1
+
+
+def test_voz_que_falhou_e_testada_de_novo_quando_o_senhor_pergunta(monkeypatch):
+    from modules import tts
+
+    testes = []
+
+    async def sintetiza(*_a):
+        testes.append(1)
+        servicos.anotar("voz")
+
+    monkeypatch.setattr(tts, "_synthesize_remote", sintetiza)
+    servicos.anotar("voz", RuntimeError("timed out"))
+    assert asyncio.run(ad.ver_voz(False))["status"] == ad.ATENCAO and testes == []
+    servicos.ESTADO["voz"]["erro"] -= 1
+    assert asyncio.run(ad.ver_voz(True))["status"] == ad.OK and testes == [1]
+    asyncio.run(ad.ver_voz(True))
+    assert testes == [1]  # acabou de funcionar
+
+
 # ------------------------------------------------------------------ por que demorou, o que quebrou, último erro
 def test_por_que_demorou_aponta_a_etapa(monkeypatch):
     turn_timing._recent.append({"ts": time.time(), "caminho": "ia", "skill": 0.1, "ia": 8.1, "voz": 9.0})  # noqa: SLF001
@@ -305,7 +399,16 @@ def test_ultimo_erro_com_e_sem_causa(monkeypatch):
     assert "O motivo: não consegui conectar. Confira a internet" in fala and SEGREDO not in fala and "privada" not in fala
     event_log.add("error", f"Falhou key={SEGREDO}", "zzz")
     fala = pedir("explica esse erro").speech
-    assert "Não sei a causa. A única peça que verifiquei agora está em ordem" in fala and SEGREDO not in fala
+    assert "Falhou" not in fala and "Não sei a causa. A única peça que verifiquei agora está em ordem" in fala and SEGREDO not in fala
+
+
+@pytest.mark.parametrize("detalhe", ["zzz", "PermissionError"])
+def test_titulo_do_erro_nunca_e_falado(monkeypatch, detalhe):
+    pecas(monkeypatch, bom())
+    event_log.add("error", r"Não li C:\Users\fulano\Exame de sangue.pdf: consulta com a doutora", detalhe)
+    r = pedir("qual foi o último erro?")
+    tudo = (r.speech + str(r.cards) + str(r.data)).lower()
+    assert not any(x in tudo for x in ("c:", "fulano", "exame", ".pdf", "doutora", "não li"))
 
 
 # ------------------------------------------------------------------ painel, bloqueio e frases alheias

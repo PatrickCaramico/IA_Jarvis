@@ -784,7 +784,7 @@ Nada pessoal: a tela continua bloqueada.
   🔗 nas ligadas, sempre com o motivo ("em comum: cozinha, piso" ou "ligada pelo senhor"). Cartões "O QUE O SENHOR SABE",
   "SEGUNDO CÉREBRO" e "RESUMO". A fala só usa o que está guardado; sem nada, diz que ainda não há nada sobre o assunto.
 - **O JARVIS se cuidando (V9.6.3):** quando algo falha, ele diz a peça, o motivo em português simples e o próximo passo; sem
-  saber a causa, diz "não sei o motivo". ✅ ok, ⚠️ atenção, ❌ fora e ❔ não verificado (que nunca passa por certo).
+  saber a causa, diz "não sei o motivo". ✅ ok, ⚠️ atenção, ❌ fora e ❔ não verificado (que nunca passa por certo, nem quando é só falta de uso recente).
 - **Central de atenção (V9.6.3):** interromper é exceção. Foco, gravação e silêncio pedido seguram o que não é crítico, e
   tudo sai num cartão "AVISOS QUE EU SEGUREI" (hora, tipo, quantas vezes, "(já passou)" no que venceu) com até 3 avisos
   falados. Avisos seguidos viram uma fala só. "Por que avisei" sempre tem resposta, com o motivo registrado.
