@@ -416,6 +416,12 @@ def atualizar_cambio() -> bool:
 
 
 # ------------------------------------------------------------------ respostas
+def anotar_sem_resposta(d: Decisao) -> None:
+    """O pedido privado ficou sem resposta: "qual IA você usou?" não pode falar do pedido anterior."""
+    ULTIMA.clear()
+    ULTIMA.update(ts=time.time(), rota=d.rota, motivo=d.motivo, ia="", segundos=0.0, nota="")
+
+
 def fala_qual() -> str:
     from core import turn_timing
 
@@ -425,6 +431,10 @@ def fala_qual() -> str:
     if not ULTIMA:
         return "Ainda não usei nenhuma IA desde que liguei, senhor."
     ULTIMA["ts"] = time.time()  # perguntar de novo continua falando da mesma resposta
+    if not ULTIMA.get("ia"):
+        return "Nenhuma, senhor. O pedido tinha dado pessoal, o Claude não respondeu e não enviei para outra IA."
+    if ULTIMA.get("rota") == "caprichada" and ULTIMA.get("ia") != "anthropic":  # pediu uma rota e respondeu outra
+        return f"O {NOMES.get(ULTIMA['ia'], ULTIMA['ia'])}, senhor. {ULTIMA.get('nota') or ''}".strip()
     nota = f" {ULTIMA['nota']}" if ULTIMA.get("nota") else ""
     return (f"O {NOMES.get(ULTIMA['ia'], 'modelo configurado')}, senhor, pela rota {ROTULOS[ULTIMA['rota']]}: "
             f"{ULTIMA['motivo']}.{nota}")

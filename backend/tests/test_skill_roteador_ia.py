@@ -306,7 +306,9 @@ def test_chave_recusada_e_dita_com_o_proximo_passo(ias, monkeypatch):
     with pytest.raises(rota_ia.PrivadoSemResposta) as erro:
         responder("como eu negocio minhas dívidas?")
     assert "recusou a chave" in erro.value.fala and "Configurações, Cérebro" in erro.value.fala and ias.usos == []
+    assert rota_ia.fala_qual().startswith("Nenhuma, senhor.")
     assert "recusou a chave" in responder("capricha: escreve um convite") and quem(ias) == ["gemini"]
+    assert rota_ia.fala_qual().startswith("O Gemini, senhor. O Claude recusou") and "rota caprichada" not in rota_ia.fala_qual()
     from modules import autodiagnostico, brain_keys
     assert "Claude recusou" in str(asyncio.run(autodiagnostico.ver_ia(False)))
     assert brain_keys.status()["pagas"][0]["recusada"] is True

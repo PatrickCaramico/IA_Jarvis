@@ -895,6 +895,7 @@ def _call_privada(decisao, prompt: str, frame_b64: Optional[str], history: list[
     """V9.6.3: dado pessoal só vai para o Claude, mesmo com o teto do mês atingido. Sem ele, avisa: não troca de IA."""
     conectado = bool(settings.ANTHROPIC_API_KEY)
     if not conectado:
+        rota_ia.anotar_sem_resposta(decisao)
         raise rota_ia.PrivadoSemResposta(rota_ia.fala_privado_fora(decisao, False))
     try:
         return _call_one("anthropic", prompt, frame_b64, history, deep)
@@ -903,6 +904,7 @@ def _call_privada(decisao, prompt: str, frame_b64: Optional[str], history: list[
         if ts is not None and ts.called:
             raise
         rota_ia.anotar_falha_claude(exc)
+        rota_ia.anotar_sem_resposta(decisao)
         log.warning("Pedido privado: o Claude não respondeu (%s); não mandei para outra IA.", type(exc).__name__)
         raise rota_ia.PrivadoSemResposta(rota_ia.fala_privado_fora(decisao, True)) from exc
 
