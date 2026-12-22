@@ -86,6 +86,8 @@ _WRITABLE_SKILLS = (
     ("skills.estudio", "_PATH", "estudio.json"),  # V9.6.3
     ("modules.rotinas_sugeridas", "_PATH", "rotinas_sugeridas.json"),  # V9.6.3
     ("modules.hud", "_PATH", "hud.json"),  # V9.6.3
+    ("modules.caixa_entrada", "_PATH", "caixa_regras.json"),  # V9.6.3
+    ("modules.caixa_entrada", "_ESTADO", "caixa_avisos.json"),
     ("skills.guardiao_dados", "_PATH", "guardiao_dados.json"),  # V9.6.3
     ("skills.system_guard", "_PATH", "vigia_sistema.json"),
     ("skills.context_autopilot", "_PATH", "piloto_agenda.json"),

@@ -59,6 +59,9 @@ class SkillResult:
     # V9.6.2: a skill já cuida da própria fala (ex.: o panorama do mercado fala item por item com o palco na tela).
     # O caminho rápido mostra o texto e os cartões, mas não fala de novo por cima.
     spoken: bool = False
+    # V9.6.3: o que a conversa guardada (memória, busca e contexto da IA) recebe no lugar da fala, quando ela tem texto de
+    # terceiros (e-mail). Vazio = a própria fala.
+    guardar: str = ""
 
 
 @dataclass
