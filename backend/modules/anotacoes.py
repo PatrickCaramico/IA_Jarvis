@@ -49,6 +49,12 @@ def _save(notas: list[dict[str, Any]]) -> None:
     safe_io.write_json(_PATH, notas)
 
 
+def tem_acesso(nota: dict[str, Any]) -> bool:
+    """Nota com senha, documento ou dado de banco. As novas são recusadas; as antigas, de antes dessa regra, ficam no
+    bloco (só o senhor apaga), mas fora da busca, do "o que eu sei sobre", das ligações e da IA."""
+    return is_credential(f"{nota.get('assunto') or ''} {nota['texto']}") or is_credential(nota["texto"])
+
+
 def _raizes(text: str) -> set[str]:
     """Palavras importantes, sem o plural ("viagens" fica fora do alcance disto; "malas" = "mala")."""
     return {w[:-1] if len(w) > 4 and w.endswith("s") else w for w in tokens(text)} - _VAZIAS
@@ -159,7 +165,7 @@ def relacionadas(nota: dict[str, Any], notas: Optional[list[dict[str, Any]]] = N
     minhas, manuais = _raizes(nota["texto"]), set(nota.get("ligadas") or [])
     out = []
     for n in notas:
-        if n["id"] == nota["id"]:
+        if n["id"] == nota["id"] or tem_acesso(n):
             continue
         comum = minhas & _raizes(n["texto"])
         if n["id"] in manuais or len(comum) >= 2:
@@ -189,10 +195,10 @@ def sobre(assunto: str) -> list[dict[str, Any]]:
     """Tudo o que o senhor tem sobre um assunto: [{tipo, texto, quando, id?, vencida?, privada?}], notas primeiro."""
     from modules import memory_index, perfil_vivo
 
-    itens = [{"tipo": "nota", "id": n["id"], "texto": n["texto"], "quando": n.get("quando", "")} for n in buscar(assunto)]
+    itens = [{"tipo": "nota", "id": n["id"], "texto": n["texto"], "quando": n.get("quando", "")} for n in buscar(assunto) if not tem_acesso(n)]
     itens += [{"tipo": "memoria", "texto": f["texto"], "quando": "", "vencida": perfil_vivo.vencida(f),
                "privada": bool(f.get("privada"))}
-              for f in perfil_vivo.achar(assunto)]
+              for f in perfil_vivo.achar(assunto) if not is_credential(f["texto"])]
     for r in memory_index.search(assunto, 12, ["ideia", "tarefa", "lembrete", "pesquisa"], todas=True):
         trecho = re.sub(r"\s+", " ", r["snippet"].replace("[", "").replace("]", "")).strip()
         itens.append({"tipo": r["kind"], "texto": trecho, "quando": r["at"]})

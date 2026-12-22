@@ -115,7 +115,7 @@ def _snapshot_sources() -> dict:
 
     def nota_docs():  # V9.6.3: as anotações não entravam na busca ("o que eu anotei sobre X" não as achava)
         return [(n.get("assunto") or n["texto"], f"{n.get('assunto') or ''} {n['texto']}".strip(), n.get("em") or n.get("quando", ""))
-                for n in anotacoes.listar()]
+                for n in anotacoes.listar() if not anotacoes.tem_acesso(n)]
 
     def ideia_docs():
         return [(i.get("titulo", ""), " ".join(dict.fromkeys([i.get("titulo", ""), i.get("texto", "")])), "") for i in ideas.list_ideas()]
@@ -145,7 +145,8 @@ def refresh() -> int:
         con = _connect()
         try:
             for kind, (path, fetch) in _snapshot_sources().items():
-                stamp = _stamp(path) + (":sem-privada" if kind == "memoria" else "")  # refaz o índice que tinha as privadas
+                # a marca refaz uma vez o índice de antes, que tinha as privadas e as notas com dado de acesso
+                stamp = _stamp(path) + {"memoria": ":sem-privada", "nota": ":sem-acesso"}.get(kind, "")
                 row = con.execute("SELECT stamp FROM sources WHERE kind = ?", (kind,)).fetchone()
                 if row and row[0] == stamp:
                     continue

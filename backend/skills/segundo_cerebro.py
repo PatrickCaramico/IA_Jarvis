@@ -126,6 +126,10 @@ def _fala_item(i: dict[str, Any]) -> str:
 )
 def cerebro_sobre(ctx: SkillContext, assunto: str) -> SkillResult:
     itens = anotacoes.sobre(assunto)
+    fora = sum(anotacoes.tem_acesso(n) for n in anotacoes.buscar(assunto))
+    aviso = f" Deixei de fora {_n(fora, 'nota antiga', 'notas antigas')} com dado de acesso: o lugar disso é o cofre." if fora else ""
+    if not itens and fora:
+        return SkillResult(speech=f"Sobre {assunto}, senhor, não tenho o que mostrar.{aviso}")
     if not itens:
         return SkillResult(speech=f"O senhor ainda não guardou nada sobre {assunto}. Diga, por exemplo: anota no assunto {assunto}, "
                                   "e o que quer guardar.")
@@ -137,7 +141,7 @@ def cerebro_sobre(ctx: SkillContext, assunto: str) -> SkillResult:
         fala += f" E mais {len(itens) - 3} na tela."
     rows = [{"label": anotacoes.ROTULO.get(i["tipo"], i["tipo"]), "value": i["texto"] + (" (venceu: ainda vale?)" if i.get("vencida") else "")}
             for i in itens]
-    return SkillResult(speech=fala, cards=[_card("O QUE O SENHOR SABE", assunto, rows)])
+    return SkillResult(speech=fala + aviso, cards=[_card("O QUE O SENHOR SABE", assunto, rows)])
 
 
 @skill(
@@ -344,6 +348,14 @@ async def cerebro_apagar_varias(ctx: SkillContext, ids: list) -> SkillResult:
     return SkillResult(speech=f"Apaguei {_n(len(fora), 'nota', 'notas')}, senhor.")
 
 
+_TODAS = re.compile(_J + rf"(?:{_APAGA}|limpa|limpe|limpar)\s+(?:todas\s+)?(?:as\s+)?(?:minhas\s+)?(?:notas|anotacoes)$")
+
+
+def _parse_todas(norm: str, _original: str) -> Optional[dict]:
+    """As notas que existem na hora da pergunta: o "sim" apaga só essas, não as anotadas depois."""
+    return {"ids": [n["id"] for n in anotacoes.listar()]} if _TODAS.match(norm.strip()) else None
+
+
 @skill(
     name="cerebro_apagar_todas",
     title="apagar todas as anotações",
@@ -351,11 +363,12 @@ async def cerebro_apagar_varias(ctx: SkillContext, ids: list) -> SkillResult:
     permission=Permission.CRITICAL,
     timeout=6,
     llm=False,
-    triggers=[_J + rf"(?:{_APAGA}|limpa|limpe|limpar)\s+(?:todas\s+)?(?:as\s+)?(?:minhas\s+)?(?:notas|anotacoes)$"],
-    confirm_text=lambda _a: f"Apago todas as suas {len(anotacoes.listar())} anotações, senhor? Diga sim para confirmar.",
+    parse=_parse_todas,
+    params={"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "integer"}}}, "required": ["ids"]},
+    confirm_text=lambda a: f"Apago todas as suas {len(a.get('ids') or [])} anotações, senhor? Diga sim para confirmar.",
     examples=["apaga todas as anotações"],
 )
-async def cerebro_apagar_todas(ctx: SkillContext) -> SkillResult:
-    fora = await asyncio.to_thread(lambda: anotacoes.apagar({n["id"] for n in anotacoes.listar()}))
+async def cerebro_apagar_todas(ctx: SkillContext, ids: list) -> SkillResult:
+    fora = await asyncio.to_thread(anotacoes.apagar, set(ids))
     await ctx.broadcast({"type": "notes_updated"})
     return SkillResult(speech=f"Apaguei {_n(len(fora), 'anotação', 'anotações')}, senhor." if fora else "Não havia anotações, senhor.")
