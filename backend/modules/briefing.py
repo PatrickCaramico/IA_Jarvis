@@ -934,9 +934,9 @@ def _water_segment() -> dict | None:
 
 
 def _today_notes(now: datetime) -> list[dict]:
-    from modules import tools  # noqa: PLC0415 - import tardio: evita ciclo com tools
+    from modules import anotacoes  # noqa: PLC0415
 
-    notes_path = tools._NOTES_PATH  # V4.5: notas do perfil ativo
+    notes_path = anotacoes._PATH  # V4.5: notas do perfil ativo
     if not notes_path.exists():
         return []
     try:
@@ -1081,9 +1081,9 @@ async def _simple_evening_briefing() -> str:
         rems_text = f"Para amanhã você tem {r_count} {'lembrete agendado' if r_count == 1 else 'lembretes agendados'}: {', '.join(titulos_r)}."
 
     # 3. Anotações de hoje
-    from modules import tools  # noqa: PLC0415 - import tardio: evita ciclo com tools
+    from modules import anotacoes  # noqa: PLC0415
 
-    notes_path = tools._NOTES_PATH  # V4.5: notas do perfil ativo
+    notes_path = anotacoes._PATH  # V4.5: notas do perfil ativo
     today_prefix = now.strftime("%d/%m")
     today_notes = []
     if notes_path.exists():

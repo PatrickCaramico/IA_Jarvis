@@ -44,7 +44,7 @@ PERSONAL_FILES: tuple[tuple[str, str, str], ...] = (
     ("reminders", "_REMINDERS_PATH", "lembretes.json"),
     ("alarms", "_PATH", "alarmes.json"),
     ("routine", "DATA_PATH", "rotina.json"),
-    ("tools", "_NOTES_PATH", "anotacoes.json"),
+    ("anotacoes", "_PATH", "anotacoes.json"),        # V9.6.3: saiu de tools
     ("tools", "_SHORTCUTS_PATH", "atalhos.json"),
     ("about", "PATH", "sobre_mim.txt"),
     ("google_calendar", "_TOKEN_PATH", "google_calendar_token.json"),

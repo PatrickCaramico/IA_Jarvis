@@ -6,11 +6,13 @@ import FinancePanel from "./FinancePanel.jsx";
 import SkillsPanel from "./SkillsPanel.jsx";
 import HealthPanel from "./HealthPanel.jsx";
 import HistoryPanel from "./HistoryPanel.jsx";
+import BrainPanel from "./BrainPanel.jsx";
 
 const SKILLS_TAB = "habilidades"; // V8.11: aba das Skills (não é um agente de conversa)
 const HEALTH_TAB = "saude"; // V9.6.2: aba 🩺 SAÚDE (ligou com o Windows? ficou de pé? está rápido?)
 const HISTORY_TAB = "historico"; // V9.6.3: aba 🕘 HISTÓRICO (o que o JARVIS fez, por quê, e desfazer)
-const PANEL_TABS = [SKILLS_TAB, HEALTH_TAB, HISTORY_TAB];
+const BRAIN_TAB = "cerebro"; // V9.6.3: aba 🧩 CÉREBRO (anotações por assunto e as ligações entre elas)
+const PANEL_TABS = [SKILLS_TAB, HEALTH_TAB, HISTORY_TAB, BRAIN_TAB];
 
 // V6.8.3: Central de Agentes. V7.9: UMA ABA POR AGENTE, cada uma com a própria conversa (salva no PC, últimas 30
 // mensagens) — fala direto com o agente, sem passar pelo JARVIS principal. Ações simples acontecem na hora; as
@@ -177,9 +179,12 @@ export default function AgentsHub({ api, onClose, onOpenHolo, onSend, initialAge
           <button type="button" role="tab" aria-selected={tab === HISTORY_TAB} className={`agh-tab-hist${tab === HISTORY_TAB ? " is-on" : ""}`} onClick={() => setTab(HISTORY_TAB)}>
             <span aria-hidden="true">🕘</span>Histórico
           </button>
+          <button type="button" role="tab" aria-selected={tab === BRAIN_TAB} className={`agh-tab-brain${tab === BRAIN_TAB ? " is-on" : ""}`} onClick={() => setTab(BRAIN_TAB)}>
+            <span aria-hidden="true">🧩</span>Cérebro
+          </button>
         </nav>
 
-        {tab === SKILLS_TAB ? <SkillsPanel api={api} onSend={onSend} /> : tab === HEALTH_TAB ? <HealthPanel api={api} onSend={onSend} /> : tab === HISTORY_TAB ? <HistoryPanel api={api} /> : (
+        {tab === SKILLS_TAB ? <SkillsPanel api={api} onSend={onSend} /> : tab === HEALTH_TAB ? <HealthPanel api={api} onSend={onSend} /> : tab === HISTORY_TAB ? <HistoryPanel api={api} /> : tab === BRAIN_TAB ? <BrainPanel api={api} /> : (
         <div className={`agh-grid${tab === "financas" ? " is-fin" : ""}`} key={tab}>
           <section className="agh-col">
             <article className="agh-card">

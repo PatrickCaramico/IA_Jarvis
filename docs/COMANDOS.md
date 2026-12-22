@@ -127,7 +127,7 @@ Palmeiras", "como está o tempo em Recife".
 | "Me lembra toda terça às 19 de levar o lixo" / "Todo dia às 8 tomar o remédio" | Lembrete que repete (dias da semana ou todo dia). |
 | "Quais são meus lembretes?" | Lista os pendentes. |
 | "Cancela o lembrete do dentista" / "Cancela o lembrete das 15h" / "Apaga todos os lembretes" | Remove um só (pelo assunto ou pela hora) ou todos. |
-| "Anote: reunião com cliente na sexta" | Salva anotação. |
+| "Anote: reunião com cliente na sexta" | Salva anotação (e põe no assunto, se ele já existir e aparecer na nota). Por assunto: veja "Segundo cérebro". |
 | "O que eu anotei?" / "O que anotei sobre reunião?" | Lê ou busca anotações. |
 
 ### Alarmes (V5.1, como a Alexa)
@@ -404,6 +404,23 @@ Na central: aba 🕘 HISTÓRICO da Central de Agentes (busca, "só erros", consu
 DESFAZER na última ação desfazível). Rotas `GET /api/acoes`, `POST /api/acoes/{id}/desfazer`, `/api/acoes/config`.
 Ação externa (`nivel="externa"`: WhatsApp, Google Agenda) e sem volta (`nivel="irreversivel"`: fechar programa) só
 existem como CRITICAL, isto é, nunca rodam sem o "sim"; a sem volta avisa "Isso não tem volta." antes.
+
+### Segundo cérebro (V9.6.3, skill `segundo_cerebro`)
+
+As anotações (`modules/anotacoes.py`, o mesmo `data/anotacoes.json` de sempre) por assunto, ligadas entre si e na busca.
+
+| Exemplo | O que faz |
+| --- | --- |
+| "Anota no assunto viagem: comprar adaptador" / "anota sobre a reforma que o piso custa 80 o metro" (`cerebro_anotar`) | Guarda no assunto e diz a que outra nota ela se liga. |
+| "O que eu sei sobre a viagem?" / "junta tudo sobre a reforma" (`cerebro_sobre`) | Junta notas, memórias, ideias, tarefas, lembretes e pesquisas. Memória vencida é avisada como vencida. |
+| "Resume o que eu sei sobre a reforma" (`cerebro_resumir`) | A IA resume só o que está guardado; memória privada fica de fora. |
+| "Mostra as notas da viagem" (`cerebro_notas`) / "quais são meus assuntos?" / "minhas anotações" (`cerebro_listar`) | Lista. |
+| "Coloca essa nota no assunto casa" (`cerebro_mover`) / "liga essa nota com a do orçamento" (`cerebro_ligar`) | Organiza. "Essa nota" vale por 10 minutos. |
+| "Apaga a nota sobre o adaptador" (`cerebro_apagar`) / "apaga todas as anotações" (`cerebro_apagar_todas`) | Uma só apaga direto (dá para desfazer); várias ou todas, só com o "sim". |
+
+As ligações automáticas pedem duas palavras importantes em comum. Senha e dado de banco são recusados (vão para o cofre).
+Na central: aba 🧩 CÉREBRO da Central de Agentes. Rotas `/api/notas` (GET, POST), `/api/notas/{id}` (PATCH, DELETE) e
+`/api/notas/{id}/ligar`.
 
 ### Central de atenção (V9.6.3, camada de confiança, skill `central_de_atencao`)
 

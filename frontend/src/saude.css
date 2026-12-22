@@ -79,3 +79,15 @@
 .hist-item button { border: 1px solid #a78bfa; background: rgba(167, 139, 250, 0.16); color: #ede9fe; border-radius: 8px; padding: 6px 10px; font: 700 0.62rem "Orbitron", sans-serif; letter-spacing: 0.1em; cursor: pointer; }
 .hist-item button:disabled { opacity: 0.5; cursor: default; }
 .hist-item button:focus-visible { outline: 2px solid #facc15; outline-offset: 2px; }
+
+/* V9.6.3: aba 🧩 CÉREBRO (BrainPanel.jsx), em cima dos estilos do histórico */
+.brain-in { min-width: 0; flex: 1 1 120px; border: 1px solid rgba(34, 211, 238, 0.35); background: rgba(2, 12, 27, 0.7); color: #e0fbff; border-radius: 8px; padding: 6px 10px; font-size: 0.8rem; }
+.brain-in.is-wide { flex: 3 1 220px; }
+.brain-btn, .brain-chip { border: 1px solid rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.1); color: #cffafe; border-radius: 999px; padding: 6px 12px; font-size: 0.74rem; cursor: pointer; }
+.brain-btn:disabled { opacity: 0.45; cursor: default; }
+.brain-chip[aria-pressed="true"] { background: rgba(34, 211, 238, 0.32); border-color: #22d3ee; color: #ffffff; }
+.brain-btn:focus-visible, .brain-chip:focus-visible, .brain-in:focus-visible, .brain-x:focus-visible { outline: 2px solid #facc15; outline-offset: 2px; }
+.brain-subjects, .brain-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.brain-actions { margin-top: 4px; }
+.brain-link i { opacity: 0.75; }
+.hist-item .brain-x { margin-left: 6px; padding: 2px 6px; }

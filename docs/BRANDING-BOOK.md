@@ -780,6 +780,9 @@ Nada pessoal: a tela continua bloqueada.
   linha: ícone de resultado (✓ verde, ✕ vermelho, ◐ amarelo), título, "hoje 14:05 · ação · pedido seu" e a frase
   entre aspas. Só a última ação desfazível tem o botão DESFAZER; a desfeita fica apagada (opacidade 0,55). A fala
   nunca diz que deu certo o que falhou, e a pergunta das ações sem volta traz "Isso não tem volta." antes do "Diga sim".
+- **Segundo cérebro (V9.6.3):** aba 🧩 CÉREBRO: assuntos em pílulas ciano com a contagem, notas em linhas do histórico e
+  🔗 nas ligadas, sempre com o motivo ("em comum: cozinha, piso" ou "ligada pelo senhor"). Cartões "O QUE O SENHOR SABE",
+  "SEGUNDO CÉREBRO" e "RESUMO". A fala só usa o que está guardado; sem nada, diz que ainda não há nada sobre o assunto.
 - **Central de atenção (V9.6.3):** interromper é exceção. Foco, gravação e silêncio pedido seguram o que não é crítico, e
   tudo sai num cartão "AVISOS QUE EU SEGUREI" (hora, tipo, quantas vezes, "(já passou)" no que venceu) com até 3 avisos
   falados. Avisos seguidos viram uma fala só. "Por que avisei" sempre tem resposta, com o motivo registrado.
