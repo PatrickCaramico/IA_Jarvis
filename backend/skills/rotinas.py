@@ -356,16 +356,27 @@ def apagar_rotina(ctx: SkillContext, nome: str) -> SkillResult:
     return SkillResult(speech=f"Rotina {proto.get('label', key)} apagada, senhor.")
 
 
-def _ver_antes(entry: dict) -> tuple[dict, str]:
-    """V9.6.3: rotina ainda não aprovada que vai rodar sozinha: diz os passos aqui, porque na hora não há quem confirme."""
+def _deixar_sozinha(key: str, entry: dict, muda: dict, feito: str) -> SkillResult:
+    """Dá horário ou gatilho a uma rotina. Sem um "sim" para estes passos, mostra a prévia e só grava depois dele.
+
+    Revisão do PR #199: antes, a rotina nova era aprovada aqui mesmo, e os passos eram ditos depois de agendar."""
     from modules import rotina_previa
 
-    if not rotina_previa.sem_ok(entry):
-        return entry, ""
-    itens = [rotina_previa.analisar(s) for s in entry["steps"]]
-    fora = [f"{i['texto']} ({i['fora']})" for i in itens if i["fora"]]
-    texto = f" Ela faz: {join_pt([i['texto'] for i in itens if not i['fora']])}."
-    return rotina_previa.aprovar(entry), texto + (f" Fica de fora: {join_pt(fora)}." if fora else "")
+    label = entry.get("label", key)
+    novo = {**entry, **muda}
+    if not rotina_previa.pode_sozinha(entry):
+        quando = " e ".join(x for x in (describe_schedule(novo.get("schedule")), describe_when(novo.get("when"))) if x)
+        token = rotina_previa.criar("agendar", label, entry["steps"], key=key, aprova=rotina_previa.marca(entry["steps"]),
+                                    muda=muda, quando=quando, feito=feito)
+        fala, cards = rotina_previa.oferecer(token)
+        vai = bool(rotina_previa.passos(rotina_previa.pegar(token) or {"itens": []}))
+        return SkillResult(ok=vai, speech=fala, cards=cards, pending=vai)
+    protos = _protos()
+    protos[key] = novo
+    err = _save_protos(protos)
+    if err:
+        return SkillResult(ok=False, speech=f"Não consegui, senhor: {err}")
+    return SkillResult(speech=feito, cards=[_card(label, novo)])
 
 
 # ------------------------------------------------------------------ voz: horário
@@ -424,14 +435,62 @@ def agendar_rotina(ctx: SkillContext, nome: str, dias: Optional[list] = None, ho
                            else f"Certo, senhor. A rotina {label} não roda mais sozinha.")
     if not dias or not hora:
         return SkillResult(ok=False, speech="Em que dias e a que horas, senhor?")
-    entry["schedule"] = {"days": sorted(set(int(d) for d in dias)), "time": hora}
-    entry, passos = _ver_antes(entry)
-    protos[key] = entry
+    schedule = {"days": sorted(set(int(d) for d in dias)), "time": hora}
+    return _deixar_sozinha(key, entry, {"schedule": schedule},
+                           f"Combinado, senhor. A rotina {label} vai rodar sozinha {describe_schedule(schedule)}.")
+
+
+@skill(
+    name="autorizar_rotina",
+    title="autorizar uma rotina a rodar sozinha",
+    description="Mostra a prévia de uma rotina com horário ou gatilho e, com o sim, deixa ela rodar sozinha.",
+    permission=Permission.ACTION,
+    timeout=5,
+    llm=False,
+    triggers=[r"^(?:jarvis[\s,]+)?(?:autoriza|autorize|aprova|aprove)\s+(?:a\s+|o\s+)?(?:rotina|protocolo|modo)\s+(?P<nome>.+)$"],
+    params={"type": "object", "properties": {"nome": {"type": "string"}}, "required": ["nome"]},
+    examples=["autoriza a rotina trabalho"],
+)
+def autorizar_rotina(ctx: SkillContext, nome: str) -> SkillResult:
+    from modules import rotina_previa
+
+    hit = _find(_clean_name(nome))
+    if not hit:
+        return SkillResult(ok=False, speech=f"Não tenho uma rotina {nome}, senhor.")
+    key, entry = hit
+    label = entry.get("label", key)
+    if not entry.get("schedule") and not entry.get("when"):
+        return SkillResult(ok=False, speech=f"A rotina {label} não tem horário nem gatilho, senhor; ela só roda quando o senhor pede.")
+    if rotina_previa.pode_sozinha(entry):
+        return SkillResult(speech=f"A rotina {label} já está autorizada, senhor.")
+    return _deixar_sozinha(key, dict(entry), {}, f"Autorizada, senhor. A rotina {label} volta a rodar sozinha.")
+
+
+@skill(
+    name="rotina_agendar_previa",
+    title="deixar a rotina rodar sozinha",
+    description="Grava o horário ou o gatilho da rotina cuja prévia foi aprovada.",
+    permission=Permission.ACTION,
+    timeout=5,
+    llm=False,
+    params={"type": "object", "required": ["previa"], "properties": {"previa": {"type": "string"}}},
+)
+def rotina_agendar_previa(ctx: SkillContext, previa: str) -> SkillResult:
+    from modules import rotina_previa
+
+    p = rotina_previa.usar(previa)
+    if not p:
+        return SkillResult(ok=False, speech="Essa prévia já passou, senhor. Peça o horário de novo.")
+    protos = _protos()
+    atual = protos.get(p["key"])
+    if not atual or rotina_previa.marca(atual["steps"]) != p["aprova"]:
+        return SkillResult(ok=False, speech=f"A rotina {p['label']} mudou depois da prévia, senhor, então não gravei. Peça de novo.")
+    novo = {**rotina_previa.aprovar({**atual, **p["muda"]}), "sozinha": p["aprova"]}
+    protos[p["key"]] = novo
     err = _save_protos(protos)
     if err:
-        return SkillResult(ok=False, speech=f"Não consegui agendar, senhor: {err}")
-    return SkillResult(speech=f"Combinado, senhor. A rotina {label} vai rodar sozinha {describe_schedule(entry['schedule'])}.{passos}",
-                       cards=[_card(label, entry)])
+        return SkillResult(ok=False, speech=f"Não consegui, senhor: {err}")
+    return SkillResult(speech=p["feito"], cards=[_card(p["label"], novo)])
 
 
 # ------------------------------------------------------------------ serviço: rodar no horário
@@ -484,9 +543,9 @@ async def _run_and_tell(key: str, label: str, reason: str) -> None:
     from modules import acoes, prefs, protocols, rotina_previa
 
     proto = (await asyncio.to_thread(_protos)).get(key) or {}
-    if rotina_previa.sem_ok(proto):  # V9.6.3: foi refeita depois de ganhar o horário, e o senhor ainda não viu os passos novos
-        await watchers.deliver_alert("sugestao", f"Senhor, a rotina {label} mudou e ainda não teve o seu sim, então não rodei "
-                                     f"sozinha. Diga: executa a rotina {label.lower()}.", celular=None)
+    if not rotina_previa.pode_sozinha(proto):  # V9.6.3: refeita, ou com passo que sai do PC, sem o "sim" para isso
+        await watchers.deliver_alert("sugestao", f"Senhor, a rotina {label} ainda não tem o seu sim para rodar sozinha, então não "
+                                     f"rodei. Diga: autoriza a rotina {label.lower()}.", celular=None)
         return
     with acoes.motivo(f"rotina {label}, {reason}"):
         result = await protocols.run(key, record=False)
@@ -628,14 +687,7 @@ def gatilho_rotina(ctx: SkillContext, nome: str, tipo: str = "", valor: str = ""
         when = {"app": soft_norm(valor)}
     else:
         return SkillResult(ok=False, speech="Quando ela deve rodar, senhor? Ao abrir um programa, ao conectar o fone ou no começo de uma reunião.")
-    entry["when"] = when
-    entry, passos = _ver_antes(entry)
-    protos[key] = entry
-    err = _save_protos(protos)
-    if err:
-        return SkillResult(ok=False, speech=f"Não consegui, senhor: {err}")
-    return SkillResult(speech=f"Combinado, senhor. A rotina {label} vai rodar sozinha {describe_when(when)}.{passos}",
-                       cards=[_card(label, entry)])
+    return _deixar_sozinha(key, entry, {"when": when}, f"Combinado, senhor. A rotina {label} vai rodar sozinha {describe_when(when)}.")
 
 
 _ctx: dict = {"exe": "", "fone": None, "fired": {}, "events": set()}

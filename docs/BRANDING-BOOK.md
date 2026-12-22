@@ -787,6 +787,7 @@ Nada pessoal: a tela continua bloqueada.
   avisos. Um assunto grande por vez, sem animação em laço. Brilho normal livre e no foco, baixo gravando e jogando, mínimo à noite.
 - **Prévia antes de agir (V9.6.3):** o cartão PRÉVIA separa ABRE, FECHA OU PARA, SAI DO PC, MUDA, FALA e FICA DE FORA, e marca
   "não desfaz". A fala termina em pergunta ("Posso executar, senhor?"). Sugestão vem com evidência e aceita um "não" sem insistir.
+  Para rodar sozinha, a pergunta é "Deixo rodar sozinha todo dia às 9h, senhor?", e o que sai do PC é dito antes. Nada é gravado sem o "sim".
 - **O JARVIS se cuidando (V9.6.3):** quando algo falha, ele diz a peça, o motivo em português simples e o próximo passo; sem
   saber a causa, diz "não sei o motivo". ✅ ok, ⚠️ atenção, ❌ fora e ❔ não verificado (que nunca passa por certo, nem quando é só falta de uso recente).
 - **Central de atenção (V9.6.3):** interromper é exceção. Foco, gravação e silêncio pedido seguram o que não é crítico, e

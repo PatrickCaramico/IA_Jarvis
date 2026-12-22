@@ -8,6 +8,7 @@ import asyncio
 import logging
 import re
 import time
+import uuid
 from typing import Awaitable, Callable, Optional
 
 from modules import atencao
@@ -40,6 +41,7 @@ class FocusSession:
         self.sound_playing: bool = False
         self.tarefa: str = ""
         self.distracoes: int = 0
+        self.sid: str = ""  # V9.6.3: qual sessão é esta (o desfazer de uma rotina só para a que ela começou)
 
     def status(self) -> dict:
         remaining = max(0, int(self.end_time - time.monotonic())) if self.active else 0
@@ -162,6 +164,7 @@ def start_focus(minutes: int = 25, break_minutes: int = 5, tarefa: str = "") -> 
         stop_focus()
     session.tarefa = (tarefa or "").strip()[:60]
     session.distracoes = 0
+    session.sid = uuid.uuid4().hex[:10]
     session.active = True
     session.focus_duration = minutes * 60
     session.break_duration = break_minutes * 60

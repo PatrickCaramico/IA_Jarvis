@@ -3,6 +3,7 @@
 import asyncio
 import time
 import logging
+from collections.abc import Callable
 from datetime import datetime
 
 from modules import access, atencao, event_log, fan_mode, notifications, prefs, routine, sports_provider, triggers, water
@@ -310,15 +311,17 @@ async def _falar_agrupados() -> None:
             await asyncio.to_thread(atencao.corrigir_registro, a["id"], "tela", speech.VOZ_FALHOU)
 
 
-async def _perguntar(rid: str, text: str, forcar: bool, data: dict) -> None:
+async def _perguntar(rid: str, text: str, forcar: bool, data: dict, ao_perguntar: Callable[[], None] | None = None) -> None:
     if not await speech.dizer_aviso(rid, text, forcar):
         confirm.cancel(data)
+    elif ao_perguntar:
+        await asyncio.to_thread(ao_perguntar)
 
 
 async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento: bool = True, publico: bool = False,
                         celular: tuple[str, str, str] | None = ("trigger", "Aviso do JARVIS", ""), extra: dict | None = None,
                         travado: str | None = None, so_celular_travado: bool = False, falar: bool = True,
-                        pergunta: tuple[str, dict] | None = None) -> str:
+                        pergunta: tuple[str, dict] | None = None, ao_perguntar: Callable[[], None] | None = None) -> str:
     """Entrega um aviso: registro, tela, celular e voz (fora do modo silencioso e do horário de silêncio).
 
     V9.6: saiu do triggers_watcher_loop para os vigias do "me avisa quando" (skills/me_avisa.py) usarem o mesmo
@@ -331,7 +334,8 @@ async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento
     so_celular_travado (travada, nem o genérico aparece) e falar=False (nunca em voz). Devolve a ação tomada.
 
     pergunta=(tipo, dados) é o que o "sim" executa (core/confirm). Só é oferecida se a pergunta (em fala) for mesmo
-    falada: antes, no modo silencioso ou segurada, o "sim" ficava valendo para algo que o senhor não ouviu."""
+    falada: antes, no modo silencioso ou segurada, o "sim" ficava valendo para algo que o senhor não ouviu.
+    ao_perguntar roda só depois que a pergunta foi dita (o contexto pode mudar entre a decisão e a voz)."""
     d = await asyncio.to_thread(atencao.receber, kind, text)
     acao = d["acao"]
     if acao == "repetido":
@@ -357,7 +361,7 @@ async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento
     if perguntar:
         confirm.offer(*pergunta)
         _voz["ultima"] = time.monotonic()
-        runtime.track(_perguntar(d["id"], fala or text, d["forcar"], pergunta[1]))
+        runtime.track(_perguntar(d["id"], fala or text, d["forcar"], pergunta[1], ao_perguntar))
     elif vai_falar:
         await _falar_aviso(kind, shown if locked else (fala or text), d["forcar"], d["id"], text)
     elif acao == "falar":

@@ -33,6 +33,7 @@ import asyncio
 import logging
 import re
 import unicodedata
+import uuid
 from typing import Any, Optional
 
 log = logging.getLogger("jarvis.protocols")
@@ -214,9 +215,11 @@ async def _run_step(step: dict) -> Optional[str]:
             if reply and reply.startswith(("Não encontrei", "Não consegui")):
                 return f"não abri {value}"
         elif action == "focus":
-            await asyncio.to_thread(focus.start_focus, int(value))
+            # V9.6.3: direto no laço (é rápido, e é ele que cria a tarefa da sessão). Numa thread dava "no running event
+            # loop": o foco não começava e a sessão ficava marcada como ativa.
+            focus.start_focus(int(value))
         elif action == "focus_stop":
-            await asyncio.to_thread(focus.stop_focus)
+            focus.stop_focus()
         elif action == "silent":
             await asyncio.to_thread(prefs.set_silent_mode, bool(value))
         elif action == "volume":
@@ -373,8 +376,8 @@ def _estado() -> dict[str, Any]:
     return out
 
 
-def _para_voltar(antes: dict[str, Any], feitos: list[dict]) -> list[dict]:
-    """[{action, antes, depois}] só do que os passos feitos mudaram."""
+def _para_voltar(antes: dict[str, Any], feitos: list[dict], ids: dict[str, str]) -> list[dict]:
+    """[{action, antes, depois, sid}] só do que os passos feitos mudaram. sid = o silêncio e a sessão de foco DESTA vez."""
     out = []
     for a in ("volume", "silent", "focus"):
         ultimo = next((s for s in reversed(feitos) if s["action"] == a), None)
@@ -382,12 +385,13 @@ def _para_voltar(antes: dict[str, Any], feitos: list[dict]) -> list[dict]:
             continue
         depois = True if a == "focus" else ultimo["value"]
         if antes[a] != depois:
-            out.append({"action": a, "antes": antes[a], "depois": depois})
+            out.append({"action": a, "antes": antes[a], "depois": depois, "sid": ids.get(a, "")})
     return out
 
 
 def voltar(itens: list[dict]) -> bool:
-    """Desfaz volume, silêncio e foco de uma rotina. O que o senhor já mudou depois fica como está."""
+    """Desfaz volume, silêncio e foco de uma rotina. O que o senhor já mudou depois fica como está: um foco novo, ou o
+    silêncio religado, têm o mesmo valor mas não são os da rotina (revisão do PR #199)."""
     from modules import focus, prefs, system_control
 
     ok = True
@@ -395,9 +399,12 @@ def voltar(itens: list[dict]) -> bool:
         try:
             if i["action"] == "volume" and abs(_volume() - int(i["depois"])) <= 1:
                 system_control._set_volume(int(i["antes"]))  # noqa: SLF001
-            elif i["action"] == "silent" and prefs.is_silent_mode() == i["depois"]:
-                prefs.set_silent_mode(bool(i["antes"]))
-            elif i["action"] == "focus" and focus.session.active:
+            elif i["action"] == "silent" and i.get("sid"):
+                if i["sid"] in _silencio_a_caminho:
+                    _silencio_a_caminho.discard(i["sid"])  # ainda ia ligar, depois da fala: não liga mais
+                elif prefs.silent_por() == i["sid"]:
+                    prefs.set_silent_mode(bool(i["antes"]))
+            elif i["action"] == "focus" and i.get("sid") and focus.session.active and focus.session.sid == i["sid"]:
                 focus.stop_focus()
         except Exception:  # noqa: BLE001 - os outros ainda voltam; quem chamou diz que não foi por completo
             log.exception("Rotina: não consegui voltar %s", i["action"])
@@ -405,7 +412,8 @@ def voltar(itens: list[dict]) -> bool:
     return ok
 
 
-async def _registrar(label: str, feitos: list[dict], falhas: list[tuple[dict, str]], antes, estado: dict) -> None:
+async def _registrar(label: str, feitos: list[dict], falhas: list[tuple[dict, str]], antes, estado: dict,
+                     ids: dict[str, str]) -> None:
     """V9.6.3: cada passo e a rotina inteira no histórico. O desfazer fica na rotina: volta tudo de uma vez."""
     from modules import acoes, rotina_previa
 
@@ -421,7 +429,7 @@ async def _registrar(label: str, feitos: list[dict], falhas: list[tuple[dict, st
         nao_volta = any(not rotina_previa.analisar(s)["volta"] for s in feitos)
         acoes.registrar(titulo=f"rotina {label}", nivel="acao", alteracoes=acoes.mudancas(antes),
                         resultado="sucesso" if not falhas else "parcial" if feitos else "falha",
-                        volta=_para_voltar(estado, feitos),
+                        volta=_para_voltar(estado, feitos, ids),
                         resta="O que ela abriu ou fechou ficou como está." if nao_volta else "")
 
     try:
@@ -433,8 +441,9 @@ async def _registrar(label: str, feitos: list[dict], falhas: list[tuple[dict, st
 
 async def executar(key: str, label: str, steps: list[dict], record: bool = True) -> dict[str, Any]:
     """Roda exatamente estes passos (os da rotina salva ou os de uma prévia aprovada)."""
-    from modules import acoes
+    from modules import acoes, focus, prefs
 
+    ids = {"silent": uuid.uuid4().hex[:10]}
     antes, estado = await asyncio.gather(asyncio.to_thread(acoes.foto), asyncio.to_thread(_estado))
     feitos: list[dict] = []
     falhas: list[tuple[dict, str]] = []
@@ -460,12 +469,18 @@ async def executar(key: str, label: str, steps: list[dict], record: bool = True)
             falhas.append((step, problem))
         else:
             feitos.append(step)
-    await _registrar(label, feitos, falhas, antes, estado)
+            if step["action"] == "focus":
+                ids["focus"] = focus.session.sid
+            elif step["action"] == "silent":
+                await asyncio.to_thread(prefs.set_silent_mode, False, ids["silent"])
+    if silence_after:
+        _silencio_a_caminho.add(ids["silent"])
+    await _registrar(label, feitos, falhas, antes, estado, ids)
     reply = " ".join(say_parts) or f"Protocolo {label} executado, senhor."
     if problems:
         reply += " Atenção: " + "; ".join(problems) + "."
     if silence_after:
-        asyncio.get_running_loop().create_task(_silence_later(min(15.0, 2.0 + len(reply) / 14)))
+        asyncio.get_running_loop().create_task(_silence_later(min(15.0, 2.0 + len(reply) / 14), ids["silent"]))
     from modules import event_log, routine
 
     event_log.add("protocol", f"Protocolo {label}", "; ".join(problems) or "ok")
@@ -474,11 +489,16 @@ async def executar(key: str, label: str, steps: list[dict], record: bool = True)
     return {"ok": not problems, "label": label, "reply": reply, "problems": problems}
 
 
-async def _silence_later(delay: float) -> None:
+_silencio_a_caminho: set[str] = set()
+
+
+async def _silence_later(delay: float, sid: str) -> None:
     from modules import prefs
 
     await asyncio.sleep(delay)
-    await asyncio.to_thread(prefs.set_silent_mode, True)
+    if sid in _silencio_a_caminho:  # desfeita nesse meio tempo: não silencia
+        _silencio_a_caminho.discard(sid)
+        await asyncio.to_thread(prefs.set_silent_mode, True, sid)
 
 
 _RUN_RE = re.compile(r"^(?:jarvis\s+)?(?:(?:ativar|ativa|ative|iniciar|inicia|inicie|executar|executa|execute|rodar|roda)\s+)?(?:o\s+)?protocolo\s+(.+)$")

@@ -389,6 +389,8 @@ def update(patch: Optional[dict[str, Any]] = None, **kwargs) -> dict[str, Any]:
     data_to_update.update(kwargs)
     for key, value in data_to_update.items():
         if key in allowed_keys:
+            if key == "silent_mode":
+                prefs["_silent_por"] = ""  # mudou pela central: não é mais o silêncio da rotina
             prefs[key] = value
     _save(prefs)
     return get_all()
@@ -464,9 +466,15 @@ def is_silent_mode() -> bool:
     return bool(_load().get("silent_mode", False))
 
 
-def set_silent_mode(active: bool) -> bool:
+def silent_por() -> str:
+    """V9.6.3: a execução de rotina que deixou o silêncio como está ("" = foi o senhor, ou outra coisa)."""
+    return str(_load().get("_silent_por") or "")
+
+
+def set_silent_mode(active: bool, por: str = "") -> bool:
     p = _load()
     p["silent_mode"] = bool(active)
+    p["_silent_por"] = por
     _save(p)
     return bool(active)
 

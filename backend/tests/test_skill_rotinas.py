@@ -75,7 +75,10 @@ def test_criar_ver_agendar_listar_e_refazer(real_skills):
     assert protocols.validate(saved) is None
 
     res = say("roda o modo estudo de segunda a sexta às 7 e 15")
-    assert res.ok and "de segunda a sexta às 7h15" in res.speech
+    assert res.pending and "de segunda a sexta às 7h15" in res.speech  # nova: grava só depois do sim da prévia
+    from core import confirm
+
+    run(confirm.answer("sim"))
     assert prefs.get_all()["protocols"]["estudo"]["schedule"] == {"days": [0, 1, 2, 3, 4], "time": "07:15"}
 
     res = say("o que faz a rotina estudo?")

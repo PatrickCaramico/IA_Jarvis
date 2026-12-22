@@ -232,7 +232,7 @@ a área de transferência e guarda na memória. Antes de assistir, vira um rotei
 | "Jarvis, cria uma rotina estudo: abre o Notion, toca lofi no YouTube e foco de 25 minutos" | Cria (ou refaz) a rotina. Cada pedaço vira um passo: volume, foco, silêncio, pausar música, bloquear, clima, resumo de amanhã, lista de compras e "fala …" viram passos próprios; o resto é um pedido comum que o JARVIS já entende (abrir, tocar no YouTube, timer, organizar janelas). Sem vírgula também vale ("abre o Notion toca lofi"). |
 | "Modo estudo" / "rotina estudo" | Roda a rotina, passo a passo, e diz o que não deu certo. |
 | "O que faz a rotina estudo?" / "quais são minhas rotinas?" | Fala os passos (e o horário) / a lista. |
-| "Roda o modo trabalho todo dia útil às 9h" | Agenda: roda sozinha no horário (uma vez por dia) e fala "Rotina Trabalho, no horário…". Vale "toda segunda e quarta às 19 30", "no fim de semana às 10h", "todo dia às 11 da noite". |
+| "Roda o modo trabalho todo dia útil às 9h" | Agenda: roda sozinha no horário (uma vez por dia) e fala "Rotina Trabalho, no horário…". Vale "toda segunda e quarta às 19 30", "no fim de semana às 10h", "todo dia às 11 da noite". Rotina nova, mudada ou com passo que sai do PC mostra a prévia antes e só ganha o horário depois do "sim". |
 | "Tira o horário da rotina trabalho" | A rotina volta a rodar só quando você pede. |
 | "Roda o modo trabalho quando eu abrir o VS Code" | Gatilho por contexto (V9.6.2): roda sozinha quando o programa vem para a frente. Vale "…quando eu conectar o fone", "…quando começar uma reunião" (compromisso com link do Meet/Zoom/Teams ou com nome de reunião, como "Daily") e "…sempre que começar um compromisso com aula no nome". A mesma rotina espera 30 min para rodar de novo pelo contexto; com a central bloqueada, não roda. |
 | "Tira o gatilho da rotina trabalho" | A rotina deixa de depender do contexto. |
@@ -1283,12 +1283,17 @@ o senhor pede junto (até 15 min entre um pedido e outro) em 3 dias diferentes o
 | "Mostra a prévia do modo dormir" | Só mostra e pergunta. | `rotina_pedir` |
 | Com a prévia na tela: "tira o Spotify", "adiciona abre o Discord", "muda o nome para...", "quando eu disser..." | Ajusta e mostra de novo. | `rotina_editar` |
 | "Mostra a prévia antes de executar" / "pode executar direto" | Prévia em toda rotina, ou só nas novas e mudadas. | `rotina_previa_sempre` |
+| "Autoriza a rotina trabalho" | Mostra a prévia de uma rotina que tem horário ou gatilho e, com o "sim", deixa rodar sozinha. | `autorizar_rotina` |
 | "Não" / "não sugere mais isso" | O "não" vale 30 dias; o segundo "não", ou "não sugere mais", é para sempre. | `parar_sugestoes` |
 
 O "sim" executa exatamente o que a prévia mostrou: se a rotina mudar nesse meio tempo, o que entrou depois fica de fora. Passo que pede
-confirmação própria não roda dentro de rotina e aparece em FICA DE FORA. As rotinas que já existiam rodam direto, como antes. Cada
+confirmação própria não roda dentro de rotina e aparece em FICA DE FORA. As rotinas que já existiam rodam direto quando o senhor
+pede, como antes. Sozinha (horário ou gatilho), uma rotina com passo que sai do PC só roda se o senhor disse "sim" à prévia de agendamento;
+sem isso, ele avisa e não roda. A frase para chamar não pode ser a de outra rotina ("modo estudo", "vou dormir"). Cada
 execução entra no histórico, e "desfaz a última coisa" volta volume, silêncio, foco e dados; programa aberto ou fechado fica como está.
-A sugestão sai no máximo uma vez por dia, só com o senhor livre. As sugestões por horário usam a mesma regra de recusa.
+O desfazer só para o foco e só mexe no silêncio que a própria rotina ligou: um foco novo ou o silêncio mudado depois ficam.
+A sugestão sai no máximo uma vez por dia, só com o senhor livre, e só conta como feita depois de a pergunta ser dita em voz
+(ou de entrar no resumo, se o senhor pediu assim). As sugestões por horário usam a mesma regra de recusa.
 
 **O JARVIS se cuidando (V9.6.3, `modules/autodiagnostico.py`)** — "como você está?" também verifica as peças na hora: internet, IA,
 voz, microfone, saída de som, última resposta, agenda, Spotify, nuvem, fila de avisos, histórico, dados, backup, disco e versão.
