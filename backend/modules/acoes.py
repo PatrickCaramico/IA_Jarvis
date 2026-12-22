@@ -49,6 +49,7 @@ FORA = {"acoes.json", "eventos.json", "tempo_de_tela.json", "health_telemetry.js
         "atencao_fila.json", "piloto_agenda.json", "saude.json", "seguranca.json", "escalacao.json",
         "rotina.json", "rotinas_agenda.json", "rotinas_sugeridas.json",  # V9.6.3: "abre o OBS" conta em rotina.json, e isso o
         # fazia parecer desfazível ("Desfeito, senhor" com o programa aberto)
+        "ingles.json",  # V9.6.3: a revisão espaçada; "desfaz" depois de um desafio não apaga o que o senhor praticou
         "partida.json",  # V9.6.3: o relógio da partida muda sozinho; marcador e ideia ficam em estudio.json
         "hud.json",  # V9.6.3: só o que a segunda tela mostra; o desfazer não reabriria a janela
         "copiados.json"}  # copiados: muda sozinho e pode ter senha copiada (nunca vai para a cópia do desfazer)
