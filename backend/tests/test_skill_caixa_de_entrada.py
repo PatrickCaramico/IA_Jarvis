@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 
-from core import confirm, runtime, session, speech, turns, watchers
+from core import confirm, session, speech, turns, watchers
 from core.skills import SkillContext, executor, registry, router
 from modules import access, acoes, atencao, caixa_entrada as caixa, email_triage, memory, rede
 from modules.quick_replies import _norm
@@ -199,8 +199,7 @@ def test_texto_de_terceiros_nao_vira_memoria_nem_historico(imap, monkeypatch):
     assert "Ana" in r["response"] and guardado == ["Resumo do e-mail: 1 desde ontem, 1 importantes."]
     juntos = str(session.history) + str(acoes.lista(dias=1))
     assert "Ana" not in juntos and "segredo" not in juntos
-    for s in registry.all_skills() if hasattr(registry, "all_skills") else []:
-        assert not (s.name.startswith("caixa_") and s.llm)  # a IA não recebe o texto dos e-mails
+    assert not [s.name for s in registry.llm_skills() if s.name.startswith("caixa_")]  # a IA não recebe os e-mails
     session.history.clear()
 
 
@@ -446,4 +445,3 @@ def test_nada_e_apagado_de_vez():
 
     fonte = inspect.getsource(caixa)
     assert ".expunge(" not in fonte and 'uid("EXPUNGE", alvo)' in fonte
-    assert runtime is not None
