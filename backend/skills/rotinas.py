@@ -204,7 +204,7 @@ def _parse_create(norm: str, original: str = "") -> Optional[dict]:
     text = soft_norm(original) if original else (norm or "")
     text = re.sub(r"^((?:(?:ei|ok)\s+)?jarvis)\s*[,:;]\s*", r"\1 ", text)  # "Jarvis, cria..."
     m = _CREATE.match(text.strip(" .!?"))
-    if not m:
+    if not m or re.search(r"\bacab(?:ei|amos)\s+de\s+fazer\b", text):  # V9.6.3: skills/rotinas_sugeridas.py cuida
         return None
     rest = m.group("resto").strip()
     sep = re.search(r"\s*:\s*|\s+(?:que|pra|para|com|onde)\s+(?:ele\s+|voce\s+|o jarvis\s+)?", rest)
@@ -247,7 +247,8 @@ def criar_rotina(ctx: SkillContext, nome: str, passos: str) -> SkillResult:
     elif len(protos) >= protocols.MAX_PROTOCOLS:
         return SkillResult(ok=False, speech=f"Já tenho {protocols.MAX_PROTOCOLS} rotinas, senhor. Apague uma antes.")
     label = (old[1].get("label") if old else "") or nome.strip().capitalize()
-    entry = {**(old[1] if old else {}), "label": label, "steps": steps}
+    # V9.6.3: a primeira execução mostra a prévia (modules/rotina_previa.py)
+    entry = {**(old[1] if old else {}), "label": label, "steps": steps, "previa": True}
     protos[key] = entry
     try:
         err = _save_protos(protos)
@@ -259,7 +260,7 @@ def criar_rotina(ctx: SkillContext, nome: str, passos: str) -> SkillResult:
     what = join_pt([describe(s) for s in steps])
     verb = "refeita" if old else "criada"
     return SkillResult(
-        speech=f"Rotina {label} {verb}: {what}. Para usar, diga modo {label.lower()}.",
+        speech=f"Rotina {label} {verb}: {what}. Para usar, diga modo {label.lower()}. Na primeira vez, mostro a prévia antes.",
         cards=[_card(label, entry)])
 
 
@@ -355,6 +356,18 @@ def apagar_rotina(ctx: SkillContext, nome: str) -> SkillResult:
     return SkillResult(speech=f"Rotina {proto.get('label', key)} apagada, senhor.")
 
 
+def _ver_antes(entry: dict) -> tuple[dict, str]:
+    """V9.6.3: rotina ainda não aprovada que vai rodar sozinha: diz os passos aqui, porque na hora não há quem confirme."""
+    from modules import rotina_previa
+
+    if not rotina_previa.sem_ok(entry):
+        return entry, ""
+    itens = [rotina_previa.analisar(s) for s in entry["steps"]]
+    fora = [f"{i['texto']} ({i['fora']})" for i in itens if i["fora"]]
+    texto = f" Ela faz: {join_pt([i['texto'] for i in itens if not i['fora']])}."
+    return rotina_previa.aprovar(entry), texto + (f" Fica de fora: {join_pt(fora)}." if fora else "")
+
+
 # ------------------------------------------------------------------ voz: horário
 _SCHED = re.compile(
     r"^(?:jarvis\s+)?(?:(?:roda|rode|rodar|ativa|ative|liga|ligue|executa|execute|faz|faca|agenda|agende|programa|programe)\s+)"
@@ -412,11 +425,12 @@ def agendar_rotina(ctx: SkillContext, nome: str, dias: Optional[list] = None, ho
     if not dias or not hora:
         return SkillResult(ok=False, speech="Em que dias e a que horas, senhor?")
     entry["schedule"] = {"days": sorted(set(int(d) for d in dias)), "time": hora}
+    entry, passos = _ver_antes(entry)
     protos[key] = entry
     err = _save_protos(protos)
     if err:
         return SkillResult(ok=False, speech=f"Não consegui agendar, senhor: {err}")
-    return SkillResult(speech=f"Combinado, senhor. A rotina {label} vai rodar sozinha {describe_schedule(entry['schedule'])}.",
+    return SkillResult(speech=f"Combinado, senhor. A rotina {label} vai rodar sozinha {describe_schedule(entry['schedule'])}.{passos}",
                        cards=[_card(label, entry)])
 
 
@@ -466,10 +480,16 @@ async def check_once(now: Optional[datetime] = None) -> list[str]:
 
 async def _run_and_tell(key: str, label: str, reason: str) -> None:
     """Roda a rotina sozinha e conta (tela; voz fora do modo silencioso). O protocols.run já registra no histórico."""
-    from core import runtime, speech
-    from modules import prefs, protocols
+    from core import runtime, speech, watchers
+    from modules import acoes, prefs, protocols, rotina_previa
 
-    result = await protocols.run(key, record=False)
+    proto = (await asyncio.to_thread(_protos)).get(key) or {}
+    if rotina_previa.sem_ok(proto):  # V9.6.3: foi refeita depois de ganhar o horário, e o senhor ainda não viu os passos novos
+        await watchers.deliver_alert("sugestao", f"Senhor, a rotina {label} mudou e ainda não teve o seu sim, então não rodei "
+                                     f"sozinha. Diga: executa a rotina {label.lower()}.", celular=None)
+        return
+    with acoes.motivo(f"rotina {label}, {reason}"):
+        result = await protocols.run(key, record=False)
     log.info("Rotina %s rodou sozinha (%s): %s", label, reason, result.get("problems") or "ok")
     reply = f"Rotina {label}, {reason}. {result['reply']}"
     await runtime.manager.broadcast({"type": "response", "text": reply, "cards": [], "local": True})
@@ -609,11 +629,12 @@ def gatilho_rotina(ctx: SkillContext, nome: str, tipo: str = "", valor: str = ""
     else:
         return SkillResult(ok=False, speech="Quando ela deve rodar, senhor? Ao abrir um programa, ao conectar o fone ou no começo de uma reunião.")
     entry["when"] = when
+    entry, passos = _ver_antes(entry)
     protos[key] = entry
     err = _save_protos(protos)
     if err:
         return SkillResult(ok=False, speech=f"Não consegui, senhor: {err}")
-    return SkillResult(speech=f"Combinado, senhor. A rotina {label} vai rodar sozinha {describe_when(when)}.",
+    return SkillResult(speech=f"Combinado, senhor. A rotina {label} vai rodar sozinha {describe_when(when)}.{passos}",
                        cards=[_card(label, entry)])
 
 

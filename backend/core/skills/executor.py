@@ -126,6 +126,7 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
     # V9.6.3: histórico de ações. Antes da ação, uma foto dos dados (para o "desfaz a última coisa" de verdade).
     registra = ctx.depth == 0 and not sk.module.startswith("skills.historico")
     antes = await asyncio.to_thread(acoes.foto) if registra and sk.permission is not Permission.READ else None
+    marca = acoes.vigiar_registro() if registra else {}
     started = time.monotonic()
     if ctx.depth == 0:  # V9.1.2: a central mostra a habilidade que está rodando
         from core import runtime
@@ -162,7 +163,7 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
 
     ms = int((time.monotonic() - started) * 1000)
     registry.record(name, True, ms)
-    if registra and not result.pending:  # V9.6.3: falhou (ok=False) entra como falha, nunca como sucesso
+    if registra and not result.pending and not marca["feito"]:  # V9.6.3: falhou (ok=False) entra como falha, nunca como sucesso
         await _registrar(sk, title, clean, ctx, "sucesso" if result.ok else "falha", antes)
     if ctx.depth == 0 and result.ok and not result.pending:  # V9.4: só o que o usuário pediu (não as subchamadas)
         # V9.6: com a url aberta, para o "manda isso pro celular" levar o link junto

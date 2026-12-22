@@ -20,7 +20,7 @@ Definido por Patrick em 17 de dezembro de 2026.
    feito (22/12):** central de atenção (`modules/atencao.py`, `skills/central_de_atencao.py`).
    Revisão de 22/12: 13 ajustes nos recursos 2 e 3 (`test_memoria_ajustes_963.py`, `test_atencao_ajustes_963.py`).
    **Onda de presença e utilidade (pedido de 22/12):** 1) autodiagnóstico, feito (`modules/autodiagnostico.py`); 2) rotinas
-   sugeridas com prévia; 3) HUD contextual no segundo monitor.
+   sugeridas com prévia, feito (`modules/rotinas_sugeridas.py`, `modules/rotina_previa.py`); 3) HUD contextual no segundo monitor.
    **Segundo cérebro feito (V9.6.3, 22/12), pela proposta aceita:** `modules/anotacoes.py` e `skills/segundo_cerebro.py`
    (notas por assunto e ligadas, "o que eu sei sobre X", resumo pela IA, aba 🧩 CÉREBRO).
    **Guardião do PC/dados feito (V9.6.3, 20/12), pela proposta aceita:** `skills/guardiao_dados.py` (backup diário sem

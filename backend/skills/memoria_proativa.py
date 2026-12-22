@@ -190,6 +190,12 @@ def parar_sugestoes(ctx: SkillContext, tipo: str = "") -> SkillResult:
     if tipo == "tudo":
         perfil_vivo.set_proactive(False)
         return SkillResult(speech="Certo, senhor. Não faço mais sugestões por conta própria. Para voltar, diga pode voltar a sugerir.")
+    if not tipo:  # V9.6.3: "isso" pode ser a rotina que acabei de sugerir
+        from skills import rotinas_sugeridas
+
+        fala = rotinas_sugeridas.parar_a_ultima()
+        if fala:
+            return SkillResult(speech=fala)
     kind = tipo or perfil_vivo.last_kind()
     if not kind:
         return SkillResult(ok=False, speech="Ainda não fiz nenhuma sugestão, senhor. Se quiser, diga para de me sugerir coisas.")

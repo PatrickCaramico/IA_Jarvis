@@ -14,6 +14,7 @@ from core import session
 TTL_S = 180
 YES = {"sim", "pode", "pode sim", "claro", "com certeza", "confirmo", "positivo", "manda", "faz", "pode fazer",
        "ativa", "abre", "pode abrir", "pode ativar", "pode mover", "move", "organiza", "isso", "ok", "beleza",
+       "executa", "pode executar", "roda", "pode rodar", "salva", "pode salvar",  # V9.6.3: a prévia da rotina
        "pode mandar", "pode criar", "cria", "manda ver", "sim pode", "sim por favor", "pode apagar", "confirma"}
 NO = {"nao", "agora nao", "hoje nao", "nao obrigado", "cancela", "cancelar", "deixa", "deixa pra la", "negativo"}
 NEVER_RE = re.compile(r"\b(?:nunca|nao (?:sugira|sugere|pergunte|pergunta) mais|pare de sugerir|para de sugerir)\b")
@@ -57,6 +58,11 @@ async def answer(norm: str) -> Optional[str]:
         perfil_vivo.never(data["proativo"])
         return ("Entendido, senhor. Não sugiro mais isso. Para voltar, diga pode voltar a sugerir, "
                 "ou use Configurações, O que eu sei de você.")
+    if data.get("rotina_sugerida") and (norm in NO or NEVER_RE.search(norm)):  # V9.6.3: a recusa é lembrada
+        from modules import rotinas_sugeridas
+
+        session.pending_action = None
+        return rotinas_sugeridas.recusar(data["rotina_sugerida"], sempre=bool(NEVER_RE.search(norm)))
     if norm in NO:
         session.pending_action = None
         if kind == "mission":  # V9.6.2: "não" a um passo da Missão (pula o opcional ou para a missão)
@@ -67,7 +73,7 @@ async def answer(norm: str) -> Optional[str]:
             from modules import routine
 
             routine.dismiss(data["key"])
-            return "Tudo bem, senhor. Hoje não pergunto de novo."
+            return "Tudo bem, senhor. Não pergunto isso de novo por um bom tempo."
         return "Certo, senhor. Não mexi em nada."
     if norm in YES:
         session.pending_action = None

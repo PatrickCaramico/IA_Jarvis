@@ -1110,6 +1110,7 @@ export default function App() {
         setUserText("");
         setError("");
         setResponse(msg.text);
+        if (Array.isArray(msg.cards)) setResponseCards(msg.cards); // V9.6.3: a sugestão de rotina traz a prévia
         break;
       case "prefs_updated":
         // V8.11: "microfone só no botão" mudou por voz: a central troca na hora
