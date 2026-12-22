@@ -191,6 +191,16 @@ def regra_de(cat: str) -> str:
     return _regras()["regras"].get(cat, "")
 
 
+def regra_do_dono(cat: str) -> str:
+    """V9.6.3: a regra do dono do PC, mesmo com o perfil de outra pessoa ativo (o e-mail e o celular pareado são dele)."""
+    from modules import profiles
+
+    if profiles.is_owner_active():
+        return regra_de(cat)
+    r = _ler(settings.DATA_DIR / "atencao.json").get("regras")
+    return str(r.get(cat, "")) if isinstance(r, dict) else ""
+
+
 def fura_sussurro(cat: str) -> bool:
     """V9.6.3: crítico, com hora marcada ou "sempre me interrompe": sai no volume normal mesmo com ele falando baixo."""
     c = info(cat)
