@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from typing import Iterator
 from config import settings
 from modules import tools, prefs, reminders, focus, alarms
-from modules import access, atencao, sentinel
+from modules import access, atencao, profiles, sentinel
 from modules import tts as tts_module
 from modules.tts import generate_and_play_speech
 from core import confirm, runtime, session, voice_route
@@ -262,11 +262,12 @@ async def announce(text: str, kind: str = "lembrete") -> None:
     """
     # V9.6.3: a central de atenção decide. Timer e lembrete são críticos e com hora marcada: passam no foco e à noite,
     # e na gravação aparecem sem voz. Hábito, finanças e alertas da região (kind) esperam o resumo.
+    de_quem = profiles.origem()  # antes de qualquer espera: o perfil pode trocar no meio
     d = await asyncio.to_thread(atencao.receber, kind, text)
     if d["acao"] in {"repetido", "descartar"}:
         return
     if d["acao"] != "resumo" or (d["ctx"] == "fora" and d["regra"] != "resumo"):
-        runtime.notify("reminder", "Lembrete do JARVIS", text)
+        runtime.notify("reminder", "Lembrete do JARVIS", text, perfil=de_quem)
     if d["acao"] == "resumo":
         return
     if access.is_restricted():

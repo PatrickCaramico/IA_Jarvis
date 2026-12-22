@@ -339,6 +339,7 @@ export default function App() {
     return () => { window.removeEventListener("keydown", onKey); clearTimeout(t); };
   }, [briefingAsk]);
   const [guestReply, setGuestReply] = useState("");
+  const [guestCards, setGuestCards] = useState([]); // V9.6.3: cartões do pedido de quem mostrou o rosto no modo família
   const [relockWarning, setRelockWarning] = useState(null); // segundos até bloquear
   const [summaryActive, setSummaryActive] = useState(false);
   const [godsEyeOpen, setGodsEyeOpen] = useState(false);
@@ -1056,7 +1057,7 @@ export default function App() {
         break;
       case "sentinel_reply":
         setSentinelReply(msg.text || "");
-        if (screenRef.current === "guest") setGuestReply(msg.text || ""); // V9.6.3: a resposta ao pedido por voz também aparece
+        if (screenRef.current === "guest") { setGuestReply(msg.text || ""); setGuestCards([]); } // V9.6.3: a resposta ao pedido por voz também aparece
         if (msg.card) setLockAnswer({ question: msg.question || "", card: msg.card, at: Date.now() }); // V6.5.8
         // V9.5.1: "abre o clima" no bloqueio abre a janela do cartão (LockCards ouve este evento)
         if (msg.open) window.dispatchEvent(new CustomEvent("jarvis-lock-open-card", { detail: msg.open }));
@@ -1080,6 +1081,11 @@ export default function App() {
         // V8.13: a final substitui o texto ao vivo; se ele já estava todo na tela, não é "digitado" de novo
         if (streamRef.current.text) markStreamed(streamRef.current.text);
         setStream(EMPTY_STREAM);
+        if (screenRef.current === "guest") { // V9.6.3: resposta de quem mostrou o rosto: aparece aqui e some sozinha
+          setGuestReply(msg.text || "");
+          setGuestCards(msg.cards || []);
+          break;
+        }
         setResponse(msg.text);
         setResponseCards(msg.cards || []);
         if (msg.local) flashOrb("success"); // ação local concluída (timer, água, protocolo...)
@@ -3611,7 +3617,9 @@ export default function App() {
         onToggleMic={toggleMic}
         onExit={exitGuest}
         onAsk={guestSend}
-        reply={accessInfo?.familia === "pausada" ? response : guestReply}
+        reply={guestReply}
+        cards={guestCards}
+        onCardsDone={() => { setGuestCards([]); setGuestReply(""); }}
         familia={accessInfo?.familia || ""}
       />
     );

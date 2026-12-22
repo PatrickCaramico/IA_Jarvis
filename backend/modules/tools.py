@@ -209,7 +209,7 @@ _TIMERS_PATH = settings.DATA_DIR / "timers.json"  # V6.7.1: timers sobrevivem ao
 
 def _save_timers() -> None:
     items = [{"id": tid, "label": j["label"], "ends_at": j["ends_at"], "total_seconds": j["total_seconds"],
-              "paused_left": j.get("paused_left")}  # V9.6.2: timer pausado guarda o que faltava
+              "paused_left": j.get("paused_left"), "perfil": j.get("perfil")}  # V9.6.2: timer pausado guarda o que faltava
              for tid, j in _timers.items()]
     try:
         safe_write_json(_TIMERS_PATH, items, indent=None)
@@ -228,7 +228,10 @@ def _final_voice_on() -> bool:
         return False
 
 
-async def _timer_job(tid: int, seconds: float, label: str, total: int) -> None:
+async def _timer_job(tid: int, seconds: float, label: str, total: int, perfil: Optional[str] = None) -> None:
+    from modules import profiles
+
+    profiles.ORIGEM.set(perfil)  # vale só dentro desta tarefa
     try:
         # V9.6.2: com a contagem falada ligada, avisa dez segundos antes do fim (só em timers de mais de 20 s)
         if seconds > FINAL_VOICE_S * 2 and _final_voice_on():
@@ -252,7 +255,8 @@ async def _timer_job(tid: int, seconds: float, label: str, total: int) -> None:
             _save_timers()
 
 
-def _start_timer(seconds: float, label: str, total: Optional[int] = None, tid: Optional[int] = None) -> int:
+def _start_timer(seconds: float, label: str, total: Optional[int] = None, tid: Optional[int] = None,
+                 perfil: Optional[str] = None) -> int:
     global _timer_seq
     if tid is None:
         _timer_seq += 1
@@ -260,9 +264,12 @@ def _start_timer(seconds: float, label: str, total: Optional[int] = None, tid: O
     else:
         _timer_seq = max(_timer_seq, tid)
     total = int(total or seconds)
-    task = asyncio.create_task(_timer_job(tid, seconds, label, total))
+    from modules import profiles
+
+    perfil = perfil or profiles.active_id()  # V9.6.3: de quem é o timer (o aviso só vai ao celular se for do dono)
+    task = asyncio.create_task(_timer_job(tid, seconds, label, total, perfil))
     _timers[tid] = {"task": task, "ends": time.monotonic() + seconds, "ends_at": time.time() + seconds,
-                    "label": label, "total_seconds": total}
+                    "label": label, "total_seconds": total, "perfil": perfil}
     _save_timers()
     return tid
 
@@ -298,7 +305,7 @@ def _resume_timer(tid: int) -> bool:
     job = _timers.get(tid)
     if not job or job.get("paused_left") is None:
         return False
-    _start_timer(float(job["paused_left"]), job["label"], job["total_seconds"], tid)
+    _start_timer(float(job["paused_left"]), job["label"], job["total_seconds"], tid, job.get("perfil"))
     return True
 
 
@@ -312,7 +319,7 @@ def _add_to_timer(tid: int, extra: float) -> float:
         _save_timers()
     else:
         job["task"].cancel()
-        _start_timer(left, job["label"], total, tid)
+        _start_timer(left, job["label"], total, tid, job.get("perfil"))
     return left
 
 
@@ -331,20 +338,28 @@ async def restore_timers() -> None:
                 tid = int(it["id"])
                 _timers[tid] = {"task": None, "ends": 0.0, "ends_at": now + float(it["paused_left"]),
                                 "label": str(it.get("label") or ""), "total_seconds": int(it.get("total_seconds") or 0),
-                                "paused_left": float(it["paused_left"])}
+                                "paused_left": float(it["paused_left"]), "perfil": it.get("perfil")}
                 _timer_seq = max(_timer_seq, tid)
                 continue
             left = float(it["ends_at"]) - now
             if left > 0:
-                _start_timer(left, str(it.get("label") or ""), int(it.get("total_seconds") or left), int(it["id"]))
+                _start_timer(left, str(it.get("label") or ""), int(it.get("total_seconds") or left), int(it["id"]),
+                             it.get("perfil"))
             elif left > -600:
-                missed.append(str(it.get("label") or ""))
+                missed.append((it.get("perfil"), str(it.get("label") or "")))
         except (KeyError, TypeError, ValueError):
             continue
     _save_timers()
     if missed and _announce:
-        what = ", ".join(m for m in missed if m) or "um timer"
-        await _announce(f"Enquanto eu reiniciava, terminou: {what}.")
+        from modules import profiles
+
+        for perfil in dict.fromkeys(p for p, _m in missed):  # V9.6.3: um aviso por pessoa (o celular só recebe os do dono)
+            what = ", ".join(m for p, m in missed if p == perfil and m) or "um timer"
+            token = profiles.ORIGEM.set(perfil)
+            try:
+                await _announce(f"Enquanto eu reiniciava, terminou: {what}.")
+            finally:
+                profiles.ORIGEM.reset(token)
 
 
 def _find_timer(norm: str) -> Optional[int]:

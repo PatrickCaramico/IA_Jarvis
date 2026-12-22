@@ -31,10 +31,12 @@ MAX_ITENS = 100        # por tipo
 MAX_TEXTO = 120
 VALE_DIAS = 30         # combinado sem data: depois disso, pede para confirmar de novo
 FOCO_S = 300           # "isso é só meu" fala do último item por 5 minutos
-SEM_DONO_DIAS = 7      # escondido por quem não mostrou o rosto: espera uma semana
+SEM_DONO_DIAS = 7      # escondido por quem não mostrou o rosto: espera uma semana, e só some depois de avisar
 ANONIMO = "alguém da casa"
 
-_foco: dict[str, float] = {"id": 0, "ts": 0.0}
+_foco: dict[str, tuple[int, float]] = {}       # por pessoa ("" = modo família): o último item de um não vira o do outro
+_postos: list[tuple[int, float]] = []          # postos sem saber por quem, nos últimos minutos
+_a_guardar: dict[str, float] = {"id": 0, "ts": 0.0}  # escondido agora há pouco, esperando o rosto
 
 
 class Recusado(ValueError):
@@ -55,8 +57,10 @@ def _load() -> dict[str, Any]:
 
 
 def _save(d: dict[str, Any]) -> None:
-    limite = time.time() - SEM_DONO_DIAS * 86400
-    d["sem_dono"] = [i for i in d["sem_dono"] if float(i.get("escondido_em") or 0) >= limite]
+    agora = time.time()
+    # some depois de uma semana, e só se alguém já o recuperou ou se o aviso foi dado há pelo menos um dia
+    d["sem_dono"] = [i for i in d["sem_dono"] if agora - float(i.get("escondido_em") or 0) < SEM_DONO_DIAS * 86400
+                     or not (i.get("com") or (i.get("avisado_em") and agora - float(i["avisado_em"]) >= 86400))]
     safe_io.write_json(_PATH, d)
 
 
@@ -128,14 +132,14 @@ def itens(tipo: str = "", com_vencidos: bool = False, com_feitos: bool = False) 
 
 
 def focar(ident: int) -> None:
-    _foco.update(id=ident, ts=time.time())
+    _foco[quem_fala()] = (ident, time.time())
 
 
 def em_foco() -> Optional[dict[str, Any]]:
-    if time.time() - _foco["ts"] > FOCO_S:
+    ident, ts = _foco.get(quem_fala(), (0, 0.0))
+    if time.time() - ts > FOCO_S:
         return None
-    d = _load()
-    return next((i for i in [*d["itens"], *d["sem_dono"]] if i["id"] == _foco["id"]), None)
+    return next((i for i in _load()["itens"] if i["id"] == ident), None)
 
 
 def _conferir(texto: str) -> str:
@@ -188,6 +192,8 @@ def adicionar(tipo: str, textos: list[str]) -> tuple[list[dict[str, Any]], list[
             novos.append(item)
         if novos:
             _save(d)
+    if not autor:
+        _postos[:] = [(i, t) for i, t in _postos if time.time() - t <= FOCO_S] + [(i["id"], time.time()) for i in novos]
     if novos or ja:
         focar((novos or ja)[-1]["id"])
     return novos, ja
@@ -243,6 +249,19 @@ def marcar_feito(ident: int) -> Optional[dict[str, Any]]:
             d["itens"].remove(velho)
         _save(d)
     return dict(item)
+
+
+def _igual(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    return all((a.get(k) or "") == (b.get(k) or "") for k in ("id", "texto", "qtd", "de", "ate")) and not a.get("feito")
+
+
+def apagar_mostrados(mostrados: list[dict[str, Any]]) -> tuple[int, int]:
+    """(apagados, deixados): só sai o que continua como foi mostrado na prévia."""
+    with _lock:
+        atuais = {i["id"]: i for i in _load()["itens"]}
+        iguais = {m["id"] for m in mostrados if m["id"] in atuais and _igual(atuais[m["id"]], m)}
+        apagar(iguais)
+        return len(iguais), len({m["id"] for m in mostrados} & set(atuais)) - len(iguais)
 
 
 def apagar(idents: set[int]) -> list[dict[str, Any]]:
@@ -303,27 +322,141 @@ def surpresa(para: str, texto: str) -> None:
                        "em": datetime.now().isoformat(timespec="seconds")})
 
 
-def tornar_meu() -> tuple[str, Optional[dict[str, Any]]]:
-    """"Isso é só meu" sobre o último item. Devolve (situação, item):
+def _esquecer_na_casa(item: dict[str, Any]) -> None:
+    """O que virou só de alguém também sai das frases e das cópias do "desfaz" guardadas quando ele era da casa."""
+    from modules import acoes
 
-    guardado: saiu da casa para o perfil do dono; escondido: saiu da casa, mas falta o rosto para saber de quem é;
-    de_outro: quem pôs foi outra pessoa; nada: não há item recente.
+    acoes.esquecer_da_casa(item["texto"])
+
+
+def tornar_meu(texto: str = "") -> tuple[str, Optional[dict[str, Any]]]:
+    """"Isso é só meu" sobre o último item (ou sobre o dito). Devolve (situação, item):
+
+    guardado: saiu da casa para o perfil de quem pôs, que mostrou o rosto; copia: ninguém sabe quem pôs, então quem mostrou
+    o rosto fica com ele e o original espera, escondido, caso seja de outra pessoa; escondido: saiu da casa e falta o rosto;
+    rosto: tem autor, então nada muda até ele mostrar o rosto; de_outro: quem pôs foi outra pessoa; qual: há mais de um
+    item recente; nada: não há item recente.
     """
     with _lock:
-        d, item, pid = _load(), em_foco(), quem_fala()
+        d, pid, agora = _load(), quem_fala(), time.time()
+        esperando = int(_a_guardar["id"]) if pid and not texto and agora - _a_guardar["ts"] <= FOCO_S else 0
+        if esperando:
+            _a_guardar.update(id=0, ts=0.0)
+            item = next((i for i in d["sem_dono"] if i["id"] == esperando), None)
+            if item:
+                return _reivindicar(d, item, pid)
+            item = next((i for i in d["itens"] if i["id"] == esperando), None)
+        elif texto:
+            achados = achar(texto)
+            if len(achados) != 1:
+                return ("qual" if achados else "nada"), None
+            item = next(i for i in d["itens"] if i["id"] == achados[0]["id"])
+        else:
+            item = em_foco()
+            recentes = {i for i, t in _postos if agora - t <= FOCO_S} & {i["id"] for i in d["itens"] if not i.get("autor")}
+            if not pid and len(recentes) > 1:
+                return "qual", None  # duas pessoas podem ter posto: o último não é necessariamente o de quem fala
         if not item:
             return "nada", None
-        autor = item.get("autor") or pid
-        if pid and item.get("autor") and item["autor"] != pid:
+        autor = item.get("autor") or ""
+        if autor and not pid:
+            _a_guardar.update(id=item["id"], ts=agora)
+            return "rosto", item
+        if autor and autor != pid:
             return "de_outro", item
-        d["itens"] = [i for i in d["itens"] if i["id"] != item["id"]]
-        d["sem_dono"] = [i for i in d["sem_dono"] if i["id"] != item["id"]]
         if autor:  # primeiro guarda, depois tira: uma falha no meio não perde o item
-            _guardar_meu(autor, {**item, "autor": autor})
-        else:
-            d["sem_dono"].append({**item, "escondido_em": time.time()})
+            _guardar_meu(pid, item)
+        d["itens"] = [i for i in d["itens"] if i["id"] != item["id"]]
+        if autor:
+            _save(d)
+            _esquecer_na_casa(item)
+            return "guardado", item
+        item = {**item, "escondido_em": agora}
+        d["sem_dono"].append(item)
         _save(d)
-        return ("guardado" if autor else "escondido"), item
+        _esquecer_na_casa(item)
+        if pid:
+            return _reivindicar(d, item, pid)
+        _a_guardar.update(id=item["id"], ts=agora)
+        return "escondido", item
+
+
+def _reivindicar(d: dict[str, Any], item: dict[str, Any], pid: str) -> tuple[str, dict[str, Any]]:
+    """Sem prova de quem pôs, ninguém perde nada: quem mostrou o rosto recebe uma cópia e o original continua recuperável."""
+    if pid not in (item.get("com") or []):
+        _guardar_meu(pid, {k: v for k, v in item.items() if k not in {"com", "avisado_em"}} | {"autor": pid})
+        item["com"] = [*(item.get("com") or []), pid]
+        _save(d)
+    return "copia", item
+
+
+def recuperar(texto: str) -> Optional[dict[str, Any]]:
+    """Traz um item escondido para quem mostrou o rosto e sabe o nome dele. O nome inteiro, para não servir de adivinhação."""
+    pid, alvo = quem_fala(), _norm(re.sub(r"^(?:o|a|os|as)\s+", "", _norm(texto)))
+    if not pid or not alvo:
+        return None
+    with _lock:
+        d = _load()
+        item = next((i for i in d["sem_dono"] if _norm(i["texto"]) == alvo), None)
+        return _reivindicar(d, item, pid)[1] if item else None
+
+
+def escondidos() -> list[dict[str, Any]]:
+    """Os que ninguém recuperou, sem o texto: quem pergunta pode não ser quem pôs."""
+    return [{"id": i["id"], "em": float(i["escondido_em"]), "some": float(i["escondido_em"]) + SEM_DONO_DIAS * 86400,
+             "avisado": bool(i.get("avisado_em"))} for i in _load()["sem_dono"] if not i.get("com")]
+
+
+def marcar_avisados(idents: set[int]) -> None:
+    with _lock:
+        d = _load()
+        for i in d["sem_dono"]:
+            if i["id"] in idents:
+                i["avisado_em"] = time.time()
+        _save(d)
+
+
+# ------------------------------------------------------------------ de quem é o pedido
+_VAGO = re.compile(r"\bsurpresa\s+(?:para|pra|pro)\s+(?:a\s+|o\s+)?(?:minha|meu|ela|ele|voce|amor|esposa|esposo|marido|mulher)\b")
+
+
+def nao_e_de_quem_pediu(frase: str, pid: str) -> bool:
+    """O rosto conferido é de alguém que o pedido cita ("surpresa para a Lara" e quem olhou foi a Lara)? Com mais de uma
+    pessoa cadastrada, a surpresa sem nome também não serve: não dá para saber se quem olhou é quem vai receber."""
+    from modules import profiles
+
+    n = _norm(frase)
+    primeiro = _norm(nome(pid)).split()[:1]
+    if primeiro and re.search(rf"\b{re.escape(primeiro[0])}\b", n):
+        return True
+    return bool(_VAGO.search(n)) and profiles.count() > 1
+
+
+# ------------------------------------------------------------------ desfazer (modules/acoes.py)
+def visao_do_desfazer(bruto: bytes) -> bytes:
+    """O que a cópia do "desfaz" pode ter: só o que está à vista na casa. O escondido e o já feito ficam de fora, porque
+    a cópia vai para a pasta de quem fez a ação."""
+    import json
+
+    try:
+        d = json.loads(bruto.decode("utf-8"))
+        vistos = [i for i in d.get("itens") or [] if isinstance(i, dict) and not i.get("feito")]
+    except (ValueError, AttributeError):
+        return b"{}"
+    return json.dumps({"itens": vistos}, ensure_ascii=False, sort_keys=True).encode("utf-8")
+
+
+def devolver(antes: Optional[str]) -> None:
+    """Volta os itens à vista ao que eram; o escondido e os outros já feitos ficam como estão."""
+    import json
+
+    voltam = [i for i in (json.loads(antes).get("itens") or [] if antes else []) if not i.get("feito")]
+    ids = {i["id"] for i in voltam}
+    with _lock:
+        d = _load()
+        fora = {i["id"] for i in d["sem_dono"]}
+        d["itens"] = [i for i in voltam if i["id"] not in fora] + [i for i in d["itens"] if i.get("feito") and i["id"] not in ids]
+        _save(d)
 
 
 def compartilhar(texto: str) -> list[dict[str, Any]]:
@@ -375,28 +508,3 @@ async def avisar_telas() -> None:
     from core import runtime
 
     await runtime.manager.broadcast({"type": "familia"})
-
-
-# ------------------------------------------------------------------ voltar ao modo família depois do rosto
-QUIETO_S = 8
-PAUSA_MAX_S = 300
-
-
-async def voltar_depois(passo: float = 1.0) -> None:
-    """O rosto liberou UM pedido pessoal. Terminada a conversa (sem fala nem pergunta pendente), a casa volta a ser
-    visita: a próxima voz pode ser de outra pessoa."""
-    import asyncio
-
-    from core import confirm, session, speech
-    from modules import access
-
-    quieto = 0.0
-    fim = time.monotonic() + PAUSA_MAX_S
-    while quieto < QUIETO_S and time.monotonic() < fim:
-        await asyncio.sleep(passo)
-        if access.familia() != "pausada":
-            return
-        quieto = 0.0 if session.busy or session.speaking or confirm.pending() else quieto + 1.0
-    if access.familia() == "pausada":
-        access.enter_family()
-        await speech.broadcast_access()

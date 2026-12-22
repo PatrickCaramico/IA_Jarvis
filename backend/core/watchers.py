@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable
 from datetime import datetime
 
-from modules import access, atencao, event_log, fan_mode, notifications, prefs, routine, sports_provider, triggers, tts, water
+from modules import access, atencao, event_log, fan_mode, notifications, prefs, profiles, routine, sports_provider, triggers, tts, water
 from core import confirm, runtime, session, speech
 
 log = logging.getLogger("jarvis.watchers")
@@ -336,6 +336,7 @@ async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento
     pergunta=(tipo, dados) é o que o "sim" executa (core/confirm). Só é oferecida se a pergunta (em fala) for mesmo
     falada: antes, no modo silencioso ou segurada, o "sim" ficava valendo para algo que o senhor não ouviu.
     ao_perguntar roda só depois que a pergunta foi dita (o contexto pode mudar entre a decisão e a voz)."""
+    de_quem = profiles.origem()  # V9.6.3: antes de qualquer espera: o perfil pode trocar no meio
     d = await asyncio.to_thread(atencao.receber, kind, text)
     acao = d["acao"]
     if acao == "repetido":
@@ -345,10 +346,10 @@ async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento
     para_celular = celular and (celular[0], celular[1], celular[2] or text)
     if acao in {"resumo", "descartar"}:
         if acao == "resumo" and d["ctx"] == "fora" and d["regra"] != "resumo" and para_celular:
-            runtime.notify(*para_celular)
+            runtime.notify(*para_celular, perfil=de_quem)
         return acao
     if para_celular:
-        runtime.notify(*para_celular)
+        runtime.notify(*para_celular, perfil=de_quem)
     locked = access.is_restricted() and not publico
     if locked and so_celular_travado:
         return "celular"

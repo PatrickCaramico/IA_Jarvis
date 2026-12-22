@@ -13,6 +13,7 @@ caminhos a cada chamada). É um PC de uso pessoal: um perfil ativo por vez.
 """
 from __future__ import annotations
 
+import contextvars
 import importlib
 import json
 import logging
@@ -159,7 +160,6 @@ def _esquecer_o_anterior() -> None:
 
     limpezas = {
         "hud": lambda m: m._cache.clear(),  # noqa: SLF001
-        # familia._foco fica: é um item da casa, e quem mostra o rosto precisa dele para "isso é só meu"
         "anotacoes": zera_foco, "perfil_vivo": lambda m: (
             zera_foco(m), m._usados.update(ids=[], ts=0.0), m._last_added.update(id="", texto="")),  # noqa: SLF001
         "atencao": lambda m: m._reservados.clear(),  # noqa: SLF001
@@ -178,6 +178,15 @@ def _esquecer_o_anterior() -> None:
 
 def active_id() -> str:
     return _active
+
+
+# V9.6.3: de quem é o aviso que está saindo. O timer da Lara pode acabar com o perfil do dono já de volta: quem decide se
+# ele vai para o celular é quem o criou, não quem está na central na hora.
+ORIGEM: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("origem_do_aviso", default=None)
+
+
+def origem() -> str:
+    return ORIGEM.get() or _active
 
 
 def is_owner_active() -> bool:

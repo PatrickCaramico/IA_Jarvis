@@ -4,10 +4,13 @@ import WeatherWidget from "./WeatherWidget.jsx";
 import { startPolling } from "../hooks/usePolling.js";
 import useNow from "../hooks/useNow.js";
 import FamilyBoard from "./FamilyBoard.jsx";
+import ReactiveCard from "./ReactiveCard.jsx";
+
+const PERSONAL_MS = 30000; // V9.6.3: o cartão pessoal não fica na tela da casa
 
 // Modo visitante (seção 17.6): só relógio, clima e controles de música.
 // O backend bloqueia (403) todas as rotas pessoais enquanto este modo estiver ativo.
-export default function GuestScreen({ api, jarvisState, listening, interim, onToggleMic, onExit, onAsk, reply, familia = "" }) {
+export default function GuestScreen({ api, jarvisState, listening, interim, onToggleMic, onExit, onAsk, reply, familia = "", cards = [], onCardsDone }) {
   const now = useNow();
   const [track, setTrack] = useState("");
   const [musicError, setMusicError] = useState("");
@@ -23,6 +26,12 @@ export default function GuestScreen({ api, jarvisState, listening, interim, onTo
   useEffect(() => {
     return startPolling(loadTrack, 15000);
   }, [loadTrack]);
+
+  useEffect(() => {
+    if (!cards.length) return undefined;
+    const t = setTimeout(() => onCardsDone?.(), PERSONAL_MS);
+    return () => clearTimeout(t);
+  }, [cards]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const control = async (action) => {
     try {
@@ -45,6 +54,12 @@ export default function GuestScreen({ api, jarvisState, listening, interim, onTo
         <span className="gs-badge">{familia ? "🏠 MODO FAMÍLIA" : "👤 MODO VISITANTE"}</span>
         <button type="button" className="ls-chip" onClick={onExit}>{familia ? "SAIR DO MODO FAMÍLIA" : "SAIR DO MODO VISITANTE"}</button>
       </header>
+      {familia && cards.length > 0 && (
+        <section className="gs-personal" aria-label="Resposta pessoal">
+          {cards.map((c, i) => <ReactiveCard key={i} card={c} api={api} />)}
+          <button type="button" className="ls-chip" onClick={() => onCardsDone?.()}>FECHAR</button>
+        </section>
+      )}
       {familia && <FamilyBoard api={api} />}
 
       <div className="gs-grid">

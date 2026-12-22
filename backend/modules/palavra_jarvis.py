@@ -525,6 +525,9 @@ def from_voice() -> bool:
 
 
 def offer_face(message: str, now: Optional[float] = None) -> None:
+    from core import confirm
+
+    confirm.esquecer_guardada()  # V9.6.3: pediu outra coisa: a pergunta anterior perdeu a vez
     _face_offer.update(message=message, expires=(now or time.monotonic()) + FACE_OFFER_TTL_S)
 
 
@@ -573,12 +576,31 @@ def _verify_error_reply(exc: Exception) -> str:
     return "Não consegui conferir seu rosto agora, senhor. Tente pela tela de bloqueio."
 
 
-async def check_face_and_resume(message: Optional[str]) -> bool:
-    """Confere o rosto e, liberando, executa o pedido que estava esperando. Devolve se liberou."""
-    from core import runtime, session, speech, turns
+NAO_E_DE_QUEM_PEDIU = ("Não tenho certeza de quem fez esse pedido, então cancelei e não guardei nada. "
+                       "Repita dizendo o nome da pessoa, e quem pediu mostra o rosto.")
+
+
+async def check_face_and_resume(message: Optional[str], pergunta: Optional[dict] = None) -> bool:
+    """Confere o rosto e, liberando, executa o pedido que estava esperando. Devolve se liberou.
+
+    V9.6.3: no modo família a liberação vale só para este pedido (modules/access.pedido_com_rosto); com `pergunta`, o
+    pedido é o "sim" a uma pergunta feita antes, e só vale para quem a ouviu."""
+    from core import speech
     from modules import access
 
-    era_familia = access.familia() == "ligada"
+    if not message or access.familia() != "ligada":
+        return await _conferir_e_fazer(message)
+    try:
+        with access.pedido_com_rosto():
+            return await _conferir_e_fazer(message, True, pergunta)
+    finally:
+        await speech.broadcast_access()
+
+
+async def _conferir_e_fazer(message: Optional[str], na_familia: bool = False, pergunta: Optional[dict] = None) -> bool:
+    from core import confirm, runtime, session, speech, turns
+    from modules import familia, profiles
+
     try:
         result = await _verify()
     except Exception as exc:  # noqa: BLE001
@@ -593,19 +615,24 @@ async def check_face_and_resume(message: Optional[str]) -> bool:
         return False
     if not result.get("verified") or not message:
         return bool(result.get("verified"))
-    if era_familia:  # V9.6.3: o rosto vale para este pedido; depois a casa volta a ser visita
-        from modules import familia
-
-        access.pausar_familia()
-        await speech.broadcast_access()
-        runtime.track(familia.voltar_depois())
     # a saudação do desbloqueio termina antes do pedido (sem ela ser cortada no meio)
     for _ in range(80):
         if not session.busy:
             break
         await asyncio.sleep(0.25)
+    if na_familia:
+        pid = profiles.active_id()
+        if (pergunta and pergunta["pid"] != pid) or (not pergunta and familia.nao_e_de_quem_pediu(message, pid)):
+            await runtime.manager.broadcast({"type": "sentinel_reply", "text": NAO_E_DE_QUEM_PEDIU, "question": "", "card": None,
+                                             "requires_unlock": False})
+            await speech.speak(NAO_E_DE_QUEM_PEDIU)
+            return False
+        if pergunta:
+            confirm.retomar(pergunta)
     try:
         await turns.handle_turn(message, routine=False)
+        if na_familia:
+            confirm.guardar(pid)
     except Exception:  # noqa: BLE001
         log.exception("Falha ao executar o pedido depois do rosto")
         await speech.speak("Liberei a central, senhor, mas não consegui concluir o pedido. Pode repetir?")
@@ -614,22 +641,28 @@ async def check_face_and_resume(message: Optional[str]) -> bool:
 
 async def restricted_reply(message: str, norm: str) -> Optional[dict]:
     """Central bloqueada: a frase responde à oferta do rosto? Devolve a resposta do turno ou None."""
-    from core import runtime, speech
+    from core import confirm, runtime, speech
+    from modules import access
 
     answer = face_answer(norm)
+    pergunta = None
+    if answer is None and access.familia() and (pergunta := confirm.guardada()):  # V9.6.3: "sim" à pergunta do último pedido
+        dito = re.sub(r"^jarvis\s+", "", (norm or "").strip())
+        answer = "sim" if dito in confirm.YES else "nao" if dito in confirm.NO else None
     if answer is None:
         return None
-    pending = face_pending()
+    pending = "sim" if pergunta else face_pending()
     clear_face_offer()
+    confirm.esquecer_guardada()
     if answer == "nao":
-        reply = FACE_DECLINED_REPLY
+        reply = "Certo, senhor. Não mexi em nada." if pergunta else FACE_DECLINED_REPLY
         runtime.track(speech.speak(reply))
     else:
         reply = FACE_LOOK_REPLY
 
         async def look_then_verify() -> None:
             await speech.speak(reply)
-            await check_face_and_resume(pending)
+            await check_face_and_resume(pending, pergunta)
 
         runtime.track(look_then_verify())
     await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "question": message, "card": None,

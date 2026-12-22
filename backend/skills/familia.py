@@ -5,7 +5,8 @@
   - "adiciona leite na lista da casa" / "compramos o leite" / "troca leite por leite desnatado na lista da casa"
   - "a gente quer ver Duna" / "mostra os filmes que a gente quer ver" / "a gente já viu Duna"
   - "a gente combinou pizza no sábado" / "o que a gente combinou para o fim de semana?"
-  - "isso é só meu" (tira o último item da casa na hora) / "compartilha o leite com a casa" (item a item)
+  - "isso é só meu" / "o vinho é só meu" (tira o item da casa) / "compartilha o leite com a casa" (item a item)
+  - "tem item escondido?" / "recupera o vinho escondido" (o que saiu da casa sem ninguém mostrar o rosto)
   - "guarda uma surpresa para a Lara: jantar no sábado" / "o que é só meu?" (precisam do rosto)
   - "limpa a lista da casa" (mostra o que sai e só apaga aquilo depois do "sim"; precisa do rosto)
 
@@ -17,7 +18,7 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-from core.skills import Permission, SkillContext, SkillResult, skill
+from core.skills import Permission, SkillContext, SkillResult, service, skill
 from modules import access, acoes, familia, rotina_previa, shopping
 
 _J = r"^(?:jarvis\s+)?"
@@ -28,6 +29,7 @@ _FILMES = r"(?:filmes?|series?|filmes\s+e\s+series)"
 _LFILMES = rf"(?:n?[ao]s?\s+(?:nossa\s+lista\s+de\s+{_FILMES}|lista\s+de\s+{_FILMES}\s+{_CASA}|{_FILMES}\s+{_CASA}))"
 _COMB = r"(?:(?:n|d)?os\s+(?:nossos\s+)?combinados(?:\s+da\s+casa)?)"
 _FALADOS = 5
+_SO_MEU = "isso é só meu"  # o pedido repetido depois do rosto: o item já não está na lista para ser achado pelo nome
 
 
 def _na_casa() -> bool:
@@ -122,14 +124,8 @@ async def familia_ligar(ctx: SkillContext) -> SkillResult:
     examples=["sai do modo família"],
 )
 async def familia_sair(ctx: SkillContext) -> SkillResult:
-    from core import speech
-
-    acoes.ja_registrei()
-    if access.familia() != "pausada":
-        return SkillResult(ok=False, speech="O modo família já está desligado, senhor.")
-    access.pausar_familia(False)
-    await speech.broadcast_access()
-    return SkillResult(speech="Modo família desligado, senhor.")
+    acoes.ja_registrei()  # com ele ligado, quem atende é modules/sentinel.py (o rosto libera a central)
+    return SkillResult(ok=False, speech="O modo família já está desligado, senhor.")
 
 
 # ------------------------------------------------------------------ pôr na casa
@@ -320,23 +316,119 @@ async def familia_mudar(ctx: SkillContext, acao: str, item: str, novo: str = "",
     timeout=10,
     llm=False,
     casa=True,
-    triggers=[_J + r"(?:isso|esse|essa|esse\s+item)\s+(?:e|eh)\s+so\s+meu$", _J + r"deixa\s+isso\s+so\s+(?:para|pra)\s+mim$"],
-    examples=["isso é só meu"],
+    parse=lambda norm, original: _parse_so_meu(norm, original),
+    params={"type": "object", "properties": {"item": {"type": "string"}}},
+    examples=["isso é só meu", "o vinho é só meu"],
 )
-async def familia_so_meu(ctx: SkillContext) -> SkillResult:
+async def familia_so_meu(ctx: SkillContext, item: str = "") -> SkillResult:
     from modules import palavra_jarvis
 
     acoes.ja_registrei()  # fora do histórico: o "desfaz" de outra pessoa não pode trazer o item de volta para a casa
-    situacao, item = familia.tornar_meu()
+    situacao, alvo = familia.tornar_meu(item)
     if situacao == "nada":
-        return SkillResult(ok=False, speech="Não sei de qual item o senhor fala. Isso vale para o último que entrou na casa.")
+        return SkillResult(ok=False, speech="Não sei de qual item o senhor fala. Diga o nome dele: o vinho é só meu.")
+    if situacao == "qual":
+        return SkillResult(ok=False, speech="Há mais de um item, senhor. Diga o nome: o vinho é só meu.")
     if situacao == "de_outro":
-        return SkillResult(ok=False, speech=f"Esse quem pôs foi {familia.nome(item['autor'])}, senhor. Só quem pôs pode guardar para si.")
+        return SkillResult(ok=False, speech=f"Esse quem pôs foi {familia.nome(alvo['autor'])}, senhor. Só quem pôs pode guardar para si.")
+    if situacao == "rosto":
+        palavra_jarvis.offer_face(_SO_MEU)
+        return SkillResult(speech=f"Esse quem pôs foi {familia.nome(alvo['autor'])}. Quer que eu confira o rosto?")
     await familia.avisar_telas()
     if situacao == "escondido":
-        palavra_jarvis.offer_face(ctx.message)
+        palavra_jarvis.offer_face(_SO_MEU)
         return SkillResult(speech="Já saiu da casa. Para guardar no seu perfil, quer que eu confira seu rosto?")
+    if situacao == "copia":
+        return SkillResult(speech="Guardei só no seu perfil. Não sei quem pôs esse item; se foi outra pessoa, ela ainda pode "
+                                  "recuperar dizendo o nome dele.", guardar="Item guardado só no perfil.")
     return SkillResult(speech="Certo, senhor. Saiu da casa e ficou só no perfil de quem pôs.", guardar="Item guardado só no perfil.")
+
+
+# ------------------------------------------------------------------ escondidos sem dono
+_RECUPERA = re.compile(_J + r"(?:recupera|recupere|recuperar)\s+(?:(?:o\s+)?item\s+escondido\s+(?P<a>.+)|(?P<b>.+?)\s+escondid[oa])$")
+
+
+def _parse_recuperar(norm: str, original: str) -> Optional[dict]:
+    m = _RECUPERA.match(norm)
+    return {"texto": _original(m.group("a") or m.group("b"), original)} if m else None
+
+
+@skill(
+    name="familia_recuperar",
+    title="recuperar um item escondido",
+    description="Traz para o perfil de quem mostrou o rosto um item que saiu da casa sem dono, pelo nome dele.",
+    permission=Permission.ACTION,
+    timeout=10,
+    llm=False,
+    parse=_parse_recuperar,
+    params={"type": "object", "required": ["texto"], "properties": {"texto": {"type": "string"}}},
+    examples=["recupera o vinho escondido"],
+)
+def familia_recuperar(ctx: SkillContext, texto: str) -> SkillResult:
+    acoes.ja_registrei()  # o texto é privado: fora do histórico
+    if not familia.recuperar(texto):
+        return SkillResult(ok=False, speech="Não achei item escondido com esse nome, senhor. Preciso do nome inteiro, como foi dito.",
+                           guardar="Item escondido não encontrado.")
+    return SkillResult(speech="Recuperado, senhor. Está só no seu perfil.", guardar="Item guardado só no perfil.")
+
+
+@skill(
+    name="familia_escondidos",
+    title="ver se há item escondido",
+    description="Diz quantos itens saíram da casa sem dono e quando somem, sem dizer quais.",
+    permission=Permission.READ,
+    timeout=10,
+    llm=False,
+    casa=True,
+    triggers=[_J + r"(?:tem|ha|quais\s+sao\s+os)\s+(?:algum\s+)?(?:item|itens)\s+escondidos?$", _J + r"o\s+que\s+(?:ficou|esta)\s+escondido$"],
+    examples=["tem item escondido?"],
+)
+def familia_escondidos(ctx: SkillContext) -> SkillResult:
+    from datetime import datetime
+
+    itens = familia.escondidos()
+    if not itens:
+        return SkillResult(speech="Não há item escondido, senhor.")
+    n = len(itens)
+    return SkillResult(speech=f"{'Há 1 item escondido' if n == 1 else f'Há {n} itens escondidos'}, sem dono. O primeiro some depois de "
+                              f"{datetime.fromtimestamp(min(i['some'] for i in itens)):%d/%m}. Quem pôs diz: recupera, o nome dele, escondido.")
+
+
+@service("familia_escondidos")
+async def avisar_escondidos() -> None:
+    """Antes, o item escondido sem dono sumia em 7 dias sem ninguém saber. Agora ele só some depois do aviso (sem o texto)."""
+    import asyncio
+
+    await asyncio.sleep(90)
+    await asyncio.to_thread(acoes.esquecer_da_casa)  # cópias do "desfaz" feitas antes desta correção
+    while True:
+        await avisar_uma_vez()
+        await asyncio.sleep(3600)
+
+
+async def avisar_uma_vez() -> bool:
+    import asyncio
+    import time
+
+    from core import watchers
+
+    vao = [i for i in await asyncio.to_thread(familia.escondidos) if not i["avisado"] and i["some"] - time.time() <= 86400]
+    if not vao:
+        return False
+    n = len(vao)
+    texto = (f"{'Um item que saiu' if n == 1 else f'{n} itens que saíram'} da casa sem dono {'some' if n == 1 else 'somem'} amanhã. "
+             "Quem pôs mostra o rosto e diz: recupera, o nome dele, escondido.")
+    if await watchers.deliver_alert("familia", texto, publico=True, celular=None) in {"descartar", "repetido"}:
+        return False
+    await asyncio.to_thread(familia.marcar_avisados, {i["id"] for i in vao})
+    return True
+
+
+def _parse_so_meu(norm: str, original: str) -> Optional[dict]:
+    if re.match(_J + r"(?:(?:isso|esse|essa|esse\s+item)\s+(?:e|eh)\s+so\s+meu|deixa\s+isso\s+so\s+(?:para|pra)\s+mim)$", norm):
+        return {}
+    m = re.match(_J + r"(?:o|a|os|as)\s+(?P<t>.+?)\s+(?:e|eh|sao)\s+so\s+me(?:u|us)$", norm)
+    return {"item": _original(m.group("t"), original)} if m and familia.achar(m.group("t")) else None
 
 
 _SURPRESA = re.compile(_J + r"(?:(?:guarda|guarde|anota|anote|registra)\s+(?:uma\s+|a\s+)?)?surpresa\s+(?:para|pra|pro)\s+(?:a\s+|o\s+)?(?!mim\b)(?P<para>\w+)\s+(?P<t>.+)$")
@@ -363,7 +455,7 @@ def familia_surpresa(ctx: SkillContext, para: str, texto: str) -> SkillResult:
         familia.surpresa(para, texto)
     except familia.Recusado as exc:
         return SkillResult(ok=False, speech=str(exc), guardar="Surpresa recusada.")
-    return SkillResult(speech="Guardado, e fica só entre nós, senhor.", guardar="Item guardado só no perfil.")
+    return SkillResult(speech=f"Guardado só no perfil de {familia.nome(familia.quem_fala())}, e fica entre nós.", guardar="Item guardado só no perfil.")
 
 
 @skill(
@@ -450,16 +542,27 @@ _LIMPA = re.compile(_J + rf"(?:limpa|limpe|esvazia|esvazie|apaga|apague)\s+(?:to
     examples=["limpa a lista da casa"],
 )
 def familia_limpar(ctx: SkillContext, tipo: str) -> SkillResult:
-    from core import confirm
-
     itens = familia.itens(tipo, com_vencidos=True)
     if not itens:
         return SkillResult(speech="Já está vazio, senhor.")
-    previa = rotina_previa.congelar("familia_apagar", ids=[i["id"] for i in itens])
+    return _previa_limpar(tipo, itens)
+
+
+def _previa_limpar(tipo: str, itens: list[dict[str, Any]], antes: str = "") -> SkillResult:
+    """O "sim" vale para o que foi mostrado, e só para quem ouviu. Pela voz, só para o que foi falado: o resto vira outra
+    pergunta. Escrevendo, a lista inteira está no cartão."""
+    from core import confirm
+    from modules import palavra_jarvis
+
+    ditos = itens[:_FALADOS] if palavra_jarvis.from_voice() else itens
+    resto = [i["id"] for i in itens[len(ditos):]]
+    previa = rotina_previa.congelar("familia_apagar", quem=familia.quem_fala(), lista=tipo, itens=ditos, resto=resto)
     confirm.offer("skill", {"name": "familia_apagar", "message": "", "args": {"previa": previa}})
-    n = len(itens)
-    return SkillResult(speech=f"Vou tirar {'1 item' if n == 1 else f'{n} itens'} de {familia.TIPOS[tipo]}: {_lista([i['texto'] for i in itens])}. Posso apagar?",
-                       pending=True, cards=[_cartao(tipo, itens)])
+    n = len(ditos)
+    fala = f"{antes}Vou tirar {'1 item' if n == 1 else f'{n} itens'} de {familia.TIPOS[tipo]}: {_lista([i['texto'] for i in ditos])}. "
+    if resto:
+        fala += f"{'O outro' if len(resto) == 1 else f'Os outros {len(resto)}'} eu pergunto depois. "
+    return SkillResult(speech=fala + "Posso apagar?", pending=True, cards=[_cartao(tipo, ditos)])
 
 
 @skill(
@@ -475,6 +578,12 @@ async def familia_apagar(ctx: SkillContext, previa: str) -> SkillResult:
     p = rotina_previa.usar(previa)
     if not p or p["tipo"] != "familia_apagar":
         return SkillResult(ok=False, speech="Essa pergunta já passou, senhor. Peça de novo.")
-    fora = familia.apagar(set(p["ids"]))
+    if p["quem"] != familia.quem_fala():
+        return SkillResult(ok=False, speech="Essa pergunta não foi para você, então não apaguei nada.")
+    fora, ficaram = familia.apagar_mostrados(p["itens"])
     await familia.avisar_telas()
-    return SkillResult(speech=f"{'1 item saiu' if len(fora) == 1 else f'{len(fora)} itens saíram'}, senhor.")
+    fala = f"{'1 item saiu' if fora == 1 else f'{fora} itens saíram'}, senhor."
+    if ficaram:
+        fala += f" {'Um mudou' if ficaram == 1 else f'{ficaram} mudaram'} depois da pergunta e {'ficou' if ficaram == 1 else 'ficaram'}."
+    resto = [i for i in familia.itens(p["lista"], com_vencidos=True) if i["id"] in set(p["resto"])]
+    return _previa_limpar(p["lista"], resto, fala + " ") if resto else SkillResult(speech=fala)

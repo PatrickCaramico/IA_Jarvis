@@ -32,6 +32,38 @@ def pending() -> Optional[dict]:
     return action
 
 
+# V9.6.3 (modo família): a pergunta de um pedido liberado pelo rosto. O pedido acaba e a casa volta a ser visita, então o
+# "sim" fica guardado aqui: só vale depois de conferir de novo o rosto de quem ouviu a pergunta.
+_guardada: dict = {}
+
+
+def guardar(pid: str) -> None:
+    action = pending()
+    _guardada.clear()
+    if action:
+        _guardada.update(acao=action, pid=pid)
+        session.pending_action = None
+
+
+def guardada() -> Optional[dict]:
+    if _guardada and time.time() > _guardada["acao"]["expires"]:
+        _guardada.clear()
+    return dict(_guardada) or None
+
+
+def esquecer_guardada() -> None:
+    _guardada.clear()
+
+
+def retomar(g: dict) -> None:
+    session.pending_action = g["acao"]
+
+
+def _da_fala() -> Optional[dict]:
+    """A pergunta que a voz está fazendo agora (a do modo família já foi guardada quando a fala começa)."""
+    return pending() or (guardada() or {}).get("acao")
+
+
 def cancel(data: dict) -> None:
     """V9.6.3: a pergunta não chegou a ser falada, então o "sim" não pode ficar valendo (só mexe nesta oferta)."""
     if session.pending_action and session.pending_action["data"] is data:
@@ -41,7 +73,7 @@ def cancel(data: dict) -> None:
 def falando(texto: str) -> None:
     """V9.6.3: uma fala começou. A primeira pergunta depois da oferta é a dela; se ele fizer OUTRA pergunta antes do
     "sim", a resposta pode ser para a outra."""
-    action = pending()
+    action = _da_fala()
     if not action or "?" not in texto:
         return
     if action.setdefault("pergunta", texto) not in texto:
@@ -50,7 +82,7 @@ def falando(texto: str) -> None:
 
 def marcar_cortada(texto: str) -> None:
     """V9.6.3: a pergunta foi cortada no meio ("Jarvis"): o senhor pode não ter ouvido o que vai confirmar."""
-    action = pending()
+    action = _da_fala()
     if action and action.get("pergunta") and action["pergunta"] in texto:
         action["cortada"] = True
 

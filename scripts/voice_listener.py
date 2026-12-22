@@ -81,8 +81,10 @@ log = logging.getLogger("jarvis.ouvido")
 
 # ------------------------------------------------------------------ partes puras (testadas)
 def _para_o_log(command: str) -> str:
-    """V9.6.3: a surpresa não fica escrita no registro, que qualquer pessoa do PC abre."""
-    return "(surpresa: texto omitido)" if "surpresa" in command.lower() else command
+    """V9.6.3: o que foi dito não fica escrito no registro, que qualquer pessoa do PC abre. O ouvido não sabe o que é
+    pessoal (uma surpresa, uma senha recusada, um remédio), então nenhum pedido vai com o texto: só quantas palavras."""
+    n = len(command.split())
+    return f"({n} palavra{'s' if n != 1 else ''})"
 
 
 def _norm(word: str) -> str:
@@ -428,7 +430,7 @@ def send_command(text: str) -> bool:
     code = _post("/api/chat", {"message": text, **({"voz": voz} if voz else {})}, SEND_TIMEOUT_S)
     if 200 <= code < 300:
         return True
-    log.warning("Pedido não entregue (HTTP %s): %s", code or "sem resposta", text)
+    log.warning("Pedido não entregue (HTTP %s): %s", code or "sem resposta", _para_o_log(text))
     beep_error()
     return False
 
@@ -501,7 +503,7 @@ class CommandSender:
             self._queue.put_nowait(text)
             return True
         except queue.Full:
-            log.warning("Fila de pedidos cheia; descartando: %s", text)
+            log.warning("Fila de pedidos cheia; descartando: %s", _para_o_log(text))
             beep_error()
             return False
 
@@ -817,7 +819,7 @@ def _listen(test, sd, model, gate, sender, new_recognizers, new_stop_recognizer,
             awaiting_until = 0.0
             log.info("Pedido: %s", _para_o_log(command))
             if test:
-                print(f"PEDIDO: {_para_o_log(command)}")
+                print(f"PEDIDO: {command}")
                 continue
             if gate.busy and is_stop_phrase(f"jarvis {command}"):  # V8.11: "Jarvis, para" com ele pensando
                 threading.Thread(target=cancel_current, name="ouvido-parar", daemon=True).start()
@@ -863,7 +865,7 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
     def deliver(command: str, words: list[dict], nome: bool, cortou: bool = False) -> None:
         log.info("Pedido: %s", _para_o_log(command))
         if test:
-            print(f"PEDIDO: {_para_o_log(command)}")
+            print(f"PEDIDO: {command}")
             return
         if (cortou or gate.busy) and is_stop_phrase(f"jarvis {command}"):  # V9.6.3: "Jarvis, para": cala e cancela, sem entrar na fila
             _in_thread(cancel_current)
@@ -879,7 +881,7 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
         at, conf, presence, cortou = phrase["at"], phrase["conf"], phrase["presence"], phrase["cortou"]
         phrase = None
         command = "" if presence else split_request(res.get("result", []), at)
-        log.info("\"Jarvis\" ouvido (confiança %.2f): %s", conf, res.get("text", ""))
+        log.info("\"Jarvis\" ouvido (confiança %.2f): %s", conf, _para_o_log(res.get("text", "")))
         if test:
             print(f"ATIVAÇÃO (confiança {conf:.2f}): {res.get('text', '')}")
         if command:

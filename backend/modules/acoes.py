@@ -126,11 +126,16 @@ def _destino(nome: str) -> Path:
 
 def foto() -> dict[str, Optional[bytes]]:
     """Conteúdo atual dos arquivos de dados vigiados (antes de uma ação)."""
+    from modules import familia
+
     out: dict[str, Optional[bytes]] = {}
+    da_casa = _da_casa()
     for p in _vigiados():
         try:
             if p.stat().st_size <= MAX_ARQUIVO:
                 out[p.name] = p.read_bytes()
+                if p == da_casa:  # V9.6.3: sem o que alguém escondeu da casa (a cópia fica na pasta de quem agiu)
+                    out[p.name] = familia.visao_do_desfazer(out[p.name])
         except OSError:
             continue
     return out
@@ -216,6 +221,53 @@ def esquecer_copias(nomes: set[str]) -> None:
                 e["reversivel"] = False
         _save(entradas)
         _podar_fotos(entradas)
+
+
+def _pastas_de_todos() -> list[Path]:
+    from modules import profiles
+
+    return [profiles._base(p["id"]) for p in profiles.list_profiles()]  # noqa: SLF001
+
+
+def esquecer_da_casa(texto: str = "") -> None:
+    """V9.6.3: um item da casa virou só de alguém. Quem mexeu na casa antes, em qualquer perfil, tem a frase no histórico e a
+    lista na cópia do "desfaz": o texto sai das duas. Sem texto, só apaga as cópias antigas que levavam os escondidos."""
+    alvo = _norm(texto)
+    casa = _da_casa().name
+    with _lock:
+        for pasta in _pastas_de_todos():
+            arquivo, copias = pasta / _PATH.name, pasta / SNAP_DIR.name
+            try:
+                entradas = safe_io.read_json(arquivo)
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError):
+                log.exception("Histórico: não consegui limpar %s", arquivo)
+                continue
+            mudou = False
+            for e in entradas if isinstance(entradas, list) else []:
+                if casa in (e.get("arquivos") or []) and (e.get("reversivel") or (copias / f"{e.get('id')}.json").exists()):
+                    copia = copias / f"{e.get('id')}.json"
+                    if alvo or _tem_escondidos(copia, casa):
+                        copia.unlink(missing_ok=True)
+                        e["reversivel"], mudou = False, True
+                if alvo and str(e.get("skill") or "").startswith("familia_"):
+                    tudo = " ".join([str(e.get("frase") or ""), str(e.get("detalhe") or ""), *map(str, (e.get("args") or {}).values())])
+                    if f" {alvo} " in f" {_norm(tudo)} ":
+                        e.update(frase=ITEM_PRIVADO, args={}, detalhe="")
+                        mudou = True
+            if mudou:
+                safe_io.write_json(arquivo, entradas)
+
+
+ITEM_PRIVADO = "(item que deixou de ser da casa)"
+
+
+def _tem_escondidos(copia: Path, casa: str) -> bool:
+    try:
+        return "sem_dono" in str((safe_io.read_json(copia).get(casa) or {}).get("antes") or "")
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def frase_segura(texto: str) -> str:
@@ -330,14 +382,18 @@ def desfazer(ident: Optional[str] = None) -> tuple[bool, str]:
         for nome, info in alteracoes.items():
             destino = _destino(nome)
             try:
-                if info.get("antes") is None:
+                if destino == _da_casa():
+                    from modules import familia
+
+                    familia.devolver(info.get("antes"))
+                elif info.get("antes") is None:
                     destino.unlink(missing_ok=True)
                 else:
                     # os bytes exatos de antes (write_text trocaria \n por \r\n no Windows e o hash não bateria)
                     tmp = destino.with_suffix(destino.suffix + ".tmp")
                     tmp.write_bytes(info["antes"].encode("utf-8", "surrogateescape"))
                     safe_io.replace_file(tmp, destino)
-            except OSError:
+            except (OSError, ValueError):
                 log.exception("Histórico: não consegui devolver %s", nome)
                 return False, "Não consegui desfazer por completo, senhor. O detalhe ficou no log."
         safe_io.forget_json_cache()

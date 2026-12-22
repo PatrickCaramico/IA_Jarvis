@@ -222,14 +222,19 @@ def _ensure_feed() -> None:
     _notify_ids = itertools.count(top + 1)
 
 
-def notify(kind: str, title: str, body: str, photo: str | None = None) -> dict:
+# V9.6.3: o celular pareado é do dono. De outro perfil só passam a segurança do PC e o recado mandado para todos.
+CELULAR_DE_TODOS = {"security", "system", "announce"}
+
+
+def notify(kind: str, title: str, body: str, photo: str | None = None, perfil: str | None = None) -> dict:
     """Guarda um aviso para o celular. kind: reminder | water | trigger | fan | news | handoff (V9.6) | security.
 
     V9.6.2: photo = nome da foto de quem não foi reconhecido (data/intruders); o app abre a foto ao tocar no aviso."""
     from modules import profiles
 
-    if kind in {"reminder", "trigger"} and not profiles.is_owner_active():  # V9.6.3: o celular é do dono; aviso pessoal de
-        return {"id": 0, "kind": kind}                                      # outro perfil não vai para ele
+    # perfil = de quem é o aviso (sem ele, profiles.origem()), que pode não ser quem está na central agora
+    if kind not in CELULAR_DE_TODOS and (perfil or profiles.origem()) != profiles.OWNER_ID:
+        return {"id": 0, "kind": kind}
     _ensure_feed()
     item = {"id": next(_notify_ids), "ts": time.time(), "kind": kind, "title": title, "body": (body or "").strip()}
     if photo:
