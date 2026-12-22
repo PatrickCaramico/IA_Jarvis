@@ -1255,7 +1255,7 @@ momento. As abas continuam lá: passe o mouse e clique em ABAS.
 | "Mostra o HUD" | Abre no monitor do JARVIS (o mesmo de "qual é a sua tela?"), sem tirar o teclado de onde está. Com um monitor só, abre numa janela à parte. | `hud_controle` |
 | "Apaga o HUD" | Fecha a janela. Voz, avisos guardados e histórico seguem iguais. | `hud_controle` |
 | "HUD só com o relógio" / "HUD completo" | Escolhe quanto aparece. | `hud_controle` |
-| "Fixa o placar no HUD" / "tira o placar do HUD" | Mostra o jogo do time fora do modo jogo também. | `hud_controle` |
+| "Fixa o placar no HUD" / "tira o placar do HUD" | Mostra o jogo do time fora do modo jogo também. À noite ele some e volta de manhã. | `hud_controle` |
 | "O que tem no HUD?" | Diz em voz alta. | `hud_o_que_tem` |
 | "Comecei a gravar" | Zera o cronômetro do estúdio, para o tempo bater com o vídeo. | `estudio_gravando` |
 | "Marca esse clipe" / "marca esse clipe: susto no corredor" | Guarda o tempo da gravação. | `estudio_marcar_clipe` |
@@ -1267,10 +1267,10 @@ momento. As abas continuam lá: passe o mouse e clique em ABAS.
 | Foco | Tarefa e tempo restante. |
 | Estúdio | PREPARAR (microfone, luz, cena) ou GRAVANDO, cronômetro e últimos clipes. |
 | Jogo em tela cheia | Placar ao vivo ou, sem jogo, o timer. |
-| Noite (22h às 7h) e fora de casa | Só o relógio; à noite, quase apagado. |
+| Noite (22h às 7h) e fora de casa | Só o relógio; à noite, quase apagado. O foco ou a gravação que o senhor começou continuam na tela, sem placar e sem avisos. |
 
 Aviso guardado aparece só como quantidade e categoria, nunca com o texto; remédio e contas viram "aviso pessoal". Com a central
-bloqueada ficam o relógio e o clima; em visita, nada com título, tarefa ou nome.
+bloqueada ficam o relógio e o clima; em visita, nada com título, tarefa ou nome, nem a música que está tocando.
 
 **Rotinas sugeridas e prévia (V9.6.3, `modules/rotinas_sugeridas.py` e `modules/rotina_previa.py`)** — ele percebe no histórico o que
 o senhor pede junto (até 15 min entre um pedido e outro) em 3 dias diferentes ou mais, e sugere uma rotina. Nada é criado sem o "sim".

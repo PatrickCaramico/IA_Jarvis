@@ -150,7 +150,7 @@ def hud_controle(ctx: SkillContext, acao: str) -> SkillResult:
         return SkillResult(ok=False, speech="Não consegui abrir a janela do HUD, senhor. Abra a segunda tela pela central, que ele aparece lá.")
     fala = {"relogio": "HUD só com o relógio, senhor. Para voltar, diga: HUD completo.",
             "completo": "HUD completo, senhor.",
-            "placar": "Placar fixado no HUD, senhor. À noite, fica só o relógio."}.get(acao)
+            "placar": "Placar fixado no HUD, senhor. À noite ele some."}.get(acao)
     if fala is None:
         fala = "HUD na tela, senhor." + (" Está só com o relógio; para tudo, diga: HUD completo." if e["so_relogio"] else "")
     if onde == "janela":
