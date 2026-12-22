@@ -187,7 +187,7 @@ async def ver_dados(ativo: bool) -> dict:
 
     r = await asyncio.to_thread(health_check.check_data)
     if r["status"] == health_check.FAIL:
-        return item("dados", "Arquivos de dados", FORA, "há arquivo danificado", "Os backups têm uma cópia boa.")
+        return item("dados", "Arquivos de dados", FORA, r["detail"].rstrip("."), "Os backups têm uma cópia boa.")
     return item("dados", "Arquivos de dados", OK, "íntegros")
 
 

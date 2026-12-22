@@ -162,6 +162,15 @@ def test_internet_fora_e_historico_que_nao_grava(monkeypatch):
     assert "o disco encheu" in asyncio.run(ad.ver_historico(False))["detalhe"]
 
 
+def test_arquivo_com_bom_nao_e_dano_e_o_dano_de_verdade_tem_nome(monkeypatch, tmp_path):
+    monkeypatch.setattr(health_check.settings, "DATA_DIR", tmp_path)
+    (tmp_path / "app.json").write_bytes(b"\xef\xbb\xbf{}")
+    assert asyncio.run(ad.ver_dados(False))["status"] == ad.OK
+    (tmp_path / "notas.json").write_text("{quebrado", encoding="utf-8")
+    x = asyncio.run(ad.ver_dados(False))
+    assert x["status"] == ad.FORA and "notas.json" in x["detalhe"]
+
+
 def test_fila_de_avisos_presa(monkeypatch):
     monkeypatch.setattr(atencao, "prontos", lambda: [{"id": "1"}])
     assert asyncio.run(ad.ver_avisos(False))["status"] == ad.OK  # acabou de ficar pronta
