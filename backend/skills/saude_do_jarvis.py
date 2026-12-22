@@ -15,13 +15,15 @@ import logging
 import re
 from typing import Optional
 
+from core import turn_timing
 from core.skills import Permission, SkillContext, SkillResult, service, skill
-from modules import saude
+from modules import autodiagnostico, saude
 
 log = logging.getLogger("jarvis.skills.saude")
 
 BEAT_MIN = 5
 CHECK_EVERY = 6  # batidas (30 min)
+VERIFICAR_A_CADA = 2  # batidas (10 min): as peças do JARVIS (V9.6.3)
 REPORT_TIMEOUT_S = 15
 
 _V = r"(?:voce|vc)"
@@ -67,6 +69,16 @@ def _card(r: dict) -> dict:
     return {"type": "skill", "data": {"tag": "🩺 SAÚDE DO JARVIS", "source": f"últimos {r['dias']} dias", "rows": rows}}
 
 
+MARCA = {"ok": "✅", "atencao": "⚠️", "fora": "❌", "nao_sei": "❔"}
+
+
+def cartao_pecas(itens: list[dict], fonte: str = "verificado agora") -> dict:
+    ordem = sorted(itens, key=lambda x: ("fora", "atencao", "nao_sei", "ok").index(x["status"]))
+    return {"type": "skill", "data": {"tag": "🩺 COMO EU ESTOU", "source": fonte, "rows": [
+        {"label": f"{MARCA[x['status']]} {x['nome']}",
+         "value": x["detalhe"] + (" (por causa da internet)" if x.get("por_causa") else "")} for x in ordem]}}
+
+
 def _data(r: dict) -> dict:
     """Resumo para a IA explicar (sem as listas longas)."""
     lg, na, pd = r["logins"], r["no_ar"], r["pedidos"]
@@ -86,23 +98,41 @@ SPEECH = {"geral": saude.speech_status, "subida": saude.speech_startup, "quedas"
     title="ver a saúde do JARVIS",
     description=("Diz como o próprio JARVIS está: se ligou sozinho com o Windows nos últimos logins, quanto tempo levou "
                  "para ficar pronto, se caiu ou foi religado pelo guardião na semana e quão rápido responde aos pedidos. "
-                 "Use para 'como você está?', 'por que você demorou hoje?', 'você caiu essa semana?', 'você está lento?'."),
+                 "Em 'geral', verifica também as peças agora: internet, IA, voz, microfone, som, agenda, disco, backup e versão. "
+                 "Use para 'como você está?', 'por que você demorou hoje?', 'por que você demorou para responder?', 'você caiu essa semana?', 'você está lento?'."),
     permission=Permission.READ,
     timeout=REPORT_TIMEOUT_S + 3,
     parse=_parse,
     params={"type": "object", "properties": {"foco": {
         "type": "string", "enum": ["geral", "subida", "quedas", "rapidez"],
         "description": "geral (resumo), subida (ligar com o Windows / demora para ligar), quedas, rapidez (pedidos)."}}},
-    examples=["Jarvis, como você está?", "por que você demorou hoje?", "você caiu essa semana?", "você está lento?"],
+    examples=["Jarvis, como você está?", "por que você demorou para responder?", "por que você demorou hoje?", "você caiu essa semana?", "você está lento?"],
 )
 async def saude_do_jarvis(ctx: SkillContext, foco: str = "geral") -> SkillResult:
+    ultima = turn_timing.ultimo()  # antes deste pedido entrar na conta
+    pecas = asyncio.create_task(autodiagnostico.verificar(True)) if foco == "geral" else None
     try:
         r = await asyncio.wait_for(asyncio.to_thread(saude.report), timeout=REPORT_TIMEOUT_S)
     except Exception:  # noqa: BLE001 - registro ilegível ou lento: frase honesta e o detalhe no log
         log.exception("Saúde do JARVIS: não consegui montar o relatório")
+        if pecas:
+            itens = await pecas
+            if itens:  # os registros da semana falharam, mas as peças de agora foram vistas
+                return SkillResult(speech=autodiagnostico.fala_geral(itens, "Não consegui ler os registros da semana, senhor, mas o que "
+                                                                     "verifiquei agora está funcionando.", "atencao"),
+                                   cards=[cartao_pecas(itens)])
         return SkillResult(ok=False, speech="Não consegui ler os meus registros agora, senhor. Tente de novo em instantes.")
     speech = SPEECH.get(foco, saude.speech_status)(r)
-    return SkillResult(speech=speech, cards=[_card(r)], data=_data(r))
+    cards, data = [_card(r)], _data(r)
+    if foco == "rapidez":
+        speech = f"{autodiagnostico.fala_ultima_resposta(ultima)} {speech}".strip()
+    if pecas:
+        itens = await pecas
+        speech = autodiagnostico.fala_geral(itens, speech, r["nivel"])
+        if itens:
+            cards.insert(0, cartao_pecas(itens))
+            data["pecas"] = [{k: x[k] for k in ("nome", "status", "detalhe")} for x in itens]
+    return SkillResult(speech=speech, cards=cards, data=data)
 
 
 # ------------------------------------------------------------------ serviço: horas no ar e o aviso de 2 dias
@@ -125,6 +155,23 @@ async def _check() -> None:
     log.warning("Saúde do JARVIS: %s", text)
 
 
+async def rodada_pecas() -> list[dict]:
+    """V9.6.3: verifica as peças sem abrir o microfone nem gastar a IA. Avisa uma vez por falha, tudo num aviso só."""
+    from core import watchers
+    from core.skills import registry
+
+    itens = await autodiagnostico.verificar(False)
+    novas = await asyncio.to_thread(autodiagnostico.registrar, itens)
+    if not novas or not registry.is_enabled("saude_do_jarvis"):
+        return []
+    grave = any(f["status"] == "fora" and f["id"] in autodiagnostico.ESSENCIAIS for f in novas)
+    texto = autodiagnostico.aviso(novas)
+    log.warning("Autodiagnóstico: %s", texto)
+    await watchers.deliver_alert("falha" if grave else "saude", texto, publico=True, falar=grave,
+                                 celular=("system", "🩺 O JARVIS precisa de atenção", "") if grave else None)
+    return novas
+
+
 @service("saude_do_jarvis")
 async def saude_loop() -> None:
     try:  # já deixa as entradas no Windows lidas (o "bom dia" logo depois de entrar não espera o PowerShell)
@@ -137,6 +184,8 @@ async def saude_loop() -> None:
         tick += 1
         try:
             await asyncio.to_thread(saude.heartbeat, BEAT_MIN)
+            if tick % VERIFICAR_A_CADA == 1:
+                await rodada_pecas()
             if tick % CHECK_EVERY == 1:  # 5 min depois de ligar e depois a cada 30 min
                 await _check()
         except Exception:  # noqa: BLE001 - o laço continua; o próximo sinal tenta de novo

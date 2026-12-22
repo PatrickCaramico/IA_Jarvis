@@ -90,6 +90,18 @@ async def connect_ble_device(address: str = Query(...), name: str = Query("Smart
     return {"status": "connected", "telemetry": updated}
 
 
+@router.get("/api/health/autodiagnostico")
+async def jarvis_self_check(agora: bool = False) -> dict:
+    """V9.6.3: as peças do JARVIS (última verificação, ou agora=true para verificar) e as falhas dos últimos 7 dias.
+    Sem texto de erro, chave ou conteúdo do usuário."""
+    from modules import autodiagnostico
+
+    if agora or not autodiagnostico.ULTIMA["itens"]:
+        await autodiagnostico.verificar(agora)
+    lista, desde = await asyncio.to_thread(autodiagnostico.falhas)
+    return {**autodiagnostico.ULTIMA, "falhas": [{**f, "duracao": autodiagnostico.duracao(f)} for f in lista[:30]], "desde": desde}
+
+
 @router.get("/api/health/report")
 async def jarvis_health_report(registros: bool = False) -> dict:
     """V9.6.2: Saúde do JARVIS (aba 🩺 SAÚDE): ligou com o Windows, ficou de pé, está rápido. Só lê os registros.

@@ -29,6 +29,7 @@ from typing import Iterator, Optional
 
 from config import settings
 from core import safe_io
+from modules import servicos
 
 log = logging.getLogger("jarvis.acoes")
 _PATH = settings.DATA_DIR / "acoes.json"
@@ -223,7 +224,12 @@ def registrar(*, titulo: str, nivel: str, resultado: str, origem: str = "voice",
                 entrada["reversivel"] = False
         entradas = _load()
         entradas.append(entrada)
-        _save(entradas)
+        try:
+            _save(entradas)
+        except Exception as exc:
+            servicos.anotar("historico", exc)  # V9.6.3: "como você está?" avisa que o histórico parou de gravar
+            raise
+        servicos.anotar("historico")
         _podar_fotos(entradas)
     return ident
 

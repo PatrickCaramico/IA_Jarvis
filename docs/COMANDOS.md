@@ -1247,6 +1247,23 @@ O JARVIS abre o navegador com um **perfil próprio** (`data/chrome_jarvis`) e a 
   {"digitar": "#usuario", "texto": "meu.usuario"}, {"clicar": "button[type=submit]"}]}}}
 ```
 
+**O JARVIS se cuidando (V9.6.3, `modules/autodiagnostico.py`)** — "como você está?" também verifica as peças na hora: internet, IA,
+voz, microfone, saída de som, última resposta, agenda, Spotify, nuvem, fila de avisos, histórico, dados, backup, disco e versão.
+O que está fora aparece como fora, com o motivo só quando o erro diz qual é; o que não deu para verificar é dito. Sem internet
+ou sem IA, ele diz o que continua funcionando.
+
+| Exemplo | O que faz | Skill |
+| --- | --- | --- |
+| "Testa o microfone" | Grava 3 s só para medir o volume (nada é guardado) e diz se está mudo, em silêncio, fraco ou bom. | `testar_microfone` |
+| "Tira o microfone do mudo" | Tira do mudo no Windows. | `microfone_tirar_do_mudo` |
+| "Por que você demorou para responder?" | A última resposta por etapa (entender, IA, falar). Sem um culpado claro, diz que não sabe. | `saude_do_jarvis` |
+| "O que quebrou essa semana?" | As falhas de 7 dias, quando e se voltaram. | `o_que_quebrou` |
+| "Qual foi o último erro?" / "explica esse erro" | O erro em português simples e o que fazer. | `ultimo_erro` |
+
+A cada 10 min ele verifica sozinho, sem abrir o microfone nem gastar a IA. Falha vista em duas rodadas seguidas vira um aviso só,
+pela central de atenção ("falhas do JARVIS"); a mesma peça não avisa de novo em 24 h. Disco e backup continuam avisados pelo
+guardião dos dados. Tela: aba 🩺 SAÚDE (AS MINHAS PEÇAS e FALHAS EM 7 DIAS). Rota `/api/health/autodiagnostico`.
+
 **Saúde do JARVIS (V9.6.2)** — ligou com o Windows? ficou de pé? está rápido?
 
 O JARVIS lê os registros que já existem (o `ligar.log`, em `logs/` e em `%LOCALAPPDATA%\JARVIS\`; os eventos de

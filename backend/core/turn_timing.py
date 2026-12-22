@@ -73,7 +73,7 @@ def _emit(t: Turn) -> None:
         return
     t.logged = True
     log.info("%s (s)", line(t))
-    _recent.append({"caminho": t.path or "local", **{k: t.marks[k] for k in ORDER if k in t.marks}})
+    _recent.append({"ts": time.time(), "caminho": t.path or "local", **{k: t.marks[k] for k in ORDER if k in t.marks}})
 
 
 def finish(path: str = "") -> None:
@@ -102,6 +102,12 @@ def voice_started() -> None:
     mark("voz")
     if t.finished:
         _emit(t)
+
+
+def ultimo(validade_s: float = 1800) -> Optional[dict]:
+    """O último pedido medido (V9.6.3: "por que você demorou para responder?"), se for recente."""
+    t = _recent[-1] if _recent else None
+    return dict(t) if t and time.time() - t["ts"] <= validade_s else None
 
 
 def summary() -> dict:

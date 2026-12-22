@@ -27,6 +27,7 @@ from typing import Awaitable, Callable, Optional
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 from core.lazy import LazyModule  # noqa: E402
+from modules import servicos  # noqa: E402
 
 # V9.4.1: o pygame (~1 s, bem mais com o disco frio) carrega na primeira fala ou no preload, não na subida
 pygame = LazyModule("pygame")
@@ -448,12 +449,14 @@ async def _synthesize_remote(text: str, path: str, volume: str) -> None:
         try:
             await edge_tts.Communicate(text, voice, rate=rate, volume=volume, pitch=pitch).save(path)
             if Path(path).stat().st_size > 0:
+                servicos.anotar("voz")
                 return
             raise RuntimeError("áudio vazio")
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
             if attempt >= len(RETRY_DELAYS):
+                servicos.anotar("voz", exc)  # V9.6.3: o autodiagnóstico diz que estou com a voz reserva
                 raise
             log.info("Voz sem resposta (%s); tentando de novo.", str(exc)[:80])
             await asyncio.sleep(RETRY_DELAYS[attempt])
