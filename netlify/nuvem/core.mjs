@@ -497,6 +497,8 @@ export function cleanPrefs(p) {
   if (["blueprint", "classic", "space"].includes(p.background_style)) out.background_style = p.background_style;
   if (["direto", "descontraido", "formal", "alexa"].includes(p.personality_mode)) out.personality_mode = p.personality_mode;
   if (typeof p.silent_mode === "boolean") out.silent_mode = p.silent_mode;
+  if (["auto", "sempre", "nunca"].includes(p.voz_baixa)) out.voz_baixa = p.voz_baixa; // V9.6.3: sussurro no celular
+  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(p.voz_normal_ate || "")) out.voz_normal_ate = p.voz_normal_ate;
   if ([100, 115, 130].includes(Number(p.a11y_text_scale))) out.a11y_text_scale = Number(p.a11y_text_scale);
   for (const k of ["a11y_high_contrast", "a11y_reduce_motion"]) if (typeof p[k] === "boolean") out[k] = p[k];
   if (Array.isArray(p.briefing_news_themes)) {

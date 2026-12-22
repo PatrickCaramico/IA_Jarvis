@@ -370,6 +370,7 @@ async def _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extr
     await runtime.manager.broadcast({"type": "alert", "text": shown, "trigger": kind, **(extra or {})})
     if perguntar:
         confirm.offer(*pergunta)
+        confirm.registrar(fala or text)
         _voz["ultima"] = time.monotonic()
         runtime.track(_perguntar(d["id"], fala or text, d["forcar"], pergunta[1], ao_perguntar))
     elif vai_falar:

@@ -10,6 +10,7 @@ import { APP_VERSION } from "./version.js";
 import { pcLine } from "./cloudStatus.js";
 import { cloudTrack } from "./nowPlaying.js";
 import { quickReply } from "./quickReply.js";
+import { volumeDaVoz } from "./sussurro.js";
 
 const NEEDS_PC = "Isso precisa do notebook ligado, senhor. No modo nuvem eu cuido de conversa, listas, lembretes, alarmes, água, notícias e clima.";
 const DAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
@@ -53,6 +54,7 @@ async function cloudVoice(text) {
   if (!res.ok) throw new Error(`voz ${res.status}`);
   const url = URL.createObjectURL(await res.blob());
   const audio = new Audio(url);
+  audio.volume = volumeDaVoz(status.prefs); // V9.6.3: "fala baixo" vale também aqui
   playing = audio;
   await new Promise((resolve, reject) => {
     const done = () => {
@@ -83,6 +85,7 @@ function deviceVoice(clean, onEnd) {
     synth.cancel();
     const u = new SpeechSynthesisUtterance(clean);
     u.lang = "pt-BR";
+    u.volume = volumeDaVoz(status.prefs);
     const voice = synth.getVoices().find((v) => /pt[-_]BR/i.test(v.lang));
     if (voice) u.voice = voice;
     u.onend = () => onEnd?.();

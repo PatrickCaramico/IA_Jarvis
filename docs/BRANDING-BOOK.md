@@ -789,7 +789,7 @@ Nada pessoal: a tela continua bloqueada.
 - **Caixa de entrada (V9.6.3):** cartão E-MAIL com o importante primeiro ("CONTA · Enel") e o ruído numa linha por tipo. A limpeza usa
   o mesmo cartão PRÉVIA das rotinas: SAEM DA CAIXA, EXEMPLO, FICA DE FORA e VOLTA?. Aviso falado sem remetente nem assunto.
 - **Voz com etiqueta (V9.6.3):** chamado pelo nome, ele para no meio da frase e escuta, sem "Às ordens" por cima. Fala o principal
-  (até 3 frases) e termina com "O resto está na tela, senhor.". À noite sussurra; emergência e alarme não. Demorou: "Um momento,
+  (até 3 frases) e termina com "O resto está na tela, senhor.". À noite sussurra; emergência e alarme não, e o alarme fala até no modo silencioso. Demorou: "Um momento,
   senhor.", uma vez. Corrigido ("não, o outro"), refaz sem se justificar. Na dúvida sobre um "sim", pergunta de novo.
 - **HUD do segundo monitor (V9.6.3):** fundo quase preto, ciano para o que está correndo (tempo, placar) e roxo para rótulos e
   avisos. Um assunto grande por vez, sem animação em laço. Brilho normal livre e no foco, baixo gravando e jogando, mínimo à noite.

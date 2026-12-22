@@ -41,7 +41,7 @@ export function speakingId() {
 
 let stopGen = 0; // V6.5.3: muda a cada "pular/cancelar": uma voz que ainda estava baixando não toca
 
-export async function speakHere(text, id = "x") {
+export async function speakHere(text, id = "x", alto = false) {
   stopHere();
   const clean = String(text || "").trim();
   if (!clean) return;
@@ -55,7 +55,7 @@ export async function speakHere(text, id = "x") {
   const res = await fetch(`${API_URL}/api/tts`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(token ? { "X-Jarvis-Token": token } : {}) },
-    body: JSON.stringify({ text: clean }),
+    body: JSON.stringify({ text: clean, alto }) /* V9.6.3: emergência e alarme não saem em sussurro */,
   });
   if (!res.ok) throw new Error("Não consegui gerar a voz agora.");
   const blob = await res.blob();
@@ -101,8 +101,8 @@ export function stopSpeech(sayId = null) {
   stopGen += 1;
   stopHere();
 }
-export function enqueueHere(text, sayId = null) {
-  queue.push({ text, sayId });
+export function enqueueHere(text, sayId = null, alto = false) {
+  queue.push({ text, sayId, alto });
   if (draining) return;
   draining = true;
   (async () => {
@@ -110,7 +110,7 @@ export function enqueueHere(text, sayId = null) {
       const next = queue.shift();
       playingSayId = next.sayId;
       try {
-        await speakHere(next.text, `q${Date.now()}`);
+        await speakHere(next.text, `q${Date.now()}`, next.alto);
         await new Promise((resolve) => {
           const a = current?.audio;
           if (!a || a.ended || a.paused) { resolve(); return; }

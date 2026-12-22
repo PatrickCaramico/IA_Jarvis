@@ -70,13 +70,27 @@ def cancel(data: dict) -> None:
         session.pending_action = None
 
 
+def registrar(texto: str, antes: Optional[dict] = None) -> None:
+    """V9.6.3: quem fez a oferta diz qual é a pergunta dela. `antes` é a pendência que já existia: só registra se a de
+    agora nasceu depois. Antes valia a primeira fala com "?", que podia ser a de um aviso no meio do caminho."""
+    action = session.pending_action
+    if action and action is not antes and "?" in (texto or ""):
+        if action.get("pergunta") != texto:
+            for marca in ("dita", "outra", "cortada"):
+                action.pop(marca, None)
+        action["pergunta"] = texto
+
+
 def falando(texto: str) -> None:
-    """V9.6.3: uma fala começou. A primeira pergunta depois da oferta é a dela; se ele fizer OUTRA pergunta antes do
-    "sim", a resposta pode ser para a outra."""
+    """V9.6.3: uma fala começou. É a pergunta da oferta, ou OUTRA pergunta (e aí o "sim" pode ser para a outra)?"""
     action = _da_fala()
     if not action or "?" not in texto:
         return
-    if action.setdefault("pergunta", texto) not in texto:
+    if action.get("pergunta") and action["pergunta"] in texto:
+        action["dita"] = True
+        action.pop("outra", None)
+        action.pop("cortada", None)
+    else:
         action["outra"] = True
 
 
@@ -89,23 +103,32 @@ def marcar_cortada(texto: str) -> None:
 
 CONF_SIM = 0.7
 NAO_OUVI = "Não ouvi bem, então não confirmei nada, senhor. Chame meu nome e diga sim na mesma frase."
+SEM_PERGUNTA = "Não sei a qual pergunta esse sim responde, então não confirmei nada, senhor. Faça o pedido de novo, por favor."
 
 
 def _duvida(action: dict) -> Optional[str]:
     """O "sim" dito pela voz vale? Só ouvido por inteiro e para uma pergunta que foi falada inteira. Pelo teclado e pelos
     botões (o senhor leu a pergunta) não muda nada."""
-    from modules import palavra_jarvis
+    from modules import palavra_jarvis, prefs
 
     if not palavra_jarvis.from_voice():
         return None
-    cortada, outra = action.pop("cortada", False), action.pop("outra", False)
-    if cortada or outra:
+    if not action.get("pergunta"):
+        return SEM_PERGUNTA
+    cortada, outra = action.get("cortada", False), action.get("outra", False)
+    nao_dita = not action.get("dita") and not prefs.is_silent_mode()  # no silencioso, a pergunta foi lida na tela
+    if cortada or outra or nao_dita:
         action["expires"] = time.time() + TTL_S
+        if prefs.is_silent_mode():  # a pergunta repetida não será falada: a tela já vale
+            action.pop("cortada", None)
+            action.pop("outra", None)
         inicio = "O senhor me interrompeu antes do fim, então não confirmei nada." if cortada else "Só para ter certeza, senhor."
         return f"{inicio} {action['pergunta']}"
     voz = palavra_jarvis.VOZ.get() or {}
-    if float(voz.get("conf") or 1.0) < CONF_SIM or (voz.get("som") and not voz.get("nome")):
-        return NAO_OUVI  # palavra mal ouvida, ou um "sim" solto com som saindo da caixa (pode ser o vídeo)
+    # sem a confiança (ou zero) ninguém sabe se foi "sim": antes a falta dela valia como certeza
+    if float(voz.get("conf") or 0.0) < CONF_SIM or (voz.get("som") and not voz.get("nome")):
+        action["expires"] = time.time() + TTL_S
+        return f"{NAO_OUVI} {action['pergunta']}"  # palavra mal ouvida, ou um "sim" solto com som saindo da caixa (pode ser o vídeo)
     return None
 
 

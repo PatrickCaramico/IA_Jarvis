@@ -88,12 +88,16 @@ def voz_baixa(ctx: SkillContext, ligar: bool) -> SkillResult:
     from core import speech
     from modules import atencao
 
+    p = prefs.get_all()
     if ligar:
-        prefs.update({"voz_baixa": "sempre", "voz_normal_ate": ""})
+        antes = p.get("voz_baixa") or "auto"
+        prefs.update({"voz_baixa": "sempre", "voz_normal_ate": "",  # a escolha das Configurações volta depois
+                      "voz_baixa_antes": p.get("voz_baixa_antes") or "" if antes == "sempre" else antes})
         return SkillResult(speech="Falo baixo, senhor. Aviso crítico e alarme continuam no volume normal.")
-    era_nunca = prefs.get_all().get("voz_baixa") == "nunca"
+    # V9.6.3: "fala baixo" trocava o "nunca" das Configurações por "sempre", e a volta o esquecia (virava automático)
+    era_nunca = "nunca" in (p.get("voz_baixa"), p.get("voz_baixa_antes") if p.get("voz_baixa") == "sempre" else "")
     noite = atencao._noite()  # noqa: SLF001
-    prefs.update({"voz_baixa": "nunca" if era_nunca else "auto",
+    prefs.update({"voz_baixa": "nunca" if era_nunca else "auto", "voz_baixa_antes": "",
                   "voz_normal_ate": speech.fim_da_noite() if noite and not era_nunca else ""})
     return SkillResult(speech="Voz normal até de manhã, senhor." if noite and not era_nunca else "Voz normal, senhor.")
 
@@ -136,13 +140,8 @@ def _lembrar(ev: dict) -> None:
     if ev.get("name") in ("corrigir_pedido", "voz_repetir"):
         return
     novo = {"kind": ev.get("kind"), "name": ev.get("name", ""), "args": dict(ev.get("args") or {}),
-            "message": str(ev.get("message") or ""), "em": time.monotonic(), "timer": None}
-    if ev.get("kind") == "phrase":
-        from modules import tools
-
-        recentes = [t for t, j in tools._timers.items() if j.get("ends") and  # noqa: SLF001
-                    j.get("total_seconds", 0) - (j["ends"] - time.monotonic()) < 5]
-        novo["timer"] = max(recentes, default=None)
+            "message": str(ev.get("message") or ""), "em": time.monotonic(),
+            "acao": ev.get("acao"), "timers": list(ev.get("timers") or [])}  # exatamente o que ESTE pedido fez
     _ultimo.clear()
     _ultimo.update(novo)
 
@@ -201,23 +200,61 @@ def _outro_valor(nome: str, args: dict) -> Optional[dict]:
     return None
 
 
-async def _desfazer_anterior(ult: dict) -> str:
-    """Desfaz o que o pedido errado fez, se der. Devolve o que não voltou, para dizer ao senhor."""
-    if ult.get("timer") is not None:
+class _Anterior:
+    """O que o pedido errado fez. Só fica desfeito se o pedido corrigido der certo (antes desfazia primeiro, e uma
+    correção que falhava deixava o senhor sem nenhum dos dois).
+
+    Lista e lembrete moram no mesmo arquivo do pedido novo, então saem ANTES dele, com uma cópia que volta se ele falhar.
+    Timer e o que tem volta própria (volume, foco) saem depois."""
+
+    def __init__(self, ult: dict) -> None:
+        self.timers = ult.get("timers") or []
+        self.frase = acoes.frase_segura(ult["message"])
+        self.ident = ult.get("acao")
+        self.copia: Optional[dict] = None
+        self.feita: Optional[dict] = None
+        self.falhou = False
+
+    def _desfazivel(self) -> bool:
+        return bool(self.feita and self.feita.get("reversivel") and not self.feita.get("desfeito"))
+
+    async def preparar(self) -> None:
+        self.feita = await asyncio.to_thread(acoes.por_id, self.ident)
+        if self.timers or not self._desfazivel() or self.feita.get("volta"):
+            return
+        self.copia = await asyncio.to_thread(acoes.copia_para_refazer, self.ident)
+        ok = bool(self.copia) and (await asyncio.to_thread(acoes.desfazer, self.ident, False))[0]
+        if not ok:
+            self.copia, self.falhou = None, True
+
+    async def manter(self) -> None:
+        """O pedido corrigido não deu certo (ou ainda espera o "sim"): o anterior volta a valer."""
+        if self.copia and not await asyncio.to_thread(acoes.refazer, self.copia):
+            log.error("Correção: o pedido novo falhou e não consegui devolver o anterior (%s)", self.ident)
+            raise RuntimeError("não devolvi o pedido anterior")
+
+    async def concluir(self) -> str:
+        """Deu certo: termina de desfazer o anterior. Devolve o que não voltou, para dizer ao senhor."""
         from modules import tools
 
-        tools._cancel_timer(ult["timer"])  # noqa: SLF001
-        return ""
-    frase = acoes.frase_segura(ult["message"])
-    feita = next((e for e in await asyncio.to_thread(acoes.lista, 1, False, "", True, 5) if e.get("frase") == frase), None)
-    if not feita or feita.get("nivel") == "leitura" or feita.get("resultado") == "falha":
-        return ""
-    if feita.get("reversivel") and not feita.get("desfeito"):
-        ok, _fala = await asyncio.to_thread(acoes.desfazer, feita["id"])
-        return "" if ok else " O anterior eu não consegui desfazer."
-    if feita.get("nivel") in ("externa", "irreversivel"):
-        return " O que já foi feito antes não tem volta."
-    return " O anterior continua aberto." if re.match(r"(?:abr|inici|acess)", frase.lower()) else ""
+        if self.timers:
+            for t in self.timers:
+                tools._cancel_timer(t)  # noqa: SLF001
+            return ""
+        feita = self.feita
+        if self.copia:
+            await asyncio.to_thread(acoes.anotar_desfeito, feita["titulo"])
+            return ""
+        if self.falhou:
+            return " O anterior eu não consegui desfazer."
+        if not feita or feita.get("nivel") == "leitura" or feita.get("resultado") == "falha" or feita.get("desfeito"):
+            return ""
+        if self._desfazivel():
+            ok, _fala = await asyncio.to_thread(acoes.desfazer, self.ident)
+            return "" if ok else " O anterior eu não consegui desfazer."
+        if feita.get("nivel") in ("externa", "irreversivel"):
+            return " O que já foi feito antes não tem volta."
+        return " O anterior continua aberto." if re.match(r"(?:abr|inici|acess)", self.frase.lower()) else ""
 
 
 @skill(
@@ -233,7 +270,6 @@ async def _desfazer_anterior(ult: dict) -> str:
 )
 async def corrigir_pedido(ctx: SkillContext, alvo: str) -> SkillResult:
     from core.skills import registry
-    from modules import tools
     from modules.quick_replies import _norm
 
     ult = dict(_ultimo)
@@ -254,22 +290,46 @@ async def corrigir_pedido(ctx: SkillContext, alvo: str) -> SkillResult:
             _ultimo["espera"] = time.monotonic() + 30
             return SkillResult(ok=False, speech="Não entendi a correção, senhor. Qual é o certo?")
     log.info("Correção do pedido anterior: %s", nome or "função local")
-    sobra = await _desfazer_anterior(ult)
+    anterior = _Anterior(ult)
+    await anterior.preparar()
+    certo = False
+    try:
+        r, certo = await _refazer_pedido(ctx, nome, args, frase)
+    finally:
+        if not certo:
+            try:
+                await anterior.manter()
+            except RuntimeError:
+                r = SkillResult(ok=False, speech="A correção não deu certo e o pedido anterior se perdeu, senhor. "
+                                                 "Peça de novo, por favor.")
+    if certo:
+        r.speech = f"{r.speech or 'Pronto, senhor.'}{await anterior.concluir()}"
+    return r
+
+
+async def _refazer_pedido(ctx: SkillContext, nome: str, args: Optional[dict], frase: str) -> tuple[SkillResult, bool]:
+    """Faz o pedido com o alvo certo. (resposta, deu certo)."""
+    from modules import tools
+    from modules.quick_replies import _norm
+
     with acoes.motivo("correção do seu pedido anterior"):
         if nome:
             r = await executor.execute(nome, args, SkillContext(message=frase, norm=_norm(frase), origin=ctx.origin,
                                                                 user_name=ctx.user_name, device=ctx.device, remote=ctx.remote))
-            r.speech = f"{r.speech or 'Pronto, senhor.'}{'' if r.pending else sobra}"
-            return r
+            return r, bool(r.ok and not r.pending)
         antes = await asyncio.to_thread(acoes.foto)
+        marca, timers = acoes.vigiar_registro(), set(tools._timers)  # noqa: SLF001
         fala = await tools.run(frase, ctx.user_name)
         if not fala:
-            return SkillResult(ok=False, speech="Não entendi a correção, senhor. Diga o pedido inteiro, por favor.")
+            return SkillResult(ok=False, speech="Não entendi a correção, senhor. Diga o pedido inteiro, por favor."), False
         from core.turns import _registrar_legado
 
         await _registrar_legado(frase, fala, antes)
-        executor.notify({"kind": "phrase", "message": frase})
-    return SkillResult(speech=f"{fala}{sobra}")
+        certo = acoes.resultado_da_fala(fala) != "falha"
+        if certo:
+            executor.notify({"kind": "phrase", "message": frase, "acao": marca.get("id"),
+                             "timers": sorted(set(tools._timers) - timers)})  # noqa: SLF001
+    return SkillResult(ok=certo, speech=fala), certo
 
 
 # ------------------------------------------------------------------ música do PC (também sem internet)

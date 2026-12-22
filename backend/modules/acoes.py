@@ -323,6 +323,9 @@ def registrar(*, titulo: str, nivel: str, resultado: str, origem: str = "voice",
             raise
         servicos.anotar("historico")
         _podar_fotos(entradas)
+    m = _marca.get()
+    if m is not None:
+        m["id"] = ident  # quem pediu fica sabendo qual registro é o dele (a correção "não, X" desfaz só ele)
     return ident
 
 
@@ -354,7 +357,61 @@ def ultima_desfazivel() -> Optional[dict]:
     return None
 
 
-def desfazer(ident: Optional[str] = None) -> tuple[bool, str]:
+def por_id(ident: Optional[str]) -> Optional[dict]:
+    return next((e for e in _load() if e.get("id") == ident), None) if ident else None
+
+
+def _por(nome: str, conteudo: Optional[bytes]) -> None:
+    """Grava os bytes exatos (write_text trocaria \\n por \\r\\n no Windows e o hash não bateria)."""
+    destino = _destino(nome)
+    if destino == _da_casa():
+        from modules import familia
+
+        familia.devolver(conteudo.decode("utf-8", "surrogateescape") if conteudo is not None else None)
+    elif conteudo is None:
+        destino.unlink(missing_ok=True)
+    else:
+        tmp = destino.with_suffix(destino.suffix + ".tmp")
+        tmp.write_bytes(conteudo)
+        safe_io.replace_file(tmp, destino)
+
+
+def copia_para_refazer(ident: str) -> Optional[dict]:
+    """V9.6.3: o que a ação deixou, antes de desfazê-la. Se o pedido corrigido não der certo, refazer() devolve tudo."""
+    try:
+        alteracoes = safe_io.read_json(SNAP_DIR / f"{ident}.json")
+    except (OSError, ValueError):
+        return None
+    atual = foto()
+    return {"id": ident, "alteracoes": alteracoes, "arquivos": {n: atual.get(n) for n in alteracoes}}
+
+
+def refazer(copia: dict) -> bool:
+    """O contrário do desfazer. Só mexe se ninguém mudou os arquivos nesse meio tempo."""
+    with _lock:
+        atual = foto()
+        for nome, info in copia["alteracoes"].items():
+            antes = info.get("antes")
+            if nome != _da_casa().name and _h(atual.get(nome)) != _h(antes.encode("utf-8", "surrogateescape") if antes is not None else None):
+                return False
+        try:
+            for nome, conteudo in copia["arquivos"].items():
+                _por(nome, conteudo)
+            safe_io.forget_json_cache()
+            entradas = _load()
+            alvo = next((e for e in entradas if e.get("id") == copia["id"]), None)
+            if alvo is not None:
+                alvo["desfeito"] = False
+                alvo.pop("desfeito_em", None)
+                safe_io.write_json(SNAP_DIR / f"{copia['id']}.json", copia["alteracoes"], indent=None)
+                _save(entradas)
+        except (OSError, ValueError):
+            log.exception("Histórico: não consegui refazer %s", copia["id"])
+            return False
+    return True
+
+
+def desfazer(ident: Optional[str] = None, anotar: bool = True) -> tuple[bool, str]:
     """Devolve os arquivos ao estado de antes da ação. (ok, fala)."""
     with _lock:
         entradas = _load()
@@ -380,19 +437,9 @@ def desfazer(ident: Optional[str] = None) -> tuple[bool, str]:
                 return False, (f"Depois de \"{alvo['titulo']}\", esses dados mudaram de novo, senhor. Desfazer agora "
                                "apagaria o que veio depois; desfaça primeiro as ações mais recentes.")
         for nome, info in alteracoes.items():
-            destino = _destino(nome)
+            antes = info.get("antes")
             try:
-                if destino == _da_casa():
-                    from modules import familia
-
-                    familia.devolver(info.get("antes"))
-                elif info.get("antes") is None:
-                    destino.unlink(missing_ok=True)
-                else:
-                    # os bytes exatos de antes (write_text trocaria \n por \r\n no Windows e o hash não bateria)
-                    tmp = destino.with_suffix(destino.suffix + ".tmp")
-                    tmp.write_bytes(info["antes"].encode("utf-8", "surrogateescape"))
-                    safe_io.replace_file(tmp, destino)
+                _por(nome, antes.encode("utf-8", "surrogateescape") if antes is not None else None)
             except (OSError, ValueError):
                 log.exception("Histórico: não consegui devolver %s", nome)
                 return False, "Não consegui desfazer por completo, senhor. O detalhe ficou no log."
@@ -409,9 +456,13 @@ def desfazer(ident: Optional[str] = None) -> tuple[bool, str]:
             (SNAP_DIR / f"{alvo['id']}.json").unlink(missing_ok=True)
         except OSError:
             log.exception("Histórico: não apaguei a cópia de %s", alvo["id"])
-    registrar(titulo=f"desfazer: {alvo['titulo']}", nivel="acao", resultado="sucesso", origem="voice",
-              reversivel=False)
+    if anotar:
+        anotar_desfeito(alvo["titulo"])
     return True, f"Desfeito, senhor: {alvo['titulo']}. {alvo.get('resta', '')}".strip()
+
+
+def anotar_desfeito(titulo: str) -> None:
+    registrar(titulo=f"desfazer: {titulo}", nivel="acao", resultado="sucesso", origem="voice", reversivel=False)
 
 
 # ------------------------------------------------------------------ consulta

@@ -43,6 +43,7 @@ _DEFAULTS: dict[str, Any] = {
     "briefing_entry": {},
     "unlock_greeting": {},  # V7.2: quando foi a última saudação do desbloqueio
     "voz_baixa": "auto",                  # V9.6.3: sussurro: "auto" (à noite) | "sempre" | "nunca"
+    "voz_baixa_antes": "",                # V9.6.3: a escolha de antes do "fala baixo", para o "volta ao normal"
     "voz_normal_ate": "",                 # V9.6.3: "volta ao normal" de noite vale até esta hora (ISO)
     "resposta_curta": True,               # V9.6.3: fala o começo e deixa o resto na tela ("pode detalhar" fala tudo)
     "voice_style": "natural",             # V6.1: natural | grave | classica | thalita | andrew

@@ -184,6 +184,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     session.doing = ""
     turn = session.turn_id
     name = face.get_name()
+    pendencia = confirm.pending()
     detalhar = False  # V9.6.3: pediu detalhe: a voz fala a resposta inteira
     # V9.6.3: "Um momento, senhor." (uma vez) também quando quem demora é uma habilidade, não só a IA
     stop = asyncio.Event()
@@ -197,6 +198,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         """
 
         stop.set()
+        confirm.registrar(reply, pendencia)  # V9.6.3: a pergunta feita por uma função antiga também fica registrada
 
         def merge(found: list) -> list:
             if not extra_cards:
@@ -619,6 +621,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             await runtime.doing("cuidando do pedido")
             antes_legado = await asyncio.to_thread(acoes.foto)  # V9.6.3: histórico de ações (e o desfazer)
             marca_legado = acoes.vigiar_registro()
+            timers_antes = set(tools._timers)  # noqa: SLF001
             tool_reply = await tools.run(message, name)
             turn_timing.mark("legado")
         except Exception as exc:  # noqa: BLE001
@@ -643,9 +646,11 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             await runtime.manager.broadcast({"type": "browser_choice", "browsers": browser_choice.installed()})
             return await finish_local(browser_choice.question())
         if tool_reply:
-            skills_executor.notify({"kind": "phrase", "message": message})  # V9.4: o modo gravar guarda a frase
             if not marca_legado["feito"]:  # a rotina já registrou os próprios passos
                 await _registrar_legado(message, tool_reply, antes_legado)
+            # V9.4: o modo gravar guarda a frase. V9.6.3: com o que ela fez, para a correção desfazer exatamente isso
+            skills_executor.notify({"kind": "phrase", "message": message, "acao": marca_legado.get("id"),
+                                    "timers": sorted(set(tools._timers) - timers_antes)})  # noqa: SLF001
             if "Não consegui ler os resultados, senhor. Quer que eu use a pesquisa profunda?" in tool_reply:
                 session.pending_deep_search_query = tools.extract_search_query(message) or message
             return await finish_local(tool_reply)

@@ -31,6 +31,7 @@ CLOUD_PREF_KEYS = (
     "ai_name", "color_theme", "theme_colors", "background_style", "personality_mode", "silent_mode",
     "a11y_text_scale", "a11y_high_contrast", "a11y_reduce_motion", "briefing_news_themes", "water_quick_ml",
     "sfx_mode", "sfx_volume",
+    "voz_baixa", "voz_normal_ate",  # V9.6.3: o sussurro vale também na voz do celular com o PC desligado
 )
 STATE: dict[str, Any] = {"last_ok": None, "last_error": "", "applied": 0}
 

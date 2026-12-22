@@ -46,13 +46,13 @@ def only_speaking() -> bool:
 # V9.6.3 (interromper falando): o que está sendo falado agora, para o "Jarvis" cortar e para "repete a última coisa".
 _falando: list[dict] = []
 _ultima: dict = {"texto": "", "fim": 0.0, "inicio": 0.0}
-ECO_S = 2.5  # o microfone ainda pode estar devolvendo o fim da fala
+ECO_S = 2.5  # na voz do celular: o microfone do PC ainda pode estar devolvendo o fim da fala
 _NOME = re.compile(r"\b(?:jarvis|jarbas)\b", re.I)
 
 
 @contextmanager
-def _dizendo(texto: str, turno: bool) -> Iterator[None]:
-    fala = {"texto": texto, "turno": turno}
+def _dizendo(texto: str, turno: bool, aparelho: bool = False) -> Iterator[None]:
+    fala = {"texto": texto, "turno": turno, "aparelho": aparelho}
     _falando.append(fala)
     _ultima["inicio"] = time.monotonic()
     confirm.falando(texto)
@@ -61,7 +61,7 @@ def _dizendo(texto: str, turno: bool) -> Iterator[None]:
     finally:
         _falando.remove(fala)
         if texto != ESPERA:
-            _ultima.update(texto=texto, fim=time.monotonic())
+            _ultima.update(texto=texto, fim=time.monotonic(), aparelho=aparelho)
 
 
 def ultima_fala() -> str:
@@ -69,10 +69,11 @@ def ultima_fala() -> str:
 
 
 def _eco() -> bool:
-    """O "Jarvis" ouvido pode ser a própria voz dele? (a fala de agora, ou a que acabou de acabar, diz o nome)"""
-    if any(_NOME.search(f["texto"]) for f in _falando):
+    """O "Jarvis" ouvido pode ser a própria voz dele? Só perto do instante em que o nome sai da caixa de som. Na voz que
+    toca no celular o PC não sabe em que ponto ela está: aí vale a fala inteira."""
+    if tts_module.nome_no_ar() or any(f["aparelho"] and _NOME.search(f["texto"]) for f in _falando):
         return True
-    return bool(_NOME.search(_ultima["texto"])) and time.monotonic() - _ultima["fim"] < ECO_S
+    return bool(_ultima.get("aparelho") and _NOME.search(_ultima["texto"])) and time.monotonic() - _ultima["fim"] < ECO_S
 
 
 async def cortar_por_voz() -> dict:
@@ -147,7 +148,7 @@ async def speak(text: str, release_busy: bool = True, idle_after: bool = True) -
 
     device = voice_route.current()
     session.speaking += 1
-    dizendo = _dizendo(text, turno=True)
+    dizendo = _dizendo(text, turno=True, aparelho=bool(device))
     dizendo.__enter__()
     try:
         if device:
@@ -159,7 +160,8 @@ async def speak(text: str, release_busy: bool = True, idle_after: bool = True) -
             say_id = voice_route.new_say_id()
             done = voice_route.expect(say_id)
             voice_route.playing_on_device = say_id
-            await runtime.manager.broadcast({"type": "speak_on_device", "client_id": device, "text": text, "say_id": say_id})
+            await runtime.manager.broadcast({"type": "speak_on_device", "client_id": device, "text": text, "say_id": say_id,
+                                             "alto": tts_module.alto()})
             try:
                 await asyncio.wait_for(done.wait(), timeout=voice_route.estimate_seconds(text) * 1.5 + voice_route.ACK_SLACK_SECONDS)
             except asyncio.TimeoutError:
@@ -246,10 +248,11 @@ LOCKED_ALERT = (
 
 
 async def falar_alarme(text: str) -> bool:
-    """V9.6.3: o alarme acorda: sai no volume normal mesmo com o JARVIS falando baixo."""
+    """V9.6.3: o alarme acorda: sai no volume normal mesmo com o JARVIS falando baixo, e fala até no modo silencioso
+    (o senhor programou a hora; antes só tocava o bipe)."""
     token = tts_module.falar_alto()
     try:
-        return await say_quietly(text)
+        return await say_quietly(text, forcar=True)
     finally:
         tts_module.reset_alto(token)
 
@@ -276,7 +279,7 @@ async def announce(text: str, kind: str = "lembrete") -> None:
     if d["acao"] != "falar":
         return
     # V6.7.1: os celulares com a central aberta também falam (o timer pedido na cozinha toca lá)
-    await runtime.manager.broadcast({"type": "speak_everywhere", "text": text})
+    await runtime.manager.broadcast({"type": "speak_everywhere", "text": text, "alto": atencao.fura_sussurro(kind)})
     token = tts_module.falar_alto(atencao.fura_sussurro(kind))
     try:
         await dizer_aviso(d["id"], text, d["forcar"])
