@@ -169,6 +169,10 @@ def test_sempre_em_cada_contexto(ctx, emergencia, acao):
 @pytest.mark.parametrize("ctx", list(atencao.CONTEXTOS))
 @pytest.mark.parametrize("cat", [c for c, x in atencao.CATEGORIAS.items() if x.urgencia == "critica"])
 def test_critico_nunca_fica_so_no_resumo(cat, ctx):
+    if ctx == "partida" and cat in atencao.HORA_MARCADA:  # decisão do usuário (22/12): sem voz, mas na hora no celular
+        acao = atencao.decidir(cat, ctx, "")[0]
+        assert atencao.so_no_celular(cat, {"acao": acao, "ctx": ctx, "regra": ""})
+        return
     assert atencao.decidir(cat, ctx, "resumo")[0] in {"falar", "tela"}
     with pytest.raises(ValueError):
         atencao.definir_regra(cat, "resumo")

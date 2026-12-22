@@ -315,7 +315,8 @@ def _parse_marca(norm: str, original: str = "") -> Optional[dict]:
     m = _MARCA.match(norm)
     if not m:
         m = _MARCA_ISSO.match(norm)
-        if not m or (m.group("nota") and (_NAO_E_NOTA.match(m.group("nota")) or not em_sessao())):
+        # "marca isso" também é do leitor de PDF: sem jogo nem gravação, segue para ele. "Clipe" sozinho só pode ser daqui
+        if not m or (norm.split()[-1] != "clipe" and not em_sessao()) or (m.group("nota") and _NAO_E_NOTA.match(m.group("nota"))):
             return None
     return {"nota": _com_acento(m.group("nota"), original)} if m.group("nota") else {}
 

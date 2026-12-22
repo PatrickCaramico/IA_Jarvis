@@ -70,7 +70,8 @@ def test_frases_que_nao_sao_do_companheiro(jogo, frase):
 
 def test_fora_do_jogo_a_ideia_vai_para_o_bloco_e_o_marcador_e_honesto():
     assert skill_de("anota ideia: app de receitas") == "anotar_ideia" and skill_de("clipe do meu casamento") is None
-    r = diz("marca isso")
+    assert skill_de("marca isso") != "estudio_marcar_clipe"  # é do leitor de PDF
+    r = diz("clipe")
     assert not r.ok and "não vi nenhum jogo" in r.speech and not estudio._load().get("marcas")  # noqa: SLF001
 
 
