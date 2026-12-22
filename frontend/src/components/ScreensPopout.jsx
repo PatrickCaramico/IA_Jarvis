@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { APP_VERSION } from "../utils/version.js";
+import { api } from "../utils/api.js";
+import { HUD_TITLE, TABS_TITLE } from "../utils/hudAmbiente.js";
+import HudAmbiente from "./HudAmbiente.jsx";
 
 export default function ScreensPopout() {
   const [activeTab, setActiveTab] = useState(() => {
@@ -80,77 +83,38 @@ export default function ScreensPopout() {
     }
   }, [API_URL]);
 
+  const naEspera = activeTab === "standby" || activeTab === "blank";
   useEffect(() => {
+    if (naEspera) return undefined; // V9.6.3: o HUD busca só o que mostra
     fetchData();
     const interval = setInterval(fetchData, 20000);
     return () => clearInterval(interval);
-  }, [fetchData]);
+  }, [fetchData, naEspera]);
 
-  // ==========================================
-  // TELA DE STANDBY / BLOQUEIO (VÍDEO 3)
-  // Anel holográfico + Cadeado central + Animação de Giro
-  // ==========================================
-  if (activeTab === "standby" || activeTab === "blank") {
-    return (
-      <div className="h-screen w-screen overflow-hidden bg-[#020813] text-[#c9f6ff] p-6 flex flex-col justify-between items-center select-none relative">
-        {/* Cantos Táticos do Monitor Auxiliar */}
-        <div className="absolute top-4 left-4 w-6 h-6 border-t-2 border-l-2 border-cyan-400" />
-        <div className="absolute top-4 right-4 w-6 h-6 border-t-2 border-r-2 border-cyan-400" />
-        <div className="absolute bottom-4 left-4 w-6 h-6 border-b-2 border-l-2 border-cyan-400" />
-        <div className="absolute bottom-4 right-4 w-6 h-6 border-b-2 border-r-2 border-cyan-400" />
+  // V9.6.3: o título é como o backend acha esta janela ("mostra o HUD" / "apaga o HUD", backend/skills/hud.py)
+  useEffect(() => {
+    document.title = naEspera ? HUD_TITLE : TABS_TITLE;
+  }, [naEspera]);
 
-        {/* Topo */}
-        <div className="pt-2 text-center">
-          <div className="font-['Orbitron'] text-xs tracking-[0.35em] text-cyan-400">
-            EM ESPERA
-          </div>
-          <div className="text-[10px] text-cyan-300/50 font-['Orbitron'] tracking-widest mt-0.5">
-            VOZ, AGENDA, E-MAILS E TELEMETRIA · DADOS ATIVOS
-          </div>
-        </div>
+  // "Mostra o HUD" com uma aba aberta aqui: volta para o HUD
+  useEffect(() => {
+    if (naEspera) return undefined;
+    let ultimo = null;
+    const olhar = () => api("/api/hud").then((d) => {
+      if (ultimo !== null && d.mostrar > ultimo) {
+        setActiveTab("standby");
+        localStorage.setItem("jarvis_display_secondary_tab", "standby");
+      }
+      ultimo = d.mostrar;
+    }).catch(() => {}); // sem o backend, as abas continuam
+    olhar();
+    const t = setInterval(olhar, 4000);
+    return () => clearInterval(t);
+  }, [naEspera]);
 
-        {/* Centro: O Anel Holográfico de Desbloqueio Tático */}
-        <div className={`relative flex items-center justify-center transition-all duration-700 ${isUnlocking ? "scale-125 opacity-0" : "scale-100 opacity-100"}`}>
-          {/* Anéis giratórios */}
-          <div className="absolute w-80 h-80 rounded-full border border-cyan-500/25 animate-spin" style={{ animationDuration: "30s" }} />
-          <div className="absolute w-64 h-64 rounded-full border-2 border-dashed border-cyan-400/40 animate-spin" style={{ animationDuration: "15s", animationDirection: "reverse" }} />
-          <div className="absolute w-52 h-52 rounded-xl border border-cyan-500/30 rotate-45" />
-
-          {/* Placa Central com Cadeado */}
-          <div
-            onClick={() => unlockTo("command")}
-            className="cursor-pointer group relative w-48 h-48 rounded-2xl bg-cyan-950/40 border border-cyan-400/50 shadow-[0_0_40px_rgba(31,194,245,0.25)] flex flex-col items-center justify-center p-4 backdrop-blur-md hover:border-cyan-300 hover:shadow-[0_0_50px_rgba(31,194,245,0.5)] transition-all"
-          >
-            {/* Ícone do Cadeado Holográfico */}
-            <div className="h-12 w-12 rounded-full border border-cyan-400/60 bg-cyan-900/40 flex items-center justify-center mb-3 group-hover:scale-110 transition">
-              <span className="text-xl">🔒</span>
-            </div>
-            <span className="text-[10px] font-['Orbitron'] tracking-[0.2em] text-cyan-400/70 uppercase">
-              STANDBY
-            </span>
-            <strong className="text-xs font-['Orbitron'] tracking-widest text-white mt-1 text-center">
-              Centro de Comando
-            </strong>
-            <span className="text-[9px] text-cyan-300/40 mt-1 font-['Orbitron']">
-              AGUARDANDO ATIVAÇÃO
-            </span>
-          </div>
-        </div>
-
-        {/* Rodapé */}
-        <div className="pb-2 flex flex-col items-center gap-2">
-          <button
-            onClick={() => unlockTo("command")}
-            className="px-4 py-1.5 rounded border border-cyan-500/40 bg-cyan-950/40 text-xs font-['Orbitron'] text-cyan-200 hover:bg-cyan-500/20 shadow-[0_0_15px_rgba(31,194,245,0.2)]"
-          >
-            DESBLOQUEAR TELA AUXILIAR
-          </button>
-          <span className="text-[9px] text-cyan-400/40 font-['Orbitron']">
-            JARVIS · LINK SINCRONIZADO COM O HUB PRINCIPAL
-          </span>
-        </div>
-      </div>
-    );
+  // V9.6.3: a espera (anel girando, sem dado nenhum) virou o HUD: a tela ambiente que acompanha o momento
+  if (naEspera) {
+    return <HudAmbiente onAbrirAbas={() => unlockTo("command")} saindo={isUnlocking} />;
   }
 
   // ==========================================

@@ -783,6 +783,8 @@ Nada pessoal: a tela continua bloqueada.
 - **Segundo cérebro (V9.6.3):** aba 🧩 CÉREBRO: assuntos em pílulas ciano com a contagem, notas em linhas do histórico e
   🔗 nas ligadas, sempre com o motivo ("em comum: cozinha, piso" ou "ligada pelo senhor"). Cartões "O QUE O SENHOR SABE",
   "SEGUNDO CÉREBRO" e "RESUMO". A fala só usa o que está guardado; sem nada, diz que ainda não há nada sobre o assunto.
+- **HUD do segundo monitor (V9.6.3):** fundo quase preto, ciano para o que está correndo (tempo, placar) e roxo para rótulos e
+  avisos. Um assunto grande por vez, sem animação em laço. Brilho normal livre e no foco, baixo gravando e jogando, mínimo à noite.
 - **Prévia antes de agir (V9.6.3):** o cartão PRÉVIA separa ABRE, FECHA OU PARA, SAI DO PC, MUDA, FALA e FICA DE FORA, e marca
   "não desfaz". A fala termina em pergunta ("Posso executar, senhor?"). Sugestão vem com evidência e aceita um "não" sem insistir.
 - **O JARVIS se cuidando (V9.6.3):** quando algo falha, ele diz a peça, o motivo em português simples e o próximo passo; sem

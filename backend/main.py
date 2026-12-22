@@ -50,6 +50,7 @@ from routes import setup as setup_routes  # noqa: E402  (V9.6.2: primeiro uso gu
 from routes import perfil as perfil_routes  # noqa: E402  (V9.6.2: perfil vivo, "O que eu sei de você")
 from routes import pdf as pdf_routes  # noqa: E402  (V9.6.2: leitor de PDF da conversa)
 from routes import biblioteca as biblioteca_routes  # noqa: E402  (V9.6.2: biblioteca de PDFs)
+from routes import hud as hud_routes  # noqa: E402
 from routes import anotacoes as anotacoes_routes  # noqa: E402  (V9.6.3: segundo cérebro)
 from routes import acoes as acoes_routes  # noqa: E402  (V9.6.3: histórico de ações)
 from version import VERSION  # noqa: E402
@@ -259,5 +260,5 @@ app.add_middleware(
 )
 
 
-for _module in (system, access_routes, profile, fan, water, search, productivity, info, integrations, health, mobile, profiles, security_routes, photo_routes, agent_chat_routes, world_routes, desk_routes, desktop_routes, skills_routes, setup_routes, perfil_routes, pdf_routes, biblioteca_routes, acoes_routes, anotacoes_routes):
+for _module in (system, access_routes, profile, fan, water, search, productivity, info, integrations, health, mobile, profiles, security_routes, photo_routes, agent_chat_routes, world_routes, desk_routes, desktop_routes, skills_routes, setup_routes, perfil_routes, pdf_routes, biblioteca_routes, acoes_routes, anotacoes_routes, hud_routes):
     app.include_router(_module.router)
