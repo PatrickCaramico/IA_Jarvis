@@ -32,7 +32,8 @@ def _item(id_: str, label: str, status: str, detail: str, fix: str = "", ms: int
 
 
 def _ai_configured() -> bool:
-    return bool(settings.OPENAI_API_KEY or settings.ANTHROPIC_API_KEY or settings.GEMINI_API_KEY)
+    # V9.6.3: + Groq (quem só tem a Groq via "nenhuma chave de IA")
+    return bool(getattr(settings, "GROQ_API_KEY", "") or settings.OPENAI_API_KEY or settings.ANTHROPIC_API_KEY or settings.GEMINI_API_KEY)
 
 
 async def check_ai() -> dict:

@@ -14,6 +14,7 @@ from modules.face import get_name
 from modules.news import fetch_top_news
 from modules import prefs
 from modules import memory
+from modules import servicos
 from modules.vision import capture_webcam_frame
 from services import grounding
 from services import llm_stream
@@ -770,6 +771,17 @@ def _auto_order(deep: bool, frame: bool) -> list[str]:
 
 
 def _call_one(provider: str, prompt: str, frame_b64: Optional[str], history: list[dict], deep: bool) -> str:
+    """V9.6.3: chama a IA e anota se ela respondeu (o autodiagnóstico não precisa gastar outra pergunta para saber)."""
+    try:
+        out = _chamar_provedor(provider, prompt, frame_b64, history, deep)
+    except Exception as exc:
+        servicos.anotar("ia", exc)
+        raise
+    servicos.anotar("ia")
+    return out
+
+
+def _chamar_provedor(provider: str, prompt: str, frame_b64: Optional[str], history: list[dict], deep: bool) -> str:
     global _last_provider
     if deep and provider != "gemini":
         # V8.12: só o Gemini pesquisa no Google. Pedido com pesquisa que caiu em outra IA (sem chave do Gemini,

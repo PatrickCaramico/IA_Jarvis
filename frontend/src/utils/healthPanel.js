@@ -109,3 +109,17 @@ export function processLine(proc) {
   if (!proc || proc.mem_mb == null) return "";
   return `backend: ${proc.mem_mb} MB de memória · CPU ${dec(proc.cpu ?? 0)}%`;
 }
+
+// V9.6.3: as peças do JARVIS (internet, IA, voz, microfone...). O que está fora vem primeiro.
+const PART_MARKS = { fora: ["❌", "fora"], atencao: ["⚠️", "atenção"], nao_sei: ["❔", "não verificado"], ok: ["✅", "ok"] };
+
+export function partsSorted(items) {
+  const order = Object.keys(PART_MARKS);
+  return [...(items || [])]
+    .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))
+    .map((p) => ({ ...p, marca: (PART_MARKS[p.status] || PART_MARKS.nao_sei)[0], rotulo: (PART_MARKS[p.status] || PART_MARKS.nao_sei)[1] }));
+}
+
+export function failureLine(f) {
+  return `${f.inicio.slice(8, 10)}/${f.inicio.slice(5, 7)} ${f.inicio.slice(11, 16)} · ${f.nome}: ${f.detalhe} · ${f.duracao}`;
+}

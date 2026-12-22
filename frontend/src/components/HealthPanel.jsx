@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   LEVELS, lastFall, loginMarks, loginNote, loginSummary, processLine, speedLine, speedTrend, stageBars,
-  startupLine, startupStats, uptimeBar, uptimeLine,
+  failureLine, partsSorted, startupLine, startupStats, uptimeBar, uptimeLine,
 } from "../utils/healthPanel.js";
 
 // V9.6.2: aba 🩺 SAÚDE da Central de Agentes. Mostra, dos registros que já existem, se o JARVIS ligou com o
@@ -15,6 +15,8 @@ export default function HealthPanel({ api, onSend }) {
   const [error, setError] = useState("");
   const [logs, setLogs] = useState(null);
   const [loadingLogs, setLoadingLogs] = useState(false);
+  const [parts, setParts] = useState(null); // V9.6.3: as peças do JARVIS e as falhas da semana
+  const [checking, setChecking] = useState(false);
 
   const load = useCallback(() => {
     api("/api/health/report", { timeout: 30_000 })
@@ -23,7 +25,19 @@ export default function HealthPanel({ api, onSend }) {
         else { setData(d); setError(""); }
       })
       .catch((err) => setError(err.message || "Não consegui ler a saúde do JARVIS."));
+    api("/api/health/autodiagnostico", { timeout: 30_000 }).then(setParts).catch(() => setParts(null));
   }, [api]);
+
+  const checkNow = async () => {
+    setChecking(true);
+    try {
+      setParts(await api("/api/health/autodiagnostico?agora=true", { timeout: 30_000 }));
+    } catch (err) {
+      setError(err.message || "Não consegui verificar agora.");
+    } finally {
+      setChecking(false);
+    }
+  };
 
   useEffect(() => {
     load();
@@ -107,7 +121,26 @@ export default function HealthPanel({ api, onSend }) {
         </section>
       </div>
 
+      {parts?.itens?.length > 0 && (
+        <section className="hp-block hp-parts" aria-label="Peças do JARVIS">
+          <h4>AS MINHAS PEÇAS <small>verificado às {parts.em.slice(11, 16)}</small></h4>
+          <ul>
+            {partsSorted(parts.itens).map((p) => (
+              <li key={p.id} className={`is-${p.status}`}>
+                <span aria-label={p.rotulo}>{p.marca}</span> <b>{p.nome}</b> {p.detalhe}
+                {p.acao && !p.por_causa && <em>{p.acao}</em>}
+              </li>
+            ))}
+          </ul>
+          <h4>FALHAS EM 7 DIAS</h4>
+          {parts.falhas.length === 0
+            ? <p className="hp-line">Nenhuma registrada.</p>
+            : <ul>{parts.falhas.slice(0, 8).map((f) => <li key={f.id + f.inicio}>{failureLine(f)}</li>)}</ul>}
+        </section>
+      )}
+
       <div className="hp-actions">
+        <button type="button" onClick={checkNow} disabled={checking}>{checking ? "VERIFICANDO…" : "VERIFICAR AGORA"}</button>
         <button type="button" onClick={() => onSend?.("Jarvis, como você está?")}>🔊 PERGUNTAR AO JARVIS</button>
         <button type="button" onClick={toggleLogs} disabled={loadingLogs} aria-expanded={!!logs}>
           {loadingLogs ? "LENDO…" : logs ? "FECHAR REGISTROS" : "VER REGISTROS"}

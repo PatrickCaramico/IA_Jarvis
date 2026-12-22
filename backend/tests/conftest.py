@@ -157,6 +157,11 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(base / "LocalAppData"))
     from modules import saude
 
+    from modules import autodiagnostico
+
+    # V9.6.3: nenhum teste testa a internet, a IA ou o microfone de verdade; quem precisa põe as suas verificações
+    monkeypatch.setattr(autodiagnostico, "VERIFICACOES", ())
+    autodiagnostico.reset_for_tests()
     # V9.6.2: nada de ler os eventos do Windows nem o explorer.exe de verdade (Saúde do JARVIS)
     monkeypatch.setattr(saude, "windows_logons", lambda days=14: [])
     monkeypatch.setattr(saude, "current_logon", lambda: None)

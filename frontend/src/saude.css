@@ -91,3 +91,9 @@
 .brain-actions { margin-top: 4px; }
 .brain-link i { opacity: 0.75; }
 .hist-item .brain-x { margin-left: 6px; padding: 2px 6px; }
+
+/* V9.6.3: as peças do JARVIS e as falhas da semana */
+.hp-parts { margin-top: 10px; }
+.hp-parts h4 small { font-weight: 400; letter-spacing: 0.04em; opacity: 0.65; }
+.hp-parts ul { list-style: none; margin: 6px 0 12px; padding: 0; display: grid; gap: 5px; font-size: 0.82rem; }
+.hp-parts li em { display: block; margin-left: 1.7em; font-style: normal; opacity: 0.75; }
