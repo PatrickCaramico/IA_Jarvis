@@ -786,6 +786,8 @@ Nada pessoal: a tela continua bloqueada.
 - **Modo Família (V9.6.3):** a tela de visitante com o selo 🏠 MODO FAMÍLIA e três cartões de vidro: LISTA DA CASA, PARA VER JUNTOS e
   COMBINADOS. Cada linha traz o item à esquerda e quem pôs à direita, apagado; o dia do combinado em âmbar. No HUD, só o bloco DA CASA. A resposta pessoal
   de quem mostrou o rosto abre no topo, com FECHAR, e some em 30 segundos.
+- **Roteador de IA (V9.6.3):** a rota só é dita quando ele pergunta ou quando muda o combinado ("O modo caprichado não respondeu agora,
+  então usei a rota rápida."). Gasto é sempre "pela minha estimativa". Dado pessoal sem o Claude: diz que não enviou para outra IA.
 - **Treinador de inglês (V9.6.3):** "Certo, senhor." ou "Quase, senhor.", um ponto e a frase certa. Sem elogio exagerado, sem lista de
   erros, sem cobrança e sem ranking. A frase em inglês sai na voz Andrew (multilíngue); o resto, na voz do JARVIS.
 - **Companheiro de jogo (V9.6.3):** na partida, uma frase curta e só quando chamado ("Clipe marcado em 3:10, senhor."). Só a emergência

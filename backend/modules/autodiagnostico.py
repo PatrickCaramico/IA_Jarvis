@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
-from modules import saude, servicos
+from modules import rota_ia, saude, servicos
 
 log = logging.getLogger("jarvis.autodiagnostico")
 
@@ -65,6 +65,9 @@ async def ver_ia(ativo: bool) -> dict:
 
     if not any(llm_orchestrator.provider_keys().values()):
         return item("ia", "Inteligência artificial", FORA, "nenhuma IA conectada", "Conecte uma em Configurações, Cérebro.")
+    if rota_ia.claude_recusado():  # V9.6.3
+        return item("ia", "Inteligência artificial", ATENCAO, "o Claude recusou a chave: o modo caprichado e os pedidos pessoais ficam "
+                    "sem ele; os outros pedidos seguem na rota rápida", "Troque a chave do Claude em Configurações, Cérebro.")
     uso = servicos.ultimo("ia", USO_RECENTE_S)
     if ativo and not (uso and uso["funcionou"]):
         try:

@@ -37,6 +37,8 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
 - `services/llm_orchestrator.py`: IA (Groq, Gemini, OpenAI, Anthropic; modo "auto" com reservas), prazo por
   chamada (`LLM_TIMEOUT_S`) e por turno (`LLM_TURN_BUDGET_S`), function calling das Skills, temperatura baixa
   (`LLM_TEMPERATURE`, V8.12).
+- `modules/rota_ia.py` (V9.6.3): rota de cada pedido à IA. Dado pessoal (`privado()`) só vai para o Claude e nunca cai para outra IA;
+  o Claude (pago) só entra a pedido; teto em `data/gasto_ia.json`. Pergunta avulsa de skill: use `ask_text`, que classifica sozinha.
 - `services/grounding.py` (V8.12): contra alucinação. `needs_fresh_facts` manda pergunta de fato atual para a IA
   com pesquisa no Google; `RULES` (veracidade) entra no `SYSTEM_PROMPT`; a nota do pedido diz "só o que as fontes
   dizem" ou, sem pesquisa, "avise que pode estar desatualizado". Ao mexer no prompt, não tire essas regras.

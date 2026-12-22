@@ -20,7 +20,7 @@ from modules import (
     water,
     alarms,
 )
-from modules import access, acoes, lock_log, rede, sentinel
+from modules import access, acoes, lock_log, rede, rota_ia, sentinel
 from services.llm_orchestrator import (
     generate_jarvis_response,
     get_quota_cooldown,
@@ -242,6 +242,12 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         if speak:
             runtime.track(speech.speak(reply))
         return {"status": "ok", "response": reply, "cards": cards, "source": "local"}
+
+    # V9.6.3: "usa o modo caprichado nisso" / "responde rápido": muda só a rota da IA; o resto do turno é o mesmo
+    rota_ia.comecar_turno()
+    message, resposta_rota = rota_ia.pedido_forcado(message)
+    if resposta_rota:
+        return await finish_local(resposta_rota)
 
     # V6.7: bem-estar. A resposta de segurança (crise) vem antes de tudo; depois respiração, aterramento e humor.
     from modules import wellbeing
@@ -719,7 +725,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
 
     # Verifica se a IA está em período de cooldown (erro 429) antes de chamar a API
     in_cooldown, remaining = get_quota_cooldown()
-    if in_cooldown:
+    if in_cooldown and rota_ia.decidir(message, list(session.history)).rota == "rapida":  # V9.6.3: a pausa é da IA gratuita
         session.busy = False
         cooldown_msg = (
             f"Senhor, a API da inteligência artificial ainda está em resfriamento temporário. "
@@ -767,7 +773,8 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             log.warning("Cota da API atingida (429/ResourceExhausted). Cooldown de 60s ativado.")
             quota_msg = (
                 "Senhor, a cota da API da inteligência artificial foi atingida temporariamente. "
-                "Por favor, aguarde cerca de um minuto antes de fazer uma nova pergunta complexa."
+                "Por favor, aguarde cerca de um minuto antes de fazer uma nova pergunta complexa. "
+                + rota_ia.CONTINUA
             )
             event_log.add(
                 "warning",

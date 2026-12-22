@@ -180,11 +180,15 @@ async def brain_status() -> dict:
 async def brain_key(req: BrainKey, request: Request) -> dict:
     """Cola a chave da Groq/Gemini: salva só no .env deste PC (pedido feito no próprio PC, central liberada)."""
     from core import runtime
-    from modules import access, brain_keys, prefs
+    from modules import access, brain_keys, prefs, primeiro_uso
 
     if not runtime.is_local_conn(request) or access.is_restricted():
         raise HTTPException(status_code=403, detail="A chave só pode ser colada no próprio PC, com a central liberada.")
     try:
+        if req.provedor == "anthropic":  # V9.6.3: chave recusada ficava guardada e só falhava no primeiro pedido
+            teste = await asyncio.to_thread(primeiro_uso.testar_chave, "anthropic", brain_keys.clean("anthropic", req.chave))
+            if teste["testada"] and not teste["ok"]:
+                raise ValueError(teste["motivo"])
         out = await asyncio.to_thread(brain_keys.save_key, req.provedor, req.chave)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="IA desconhecida.") from exc

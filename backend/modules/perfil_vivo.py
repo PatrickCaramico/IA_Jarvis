@@ -787,7 +787,7 @@ def cita_privada(texto: str) -> bool:
     return any(fala_de(f, texto) or (len(i := _importantes(f["texto"])) >= 2 and i <= t) for f in facts() if f.get("privada"))
 
 
-def prompt_context(message: str = "", max_chars: int = PROMPT_CHARS) -> str:
+def prompt_context(message: str = "", max_chars: int = PROMPT_CHARS, sem=None) -> str:
     """Resumo curto e relevante do perfil para a IA (vazio com a central bloqueada ou no modo visitante).
 
     Primeiro as preferências do JARVIS (valem sempre), depois o que tem palavras em comum com a frase, depois os
@@ -805,6 +805,8 @@ def prompt_context(message: str = "", max_chars: int = PROMPT_CHARS) -> str:
     _usados.update(ids=[], ts=time.time())
     # V9.6.3: a privada só vai quando a pergunta é sobre ela; dado de acesso (anotação antiga) nunca vai
     items = [f for f in facts() if not is_credential(f["texto"]) and (not f.get("privada") or pergunta_sobre(message, f))]
+    if sem is not None:  # V9.6.3: a IA que não é o Claude não recebe saúde, dinheiro nem família
+        items = [f for f in items if not f.get("privada") and not sem(f["texto"])]
     if not items:
         return ""
     duvida = [f["texto"] for f in items if vencida(f) and want & tokens(f["texto"])][:2]

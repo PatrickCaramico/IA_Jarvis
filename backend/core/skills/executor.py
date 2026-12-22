@@ -11,7 +11,7 @@ import time
 from typing import Any, Callable, Optional
 
 from core.skills import registry
-from modules import acoes
+from modules import acoes, rota_ia
 from core.skills.base import Permission, Skill, SkillContext, SkillResult
 
 log = logging.getLogger("jarvis.skills")
@@ -199,6 +199,9 @@ async def _registrar(sk, title: str, args: dict, ctx: SkillContext, resultado: s
     """V9.6.3: grava a ação no histórico (modules/acoes.py). Nunca atrapalha o pedido se falhar."""
     try:
         alteracoes = await asyncio.to_thread(acoes.mudancas, antes) if antes is not None else {}
+        rota = rota_ia.atual()
+        if ctx.origin == "llm" and rota is not None and sk.nivel_acao != "leitura":  # V9.6.3: a IA pediu: qual, e por que rota
+            detalhe = f"{detalhe} IA: {rota_ia.NOMES.get(rota.ia, rota.ia)}, rota {rota_ia.ROTULOS[rota.rota]}".strip()
         await asyncio.to_thread(lambda: acoes.registrar(
             titulo=title, nivel=sk.nivel_acao, resultado=resultado, origem=ctx.origin, frase=ctx.message,
             skill=sk.name, args=args, alteracoes=alteracoes, detalhe=detalhe))

@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import logging
+import re
 import threading
 import time
 from datetime import datetime
@@ -14,7 +15,7 @@ from modules.face import get_name
 from modules.news import fetch_top_news
 from modules import prefs
 from modules import memory
-from modules import servicos
+from modules import rota_ia, servicos
 from modules.vision import capture_webcam_frame
 from services import grounding
 from services import llm_stream
@@ -111,10 +112,15 @@ def _after_skills(results: list) -> str:
     return "Pronto, senhor." if all(r.ok for r in results) else "Não consegui concluir essa ação, senhor."
 
 
-def _spoken(results: list) -> Optional[str]:
-    """Todas as skills já trouxeram a frase pronta? Então nem precisa voltar à IA (economiza uma ida)."""
+def _spoken(results: list, claude: bool = False) -> Optional[str]:
+    """Todas as skills já trouxeram a frase pronta? Então nem precisa voltar à IA (economiza uma ida).
+
+    V9.6.3: resultado com dado pessoal (contas, saúde, família) também não volta para uma IA que não seja o Claude."""
     if results and all(r.speech for r in results):
         return " ".join(r.speech.strip() for r in results)
+    if not claude and any(rota_ia.tem_dado_pessoal(str(_tool_payload(r))) for r in results):
+        dito = " ".join(r.speech.strip() for r in results if r.speech)
+        return f"{dito} O resto tem dado pessoal, senhor, e não mandei para a IA. Peça no modo caprichado que eu explico.".strip()
     return None
 
 
@@ -194,7 +200,12 @@ def _build_prompt(user_text: str, *, routine: bool, frame: bool, camera_asked: b
     user_name = get_name()
     if user_name:
         lines.append(f"Nome do usuário: {user_name}.")
+    # V9.6.3: só o pedido privado (que vai só para o Claude) leva dado pessoal junto; os outros vão sem ele
+    decisao = rota_ia.atual()
+    limpar = decisao is not None and decisao.rota != "privada"
     about = get_about()
+    if about and limpar:
+        about = rota_ia.linhas_sem_privado(about)
     if about:
         lines.append("O que o usuário contou sobre si mesmo: " + " / ".join(about.splitlines()))
     if routine:
@@ -217,6 +228,8 @@ def _build_prompt(user_text: str, *, routine: bool, frame: bool, camera_asked: b
         lines.append(note)
     lines.append(f'Mensagem do usuário: "{user_text}"')
     context = memory.prompt_context()
+    if context and limpar:
+        context = rota_ia.linhas_sem_privado(context)
     if context:
         lines.append(context)
     # V9.6.2: perfil vivo, um resumo curto (até 700 caracteres) e do que tem a ver com a frase. Vazio com a central
@@ -224,7 +237,7 @@ def _build_prompt(user_text: str, *, routine: bool, frame: bool, camera_asked: b
     try:
         from modules import perfil_vivo
 
-        perfil = perfil_vivo.prompt_context(user_text)
+        perfil = perfil_vivo.prompt_context(user_text, sem=rota_ia.tem_dado_pessoal if limpar else None)
     except Exception:  # noqa: BLE001 - sem o perfil, a resposta sai como antes
         log.exception("Perfil vivo indisponível no contexto da IA")
         perfil = ""
@@ -637,13 +650,30 @@ def _call_anthropic(prompt: str, frame_b64: Optional[str], history: list[dict]) 
     return _anthropic_style(client, settings.ANTHROPIC_MODEL, messages, _tools_var.get())
 
 
+# V9.6.3: nos modelos 5 o raciocínio conta no limite da resposta: com os 400 tokens da conversa ela podia vir vazia.
+# O tamanho da fala continua vindo do SYSTEM_PROMPT; o esforço é que segura o gasto.
+_CLAUDE_PENSA = re.compile(r"claude-(?:fable|mythos|opus|sonnet|haiku)-5")
+CLAUDE_FOLGA = {"caprichada": (8000, "medium"), "privada": (4000, "low"), "rapida": (4000, "low")}
+
+
+def _claude_ajustes(model: str) -> dict:
+    """max_tokens e esforço conforme a rota. Modelo antigo fica como era."""
+    if not _CLAUDE_PENSA.match(model or ""):
+        return {"max_tokens": _max_tokens()}
+    d = rota_ia.atual()
+    folga, esforco = CLAUDE_FOLGA[d.rota if d else "rapida"]
+    return {"max_tokens": folga + _max_tokens(), "output_config": {"effort": esforco}}
+
+
 def _anthropic_create(client, kwargs: dict) -> tuple[str, list]:
     """V9.5.10: uma chamada ao Claude. Devolve (texto, blocos da resposta). Com o canal de streaming ativo, vai
     em pedaços para o chat (V8.13) e os blocos (texto e tool_use) vêm da mensagem final do stream."""
     sink = llm_stream.current()
     if sink is not None:
         return _anthropic_stream_message(client, sink, kwargs)
-    response = _with_temperature(client.messages.create, **kwargs)
+    pensa = _CLAUDE_PENSA.match(kwargs.get("model") or "")  # os modelos 5 recusam temperatura: nem tenta
+    response = client.messages.create(**kwargs) if pensa else _with_temperature(client.messages.create, **kwargs)
+    rota_ia.anotar_uso(kwargs.get("model") or "", getattr(response, "usage", None))
     blocks = list(getattr(response, "content", None) or [])
     return "".join(b.text for b in blocks if getattr(b, "type", "") == "text"), blocks
 
@@ -651,7 +681,7 @@ def _anthropic_create(client, kwargs: dict) -> tuple[str, list]:
 def _anthropic_style(client, model: str, messages: list[dict], ts: Optional[_ToolSession]) -> str:
     """V9.5.10: conversa com o Claude, com as Skills como ferramentas (tool_use) quando houver. Antes o
     _call_anthropic não passava "tools": com o Claude escolhido, "organiza as janelas" nunca chamava a skill."""
-    base = dict(model=model, max_tokens=_max_tokens(), messages=messages)
+    base = dict(model=model, messages=messages, **_claude_ajustes(model))
     if ts is None or not ts.skills:
         text, _ = _anthropic_create(client, {**base, "system": SYSTEM_PROMPT})
         return text.strip()
@@ -673,7 +703,7 @@ def _anthropic_style(client, model: str, messages: list[dict], ts: Optional[_Too
     if not calls:
         return content.strip()
     results = [ts.run(c.name, c.input if isinstance(c.input, dict) else {}) for c in calls]
-    spoken = _spoken(results)
+    spoken = _spoken(results, claude=True)
     if spoken:
         return spoken
     # Toda tool_use enviada de volta precisa da sua tool_result: só vão as que rodaram (até MAX_TOOL_CALLS)
@@ -702,7 +732,8 @@ def _anthropic_stream_message(client, sink, kwargs: dict) -> tuple[str, list]:
     """V8.13: Claude em streaming. O erro de "temperatura não aceita" só aparece ao abrir o stream: tenta de novo
     sem ela (como o _with_temperature faz nas chamadas comuns). V9.5.10: devolve também os blocos da mensagem
     final (onde vêm os tool_use das Skills)."""
-    for attempt in ({"temperature": _temperature()}, {}):
+    tentativas = ({},) if _CLAUDE_PENSA.match(kwargs.get("model") or "") else ({"temperature": _temperature()}, {})
+    for attempt in tentativas:
         sink.begin()
         parts: list[str] = []
         try:
@@ -711,6 +742,7 @@ def _anthropic_stream_message(client, sink, kwargs: dict) -> tuple[str, list]:
                     parts.append(piece)
                     sink.delta(piece)
                 final = stream.get_final_message() if hasattr(stream, "get_final_message") else None
+            rota_ia.anotar_uso(kwargs.get("model") or "", getattr(final, "usage", None))
             return "".join(parts), list(getattr(final, "content", None) or [])
         except Exception as exc:  # noqa: BLE001
             if not attempt or parts or "temperature" not in str(exc).lower() or is_quota_error(exc) or _is_timeout(exc):
@@ -762,6 +794,8 @@ def last_provider() -> str:
 def _auto_order(deep: bool, frame: bool) -> list[str]:
     keys = provider_keys()
     order = list(AUTO_ORDER)
+    if any(keys[p] for p in order if p != "anthropic"):  # V9.6.3: o Claude é pago: só entra quando o senhor pede
+        order.remove("anthropic")
     if deep or frame:  # pesquisa no Google e imagens: o Gemini sabe fazer
         order.remove("gemini")
         order.insert(0, "gemini")
@@ -783,6 +817,7 @@ def _call_one(provider: str, prompt: str, frame_b64: Optional[str], history: lis
 
 def _chamar_provedor(provider: str, prompt: str, frame_b64: Optional[str], history: list[dict], deep: bool) -> str:
     global _last_provider
+    rota_ia.anotar_ia(provider)
     if deep and provider != "gemini":
         # V8.12: só o Gemini pesquisa no Google. Pedido com pesquisa que caiu em outra IA (sem chave do Gemini,
         # Gemini no limite) não pode dizer "segundo as fontes": avisa que pode estar desatualizado.
@@ -824,7 +859,25 @@ def _call_auto(prompt: str, frame_b64: Optional[str], history: list[dict], deep:
 
 def _call_llm(prompt: str, frame_b64: Optional[str], history: list[dict], deep: bool = False) -> str:
     provider, personality = prefs.get_llm_config()
+    # V9.6.3: o turno já decidiu a rota; pergunta avulsa (telas, receitas, memória) é classificada pelo próprio texto
+    decisao = rota_ia.atual()
+    avulsa = decisao is None
+    if avulsa:
+        decisao = rota_ia.Decisao("privada" if rota_ia.privado(prompt) else "rapida")
     prompt = f"{PERSONALITY_PROMPTS.get(personality, PERSONALITY_PROMPTS['direto'])}\n{prompt}"
+    if decisao.rota == "privada":
+        return _call_privada(decisao, prompt, frame_b64, history, deep)
+    if decisao.rota == "caprichada":
+        out = _call_caprichada(decisao, prompt, frame_b64, history, deep)
+        if out is not None:
+            return out
+    if provider == "anthropic" and not decisao.pedida and rota_ia.no_teto():
+        reserva = next((p for p in ("gemini", "groq") if provider_keys()[p] and not (p == "groq" and frame_b64)), "")
+        if reserva:  # o Claude é a IA escolhida e o teto do mês acabou: pedido comum vai para a gratuita, e ele fica sabendo
+            decisao.nota = "O teto de gasto do mês acabou, então respondi pela rota rápida."
+            provider = reserva
+    if provider != "anthropic":
+        history = rota_ia.sem_privado(history)
     if provider == "auto":
         return _call_auto(prompt, frame_b64, history, deep)
     if provider == "groq":
@@ -836,6 +889,44 @@ def _call_llm(prompt: str, frame_b64: Optional[str], history: list[dict], deep: 
     if deep and provider != "gemini" and settings.GEMINI_API_KEY:
         return _call_one("gemini", prompt, frame_b64, history, True)
     return _call_one(provider, prompt, frame_b64, history, deep)
+
+
+def _call_privada(decisao, prompt: str, frame_b64: Optional[str], history: list[dict], deep: bool) -> str:
+    """V9.6.3: dado pessoal só vai para o Claude, mesmo com o teto do mês atingido. Sem ele, avisa: não troca de IA."""
+    conectado = bool(settings.ANTHROPIC_API_KEY)
+    if not conectado:
+        raise rota_ia.PrivadoSemResposta(rota_ia.fala_privado_fora(decisao, False))
+    try:
+        return _call_one("anthropic", prompt, frame_b64, history, deep)
+    except Exception as exc:
+        ts = _tools_var.get()
+        if ts is not None and ts.called:
+            raise
+        rota_ia.anotar_falha_claude(exc)
+        log.warning("Pedido privado: o Claude não respondeu (%s); não mandei para outra IA.", type(exc).__name__)
+        raise rota_ia.PrivadoSemResposta(rota_ia.fala_privado_fora(decisao, True)) from exc
+
+
+def _call_caprichada(decisao, prompt: str, frame_b64: Optional[str], history: list[dict], deep: bool) -> Optional[str]:
+    """V9.6.3: o modo caprichado (Claude, pago). None = segue pela rota rápida, com o motivo em `decisao.nota`."""
+    if not settings.ANTHROPIC_API_KEY:
+        decisao.nota = "O Claude não está conectado, então respondi pela rota rápida."
+    elif deep and settings.GEMINI_API_KEY:
+        decisao.nota = "Isso precisava de pesquisa na internet, então usei a rota que pesquisa."
+    elif rota_ia.no_teto():
+        decisao.nota = "O teto de gasto do mês acabou, então respondi pela rota rápida. Dá para aumentar o teto quando quiser."
+    else:
+        try:
+            return _call_one("anthropic", prompt, frame_b64, history, deep)
+        except Exception as exc:  # noqa: BLE001 - cai para a rota rápida e diz isso
+            ts = _tools_var.get()
+            if ts is not None and ts.called:  # uma Skill já rodou: outra IA a repetiria
+                raise
+            log.warning("Modo caprichado: o Claude não respondeu (%s); usando a rota rápida.", type(exc).__name__)
+            rota_ia.anotar_falha_claude(exc)
+            decisao.nota = (f"O Claude {rota_ia.CHAVE_RECUSADA} Usei a rota rápida." if rota_ia.claude_recusado()
+                            else "O modo caprichado não respondeu agora, então usei a rota rápida.")
+    return None
 
 
 def ask_with_provider(prompt: str, provider: str) -> str:
@@ -853,7 +944,29 @@ def ask_with_image(prompt: str, image_b64: str) -> str:
     """
     now = datetime.now()
     full = f"Data e hora atuais: {_WEEKDAYS[now.weekday()]}, {now:%d/%m/%Y}, {now:%H:%M}.\n{prompt}"
-    return (_call_llm(full, image_b64, [], deep=False) or "").strip()
+    return _avulsa(prompt, lambda: _call_llm(full, image_b64, [], deep=False))
+
+
+# A própria instrução "não repita senhas, números de cartão..." não torna o pedido privado (telas e imagens)
+_CUIDADO = re.compile(r"Não repita (?:dados sensíveis|senhas)[^.]*\.?")
+
+
+def _avulsa(prompt: str, chamar) -> str:
+    """V9.6.3: a pergunta feita por uma habilidade ou tela tem a própria rota: o texto dela pode ser pessoal mesmo
+    quando a frase que a chamou não era. "Usa o modo caprichado" vale também aqui."""
+    anterior = rota_ia.atual()
+    d = rota_ia.decidir(_CUIDADO.sub("", prompt))
+    if anterior is not None and anterior.rota == "privada" and d.rota != "privada":
+        d = rota_ia.Decisao("privada", anterior.motivo, emergencia=anterior.emergencia)
+    token = rota_ia.usar(d)
+    inicio = time.monotonic()
+    try:
+        texto = (chamar() or "").strip()
+    finally:
+        rota_ia.largar(token)
+    if d.pedida:
+        rota_ia.registrar(d, time.monotonic() - inicio, agiu=True)
+    return texto
 
 
 _budget = threading.local()
@@ -874,7 +987,7 @@ def ask_text(prompt: str, web: bool = False, max_tokens: int | None = None) -> s
     full = f"Data e hora atuais: {_WEEKDAYS[now.weekday()]}, {now:%d/%m/%Y}, {now:%H:%M}.\n{prompt}"
     _budget.value = max_tokens or 0
     try:
-        return (_call_llm(full, None, [], deep=web) or "").strip()
+        return _avulsa(prompt, lambda: _call_llm(full, None, [], deep=web))
     finally:
         _budget.value = 0
 
@@ -955,6 +1068,13 @@ async def generate_jarvis_response(
 
     frame, news = await asyncio.gather(get_frame(), get_news())
 
+    decisao = rota_ia.decidir(user_text, history)
+    if routine:  # a saudação tem câmera e notícias; o texto dela é só o gatilho
+        decisao = rota_ia.Decisao("rapida", "é a saudação do dia")
+    else:
+        rota_ia.guardar_pedido(user_text)
+    rota_token = rota_ia.usar(decisao)
+    inicio = time.monotonic()
     prompt = _build_prompt(
         user_text, routine=routine, frame=frame is not None, camera_asked=use_camera,
         news=news, news_asked=use_news, web=deep or web,
@@ -974,6 +1094,8 @@ async def generate_jarvis_response(
     await notify("llm", "active")
     try:
         budget = max(1.0, float(getattr(settings, "LLM_TURN_BUDGET_S", 50) or 50))
+        if decisao.rota == "caprichada":  # pensa mais, e ainda pode cair para a rota rápida
+            budget *= 1.8
         # V8.11: o turno inteiro tem um teto (somando as reservas do modo automático). A thread que ficou
         # esperando a IA termina sozinha depois; o JARVIS já fica livre para o próximo pedido.
         text = await asyncio.wait_for(asyncio.to_thread(run_llm), timeout=budget)
@@ -986,6 +1108,7 @@ async def generate_jarvis_response(
         raise
     finally:
         _tools_var.reset(token)
+        rota_ia.largar(rota_token)
         llm_stream.reset(stream_token)
         if sink is not None:
             sink.close()  # a thread que estourou o prazo não mexe mais na tela
@@ -995,18 +1118,21 @@ async def generate_jarvis_response(
 
     if not text:
         # V8.11 (Q7): dizer a verdade. Antes: "A consulta foi concluída" / "atualizei o painel tático", sem resposta.
-        log.warning("Resposta da IA vazia para: %s", prompt[-120:])
+        log.warning("Resposta da IA vazia (rota %s)", decisao.rota)  # V9.6.3: sem o pedido, que pode ser pessoal
         if _last_grounding_data.get("sources"):
             text = ("Achei fontes sobre isso, mas a inteligência artificial não conseguiu montar a resposta agora, "
                     "senhor. Pergunte de novo ou peça um dossiê sobre o tema.")
         else:
             text = ("A inteligência artificial não devolveu resposta desta vez, senhor. Pode repetir a pergunta, "
                     "de outro jeito se puder?")
-    return text
+    await asyncio.to_thread(rota_ia.registrar, decisao, time.monotonic() - inicio, bool(ts is not None and ts.called))
+    return f"{text.rstrip()} {decisao.nota}" if decisao.nota else text
 
 
 def friendly_error(exc: BaseException) -> str:
     """V8.11 (Q7): a frase honesta para cada tipo de falha da IA (o detalhe técnico vai só para o log)."""
+    if isinstance(exc, rota_ia.PrivadoSemResposta):
+        return exc.fala
     text = f"{type(exc).__name__} {exc}".lower()
     if any(k in text for k in ("nao configurada", "não configurada", "nenhuma ia conectada", "api key", "api_key",
                                "401", "unauthorized", "permission_denied", "authentication")):
@@ -1018,5 +1144,7 @@ def friendly_error(exc: BaseException) -> str:
                 "Os comandos locais continuam funcionando.")
     if any(k in text for k in ("safety", "blocked", "content_filter", "recitation")):
         return "A inteligência artificial se recusou a responder isso, senhor. Tente perguntar de outro jeito."
-    return ("Tive um problema ao falar com a inteligência artificial, senhor. Tente de novo em instantes; "
-            "o detalhe ficou no log.")
+    # V9.6.3: diz o que continua funcionando e, se houver, a outra saída (o Claude é pago: só com o pedido do senhor)
+    outra = " Se for importante, diga: usa o modo caprichado nisso." if settings.ANTHROPIC_API_KEY else ""
+    return ("Tive um problema ao falar com a inteligência artificial, senhor; o detalhe ficou no log. "
+            f"{rota_ia.CONTINUA}{outra}")

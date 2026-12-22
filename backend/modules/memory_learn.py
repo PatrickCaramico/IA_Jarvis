@@ -24,7 +24,7 @@ import logging
 import re
 from typing import Optional
 
-from modules import memory, prefs
+from modules import memory, prefs, rota_ia
 from modules.quick_replies import _norm
 
 log = logging.getLogger("jarvis.memory_learn")
@@ -134,12 +134,18 @@ async def learn_from(message: str) -> list[str]:
     if not worth_trying(message):
         return []
     known = perfil_vivo.texts(60) + memory.facts(20)
-    prompt = PROMPT.format(known="\n".join(f"- {k}" for k in known) or "(nenhuma)", message=message.strip()[:600])
+    # V9.6.3: frase pessoal só vai para o Claude; nas outras, o que já sei de pessoal não acompanha
+    rota = rota_ia.Decisao("privada" if rota_ia.privado(message) else "rapida")
+    mostra = known if rota.rota == "privada" else [k for k in known if not rota_ia.tem_dado_pessoal(k)]
+    prompt = PROMPT.format(known="\n".join(f"- {k}" for k in mostra) or "(nenhuma)", message=message.strip()[:600])
+    token = rota_ia.usar(rota)
     try:
         raw = await asyncio.to_thread(_ask_llm, prompt)
     except Exception as exc:  # noqa: BLE001 - sem IA agora: tenta na próxima
         log.debug("Aprendizado da memória pulado: %s", exc)
         return []
+    finally:
+        rota_ia.largar(token)
     added = []
     for item in parse_items(raw):
         fact = item["fato"]

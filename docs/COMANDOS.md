@@ -405,6 +405,24 @@ da janela só é lido quando o programa está numa pasta de jogos. Alt-tab de at
 
 Marcador e ideia têm "desfaz". Ao parar de jogar, o resumo aparece na tela, sem voz, se houver marcador ou ideia.
 
+### Roteador de IA (V9.6.3, skill `roteador_ia` e `modules/rota_ia.py`)
+
+| Você diz | O JARVIS faz |
+|---|---|
+| "usa o modo caprichado nisso" | Refaz o último pedido (até 10 min) com o Claude. Sozinho, sem pedido antes, vale para o próximo |
+| "capricha: ..." / "... no modo caprichado" | Manda esse pedido para o Claude |
+| "responde rápido: ..." | Usa a rota rápida. Pedido com dado pessoal continua no Claude |
+| "qual IA você usou?" / "por que demorou?" | A rota e o motivo da última resposta |
+| "quanto gastei de IA esse mês?" | A estimativa do mês, em reais |
+| "muda o teto de IA para 30 reais" | Troca o teto do mês (o padrão é R$ 20) |
+
+- **Rápida:** a IA escolhida em Configurações, Cérebro. É o padrão, inclusive para planejamento e texto longo.
+- **Privada:** pedido com saúde, dinheiro, família ou memória privada vai só para o Claude, mesmo no teto. Se ele não responder, o
+  JARVIS avisa e não troca de IA. Nos outros pedidos, o que é pessoal sai da conversa e do perfil que acompanham a pergunta.
+- **Teto:** aviso em 80% e em 100%. No teto, o modo caprichado vai pela rota rápida, e ele diz isso.
+- **Chave do Claude:** em Configurações, Cérebro, item 3. A chave é testada antes de ser guardada; se for recusada depois, o JARVIS diz.
+- A classificação é pelo texto: uma imagem ou a tela com dado pessoal segue a IA escolhida se a frase não disser do que se trata.
+
 ### Treinador de inglês de 2 minutos (V9.6.3, skill `treinador_ingles`)
 
 Uma frase útil (jogo, filme, compras, rotina ou uma que o senhor perguntou), uma resposta, uma correção e acaba. Dados em

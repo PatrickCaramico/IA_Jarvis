@@ -87,6 +87,7 @@ CATEGORIAS: dict[str, Categoria] = {
     "familia": Categoria("itens escondidos da casa", "normal", 72, False, r"itens?\s+escondidos?"),  # V9.6.3
     "ingles": Categoria("desafio de inglês", "normal", 1, False, r"(?:desafio\s+de\s+)?ingles"),  # V9.6.3
     "sessao_jogo": Categoria("resumo da partida", "baixa", 12, False, r"resumo\s+da\s+partida"),  # V9.6.3
+    "gasto_ia": Categoria("gasto com IA", "normal", 48, False, r"gastos?\s+(?:com|de|da)\s+ia"),  # V9.6.3
     "falha": Categoria("falhas do JARVIS", "alta", 24, False, r"falhas?\s+do\s+jarvis|falhas?\s+suas?"),
     "pendrive": Categoria("pendrive", "baixa", 12, False, r"pendrives?"),
 }

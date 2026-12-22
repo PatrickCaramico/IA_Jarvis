@@ -87,6 +87,7 @@ _WRITABLE_SKILLS = (
     ("modules.rotinas_sugeridas", "_PATH", "rotinas_sugeridas.json"),  # V9.6.3
     ("modules.partida", "_PATH", "partida.json"),  # V9.6.3
     ("modules.ingles", "_PATH", "ingles.json"),  # V9.6.3
+    ("modules.rota_ia", "_PATH", "gasto_ia.json"),  # V9.6.3
     ("modules.hud", "_PATH", "hud.json"),  # V9.6.3
     ("modules.caixa_entrada", "_PATH", "caixa_regras.json"),  # V9.6.3
     ("modules.caixa_entrada", "_ESTADO", "caixa_avisos.json"),
@@ -133,7 +134,7 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
         if hasattr(module, attr):
             monkeypatch.setattr(module, attr, base / filename)
     from core import watchers
-    from modules import atencao, autostart, device_access, ingles, partida
+    from modules import atencao, autostart, device_access, ingles, partida, rota_ia
 
     from modules import rede
 
@@ -150,6 +151,7 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     atencao._reservados.clear()  # noqa: SLF001
     partida.esquecer()  # V9.6.3: a partida de um teste não segue no outro
     ingles.fechar()
+    rota_ia.esquecer()
     monkeypatch.setattr(atencao, "_agora_sp", lambda: __import__("datetime").datetime(2026, 12, 22, 12, 0))
     watchers._voz.update(ultima=0.0, fila=[], tarefa=None)  # noqa: SLF001
     # V9.6: nenhum teste lê nem grava a inicialização de verdade do Windows (registro StartupApproved)
