@@ -137,7 +137,8 @@ def check_data(data_dir: Path | None = None) -> dict:
     files = list(base.rglob("*.json")) if base.exists() else []
     for f in files:
         try:
-            json.loads(f.read_text(encoding="utf-8") or "null")
+            # V9.6.3: utf-8-sig. Arquivo bom gravado pelo Windows com BOM (desktop/app.json) aparecia como danificado
+            json.loads(f.read_text(encoding="utf-8-sig") or "null")
         except (OSError, ValueError):
             bad.append(f.name)
     if bad:
