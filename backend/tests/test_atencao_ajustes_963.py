@@ -47,7 +47,11 @@ def saida(real_skills, monkeypatch):
 def rodar(coro):
     async def go():
         r = await coro
-        await asyncio.sleep(0.03)
+        # V9.6.3: espera a voz e o que ela dispara terminarem (30 ms fixos falhavam com o PC ou o CI carregado)
+        for _ in range(3):
+            resto = asyncio.all_tasks() - {asyncio.current_task()}
+            if not resto or (await asyncio.wait(resto, timeout=1))[1]:
+                break
         return r
     return asyncio.run(go())
 

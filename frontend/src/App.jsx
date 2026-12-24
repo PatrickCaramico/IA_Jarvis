@@ -69,7 +69,7 @@ import { canResumeSession, consumeUpdateReload, hasLoggedBefore, launcherWorks, 
 import { enqueue, canDrain } from "./utils/turnQueue.js";
 import CommandPalette from "./components/CommandPalette.jsx";
 import { startMood } from "./utils/mood.js";
-import { shouldAutoOpen } from "./utils/security.js";
+import { rearmDelay, shouldAutoOpen } from "./utils/security.js";
 import { lockLook, lockLookProps } from "./utils/lockAppearance.js"; // V9.6.2: aparência da tela de bloqueio
 import { LOCK_ALERT_MS, lockAlertToClear, lockKeyPress, pastedImage } from "./utils/lockExtras.js";
 import { reduceMarket } from "./utils/marketStage.js"; // V9.6.2: palco do mercado
@@ -1180,6 +1180,14 @@ export default function App() {
     },
   });
 
+  const autoArmTimerRef = useRef(null);
+  const armAuto = useCallback((ms) => {
+    clearTimeout(autoArmTimerRef.current);
+    setAutoArmed(ms === 0);
+    if (ms > 0) autoArmTimerRef.current = setTimeout(() => setAutoArmed(true), ms);
+  }, []);
+  useEffect(() => () => clearTimeout(autoArmTimerRef.current), []);
+
   // ---- Verificação facial ----
   // mode "login": tela de bloqueio. mode "recheck": reverificação por palma com a central aberta (seção 16).
   // trigger: "button" | "clap" | "wake" (só para o registro de tentativas).
@@ -1224,13 +1232,16 @@ export default function App() {
         setLockMessage(data.message ?? "");
         setLockPhase("ready");
         setFaceScan({ status: "idle" });
-        setAutoArmed(trigger === "auto" && !data.message); // ninguém no PC: o primeiro movimento liga a câmera
+        // ninguém no PC: o primeiro movimento liga a câmera. Depois de uma falha, só quando a espera acabar
+        // (antes, acabada a espera, mexer não fazia nada: era preciso clicar)
+        armAuto(rearmDelay(data, trigger));
         return;
       }
       setName(data.name ?? "");
       setLockMessage(data.message ?? "");
       setLockPhase(data.verified ? "verified" : "failed");
       setFailCount((n) => (data.verified ? 0 : n + 1));
+      armAuto(rearmDelay(data, trigger));
     };
     try {
       apply(await api("/api/auth/verify", { method: "POST", body }));
@@ -1258,7 +1269,7 @@ export default function App() {
     if (!autoArmed || screen !== "lock") return undefined;
     const go = () => {
       setAutoArmed(false);
-      if (lockPhaseRef.current === "ready") verify({ trigger: "auto" });
+      if (lockPhaseRef.current === "ready" || lockPhaseRef.current === "failed") verify({ trigger: "auto" });
     };
     const events = ["pointermove", "keydown"];
     events.forEach((ev) => window.addEventListener(ev, go, { once: true, passive: true }));
@@ -2695,7 +2706,7 @@ export default function App() {
         .then((r) => {
           if (!alive || !shouldAutoOpen(r)) return;
           setSecurity({ initial: r, at: Date.now(), auto: true }); // V9.6.2: fecha sozinho
-          api("/api/security/opened", { method: "POST" }).catch(() => {}); // V9.6.3: uma vez por novidade
+          api("/api/security/opened", { method: "POST", body: JSON.stringify({ ids: r.new_ids || null }) }).catch(() => {}); // V9.6.3: uma vez por novidade
         })
         .catch(() => {}); // PC antigo ou sem resposta: segue sem o relatório
     }, 2500); // deixa a saudação/briefing começar

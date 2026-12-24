@@ -36,9 +36,12 @@ def cena(isolated_data, monkeypatch):
     watchers._voz.update(ultima=0.0, fila=[], tarefa=None)
     watchers.take_held()
     espera_rosto.reset()
+    espera_rosto._st["sem_leitura"] = 0.0
+    sec.resumo_dito(False)
     access.reset_for_tests(access.LOCKED)
     session.busy = False
     yield c
+    sec.resumo_dito(False)
     espera_rosto.reset()
     session.busy = False
 
@@ -77,6 +80,7 @@ def test_com_visita_o_vigia_descansa(cena, monkeypatch):
 def test_mexeu_no_pc_travado_registra_uma_vez_e_olha_menos(cena, monkeypatch):
     olhou, dormiu = rodar_vigia(monkeypatch, access.LOCKED, mexendo=True)
     assert olhou == 4 and dormiu == [20, 20, 40, 40, 40]
+    assert all(o[2] for o in sec._guard.olhadas)
     assert [e["kind"] for e in sec._load()["events"]] == ["intruso"]
     assert len(cena["celular"]) == 1 and cena["celular"][0][2] and not cena["voz"] and not cena["telas"]
 
@@ -98,19 +102,33 @@ def test_celular_uma_vez_por_hora_e_o_resto_no_resumo(cena):
     assert sec.avisar_celular("a", "4", agora=15_402)
 
 
+def ouvir():
+    """O resumo como a entrada faz: pega o texto e, com a voz dada, marca como dito."""
+    texto = sec.resumo_da_volta()
+    sec.resumo_dito(True)
+    return texto
+
+
 def test_resumo_na_volta_sai_uma_vez_e_so_volta_com_novidade(cena):
+    access.reset_for_tests(access.UNLOCKED)
     for _ in range(3):
         sec.add_event("tentativa", "x")
-    assert "houve 3 tentativas" in sec.resumo_da_volta()
-    assert sec.resumo_da_volta() == ""
-    data = sec._load()
-    data["events"].append({"id": "a" * 12, "kind": "intruso", "text": "y",
-                           "at": (datetime.now() + timedelta(minutes=5)).isoformat(timespec="seconds")})
-    sec._save(data)
-    assert "houve 1 tentativa " in sec.resumo_da_volta()
+    assert "houve 3 tentativas" in ouvir()
+    assert ouvir() == ""
+    sec.add_event("intruso", "y")  # no mesmo segundo do que já foi contado: antes, sumia
+    assert "houve 1 tentativa " in ouvir()
+
+
+def test_marca_antiga_por_hora_continua_valendo(cena):
+    access.reset_for_tests(access.UNLOCKED)
+    antes, depois = [(datetime.now() + timedelta(minutes=m)).isoformat(timespec="seconds") for m in (-60, -10)]
+    sec._save({"events": [{"id": "a", "kind": "intruso", "text": "x", "at": antes}, {"id": "b", "kind": "intruso", "text": "y", "at": depois}],
+               "seen_at": (datetime.now() - timedelta(minutes=30)).isoformat(timespec="seconds")})
+    assert [e["id"] for e in sec.unseen()] == ["b"] and "houve 1 tentativa " in ouvir()
 
 
 def test_relatorio_abre_sozinho_uma_vez_por_novidade(cena):
+    access.reset_for_tests(access.UNLOCKED)
     sec.add_event("usb", "Pendrive")
     assert sec.abrir_sozinho(sec._load())
     asyncio.run(rota.security_opened())
@@ -119,6 +137,7 @@ def test_relatorio_abre_sozinho_uma_vez_por_novidade(cena):
 
 @pytest.mark.parametrize("ctx", ["gamer", "estudio", "foco", "silencio"])
 def test_resumo_espera_o_contexto_passar(cena, monkeypatch, ctx):
+    access.reset_for_tests(access.UNLOCKED)
     sec.add_event("intruso", "x")
     monkeypatch.setattr(atencao, "contexto", lambda: ctx)
     assert sec.resumo_da_volta() == "" and not sec.abrir_sozinho(sec._load())
@@ -127,6 +146,7 @@ def test_resumo_espera_o_contexto_passar(cena, monkeypatch, ctx):
 
 
 def test_outra_pessoa_nao_ouve_nem_gasta_o_resumo(cena, monkeypatch):
+    access.reset_for_tests(access.UNLOCKED)
     sec.add_event("intruso", "x")
     monkeypatch.setattr(profiles, "is_owner_active", lambda: False)
     assert sec.resumo_da_volta() == ""
@@ -240,13 +260,13 @@ def test_autodiagnostico_diz_se_a_camera_pesa(cena, monkeypatch):
     g = sec.CameraGuard()
     monkeypatch.setattr(sec, "_guard", g)
     assert "não precisou" in asyncio.run(autodiagnostico.ver_seguranca(False))["detalhe"]
-    g.olhadas.extend([(time.time(), 1.0)] * 3)
+    g.olhadas.extend([(time.time(), 1.0, True)] * 3)
     assert asyncio.run(autodiagnostico.ver_seguranca(False))["status"] == autodiagnostico.OK
-    g.olhadas.extend([(time.time(), 1.0)] * 200)
+    g.olhadas.extend([(time.time(), 1.0, True)] * 200)
     r = asyncio.run(autodiagnostico.ver_seguranca(False))
-    assert r["status"] == autodiagnostico.ATENCAO and "alguém ficou mexendo" in r["detalhe"]
+    assert r["status"] == autodiagnostico.ATENCAO and "travada e o PC em uso" in r["detalhe"]
     g.olhadas.clear()
-    g.olhadas.append((time.time(), 9.0))
+    g.olhadas.append((time.time(), 9.0, True))
     assert "demorando" in asyncio.run(autodiagnostico.ver_seguranca(False))["detalhe"]
 
 
@@ -263,3 +283,172 @@ def test_pergunta_do_mesmo_tipo_espera_em_vez_de_sair_muda(monkeypatch):
     assert not atencao.pode_oferecer("sugestao")
     prefs.update(aviso_falado_minutos=0)
     assert atencao.pode_oferecer("sugestao")
+
+
+# ------------------------------------------------------------------ revisão do PR 214
+def test_limite_por_hora_vale_no_celular_e_no_vigia_do_senhor(cena, monkeypatch):
+    access.reset_for_tests(access.UNLOCKED)
+    monkeypatch.setattr(runtime, "notify", lambda *a, **k: cena["celular"].append(a))
+    assert asyncio.run(avisar("agua", "Beba água.")) == "falar"
+    assert asyncio.run(avisar("agua", "Beba mais água.")) == "tela"
+    assert len(cena["celular"]) == 1
+    # "me avisa quando" não está na lista de categorias: o mesmo aviso com outro número conta; outro vigia, não
+    assert asyncio.run(avisar("preco", "O dólar está em 5,10.")) == "falar"
+    assert asyncio.run(avisar("preco", "O dólar está em 5,12.")) == "tela"
+    assert asyncio.run(avisar("preco", "O download terminou.")) == "falar"
+    assert len(cena["celular"]) == 3
+
+
+def test_aviso_grave_nao_e_calado_pela_tentativa_comum(cena):
+    assert sec.avisar_celular("PIN", "x", agora=10_000)
+    assert sec.avisar_celular("Central bloqueada", "y", agora=10_060, grave=True)
+    assert not sec.avisar_celular("Central bloqueada", "y", agora=10_120, grave=True)
+    assert not sec.avisar_celular("PIN", "x", agora=13_620)  # o grave conta para a comum
+
+
+def test_celular_que_falhou_nao_gasta_a_hora(cena, monkeypatch):
+    certo = runtime.notify
+
+    def quebra(*a, **k):
+        raise OSError("disco")
+    monkeypatch.setattr(runtime, "notify", quebra)
+    with pytest.raises(OSError):
+        sec.avisar_celular("a", "1", agora=10_000)
+    monkeypatch.setattr(runtime, "notify", certo)
+    assert sec.avisar_celular("a", "1", agora=10_001)
+
+
+def test_visto_so_marca_o_que_a_tela_mostrou(cena):
+    access.reset_for_tests(access.UNLOCKED)
+    sec.add_event("usb", "Pendrive")
+    r = asyncio.run(rota.security_report())
+    sec.add_event("intruso", "chegou entre a busca e o visto")
+    asyncio.run(rota.security_opened(rota.SecurityIds(ids=r["new_ids"])))
+    asyncio.run(rota.security_seen(rota.SecurityIds(ids=r["new_ids"])))
+    assert [e["kind"] for e in sec.unseen()] == ["intruso"] and sec.abrir_sozinho(sec._load())
+
+
+@pytest.mark.parametrize("familia", [True, False])
+def test_resumo_nao_sai_na_frente_da_visita(cena, monkeypatch, familia):
+    sec.add_event("intruso", "x")
+    access.reset_for_tests(access.UNLOCKED if familia else access.GUEST)
+    monkeypatch.setattr(access, "familia", lambda: "ligada" if familia else "")
+    assert sec.resumo_da_volta() == "" and not sec.abrir_sozinho(sec._load())
+
+
+def test_voz_que_falhou_na_entrada_nao_gasta_o_resumo(cena, monkeypatch):
+    sec.add_event("intruso", "x")
+    boa = speech.speak
+
+    async def muda(text, *a, **k):
+        session.busy = False
+        return False
+    monkeypatch.setattr(speech, "speak", muda)
+    assert verificar(monkeypatch, True, 0.9)[0]["failures_since_last"]
+    access.lock("manual")
+    monkeypatch.setattr(speech, "speak", boa)
+    assert verificar(monkeypatch, True, 0.9)[0]["failures_since_last"]
+    assert ouvir() == ""
+
+
+def adiado():
+    async def main():
+        r = await sec.contar_adiado()
+        await asyncio.sleep(0.05)
+        return r
+    return asyncio.run(main())
+
+
+def test_resumo_adiado_sai_quando_o_jogo_acaba(cena, monkeypatch):
+    access.reset_for_tests(access.UNLOCKED)
+    sec.add_event("intruso", "x")
+    ctx = {"v": "gamer"}
+    monkeypatch.setattr(atencao, "contexto", lambda: ctx["v"])
+    assert not adiado() and not cena["voz"]
+    ctx["v"] = "livre"
+    assert adiado() and "houve 1 tentativa" in cena["voz"][0] and not cena["celular"]
+    assert not adiado() and len(cena["voz"]) == 1
+
+
+def test_resumo_adiado_espera_a_noite_e_a_voz(cena, monkeypatch):
+    access.reset_for_tests(access.UNLOCKED)
+    sec.add_event("intruso", "x")
+    monkeypatch.setattr(atencao, "rever", lambda cat: ("tela", "é horário de silêncio", "noite"))
+    assert not adiado()
+    monkeypatch.setattr(atencao, "rever", lambda cat: ("falar", "", "livre"))
+    boa = speech.dizer_aviso
+
+    async def falha(*a, **k):
+        return False
+    monkeypatch.setattr(speech, "dizer_aviso", falha)
+    adiado()
+    monkeypatch.setattr(speech, "dizer_aviso", boa)
+    assert "houve 1 tentativa" in ouvir()
+
+
+@pytest.mark.parametrize("trigger", ["clap", "wake"])
+def test_palma_sem_ninguem_na_camera_nao_fala_nem_aumenta_a_espera(cena, monkeypatch, trigger):
+    for _ in range(4):
+        r, _n = verificar(monkeypatch, False, 0.0, trigger, saw=False)
+        assert not cena["voz"] and 0 < r["retry_in"] <= espera_rosto.SEM_ROSTO_S and not session.busy
+        espera_rosto._st["ate"] = 0.0
+    assert espera_rosto._st["falhas"] == 0 and not sec._load()["events"]
+
+
+def test_clique_sem_rosto_responde_e_rosto_estranho_continua_falando(cena, monkeypatch):
+    verificar(monkeypatch, False, 0.0, "button", saw=False)
+    espera_rosto.reset()
+    verificar(monkeypatch, False, 0.05, "clap")
+    assert len(cena["voz"]) == 2 and espera_rosto._st["falhas"] == 1
+
+
+@pytest.mark.parametrize("olhada,seq", [
+    ({"faces": 1, "known": 1, "unknown": 0}, [20, 20, 40, 80, 160, 300, 300]),
+    ({"faces": 0, "known": 0, "unknown": 0}, [20, 20, 40, 80, 160, 300, 300])])
+def test_travada_com_o_dono_ou_vazia_olha_cada_vez_menos(olhada, seq):
+    g, visto = sec.CameraGuard(), []
+    for i in range(7):
+        g.step(1000.0 + i, True, olhada)
+        visto.append(g.ritmo(True, True))
+    assert visto == seq
+    g.step(2000.0, True, STRANGER)  # apareceu alguém: volta a olhar de perto
+    assert g.ritmo(True, True) == sec.LOCKED_EVERY_S
+
+
+def test_aberta_so_espaca_com_o_dono_a_vista():
+    g = sec.CameraGuard()
+    for i in range(3):
+        g.step(1000.0 + i, False, {"known": 1})
+    assert g.ritmo(False, True) == sec.UNLOCKED_LEVE_S < sec.PRESENCE_GAP_S
+    g.step(1100.0, False, {"known": 0, "unknown": 0})  # cadeira vazia: é por aqui que ele bloqueia sozinho
+    assert g.ritmo(False, True) == sec.UNLOCKED_EVERY_S
+
+
+def test_autodiagnostico_conta_a_falha_da_camera_e_da_leitura(cena, monkeypatch):
+    import time
+
+    prefs.update({"camera_guard_enabled": True})
+    g = sec.CameraGuard()
+    monkeypatch.setattr(sec, "_guard", g)
+    g.falhas.append(time.time())
+    r = asyncio.run(autodiagnostico.ver_seguranca(False))
+    assert r["status"] == autodiagnostico.ATENCAO and "não respondeu" in r["detalhe"]
+    g.olhadas.append((time.time() + 1, 1.0, False))  # voltou a funcionar
+    assert asyncio.run(autodiagnostico.ver_seguranca(False))["status"] == autodiagnostico.OK
+    g.olhadas.extend([(time.time() + 1, 1.0, False)] * 200)
+    assert "travada" not in asyncio.run(autodiagnostico.ver_seguranca(False))["detalhe"]  # não inventa o motivo
+    g.olhadas.clear()
+    g.falhas.clear()
+
+    monkeypatch.undo()
+    monkeypatch.setattr("skills.tempo_de_tela.idle_seconds", lambda: 1 / 0)
+    assert espera_rosto.alguem_mexendo()
+    assert "mexendo no PC" in asyncio.run(autodiagnostico.ver_seguranca(False))["detalhe"]
+
+
+def test_pin_errado_sem_rosto_nao_vira_tentativa(cena, monkeypatch):
+    monkeypatch.setattr(face, "look_once", lambda refs=None: {"faces": 0, "known": 0, "unknown": 0, "doubtful": 0, "jpeg": None})
+    monkeypatch.setattr(rota, "_last_snap", float("-inf"))
+    asyncio.run(rota.snap_attempt("PIN errado digitado no PC às 10:00."))
+    assert [e["kind"] for e in sec._load()["events"]] == ["semrosto"]
+    assert not cena["celular"] and not sec.unseen()

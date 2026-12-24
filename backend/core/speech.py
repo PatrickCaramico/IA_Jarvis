@@ -279,7 +279,7 @@ async def announce(text: str, kind: str = "lembrete") -> None:
     d = await asyncio.to_thread(atencao.receber, kind, text)
     if d["acao"] in {"repetido", "descartar", "windows"}:
         return
-    if d["acao"] != "resumo" or atencao.so_no_celular(kind, d):
+    if (d["acao"] != "resumo" and not d.get("limitado")) or atencao.so_no_celular(kind, d):
         runtime.notify("reminder", "Lembrete do JARVIS", text, perfil=de_quem)
     if d["acao"] == "resumo":
         return

@@ -35,11 +35,13 @@ _PATH = settings.DATA_DIR / "seguranca.json"
 MAX_EVENTS = 200
 ALERT_KINDS = {"intruso", "estranho", "tentativa", "usb", "otimizacao"}
 KIND_LABEL = {"intruso": "Pessoa não reconhecida", "estranho": "Bloqueio: outra pessoa", "tentativa": "Tentativa de entrar",
-              "duvida": "Rosto em dúvida", "usb": "Pendrive", "otimizacao": "Otimização", "ausente": "Bloqueio: o senhor saiu"}
+              "duvida": "Rosto em dúvida", "usb": "Pendrive", "otimizacao": "Otimização", "ausente": "Bloqueio: o senhor saiu",
+              "semrosto": "Senha errada, sem rosto na câmera"}
 LOCKED_EVERY_S = 20
 UNLOCKED_EVERY_S = 60
 EVENT_COOLDOWN_S = 5 * 60
 LOCKED_MAX_S = 5 * 60  # V9.6.3: a cada tentativa seguida a olhada espera o dobro, até isto
+CALMAS_ANTES_DE_ESPACAR = 3  # V9.6.3: olhadas seguidas só com gente de casa, ou sem ninguém, antes de olhar menos
 UNLOCKED_LEVE_S = 120  # V9.6.3: liberada e sem bloqueio automático, a olhada só conta a presença (menos que PRESENCE_GAP_S)
 CALADO = {"gamer", "estudio", "foco", "silencio"}  # V9.6.3: o resumo da volta espera estes momentos passarem
 _lock = threading.RLock()
@@ -77,62 +79,94 @@ def add_event(kind: str, text: str, photo: Optional[str] = None, extra: Optional
 
 
 # ------------------------------------------------------------------ V9.6.3: avisar uma vez
-def avisar_celular(titulo: str, texto: str, foto: Optional[str] = None, agora: Optional[float] = None) -> bool:
-    """A primeira tentativa vai para o celular; as outras do mesmo período só entram no relatório e no resumo da volta."""
+def avisar_celular(titulo: str, texto: str, foto: Optional[str] = None, agora: Optional[float] = None, grave: bool = False) -> bool:
+    """A primeira tentativa vai para o celular; as outras do mesmo período só entram no relatório e no resumo da volta.
+
+    grave (outra pessoa sozinha com a central aberta) tem a própria hora: antes, um PIN errado meia hora antes a calava."""
     from core import runtime
     from modules import atencao
 
     agora = agora or time.time()
     with _lock:
         data = _load()
-        if 0 <= agora - float(data.get("celular_em") or 0) < atencao.limite_falado_s():
+        if 0 <= agora - float(data.get("celular_grave_em" if grave else "celular_em") or 0) < atencao.limite_falado_s():
             return False
+        runtime.notify("security", titulo, texto, photo=foto)  # antes de marcar: se falhar, a próxima ainda sai
         data["celular_em"] = agora
+        if grave:
+            data["celular_grave_em"] = agora
         _save(data)
-    runtime.notify("security", titulo, texto, photo=foto)
     return True
 
 
 def _pode_contar() -> bool:
-    from modules import atencao, profiles
+    from modules import access, atencao, profiles
 
-    return profiles.is_owner_active() and atencao.contexto() not in CALADO
+    # com visita ou no modo família, há mais gente ouvindo e vendo a tela
+    return (access.get_state() == access.UNLOCKED and not access.familia() and profiles.is_owner_active()
+            and atencao.contexto() not in CALADO)
+
+
+def _marcados(data: dict, marca: str, antiga: str) -> list[dict]:
+    """Os eventos ainda sem a marca. Antes era por hora: dois no mesmo segundo, ou um que chegasse entre a tela buscar e
+    dizer "visto", sumiam. A hora antiga (de antes desta versão) continua valendo para os eventos daquela época."""
+    ate = data.get(antiga) or ""
+    return [e for e in data["events"] if not e.get(marca) and not e.get("visto") and e["at"] > ate]
+
+
+def _marcar(marca: str, ids: Optional[list[str]] = None) -> None:
+    """ids: só o que foi mostrado ou dito. None = tudo o que existe agora."""
+    with _lock:
+        data = _load()
+        for e in data["events"]:
+            if ids is None or e["id"] in ids:
+                e[marca] = True
+        _save(data)
+
+
+_contando: dict = {"ids": [], "ate": 0.0}  # o resumo que está sendo falado agora: outra entrada não o repete
+CONTANDO_S = 90
 
 
 def resumo_da_volta() -> str:
     """O que o senhor ainda não ouviu sobre quem tentou usar o PC, dito uma vez, ao entrar de verdade. "" = nada novo.
 
-    Antes, cada entrada contava as falhas do rosto (até as do próprio dono) e o relatório reabria até ser fechado."""
+    Antes, cada entrada contava as falhas do rosto (até as do próprio dono) e o relatório reabria até ser fechado.
+    Quem fala chama `resumo_dito(saiu)`: se a voz falhar, ele continua por contar."""
     if not _pode_contar():
         return ""
     with _lock:
         data = _load()
-        desde = max(data.get("contado_em") or "", data.get("seen_at") or "")
-        novos = [e for e in data["events"] if e["kind"] in PEOPLE_KINDS and e["at"] > desde]
-        if not novos:
+        ate = max(data.get("contado_em") or "", data.get("seen_at") or "")
+        novos = [e for e in _marcados(data, "contado", "contado_em") if e["kind"] in PEOPLE_KINDS and e["at"] > ate]
+        if not novos or time.time() < _contando["ate"]:
             return ""
-        data["contado_em"] = datetime.now().isoformat(timespec="seconds")
-        _save(data)
+        _contando.update(ids=[e["id"] for e in novos], ate=time.time() + CONTANDO_S)
     n = len(novos)
     return (f" Enquanto o senhor esteve fora, houve {n} {'tentativa' if n == 1 else 'tentativas'} de alguém que não reconheço"
             f"{', às ' if n == 1 else '; a última, às '}{novos[-1]['at'][11:16]}. Está no relatório.")
 
 
+def resumo_dito(saiu: bool) -> None:
+    """A fala do resumo terminou. Só o que saiu mesmo conta como dito."""
+    ids, _contando["ids"], _contando["ate"] = _contando["ids"], [], 0.0
+    if saiu and ids:
+        _marcar("contado", ids)
+
+
 def abrir_sozinho(data: dict) -> bool:
     """O relatório abre sozinho uma vez por novidade."""
-    return any(e["at"] > (data.get("aberto_em") or "") for e in unseen(data)) and _pode_contar()
+    novos = {e["id"] for e in unseen(data)}
+    return any(e["id"] in novos for e in _marcados(data, "aberto", "aberto_em")) and _pode_contar()
 
 
-def marcar_aberto() -> None:
-    with _lock:
-        data = _load()
-        data["aberto_em"] = datetime.now().isoformat(timespec="seconds")
-        _save(data)
+def marcar_aberto(ids: Optional[list[str]] = None) -> None:
+    _marcar("aberto", ids)
 
 
 def unseen(data: Optional[dict] = None) -> list[dict]:
     data = data or _load()
-    return [e for e in data["events"] if e["kind"] in ALERT_KINDS and e["at"] > (data.get("seen_at") or "")]
+    return [e for e in _marcados(data, "visto", "seen_at") if e["kind"] in ALERT_KINDS]
 
 
 PEOPLE_KINDS = {"intruso", "estranho", "tentativa"}
@@ -175,11 +209,8 @@ def confirm_owner(event_id: str) -> dict:
     return {"removed": len(gone), "extras": face.extras_count()}
 
 
-def mark_seen() -> None:
-    with _lock:
-        data = _load()
-        data["seen_at"] = datetime.now().isoformat(timespec="seconds")
-        _save(data)
+def mark_seen(ids: Optional[list[str]] = None) -> None:
+    _marcar("visto", ids)
 
 
 def summary_speech(events: list[dict]) -> str:
@@ -215,16 +246,21 @@ class CameraGuard:
         self.absences = 0
         self.day = ""
         self.seguidas = 0  # V9.6.3: tentativas desde que alguém começou a mexer
-        self.olhadas: deque = deque(maxlen=400)  # (quando, quanto durou), para o autodiagnóstico
+        self.calmas = 0  # V9.6.3: olhadas seguidas sem ninguém estranho
+        self.olhadas: deque = deque(maxlen=400)  # (quando, quanto durou, travada), para o autodiagnóstico
+        self.falhas: deque = deque(maxlen=100)  # quando a câmera não respondeu
 
     def ritmo(self, locked: bool, auto_lock: bool) -> int:
         if locked:
-            return min(LOCKED_MAX_S, LOCKED_EVERY_S * 2 ** min(self.seguidas, 6))
-        return UNLOCKED_EVERY_S if auto_lock else UNLOCKED_LEVE_S
+            # V9.6.3: com o dono mexendo no PC travado, ou a cadeira vazia, olhava a cada 20 s sem parar
+            calma = max(0, self.calmas - CALMAS_ANTES_DE_ESPACAR + 1)
+            return min(LOCKED_MAX_S, LOCKED_EVERY_S * 2 ** min(max(self.seguidas, calma), 6))
+        # liberada: só espaça com o dono à vista. Cadeira vazia continua a cada 60 s, porque é assim que ele bloqueia
+        return UNLOCKED_LEVE_S if not auto_lock or self.calmas >= CALMAS_ANTES_DE_ESPACAR else UNLOCKED_EVERY_S
 
     def parou(self) -> None:
         """Ninguém mexendo (ou visita): o que foi visto antes não vale para a próxima pessoa."""
-        self.unknown_streak = self.seguidas = 0
+        self.unknown_streak = self.seguidas = self.calmas = 0
 
     def _due(self, kind: str, now: float, cooldown: float) -> bool:
         if now - self.last_event.get(kind, -1e12) < cooldown:
@@ -236,8 +272,12 @@ class CameraGuard:
         if self.was_locked is not False and not locked:  # acabou de liberar: o dono está aí
             self.last_owner = now
             self.unknown_streak = self.seguidas = 0
+        if self.was_locked is not locked:
+            self.calmas = 0
         self.was_locked = locked
         known, unknown = int(look.get("known") or 0), int(look.get("unknown") or 0)
+        ninguem = not known and not unknown and not look.get("doubtful")
+        self.calmas = self.calmas + 1 if (known and not unknown) or (locked and ninguem) else 0
         today = time.strftime("%Y-%m-%d", time.localtime(now))
         if today != self.day:  # as saídas contam por dia
             self.day, self.absences = today, 0
@@ -302,7 +342,7 @@ async def _on_action(action: str, look: dict) -> None:
         lock_log.add("camera", "lock")
         text = f"Às {hhmm}, outra pessoa estava sozinha na frente do PC com a central aberta: bloqueei a central."
         add_event("estranho", text, photo)
-        await asyncio.to_thread(avisar_celular, "🔒 Central bloqueada", text + (" Toque para ver a foto." if photo else ""), photo)
+        await asyncio.to_thread(avisar_celular, "🔒 Central bloqueada", text + (" Toque para ver a foto." if photo else ""), photo, None, True)
         await speech.broadcast_access()
         if p.get("camera_guard_lock_windows"):
             await asyncio.to_thread(_lock_windows)
@@ -349,10 +389,11 @@ async def camera_loop() -> None:
             async with session.auth_lock:
                 t0 = time.monotonic()
                 look = await asyncio.to_thread(face.look_once, _refs())
-            _guard.olhadas.append((time.time(), time.monotonic() - t0))
+            _guard.olhadas.append((time.time(), time.monotonic() - t0, locked))
             errors = 0
         except Exception:  # noqa: BLE001 - sem câmera ou ocupada por outro programa: tenta de novo mais tarde
             errors += 1
+            _guard.falhas.append(time.time())
             log.warning("Vigia da câmera: não consegui olhar (%d)", errors, exc_info=errors == 1)
             await asyncio.sleep(min(300, 30 * errors))
             continue
@@ -363,6 +404,41 @@ async def camera_loop() -> None:
                 await _on_action(action, look)
             except Exception:  # noqa: BLE001
                 log.exception("Vigia da câmera: a ação %s falhou", action)
+
+
+# ------------------------------------------------------------------ V9.6.3: o resumo que esperou
+VOLTA_A_CADA_S = 20
+VOLTA_DE_NOVO_S = 5 * 60  # a voz falhou: espera antes de tentar outra vez
+
+
+async def contar_adiado() -> bool:
+    """Entrou no meio do jogo, da gravação ou do foco (ou com visita): o resumo sai quando aquilo acaba, e não só na
+    próxima entrada. À noite e no silencioso ele espera também, porque só conta como dito se for falado."""
+    from core import session, watchers
+    from modules import atencao, espera_rosto
+
+    if session.busy or not await asyncio.to_thread(_pode_contar) or not await asyncio.to_thread(espera_rosto.alguem_mexendo):
+        return False
+    if (await asyncio.to_thread(atencao.rever, "vigia"))[0] != "falar":
+        return False
+    texto = await asyncio.to_thread(resumo_da_volta)
+    if not texto:
+        return False
+    if await watchers.deliver_alert("vigia", texto.strip(), evento=False, celular=None, ao_falar=resumo_dito) != "falar":
+        resumo_dito(False)
+        return False
+    return True
+
+
+@service("resumo_de_seguranca")
+async def resumo_loop() -> None:
+    while True:
+        await asyncio.sleep(VOLTA_A_CADA_S)
+        try:
+            if await contar_adiado():
+                await asyncio.sleep(VOLTA_DE_NOVO_S)
+        except Exception:  # noqa: BLE001
+            log.exception("Resumo de segurança: não consegui contar agora")
 
 
 # ------------------------------------------------------------------ pendrive / HD externo

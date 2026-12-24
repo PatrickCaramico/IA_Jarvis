@@ -69,6 +69,7 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
         recusa = await asyncio.to_thread(espera_rosto.recusa, trigger)
         if recusa is not None:
             return {"verified": False, "skipped": True, "name": "", "message": recusa, "mode": mode,
+                    "retry_in": round(espera_rosto.restante(), 1),  # a tela volta a tentar quando alguém mexer depois disso
                     "failures_since_last": False, "access": access.snapshot(), "profile": profiles.active_id()}
 
     # V9.3: o vigia da câmera usa a câmera por ~0,5 s a cada olhada: espera um pouco antes de dizer "ocupado"
@@ -175,7 +176,7 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
         else:
             photo = None
             if mode == "login":
-                espera_rosto.falhou()
+                espera_rosto.falhou(viu_rosto=bool(result["saw_face"]))
             # V9.3: com o vigia da câmera ligado, a foto de quem falhou também vai para o relatório de segurança.
             # V9.4: guardar a foto agora vem ligado (lock_save_failed_photo); dá para desligar em Configurações.
             if photos_on() and result["saw_face"] and pending["last_jpeg"]:
@@ -207,11 +208,12 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
             runtime.track(_send_face_card(mode, result.get("profile_id") if refs else None))
         await speech.broadcast_access()
         # Libera busy ao final da fala de feedback
-        if message and not result["verified"] and trigger == "auto":  # V9.6.3: ninguém pediu: só a tela diz que não deu
+        # V9.6.3: ninguém pediu ("auto"), ou a palma/a voz veio sem ninguém na câmera: só a tela diz que não deu
+        if message and not result["verified"] and (trigger == "auto" or (trigger in {"clap", "wake"} and not result["saw_face"])):
             session.busy = False
             await runtime.manager.broadcast({"type": "state", "state": "idle"})
         elif message:
-            runtime.track(speech.speak(message, release_busy=True))
+            runtime.track(_falar_entrada(message, bool(failures_note)))
         else:  # V7.2: desbloqueio sem saudação (já cumprimentou há pouco): entra em silêncio
             session.busy = False
             # V9.1.2: e devolve a tela para "em espera". Antes ninguém mandava: a central ficava no PROCESSANDO
@@ -224,6 +226,7 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
             "message": message,
             "mode": mode,
             "failures_since_last": failures_note != "",
+            "retry_in": round(espera_rosto.restante(), 1),
             "access": access.snapshot(),
             "profile": profiles.active_id(),
         }
@@ -366,7 +369,7 @@ async def pin_verify(req: PinRequest, request: Request) -> dict:
             phrases.pick("unlock_hello", tg=tg.lower(), TG=tg, who=who), phrases.pick("unlock_confirm", who=who), note,
         )
         if spoken:
-            runtime.track(speech.speak(spoken))
+            runtime.track(_falar_entrada(spoken, bool(note)))
         return {**result, "name": name, "message": message}
     lock_log.add("pin", "locked_out" if result["reason"] == "locked_out" else "fail")
     if result["reason"] == "locked_out":
@@ -491,6 +494,11 @@ async def snap_attempt(text: str) -> None:
             log.warning("Tentativa de entrar: a câmera não olhou", exc_info=True)
     if look.get("known") and not look.get("unknown"):
         return  # é o próprio dono errando o PIN
+    if not look.get("unknown") and not look.get("doubtful"):
+        # V9.6.3: ninguém na imagem, ou a câmera não olhou: não dá para dizer que foi outra pessoa. Fica no relatório,
+        # sem contar como tentativa, sem foto e sem aviso (muitos erros seguidos ainda bloqueiam o PIN e avisam)
+        await asyncio.to_thread(_security_event, "semrosto", text)
+        return
     photo = None
     if look.get("jpeg"):
         saved = await asyncio.to_thread(lock_log.save_intruder, look["jpeg"])
@@ -508,6 +516,19 @@ def _avisar_celular(titulo: str, texto: str, foto: Optional[str]) -> None:
         seguranca.avisar_celular(titulo, texto, foto)
     except Exception:  # noqa: BLE001
         log.exception("Não consegui avisar o celular da tentativa de acesso")
+
+
+async def _falar_entrada(texto: str, com_resumo: bool) -> None:
+    """V9.6.3: a fala da entrada. O resumo de segurança dentro dela só conta como dito se a voz saiu (no silencioso, a
+    tela da entrada já mostrou o texto)."""
+    saiu = False
+    try:
+        saiu = await speech.speak(texto, release_busy=True) is not False
+    finally:
+        if com_resumo:
+            from skills import seguranca
+
+            seguranca.resumo_dito(saiu)
 
 
 def _resumo_da_volta() -> str:
@@ -611,7 +632,7 @@ async def security_report(limit: int = 30) -> dict:
                 item["scan"] = e["scan"]
             events.append(item)
         p = prefs.get_all()
-        return {"events": events, "unseen": len(news), "auto_open": seguranca.abrir_sozinho(data), "speech": seguranca.summary_speech(seguranca.unseen(data)),
+        return {"events": events, "unseen": len(news), "new_ids": sorted(news), "auto_open": seguranca.abrir_sozinho(data), "speech": seguranca.summary_speech(seguranca.unseen(data)),
                 "guard": {"camera": bool(p.get("camera_guard_enabled")), "usb": bool(p.get("usb_alert_enabled", True)),
                           "optimize": bool(p.get("auto_optimize_enabled", True)), "has_face": face.has_profile()}}
 
@@ -641,20 +662,24 @@ async def security_era_eu(event_id: str) -> dict:
     return {"ok": True, **out, "text": text}
 
 
+class SecurityIds(BaseModel):
+    ids: Optional[list[str]] = None  # V9.6.3: o que a tela mostrou; o que chegou depois continua novo
+
+
 @router.post("/api/security/opened")
-async def security_opened() -> dict:
+async def security_opened(req: Optional[SecurityIds] = None) -> dict:
     """V9.6.3: o relatório abriu sozinho: a mesma novidade não o abre de novo na próxima entrada."""
     from skills import seguranca
 
-    await asyncio.to_thread(seguranca.marcar_aberto)
+    await asyncio.to_thread(seguranca.marcar_aberto, req.ids if req else None)
     return {"status": "ok"}
 
 
 @router.post("/api/security/seen")
-async def security_seen() -> dict:
+async def security_seen(req: Optional[SecurityIds] = None) -> dict:
     from skills import seguranca
 
-    await asyncio.to_thread(seguranca.mark_seen)
+    await asyncio.to_thread(seguranca.mark_seen, req.ids if req else None)
     return {"status": "ok"}
 
 

@@ -437,6 +437,12 @@ O arquivo `data/ausencia.json` guarda só horários e uma impressão do que já 
 - **Mesmo tipo de aviso:** fala no máximo uma vez por hora (Configurações › Bloqueio › Repetir o mesmo tipo de aviso). Crítico, com hora marcada e
   com a regra "sempre me interrompe" não têm limite.
 - "O que quebrou?" mostra quanto a câmera trabalhou na última hora e se ela está pesando.
+- **Revisão (V9.6.3):** o limite de um aviso por hora vale também no celular e no "me avisa quando" (o mesmo aviso com outro número conta como o mesmo).
+  O bloqueio por outra pessoa sozinha no PC tem a própria hora: uma tentativa comum não o cala.
+- **Resumo que esperou:** entrou no meio do jogo, da gravação, do foco ou com visita? Ele sai quando aquilo acaba, e só conta como dito se a voz saiu.
+- **Palmas ou voz sem ninguém na câmera:** nada é falado, e a espera é de 20 s, sem crescer. Acabada a espera, mexer no PC liga a câmera de novo.
+- **O vigia olha menos** com o dono à vista, ou com a central travada e a cadeira vazia (até 5 em 5 minutos). Rosto estranho volta ao ritmo normal.
+- **Senha errada sem rosto na câmera** fica no relatório, sem contar como tentativa, sem foto e sem aviso no celular.
 - O limiar do rosto, o PIN, os perfis e a visita não mudaram.
 
 ### Modo Gamer (V9.6.3, skill `modo_gamer` e `modules/modo_gamer.py`)

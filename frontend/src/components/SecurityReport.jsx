@@ -17,9 +17,10 @@ export default function SecurityReport({ api, initial = null, onClose, autoClose
   useEffect(() => { if (!initial) load(); }, [initial, load]);
 
   const close = useCallback(() => {
-    api("/api/security/seen", { method: "POST" }).catch(() => {});
+    // V9.6.3: só o que esta tela mostrou vira "visto"; o que chegou depois continua novo. Fechou antes de carregar: nada foi visto
+    if (report) api("/api/security/seen", { method: "POST", body: JSON.stringify({ ids: report.new_ids || null }) }).catch(() => {});
     onClose();
-  }, [api, onClose]);
+  }, [api, onClose, report]);
   useEscape(zoom ? () => setZoom(null) : close);
 
   const [left, setLeft] = useState(autoClose ? AUTO_CLOSE_S : null);
