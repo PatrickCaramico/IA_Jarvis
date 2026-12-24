@@ -9,6 +9,7 @@ import { URGENT_S, islandText, liveLeft, orderTimers } from "../utils/timerPill.
 import { hexToRgb } from "../utils/desk.js";
 import { watchNewBuild } from "../utils/newBuild.js";
 import { desempenhoDoPc, esquecerPc, useLiteMode } from "../utils/lite.js";
+import { comEspera } from "../utils/polling.js";
 import { startPacman, usePoke } from "../utils/poke.js";
 import { scanFromCards } from "../utils/pcScan.js";
 import { powerOff } from "../utils/powerOff.js";
@@ -134,11 +135,9 @@ export default function IslandApp() {
   useEffect(() => {
     document.documentElement.classList.add("is-island");
     let alive = true;
-    let ultima = 0;
-    const buscar = () => { ultima = Date.now(); return api("/api/desk/island").then((d) => alive && setSt(d)).catch(() => alive && setSt((s) => s && { ...s, offline: true })); };
+    const buscar = () => api("/api/desk/island").then((d) => alive && setSt(d)).catch(() => alive && setSt((s) => s && { ...s, offline: true }));
     const escondida = () => document.documentElement.classList.contains("is-app-hidden"); // V9.6.3: no topo, ninguém vê a música
-    // V9.6.3: escondida, pergunta metade das vezes (a cada 2,4 s): é por aqui que ela sabe que tem uma resposta e desce
-    const tick = () => (escondida() && Date.now() - ultima < ESCONDIDA_MS - 100 ? null : buscar());
+    const tick = comEspera(buscar, ESCONDIDA_MS, escondida); // V9.6.3: escondida, metade das vezes
     const music = () => !escondida() && api("/api/integrations/spotify/track").then((d) => alive && setTrack(d || null)).catch(() => {});
     tick();
     music();

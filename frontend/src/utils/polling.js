@@ -47,6 +47,17 @@ export function startPolling(fn, ms, { immediate = true, doc = globalThis.docume
   };
 }
 
+/** V9.6.3: o relógio da ilha. Escondida no topo, só pergunta depois de `ms` desde a última (é por aqui que ela sabe que tem uma resposta e desce). */
+export function comEspera(fn, ms, escondida) {
+  let ultima = -Infinity;
+  return () => {
+    const agora = Date.now();
+    if (escondida() && agora - ultima < ms - 100) return null;
+    ultima = agora;
+    return fn();
+  };
+}
+
 /** V9.6.3: não começa outra busca enquanto a anterior não voltou; quem pede no meio recebe a mesma. */
 export function umaPorVez(fn) {
   let atual = null;

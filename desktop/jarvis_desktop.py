@@ -485,6 +485,7 @@ class Bridge:
         self._quitting = False
         self._main_min = False  # V9.6.3: minimizada (também não desenha)
         self._marcas: dict[str, tuple[bool, bool]] = {}  # janela -> (tem que estar parada?, a página já sabe?)
+        self._sem_marca: set[str] = set()  # janelas cuja falha já foi para o log
 
     def show_main(self) -> None:
         log.info("mostrando a janela do JARVIS")
@@ -517,12 +518,17 @@ class Bridge:
     def _aplicar_marca(self, nome: str) -> None:
         window = self._island if nome == "ilha" else self._main
         for _ in range(3):  # quem mudou de ideia enquanto a página respondia vale mais
+            if self._quitting:
+                return
             hidden, _sabe = self._marcas[nome]
             try:
                 window.evaluate_js(f"document.documentElement.classList.{'add' if hidden else 'remove'}('is-app-hidden')")
             except Exception as exc:  # noqa: BLE001 - reconciliar tenta de novo
-                log.info("não consegui marcar a %s (%s): %s", nome, "escondida" if hidden else "visível", exc)
+                if nome not in self._sem_marca:  # a conferência tenta a cada poucos segundos: uma linha por falha, não uma por tentativa
+                    self._sem_marca.add(nome)
+                    log.info("não consegui marcar a %s (%s), sigo tentando: %s", nome, "escondida" if hidden else "visível", exc)
                 return
+            self._sem_marca.discard(nome)
             if self._marcas[nome][0] == hidden:
                 self._marcas[nome] = (hidden, True)
                 return
@@ -532,6 +538,25 @@ class Bridge:
         for nome, (_hidden, sabe) in list(self._marcas.items()):
             if not sabe:
                 self._aplicar_marca(nome)
+
+    def _conferir_janela(self, ler=None) -> None:
+        """V9.6.3: o atalho mostra a janela por fora (outro processo faz o ShowWindow), e o pywebview não avisa: a página ficava parada à
+        vista. Vale o que o Windows diz, lido duas vezes: um show/hide daqui pode estar no meio."""
+        ler = ler or estado_da_janela
+        visto = ler()
+        if visto is None or not self._difere(visto):
+            return
+        time.sleep(0.3)
+        if self._quitting or ler() != visto or not self._difere(visto):
+            return
+        self._main_shown = visto[0]
+        if visto[0]:
+            self._main_min = visto[1]
+        log.info("a janela mudou por fora do app: %s", "escondida" if not visto[0] else "minimizada" if visto[1] else "à vista")
+        self._main_mark()
+
+    def _difere(self, visto: tuple[bool, bool]) -> bool:
+        return visto[0] != self._main_shown or (visto[0] and visto[1] != self._main_min)
 
     def on_main_closing(self):
         """X da janela: com a ilha ligada, só esconde (a ilha continua no topo). Devolver False cancela o fechamento."""
@@ -1068,14 +1093,23 @@ def relaunch(bloqueio: bool = False) -> bool:
         return False
 
 
-def vigiar_marcas(bridge: Bridge, every: float = 5) -> None:
-    """V9.6.3: confere se cada página soube que está escondida ou à vista (só fala com ela se uma tentativa falhou)."""
+def vigiar_marcas(bridge: Bridge, every: float = 1) -> None:
+    """V9.6.3: confere se cada página soube que está escondida ou à vista (só fala com ela se algo mudou ou uma tentativa falhou)."""
+    falhou, volta = False, 0
     while not bridge._quitting:
         time.sleep(every)
+        if bridge._quitting:  # as janelas já estão fechando
+            return
+        volta += 1
         try:
-            bridge._reconciliar()
+            bridge._conferir_janela()
+            if volta % 5 == 0:
+                bridge._reconciliar()
+            falhou = False
         except Exception as exc:  # noqa: BLE001
-            log.info("conferir as janelas falhou: %s", exc)
+            if not falhou:
+                log.info("conferir as janelas falhou: %s", exc)
+            falhou = True
 
 
 def watch_self_update(bridge: Bridge, every: float = 30) -> None:
@@ -1097,8 +1131,8 @@ def watch_self_update(bridge: Bridge, every: float = 30) -> None:
             continue
         if should_relaunch(changed_at, time.time(), bridge._mode, jarvis_up()):
             log.info("reabrindo o app com a versão nova")
-            # V9.6.3: aberto com --bloqueio e ainda com a janela grande na tela: ela volta. Se o senhor já a fechou, não pula na frente dele
-            if relaunch(abrir_no_bloqueio(sys.argv[1:]) and bridge._main_shown):
+            # V9.6.3: aberto com --bloqueio e ainda com a janela grande na tela: ela volta. Se o senhor já a fechou ou minimizou, não pula na frente dele
+            if relaunch(abrir_no_bloqueio(sys.argv[1:]) and bridge._main_shown and not bridge._main_min):
                 bridge.quit()
             return
 
@@ -1195,6 +1229,26 @@ def pode_abrir(reabrindo: bool) -> bool:
             return False
         time.sleep(0.5)
     return True
+
+
+def estado_da_janela() -> tuple[bool, bool] | None:
+    """(à vista?, minimizada?) da janela grande DESTE processo, pelo Windows. None = não dá para saber."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    u, pid, hwnd = _user32(), wintypes.DWORD(), None
+    u.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    u.FindWindowExW.restype = wintypes.HWND
+    for _ in range(20):  # outra janela pode ter o mesmo título (uma pasta "JARVIS" aberta no Explorador)
+        hwnd = u.FindWindowExW(None, hwnd, None, "JARVIS")
+        if not hwnd:
+            return None
+        u.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+        if pid.value == os.getpid():
+            return bool(u.IsWindowVisible(wintypes.HWND(hwnd))), bool(u.IsIconic(wintypes.HWND(hwnd)))
+    return None
 
 
 def show_running_app() -> bool:
