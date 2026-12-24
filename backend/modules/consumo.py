@@ -20,6 +20,7 @@ import ctypes
 import functools
 import logging
 import os
+import re
 import struct
 import threading
 import time
@@ -168,11 +169,15 @@ SCRIPTS = {"voice_listener.py": "voz", "jarvis_desktop.py": "janelas", "guardiao
 _quem: dict[tuple, str] = {}  # (pid, criado) -> parte ("" = não é do JARVIS)
 
 
-def _linha_de_comando(pid: int) -> str:
+def _script(pid: int) -> str:
+    """O arquivo .py que este Python está rodando. Só ele: "pytest tests/test_voice_listener.py" cita o ouvido e não é o ouvido."""
     try:
         import psutil
 
-        return " ".join(psutil.Process(pid).cmdline())
+        args = psutil.Process(pid).cmdline()[1:]
+        if "-m" in args or "-c" in args:
+            return ""
+        return next((re.split(r"[\\/]", a)[-1].lower() for a in args if a.lower().endswith(".py")), "")
     except Exception:  # noqa: BLE001 - fechou ou é de outro usuário
         return ""
 
@@ -189,8 +194,7 @@ def do_jarvis(f: dict[int, dict[str, Any]]) -> dict[int, str]:
             chave = (pid, p["criado"])
             vivos.add(chave)
             if chave not in _quem:
-                linha = _linha_de_comando(pid)
-                _quem[chave] = next((parte for s, parte in SCRIPTS.items() if s in linha), "")
+                _quem[chave] = SCRIPTS.get(_script(pid), "")
             if _quem[chave]:
                 raiz[pid] = _quem[chave]
     for velho in set(_quem) - vivos:
