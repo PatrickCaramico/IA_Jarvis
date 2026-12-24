@@ -29,10 +29,12 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O aviso de processador conta quando o JARVIS já entrou no modo leve sozinho.
 
 **🔁 Recuperação sozinha**
-- Uma parte que cai ou trava é religada sem derrubar o JARVIS inteiro, com um aviso só por dia. Antes, várias tarefas de fundo morriam em silêncio até o próximo reinício.
-- O ouvido do microfone também é religado se parar ou pesar demais, até 3 vezes por hora.
+- Uma parte que cai ou trava é religada sem derrubar o JARVIS inteiro. Ele avisa uma vez por dia, e só depois de ver que ela voltou. Antes, várias tarefas de fundo morriam em silêncio até o próximo reinício.
+- Trabalho comprido que está andando (backup, varredura, caixa de entrada grande) não conta como travado.
+- O ouvido do microfone também é religado se parar ou pesar demais, até 3 vezes por hora, e só com a espera ligada e sem pausa. Nunca ficam dois abertos.
 - Parte travada que não dá para encerrar: o resto continua, e o JARVIS oferece reiniciar. "Reinicia o JARVIS" agora funciona por voz, com confirmação.
 - O autodiagnóstico mostra as tarefas de fundo.
+- Duas mudanças de configuração ao mesmo tempo não se apagam mais, nem voltam tudo ao padrão.
 
 **📊 Medidor de peso e aviso de processador**
 - "Quanto você está pesando?" mede o JARVIS parte por parte, separado dos outros programas. O autodiagnóstico mostra o mesmo.

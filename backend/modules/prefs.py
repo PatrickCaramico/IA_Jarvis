@@ -3,6 +3,7 @@
 Armazenado em data/jarvis_settings.json.
 """
 import logging
+import threading
 import re
 from typing import Any, Optional
 
@@ -391,6 +392,9 @@ def _load() -> dict[str, Any]:
         return _DEFAULTS.copy()
 
 
+_mudando = threading.RLock()
+
+
 def _save(data: dict[str, Any]) -> None:
     safe_io.write_json(_SETTINGS_PATH, data)  # V8.11: gravação atômica
 
@@ -412,16 +416,17 @@ def update(patch: Optional[dict[str, Any]] = None, **kwargs) -> dict[str, Any]:
     
     Aceita um dicionário `patch` ou argumentos nomeados como `prefs.update(fan_mode_enabled=True)`.
     """
-    prefs = _load()
-    allowed_keys = set(_DEFAULTS.keys())
-    data_to_update = dict(patch or {})
-    data_to_update.update(kwargs)
-    for key, value in data_to_update.items():
-        if key in allowed_keys:
-            if key == "silent_mode":
-                prefs["_silent_por"] = ""  # mudou pela central: não é mais o silêncio da rotina
-            prefs[key] = value
-    _save(prefs)
+    with _mudando:  # V9.6.3: ler, mudar e gravar de uma vez. Duas mudanças juntas: a segunda apagava a primeira, ou gravava os padrões por cima
+        prefs = _load()
+        allowed_keys = set(_DEFAULTS.keys())
+        data_to_update = dict(patch or {})
+        data_to_update.update(kwargs)
+        for key, value in data_to_update.items():
+            if key in allowed_keys:
+                if key == "silent_mode":
+                    prefs["_silent_por"] = ""  # mudou pela central: não é mais o silêncio da rotina
+                prefs[key] = value
+        _save(prefs)
     return get_all()
 
 

@@ -66,6 +66,8 @@ _parte: contextvars.ContextVar[str] = contextvars.ContextVar("parte_do_consumo",
 _segundos: dict[str, float] = {}
 _servico: contextvars.ContextVar[str] = contextvars.ContextVar("servico_do_consumo", default="")
 _por_servico: dict[str, float] = {}  # para o supervisor (modules/recuperacao.py) saber qual tarefa pesa
+_em_curso: dict[str, dict[object, tuple[int, float, float]]] = {}  # serviço -> trabalhos em threads (thread, cpu no começo, relógio)
+_batidas: dict[str, int] = {}
 _local = threading.local()
 
 
@@ -81,9 +83,57 @@ def marcar(parte: str, servico: str = "") -> None:
     _servico.set(servico)
 
 
-def segundos_do_servico(nome: str) -> float:
+def _cpu_da_thread(numero: int) -> Optional[float]:
+    """Segundos de processador de uma thread viva deste programa. None = acabou ou o Windows não deixou ver."""
+    if os.name != "nt":
+        return _threads().get(numero)
+    k = ctypes.WinDLL("kernel32")
+    k.OpenThread.restype = ctypes.c_void_p
+    h = ctypes.c_void_p(k.OpenThread(0x0800, False, numero))  # só consulta
+    if not h:
+        return None
+    try:
+        v = [ctypes.c_ulonglong() for _ in range(4)]
+        return (v[2].value + v[3].value) / 1e7 if k.GetThreadTimes(h, *map(ctypes.byref, v)) else None
+    finally:
+        k.CloseHandle(h)
+
+
+def creditar_servico(nome: str, segundos: float) -> None:
+    if nome and segundos > 0:
+        with _lock:
+            _por_servico[nome] = _por_servico.get(nome, 0.0) + segundos
+
+
+def trabalho(nome: str) -> Optional[dict[str, float]]:
+    """O trabalho mais antigo que este serviço tem agora numa thread: {"desde" (relógio), "cpu" (segundos até aqui)}. None = nenhum."""
     with _lock:
-        return _por_servico.get(nome, 0.0)
+        jobs = list(_em_curso.get(nome, {}).values())
+    if not jobs:
+        return None
+    return {"desde": min(j[2] for j in jobs), "cpu": sum(max(0.0, (_cpu_da_thread(j[0]) or j[1]) - j[1]) for j in jobs)}
+
+
+def segundos_do_servico(nome: str) -> float:
+    """O que o serviço já gastou, no laço e nas threads, contando o trabalho que ainda não terminou.
+
+    Limite: threads e programas que o próprio trabalho abre (um git, um PowerShell, um ThreadPool dele) não entram."""
+    j = trabalho(nome)
+    with _lock:
+        return _por_servico.get(nome, 0.0) + (j["cpu"] if j else 0.0)
+
+
+def batida() -> None:
+    """Para trabalho comprido numa thread: "ainda estou andando" (o supervisor não o toma por travado)."""
+    nome = _servico.get()
+    if nome:
+        with _lock:
+            _batidas[nome] = _batidas.get(nome, 0) + 1
+
+
+def batidas(nome: str) -> int:
+    with _lock:
+        return _batidas.get(nome, 0)
 
 
 def parte_do_servico(nome: str) -> str:
@@ -91,15 +141,19 @@ def parte_do_servico(nome: str) -> str:
 
 
 def _medida(parte: str, servico: str, fn: Callable, *args: Any, **kw: Any) -> Any:
-    ini, fora = time.thread_time(), getattr(_local, "fora", 0.0)
+    ini, fora, eu = time.thread_time(), getattr(_local, "fora", 0.0), object()
+    if servico:
+        with _lock:
+            _em_curso.setdefault(servico, {})[eu] = (threading.get_native_id(), ini, time.monotonic())
     try:
         return fn(*args, **kw)
     finally:
         dentro = getattr(_local, "fora", 0.0) - fora  # já creditado à câmera por conta()
         gasto = time.thread_time() - ini
         creditar(parte, gasto - dentro)
-        if servico and gasto > 0:
+        if servico:
             with _lock:
+                _em_curso[servico].pop(eu, None)
                 _por_servico[servico] = _por_servico.get(servico, 0.0) + gasto
 
 

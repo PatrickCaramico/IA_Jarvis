@@ -67,7 +67,7 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   Serviço novo entra na conta sozinho pelo nome (`parte_do_servico`); trabalho que abre threads próprias leva `@consumo.conta("parte")`; ali a câmera conta a própria thread e as vivas que não são do Python; programa novo do JARVIS entra em `SCRIPTS` com o caminho dentro do projeto. Não use `psutil.process_iter` com
   tempos em laço: custa de 1 a 5 s de processador (a `foto()` custa 7 ms). Causa de aviso é sempre a medida; sem culpado claro, a frase diz isso.
 - `modules/recuperacao.py` (V9.6.3): supervisor de toda tarefa de fundo (`@service` e `runtime.track_service(funcao)`: passe a função, não a chamada). Religa a que cai, trava ou pesa e religa o ouvido.
-  Tarefa nova com nome feio entra em `NOMES` (é o que o senhor ouve); a que não pode descansar por peso, em `ESSENCIAIS`. Espera longa de propósito use `asyncio.sleep`, um `Event` ou `wait_for`: outra parada de 15 min conta como travada.
+  Tarefa nova com nome feio entra em `NOMES` (é o que o senhor ouve); a que não pode descansar por peso, em `ESSENCIAIS`. Espera longa de propósito use `asyncio.sleep`, um `Event` ou `wait_for`: outra parada de 15 min conta como travada. Trabalho comprido numa thread chama `consumo.batida()` enquanto anda; se passar de 1 h, entra em `TRABALHO_LONGO`.
 - `modules/modo_leve.py` (V9.6.3): decide sozinho se o JARVIS deve pesar menos (jogo, gravação, bateria, pico, PC fraco ou pedido). Trabalho pesado de fundo novo
   começa com `await modo_leve.vez("nome", espera)` (um por minuto; `"leve"` ou `"jogo"` = pode esperar) e laço adiável dorme `modo_leve.ritmo(s)`. Segurança, lembrete e
   alarme não passam por ele. Na tela é `html.is-leve` (`utils/lite.js`), só no PC; consulta periódica usa `startPolling`, que já fica mais lenta.
@@ -95,7 +95,7 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   `ligar_jarvis.py --logon` deixa `logs/entrada_windows.json`; o backend (`modules/ligar_desligar.py`) lê, bloqueia a
   central e fala uma vez por entrada. Ao desligar, uma janela invisível do backend recebe `WM_QUERYENDSESSION`, grava
   `logs/desligando.flag` (guardião e ouvido não religam: `ligar_jarvis.pc_desligando()`) e toca o áudio já pronto.
-- `core/safe_io.py`: gravação segura; **`read_json`/`write_json`** (cache por data/tamanho, atômico, guarda cópia
+- `core/safe_io.py`: gravação segura (V9.6.3: um temporário por gravação; ler-mudar-gravar de quem recebe mudanças simultâneas vai sob uma trava, como em `prefs.update`); **`read_json`/`write_json`** (cache por data/tamanho, atômico, guarda cópia
   de arquivo corrompido).
 
 ## Regras de engenharia (obrigatórias)

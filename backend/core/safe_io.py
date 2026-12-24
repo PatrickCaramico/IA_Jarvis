@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import os
 import shutil
+import threading
 import time
 from pathlib import Path
 
+_write_lock = threading.Lock()
 TRIES = 6
 DELAY_S = 0.15
 
@@ -38,9 +40,16 @@ def replace_file(tmp: Path | str, target: Path | str, tries: int = TRIES, delay:
 def write_text(target: Path | str, text: str, encoding: str = "utf-8") -> None:
     """Grava um texto inteiro com segurança (temporário + troca resistente)."""
     target = Path(target)
-    tmp = target.with_suffix(target.suffix + ".tmp")
-    tmp.write_text(text, encoding=encoding)
-    replace_file(tmp, target)
+    # V9.6.3: um temporário por gravação e uma troca por vez. Com o mesmo nome para todos, duas gravações juntas trocavam o
+    # arquivo uma da outra, e uma delas falhava com "arquivo não encontrado"
+    tmp = target.with_name(f"{target.name}.{os.getpid()}-{threading.get_ident()}.tmp")
+    with _write_lock:
+        try:
+            tmp.write_text(text, encoding=encoding)
+            replace_file(tmp, target)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
 
 
 # ------------------------------------------------------------------ V8.11: JSON com cache e escrita atômica
@@ -50,7 +59,6 @@ def write_text(target: Path | str, text: str, encoding: str = "utf-8") -> None:
 import copy  # noqa: E402
 import json  # noqa: E402
 import logging  # noqa: E402
-import threading  # noqa: E402
 from datetime import datetime  # noqa: E402
 
 _log = logging.getLogger("jarvis.safe_io")

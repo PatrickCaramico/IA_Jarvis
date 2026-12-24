@@ -83,6 +83,11 @@ def relatar(estado: str, motivo: str = "", cpu: Optional[float] = None, nome: st
     return situacao(agora=agora)
 
 
+def ultima_noticia() -> float:
+    """Quando o ouvido falou pela última vez (relógio), ou 0."""
+    return _ouvido["at"] or 0.0
+
+
 def peso(agora: Optional[float] = None) -> Optional[float]:
     """% de um núcleo do processador que o ouvido usa (média do último minuto). None = ainda não medi."""
     agora = agora if agora is not None else time.monotonic()
