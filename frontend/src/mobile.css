@@ -19,7 +19,7 @@
   }
   .hl-root > * { grid-column: 1 / -1 !important; grid-row: auto !important; }
   .hl-top { order: 0; padding: 6px 8px; }
-  .hl-top-center, .hl-ctrl-top, .hl-view, .hl-clockbox small, .hl-brand-name small { display: none !important; }
+  .hl-top-center, .hl-ctrl-top, .hl-clockbox small, .hl-brand-name small { display: none !important; }
   .fmb-root { order: 1; flex-wrap: wrap; padding: 6px 10px; }
   .fmb-src, .fmb-meta { display: none; }
   .hl-center { order: 2; min-height: 0 !important; padding: 4px 0; }
@@ -233,4 +233,29 @@
   html[data-bg] body, [data-bg="blueprint"] body, [data-sky="space"] body { background-attachment: scroll; }
   [data-bg="blueprint"] .hl-root, [data-bg="blueprint"][data-mode="fan"] .hl-root { box-shadow: none; }
   .hl-panel-head, .rc-head { cursor: default !important; touch-action: pan-y; }
+}
+
+/* ==========================================================
+   V9.6.3 (mobile): tela Hoje no celular. O mesmo conteúdo do PC numa coluna: estado, cartões, atalhos e a conversa.
+   Telemetria, serviços, tarefas, missões e o resto ficam no PAINEL, um toque acima.
+   ========================================================== */
+.hj-pc { margin: 0; font-size: 0.95rem; color: rgba(201, 246, 255, 0.8); }
+.hj-pc[data-estado="sem_sinal"], .hj-pc[data-estado="nunca"] { color: #fcd34d; }
+@media (max-width: 760px) {
+  .hl-view { min-height: 40px; margin-left: 0; font-size: 0.7rem; flex: none; }
+  .hl-top-right .hl-btn-power { width: 40px; min-height: 40px; justify-content: center; font-size: 0; } /* só o cadeado: o nome fica no aria-label */
+  .hl-top-right .hl-btn-power i { font-size: 1rem; }
+  [data-cloud] .hj-pc { display: none; } /* a faixa NUVEM do topo já diz */
+  .hl-root.hl-hoje.hl-right-hidden { grid-template-columns: minmax(0, 1fr) !important; }
+  .hl-root.hl-hoje .hl-center { overflow: visible; }
+  .hl-root.hl-hoje .hl-orb { flex: none; min-height: 0; height: min(38vw, 170px); }
+  .hl-root.hl-hoje .hl-left, .hl-root.hl-hoje .hl-right-bar, .hl-root.hl-hoje .hl-right > [data-slot]:not([data-slot="conversa"]) { display: none !important; }
+  .hj-root { gap: 10px; }
+  .hj-cartoes { gap: 10px; align-items: stretch; }
+  .hj-cartao { flex: 1 1 calc(50% - 5px); max-width: none; } /* dois por linha; o que sobra ocupa a linha toda */
+  .hj-cartao.is-urgente, .hj-cartao.is-aberto { flex-basis: 100%; }
+  .hj-cartao > button { min-height: 88px; }
+  .hj-vazio { text-align: center; }
+  .hj-atalho { min-height: 44px; padding: 8px 16px; }
+  .hl-mic { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 }

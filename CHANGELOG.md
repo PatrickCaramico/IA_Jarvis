@@ -15,6 +15,10 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O JARVIS abre sempre na central, não mais no Modo Desk.
 
 **📱 App do celular**
+- **Tela Hoje no celular**, em casa e pela nuvem: próximo compromisso, conta vencendo, lembretes e clima, com o estado do PC. PAINEL, no topo, abre o resto. O menu é o mesmo do PC, por grupos.
+- Com o PC sem sinal, cada cartão que veio dele diz de quando é.
+- **Segure o microfone para falar e solte para enviar.** O toque rápido continua valendo. Nada fica ouvindo sozinho.
+- "Mais detalhes" depois de uma resposta curta.
 - **O que fica no PC:** diário de saúde, memória, fontes de dados, câmera e microfone da casa não abrem mais de outro aparelho, em casa ou fora. Quem recusa é o PC, não só o menu. Antes o celular pareado abria tudo isso.
 - Sintoma ou humor contado pelo celular não é anotado e não passa pela IA. Emergência continua com o texto fixo e o 192.
 - A resposta do diário pedida no PC não aparece mais na tela do celular aberto.
@@ -23,7 +27,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Sessão:** o acesso de cada aparelho vence com 30 dias sem usar e se renova ao abrir. "Desconectar todos" agora derruba também quem entrou pela nuvem e fecha na hora as telas abertas.
 - **Avisos:** só o importante vira notificação (segurança, entrega, conta vencendo, problema no PC, lembrete, alarme e recado). Gol, notícia, água e o resto esperam num resumo ao abrir o app. Um aviso por episódio, e o toque abre no próprio aviso, com o botão do assunto.
 - **Bateria:** o app não fica mais ligado o tempo todo. Antes perguntava ao PC a cada 30 segundos, com uma notificação fixa na barra; agora confere a cada 15 minutos (1 hora na bateria fraca ou nos dados móveis). Lembrete com hora marcada fica agendado no próprio celular e toca mesmo sem internet.
-- **Modo leve do celular:** Configurações › Acessibilidade › "Bateria e dados deste celular": automático, sempre ou nunca.
+- **Modo leve do celular:** Configurações › Acessível › "Bateria e dados deste celular": automático, sempre ou nunca.
 - Na tela bloqueada do Android aparece só "Você tem um aviso", sem o conteúdo.
 - "Desliga o PC" pela nuvem recebe uma explicação fixa: isso pede ligação direta (Wi-Fi de casa ou Tailscale).
 - Quando o PC muda de endereço na Wi-Fi de casa, o app procura o JARVIS sozinho e guarda o endereço novo. Antes ele passava a achar que o JARVIS estava desligado. Os avisos do celular também procuram o PC.
