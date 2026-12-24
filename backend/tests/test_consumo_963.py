@@ -370,7 +370,7 @@ def test_camera_e_sincronizacao_ao_mesmo_tempo_nao_contam_duas_vezes():
 
 
 def test_threads_do_opencv_contam_para_a_camera_uma_vez_so():
-    antes, depois = {1: 5.0, 2: 1.0, 9: 7.0}, {1: 6.0, 2: 1.5, 3: 0.5}  # a 9 morreu no meio: fica em "telas"
+    antes, depois = ({1: 5.0, 2: 1.0, 9: 7.0}, set()), ({1: 6.0, 2: 1.5, 3: 0.5}, set())  # a 9 morreu no meio: fica em "telas"
     assert consumo._fora_do_python(antes, depois) == pytest.approx(2.0)  # noqa: SLF001
 
 
@@ -488,10 +488,10 @@ def test_a_lista_de_threads_ve_as_do_python_e_as_de_fora():
     t = threading.Thread(target=lambda: (_gastar(0.2), pronto.set(), fim.wait(5)))
     t.start()
     pronto.wait(5)
-    todas, fora = consumo._threads(), consumo._marco()  # noqa: SLF001
+    todas, (fora, do_python) = consumo._threads(), consumo._marco()  # noqa: SLF001
     fim.set()
     t.join()
-    assert todas[t.native_id] >= 0.15 and threading.get_native_id() in todas and t.native_id not in fora
+    assert todas[t.native_id] >= 0.15 and threading.get_native_id() in todas and t.native_id not in fora and t.native_id in do_python
 
 
 def test_sem_a_lista_de_threads_a_camera_conta_so_a_dela(monkeypatch):
@@ -549,3 +549,122 @@ def test_picos_com_o_vigia_desligado_contam_para_o_padrao_depois_de_religar():
     pico(4, True)  # religou: só um pico novo faz falar, e uma vez
     pico(5, True)
     assert [(a["motivo"], a["vezes"]) for a in avisos] == [("padrao", 5)]
+
+
+# ------------------------------------------------------------------ revisão do #236
+@pytest.fixture
+def nativas(monkeypatch):
+    """Threads nativas de mentira: cada leitura da lista consome a próxima da fila (uma exceção = o Windows não deixou)."""
+    fila = []
+
+    def le():
+        x = fila.pop(0)
+        if isinstance(x, Exception):
+            raise x
+        return x
+
+    monkeypatch.setattr(consumo, "_threads", le)
+    return fila
+
+
+@pytest.mark.parametrize("leituras,vale", [
+    ([OSError("negado"), {901: 5000.0}], 0.0),  # falhou só no começo: antes, a câmera levava as 5000 s de vida da thread
+    ([{901: 5000.0}, OSError("negado")], 0.0),
+    ([{}, {901: 0.5}], 0.5),  # não havia nenhuma, e nasceu uma: é da câmera
+    ([{901: 5000.0}, {901: 5000.7}], 0.7),
+    ([{901: 5000.0, 902: 3.0}, {901: 5000.2}], 0.2),  # a 902 saiu
+])
+def test_falha_num_marco_e_diferente_de_nenhuma_thread(nativas, leituras, vale):
+    nativas.extend(leituras)
+    antes = consumo._segundos.get("camera", 0.0)  # noqa: SLF001
+    consumo.conta("camera")(lambda: None)()
+    assert consumo._segundos.get("camera", 0.0) - antes == pytest.approx(vale, abs=0.05)  # noqa: SLF001
+
+
+def test_dois_trabalhos_ao_mesmo_tempo_nao_contam_o_mesmo_trecho_e_a_falha_no_meio_nao_perde(nativas):
+    import threading
+
+    def cena(leituras):
+        nativas.extend(leituras)
+        antes = consumo._segundos.get("camera", 0.0)  # noqa: SLF001
+        dentro, sai = threading.Event(), threading.Event()
+        t = threading.Thread(target=consumo.conta("camera")(lambda: (dentro.set(), sai.wait(5))))
+        t.start()
+        dentro.wait(5)
+        consumo.conta("camera")(lambda: None)()  # entra e sai enquanto o outro trabalha
+        sai.set()
+        t.join()
+        assert not nativas and consumo._nativo["ativos"] == 0  # noqa: SLF001
+        return consumo._segundos.get("camera", 0.0) - antes  # noqa: SLF001
+
+    assert cena([{901: 10.0}, {901: 11.0}, {901: 13.0}]) == pytest.approx(3.0, abs=0.05)
+    assert cena([{901: 10.0}, OSError("negado"), {901: 13.0}]) == pytest.approx(3.0, abs=0.05)
+
+
+def test_thread_do_python_que_termina_na_hora_da_leitura_nao_vira_camera():
+    assert consumo._fora_do_python(({}, {77}), ({77: 40.0}, set())) == 0  # noqa: SLF001
+
+
+def test_credito_grande_de_uma_vez_e_pago_nas_leituras_seguintes():
+    med = consumo.Medidor()
+    soma = {}
+    for i, novos in enumerate([{"sync": 10.0}, {}, {}, {}]):  # um trabalho de 10 s creditado no fim; o backend gasta 4 s por leitura
+        for k, v in med._dividir(4.0, novos, 1000.0 + 15 * i).items():  # noqa: SLF001
+            soma[k] = soma.get(k, 0.0) + v
+    assert soma["sync"] == pytest.approx(10.0) and sum(soma.values()) == pytest.approx(16.0)
+    med._dividir(1.0, {"sync": 50.0}, 2000.0)  # noqa: SLF001
+    assert med._dividir(4.0, {}, 2000.0 + consumo.DEVE_S)["telas"] == 4.0  # noqa: SLF001 - velho demais
+
+
+def test_medida_cara_e_uma_so_para_quem_pergunta_junto(monkeypatch):
+    fotos, relogio = [], {"t": 5000.0}
+    monkeypatch.setattr(consumo, "foto", lambda caro=True: fotos.append(caro) or {})
+    monkeypatch.setattr(consumo.time, "monotonic", lambda: relogio["t"])
+    monkeypatch.setattr(consumo.time, "sleep", lambda s: relogio.update(t=relogio["t"] + s))
+    monkeypatch.setitem(consumo._caro, "m", None)  # noqa: SLF001
+    monkeypatch.setitem(consumo.FALHA, "desde", time.time())
+    consumo.agora_mesmo()
+    consumo.agora_mesmo()
+    assert len(fotos) == 2
+    relogio["t"] += consumo.CARO_VALE_S
+    consumo.agora_mesmo()
+    assert len(fotos) == 4
+    monkeypatch.setitem(consumo.FALHA, "desde", 0.0)  # a leitura barata voltou: mede de novo sempre
+    consumo.agora_mesmo()
+    assert len(fotos) == 6
+
+
+def test_medida_completa_nao_diz_que_so_ve_o_total(monkeypatch):
+    monkeypatch.setitem(consumo.FALHA, "desde", time.time() - 900)
+    monkeypatch.setitem(consumo.ULTIMA, "em", 0.0)
+    monkeypatch.setattr(consumo, "agora_mesmo", lambda: m(70))
+    itens = {x["id"]: x for x in asyncio.run(autodiagnostico.ver_peso(True))}
+    assert itens["peso"]["status"] == autodiagnostico.OK and "é completa" in itens["medidor"]["detalhe"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="só no Windows")
+def test_python_de_32_bits_diz_a_causa_e_o_caminho(monkeypatch):
+    calc = consumo.struct.calcsize
+    monkeypatch.setattr(consumo.struct, "calcsize", lambda f: 4 if f == "P" else calc(f))
+    monkeypatch.setattr(consumo, "FALHA", {"desde": 0.0, "proxima": 0.0, "espera": 0.0})
+    assert consumo.foto(False) is None and consumo.degradada()
+    causa, resolver = consumo.por_que_parcial()
+    assert "32 bits" in causa and "64 bits" in resolver and "venv" in resolver
+    aviso = {"motivo": "longo", "ep": {"pc": 970, "n": 10, "ini": T0}, "causa": {"tipo": "sem_medida", "eu": 0}}
+    assert "32 bits" in consumo.frase(aviso, T0 + 300)[0]
+
+
+def test_nao_sei_quem_e_nao_cala_o_culpado_que_aparece_depois():
+    parcial = {"pc": 97.0, "jarvis": 0.0, "partes": {}, "programas": [], "degradado": True}
+    avisos, d = rodar([parcial] * 25 + [m(97)] * 30)
+    assert [a["causa"]["tipo"] for a in avisos] == ["sem_medida", "programa"]
+    # outro pico sem medida, duas horas depois, também avisa; na mesma hora, não
+    assert not rodar([parcial] * 25, d, ini=T0 + 1800)[0]
+    assert len(rodar([parcial] * 25, d, ini=T0 + 2 * 3600)[0]) == 1
+
+
+def test_sem_conseguir_medir_nao_diz_zero(real_skills, monkeypatch):
+    from core.skills import SkillContext, registry
+
+    monkeypatch.setattr(consumo, "agora_mesmo", lambda: {"pc": 0.0, "jarvis": 0.0, "partes": {}, "programas": [], "degradado": True})
+    assert "Não consegui medir" in registry.get("peso_do_jarvis").handler(SkillContext(message="", norm="")).speech

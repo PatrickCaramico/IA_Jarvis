@@ -326,8 +326,10 @@ async def ver_peso(ativo: bool) -> list[dict]:
     aviso = []
     if consumo.degradada():
         desde = datetime.fromtimestamp(consumo.FALHA["desde"]).strftime("%d/%m às %H:%M")
-        aviso = [item("medidor", "Medidor de peso", ATENCAO, f"medição parcial desde {desde}: o Windows não está mostrando os programas ao vigia, só o total",
-                      "Reinicie o PC quando puder; enquanto isso, eu tento de novo sozinho.")]
+        causa, resolver = consumo.por_que_parcial()
+        # a medida pedida agora vem por outro caminho, completa: dizer "só o total" ao lado dela era falso
+        resto = "o vigia só vê o total; a medida desta conferência é completa" if m and not m.get("degradado") and ativo else "só o total"
+        aviso = [item("medidor", "Medidor de peso", ATENCAO, f"medição parcial desde {desde}: {causa}, {resto}", resolver)]
     if m is None:
         return [sem_uso("peso", "Peso do JARVIS", "ainda não medi"), *aviso]
     if m.get("degradado"):
