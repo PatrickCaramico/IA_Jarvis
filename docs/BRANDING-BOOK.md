@@ -809,6 +809,8 @@ Nada pessoal: a tela continua bloqueada.
 - **Memória (V9.6.3):** a privada aparece como "Memória privada" até ele pedir para ver. Apagar mostra a lista exata, em moldura vermelha.
 - **Barra superior (V9.6.3):** três zonas com um assunto cada: onde estou (menu, marca, PAINEL/HOJE), o que ele está fazendo (estado e hora) e o que
   eu posso fazer (CONTROLES, BLOQUEAR, perfil). Botão novo não entra na barra: entra no CONTROLES. O ⟳ só aparece com versão nova.
+- **Painel rápido (V9.6.3):** um só. À vista, oito botões e o som; o resto recolhido por assunto, uma seção aberta por vez.
+- **Menu do perfil (V9.6.3):** lista curta e calada, em quatro blocos (seu, aparelhos, JARVIS, sair). Só atalhos do menu; Desligar é o único em vermelho.
 - **Menu por intenção (V9.6.3):** sete grupos pelo que o senhor quer fazer, não pelo nome da tela, com busca no topo.
 - **Segurança (V9.6.3):** a marca não fala com sala vazia nem com quem está de passagem, e nunca pede para "liberar a central" por causa de um aviso.
   Travada, a tela diz só "Guardei um aviso, senhor. Mostro quando o senhor entrar." Na volta, uma frase com quantas tentativas e a hora da última.

@@ -129,7 +129,7 @@ def _motor_antigo(frase):
 
 
 def test_toda_frase_dos_atalhos_e_do_menu_existe(real_skills, monkeypatch):
-    """Nenhum botão pode cair na IA: ou é uma habilidade, ou uma função local."""
+    """Nenhum botão pode cair na IA sem querer: ou é uma habilidade, ou uma função local, ou está na lista do fim."""
     from modules import protocols, spotify, system_control
 
     async def pedir(*a, **k):
@@ -144,7 +144,8 @@ def test_toda_frase_dos_atalhos_e_do_menu_existe(real_skills, monkeypatch):
     frases = _frases()
     assert len(frases) > 30
     soltas = [f for f in frases if not registry.match(_norm(f), f) and not _motor_antigo(f)]
-    assert soltas == ["marca isso"]  # só vale com a partida em andamento, que é quando o botão aparece
+    # "marca isso" só vale com a partida em andamento, que é quando o botão aparece; as indicações são da IA de propósito
+    assert soltas == ["marca isso", "me indica um filme para hoje", "me indica uma série boa"]
 
 
 def test_lembrete_vencido_de_outro_dia_diz_a_data(dia):

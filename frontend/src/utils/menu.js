@@ -32,6 +32,8 @@ const OWN = [
   { group: "memoria", icon: "⊞", label: "Fontes de dados", sub: "O que está conectado e respondendo", run: nav("fontes"), keywords: "integracoes agenda email" },
   { group: "memoria", icon: "🧠", label: "O que eu disse que ia fazer", sub: "Planos que o senhor contou", run: send("o que eu falei que ia fazer?"), keywords: "lembrar planos" },
   { group: "casa", icon: "👥", label: "Modo Família", sub: "A casa usa sem ver o que é seu", run: send("modo família"), keywords: "visita" },
+  { group: "casa", icon: "🎬", label: "Indicação de filme", sub: "Uma sugestão para hoje", run: send("me indica um filme para hoje"), keywords: "lazer cinema assistir" },
+  { group: "casa", icon: "📺", label: "Indicação de série", sub: "Uma sugestão para maratonar", run: send("me indica uma série boa"), keywords: "lazer assistir" },
   { group: "casa", icon: "🧺", label: "Lista da casa", sub: "O que falta comprar", run: send("o que tem na lista da casa?"), keywords: "compras mercado" },
   { group: "jogo", icon: "⏺", label: "Modo Estúdio", sub: "Preparar a gravação", run: send("modo estúdio"), keywords: "gravar video canal criador" },
   { group: "jogo", icon: "✂", label: "Marcadores de hoje", sub: "Clipes marcados no jogo", run: send("quais marcadores de hoje?"), keywords: "clipes canal" },
@@ -42,6 +44,8 @@ const OWN = [
   { group: "config", icon: "⚡", label: "Controles", sub: "Modos, som e atalhos num painel só", run: { type: "controls", id: "controls" }, keywords: "centro de controle central painel rapido" },
   { group: "config", icon: "⚡", label: "Habilidades", sub: "Tudo o que eu sei fazer", run: palette("skills"), keywords: "skills o que voce faz" },
   { group: "config", icon: "🛡", label: "Segurança", sub: "Quem tentou entrar", run: palette("security"), keywords: "relatorio intruso camera" },
+  { group: "config", icon: "🎙", label: "Microfone", sub: "Escolher por onde eu ouço", run: palette("microphone"), keywords: "audio entrada dispositivo" },
+  { group: "config", icon: "▥", label: "Monitores", sub: "Mandar telas para outro monitor", run: palette("monitors"), keywords: "segunda tela janelas" },
   { group: "config", icon: "📱", label: "Parear celular", sub: "QR code", run: palette("qr"), keywords: "rede" },
   { group: "config", icon: "≡", label: "Logs", sub: "Eventos e auditoria", run: nav("logs"), keywords: "erros registros" },
   { group: "config", icon: "★", label: "Primeiros passos", sub: "Apresentação e tour", run: nav("onboarding"), keywords: "tutorial ajuda" },
@@ -83,4 +87,17 @@ export function searchMenu(items, query) {
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)
     .map((x) => x.i);
+}
+
+/** V9.6.3: menu do perfil (o avatar). Só atalhos do menu acima: o que é do senhor, os aparelhos dele e o JARVIS. */
+export const PERFIL = [
+  { title: "SEU", keys: ["nav:memoria", "nav:fontes", "palette:security", "send:modo família"] },
+  { title: "APARELHOS", keys: ["palette:microphone", "palette:monitors", "palette:qr"] },
+  { title: "JARVIS", keys: ["nav:configuracoes", "control:update", "control:diagnostic", "control:notes"] },
+  { title: "SAIR", keys: ["control:lock", "control:power"] },
+];
+
+export function profileMenu({ hide = [] } = {}) {
+  const porChave = Object.fromEntries(menuItems({ hide }).map((i) => [i.key, i]));
+  return PERFIL.map((s) => ({ ...s, items: s.keys.map((k) => porChave[k]).filter(Boolean) })).filter((s) => s.items.length);
 }
