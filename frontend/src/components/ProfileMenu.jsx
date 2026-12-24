@@ -1,74 +1,65 @@
-import { useState } from "react";
-import ProfileModal from "./ProfileModal.jsx";
+// V9.6.3: menu do perfil. Antes o avatar abria uma janela grande com três abas que repetia o CONTROLES e falava a cada clique;
+// agora é uma lista curta, calada, com os mesmos itens do menu principal (utils/menu.js: PERFIL).
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BACKEND_ON_THIS_PC } from "../utils/api.js";
+import { profileMenu } from "../utils/menu.js";
+import { APP_VERSION } from "../utils/version.js";
+import PowerOffButton from "./PowerOffButton.jsx";
 
-export default function ProfileMenu({
-  photoUrl,
-  name,
-  activeWidgets,
-  onWidgetsChange,
-  onOpenSettings,
-  onOpenQr,
-  onOpenWidgets,
-  onOpenMonitors,
-  onOpenMicrophone,
-  api,
-}) {
-  const [modalOpen, setModalOpen] = useState(false);
+function Foto({ photoUrl, name }) {
+  const [falhou, setFalhou] = useState(false);
+  useEffect(() => setFalhou(false), [photoUrl]);
+  return (
+    <span className="grid place-items-center overflow-hidden rounded-full border border-cyan-400/80 bg-cyan-950 font-['Orbitron'] text-xs text-cyan-200"
+      style={{ width: 36, height: 36, flex: "none", padding: 1 }}>
+      {photoUrl && !falhou
+        ? <img src={photoUrl} alt="" className="h-full w-full rounded-full object-cover" onError={() => setFalhou(true)} />
+        : (name || "P")[0].toUpperCase()}
+    </span>
+  );
+}
 
-  const handleClick = () => {
-    if (api) {
-      api("/api/speak", {
-        method: "POST",
-        body: JSON.stringify({ text: `Abrindo perfil do operador ${name || "Patrick"}.` }),
-      }).catch(() => {});
-    }
-    setModalOpen(true);
-  };
+export default function ProfileMenu({ photoUrl, name, onRun }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef(null);
+  const sections = useMemo(() => profileMenu({ hide: BACKEND_ON_THIS_PC ? [] : ["power"] }), []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const fora = (e) => { if (!wrap.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("pointerdown", fora);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", fora); window.removeEventListener("keydown", esc); };
+  }, [open]);
 
   return (
-    <>
-      {/* Botão do Avatar no Topo */}
-      <button
-        type="button"
-        onClick={handleClick}
-        title={name || "Perfil do Usuário"}
-        className="flex-shrink-0 flex items-center justify-center overflow-hidden rounded-full border border-cyan-400/80 bg-black/60 shadow-[0_0_12px_rgba(31,194,245,0.4)] transition hover:scale-105 hover:border-cyan-200 focus:outline-none"
-        style={{ width: "36px", height: "36px", minWidth: "36px", minHeight: "36px", padding: "1px", flexShrink: 0 }}
-      >
-        <img
-          src={photoUrl}
-          alt={name || "Perfil"}
-          className="rounded-full object-cover aspect-square"
-          style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "9999px", display: "block" }}
-          onError={(e) => {
-            e.target.style.display = "none";
-            if (e.target.nextSibling) e.target.nextSibling.style.display = "flex";
-          }}
-        />
-        <span
-          className="hidden h-full w-full items-center justify-center rounded-full bg-cyan-950 font-['Orbitron'] text-xs text-cyan-200"
-          style={{ display: "none" }}
-        >
-          {(name || "P")[0].toUpperCase()}
-        </span>
+    <div className="pf-wrap" ref={wrap}>
+      <button type="button" className="rounded-full transition hover:scale-105" onClick={() => setOpen((v) => !v)} title={name || "Perfil"}
+        aria-label="Menu do perfil" aria-haspopup="menu" aria-expanded={open}>
+        <Foto photoUrl={photoUrl} name={name} />
       </button>
-
-      {/* Pop-up / Modal Central quando clica no avatar */}
-      {modalOpen && (
-        <ProfileModal
-          photoUrl={photoUrl}
-          name={name}
-          activeWidgets={activeWidgets}
-          onWidgetsChange={onWidgetsChange}
-          onOpenSettings={onOpenSettings}
-          onOpenQr={onOpenQr}
-          onOpenWidgets={onOpenWidgets}
-          onOpenMonitors={onOpenMonitors}
-          onOpenMicrophone={onOpenMicrophone}
-          onClose={() => setModalOpen(false)}
-          api={api}
-        />
+      {open && (
+        <div className="hl-controls-panel pf-menu rounded-2xl border" role="menu" aria-label="Menu do perfil">
+          <div className="pf-head"><Foto photoUrl={photoUrl} name={name} /><div><b>{name || "Senhor"}</b><small>JARVIS {APP_VERSION}</small></div></div>
+          {sections.map((s) => (
+            <div key={s.title}>
+              <div className="qp-title">{s.title}</div>
+              {s.items.map((i) => (i.key === "control:power" ? ( /* para tudo: os mesmos 2 cliques de sempre */
+                <PowerOffButton key={i.key} render={({ label, title, onClick }) => (
+                  <button type="button" role="menuitem" className="pf-item is-red" onClick={onClick} title={title}>
+                    <span aria-hidden="true">⏻</span>{label === "⏻ DESLIGAR" ? "Desligar o JARVIS" : label.replace(/^⏻ /, "")}
+                  </button>
+                )} />
+              ) : (
+                <button key={i.key} type="button" role="menuitem" className="pf-item" title={i.sub} onClick={() => { setOpen(false); onRun(i); }}>
+                  <span aria-hidden="true">{i.icon}</span>{i.label}
+                </button>
+              )))}
+            </div>
+          ))}
+        </div>
       )}
-    </>
+    </div>
   );
 }

@@ -422,6 +422,10 @@ cifrada que só abre neste PC, no seu usuário do Windows.
 - **▦ PAINEL**, no topo, abre o painel completo de antes; **◷ HOJE** volta. A conversa abre na aba da direita ou em "Escrever".
 - **Barra do topo em três zonas:** à esquerda, o menu e PAINEL/HOJE; no meio, o estado e a hora; à direita, CONTROLES, BLOQUEAR e o perfil. ÁUDIO, VOZ,
   SPOTIFY, FUNDO e ATUALIZAR foram para o **⚡ CONTROLES** (e estão na busca do menu). O ⟳ ATUALIZAR só aparece no topo quando há versão nova.
+- **⚡ CONTROLES é o painel rápido:** oito botões do dia a dia, o som (com a barra de volume do PC) e, em "Mais", o resto recolhido por assunto.
+  "Buscar qualquer função" abre o menu.
+- **Perfil (o avatar):** um menu curto com Memória, Fontes de dados, Segurança, Modo Família, Microfone, Monitores, Parear celular, Configurações,
+  Atualizar, Diagnóstico, Notas da versão, Bloquear e Desligar. Indicação de filme e de série foram para o menu, em Casa e família.
 - **☰ Menu:** sete grupos (Hoje, Pendências, Memória, Casa e família, Jogo e canal, Mundo, Configurações) e uma busca. Tudo o que havia no menu
   antigo, no CONTROLES e no Ctrl+K está nele. O CONTROLES e o Ctrl+K continuam.
 - **Privacidade:** quem filtra é o PC. Em visita só sai o clima; no Modo Família, o clima e a lista da casa.

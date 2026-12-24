@@ -18,7 +18,7 @@ import RemindersStrip from "./RemindersStrip.jsx";
 import { OrbTelemetry, StateHint } from "./HudCenter.jsx";
 import { micCaption, stateView } from "../utils/hudCenter.js";
 import HojeStage, { EstadoPill } from "./HojeStage.jsx"; // V9.6.3: tela Hoje
-import { CONTROL_ITEMS, CONTROL_SECTIONS, controlKey } from "../utils/controls.js";
+import { CONTROL_ITEMS, controlKey, quickPanel } from "../utils/controls.js";
 import { wasStreamed } from "../utils/streamState.js";
 import { copyText } from "../utils/copyText.js";
 import { canDrag } from "../utils/touchDrag.js";
@@ -611,6 +611,32 @@ const CONTROL_TONES = {
   on: "text-white border-cyan-300 bg-cyan-500/25 shadow-[0_0_10px_rgba(79,220,255,0.35)]",
 };
 
+const PAINEL = quickPanel();
+
+// V9.6.3: volume do PC numa barra (antes só VOL − e VOL +, de um em um, com a resposta falada a cada toque)
+function PcVolume({ api }) {
+  const [vol, setVol] = useState(null);
+  const timer = useRef(0);
+  useEffect(() => {
+    let vivo = true;
+    api?.("/api/system").then((d) => vivo && Number.isFinite(d?.volume) && d.volume >= 0 && setVol(d.volume)).catch(() => {});
+    return () => { vivo = false; clearTimeout(timer.current); };
+  }, [api]);
+  const mudar = (v) => {
+    const antes = vol;
+    setVol(v);
+    clearTimeout(timer.current); // arrastando: manda só quando parar um instante
+    timer.current = setTimeout(() => api("/api/system/volume", { method: "PATCH", body: JSON.stringify({ level: v }) }).catch(() => setVol(antes)), 200);
+  };
+  return (
+    <label className="qp-vol">
+      <span>PC</span>
+      <input type="range" min="0" max="100" step="2" value={vol ?? 50} disabled={vol == null} onChange={(e) => mudar(Number(e.target.value))} aria-label="Volume do PC" />
+      <b>{vol == null ? "…" : `${vol}%`}</b>
+    </label>
+  );
+}
+
 function HudControlsMenu({
   zenMode,
   onToggleZen,
@@ -627,10 +653,12 @@ function HudControlsMenu({
   onToggleAudio,
   onOpenSpotify,
   onUpdate = null,
+  onOpenMenu = null,
 }) {
   const [open, setOpen] = useState(false);
   const [silent, setSilent] = useState(null);
   const [flash, setFlash] = useState("");
+  const [more, setMore] = useState(""); // V9.6.3: a seção aberta em "Mais"
   const menuRef = useRef(null);
 
   useEffect(() => {
@@ -846,6 +874,47 @@ function HudControlsMenu({
     return { label: item.label, sub: item.sub, on: false };
   };
 
+  const renderItem = (item) => {
+      if (item.id === "power") {
+        return (
+          <PowerOffButton key={item.label} render={({ label, title, onClick, state }) => (
+            <button type="button" role="menuitem" onClick={onClick} title={title}
+              className={`flex min-w-0 items-center gap-2 rounded-xl border bg-black/20 px-2 py-1.5 text-left transition cursor-pointer active:scale-[0.97] ${
+                state === "idle" ? CONTROL_TONES.red : CONTROL_TONES.armed}`}>
+              <span className="text-[15px] leading-none shrink-0" aria-hidden="true">⏻</span>
+              <span className="min-w-0">
+                <strong className="block truncate font-['Orbitron'] text-[10px] tracking-wide">{label.replace(/^⏻ /, "")}</strong>
+                <small className="block truncate text-[9px] opacity-60">{item.sub}</small>
+              </span>
+            </button>
+          )} />
+        );
+      }
+      const d = describe(item);
+      const toggle = item.id === "silent" || item.id === "zen" || item.id === "fan" || item.id === "modofa" || item.id === "gamer" || item.id === "audio";
+      return (
+        <button
+          key={item.label}
+          type="button"
+          role="menuitem"
+          onClick={() => run(item)}
+          aria-pressed={toggle ? d.on : undefined}
+          className={`flex min-w-0 items-center gap-2 rounded-xl border bg-black/20 px-2 py-1.5 text-left transition cursor-pointer active:scale-[0.97] ${item.wide ? "col-span-2" : ""} ${
+            d.on ? CONTROL_TONES.on : CONTROL_TONES[item.tone || "cyan"]
+          }`}
+        >
+          <span className="text-[15px] leading-none shrink-0" aria-hidden="true">{item.icon}</span>
+          <span className="min-w-0">
+            <strong className="block truncate font-['Orbitron'] text-[10px] tracking-wide">{d.label}</strong>
+            {d.sub && <small className="block truncate text-[9px] opacity-60">{d.sub}</small>}
+          </span>
+        </button>
+      );
+  };
+  const visivel = (item) => (item.id !== "settings" || onOpenSettings) && (item.id !== "update" || onUpdate)
+    && (item.id !== "cast" || canCast()) && (item.id !== "power" || BACKEND_ON_THIS_PC);
+  const grade = (items, cols) => <div className={`grid gap-1.5 ${cols === 3 ? "grid-cols-3" : "grid-cols-2"}`}>{items.filter(visivel).map(renderItem)}</div>;
+
   return (
     <div
       ref={menuRef}
@@ -878,11 +947,11 @@ function HudControlsMenu({
               : "border-cyan-400/50 bg-[#030e1c]/95 shadow-[0_0_25px_rgba(31,194,245,0.25)]"
           }`}
           role="menu"
-          aria-label="Painel de controle rápido"
+          aria-label="Painel rápido"
         >
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-cyan-500/20">
             <span className="text-[10px] font-['Orbitron'] tracking-[0.16em] text-cyan-300/80 font-bold">
-              PAINEL DE CONTROLE RÁPIDO
+              PAINEL RÁPIDO
             </span>
             <button
               type="button"
@@ -900,57 +969,22 @@ function HudControlsMenu({
             </div>
           )}
 
-          {CONTROL_SECTIONS.map((section) => (
-            <div key={section.title} className="mb-2.5 last:mb-0">
-              <div className="text-[9px] font-['Orbitron'] tracking-[0.14em] text-cyan-400/60 px-1 mb-1.5 font-semibold">
-                {section.title}
-              </div>
-              <div className={`grid gap-1.5 ${section.cols === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
-                {section.items
-                  .filter((item) => item.id !== "settings" || onOpenSettings)
-                  .filter((item) => item.id !== "update" || onUpdate)
-                  .filter((item) => item.id !== "cast" || canCast())
-                  .filter((item) => item.id !== "power" || BACKEND_ON_THIS_PC)
-                  .map((item) => {
-                    if (item.id === "power") {
-                      return (
-                        <PowerOffButton key={item.label} render={({ label, title, onClick, state }) => (
-                          <button type="button" role="menuitem" onClick={onClick} title={title}
-                            className={`flex min-w-0 items-center gap-2 rounded-xl border bg-black/20 px-2 py-1.5 text-left transition cursor-pointer active:scale-[0.97] ${
-                              state === "idle" ? CONTROL_TONES.red : CONTROL_TONES.armed}`}>
-                            <span className="text-[15px] leading-none shrink-0" aria-hidden="true">⏻</span>
-                            <span className="min-w-0">
-                              <strong className="block truncate font-['Orbitron'] text-[10px] tracking-wide">{label.replace(/^⏻ /, "")}</strong>
-                              <small className="block truncate text-[9px] opacity-60">{item.sub}</small>
-                            </span>
-                          </button>
-                        )} />
-                      );
-                    }
-                    const d = describe(item);
-                    const toggle = item.id === "silent" || item.id === "zen" || item.id === "fan" || item.id === "modofa" || item.id === "gamer" || item.id === "audio";
-                    return (
-                      <button
-                        key={item.label}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => run(item)}
-                        aria-pressed={toggle ? d.on : undefined}
-                        className={`flex min-w-0 items-center gap-2 rounded-xl border bg-black/20 px-2 py-1.5 text-left transition cursor-pointer active:scale-[0.97] ${item.wide ? "col-span-2" : ""} ${
-                          d.on ? CONTROL_TONES.on : CONTROL_TONES[item.tone || "cyan"]
-                        }`}
-                      >
-                        <span className="text-[15px] leading-none shrink-0" aria-hidden="true">{item.icon}</span>
-                        <span className="min-w-0">
-                          <strong className="block truncate font-['Orbitron'] text-[10px] tracking-wide">{d.label}</strong>
-                          {d.sub && <small className="block truncate text-[9px] opacity-60">{d.sub}</small>}
-                        </span>
-                      </button>
-                    );
-                  })}
-              </div>
+          {grade(PAINEL.quick)}
+          <div className="qp-title">{PAINEL.sound.title}</div>
+          <PcVolume api={api} />
+          {grade(PAINEL.sound.items, 3)}
+          <div className="qp-title">MAIS</div>
+          {PAINEL.more.map((section) => (
+            <div key={section.title} className="qp-more">
+              <button type="button" className="qp-group" aria-expanded={more === section.title} onClick={() => setMore(more === section.title ? "" : section.title)}>
+                <b>{section.title}</b><i aria-hidden="true">{more === section.title ? "▾" : "▸"}</i>
+              </button>
+              {more === section.title && grade(section.items, section.cols)}
             </div>
           ))}
+          {onOpenMenu && (
+            <button type="button" className="qp-all" onClick={() => { setOpen(false); onOpenMenu(); }}>⌕ Buscar qualquer função</button>
+          )}
         </div>
       )}
     </div>
@@ -1150,7 +1184,7 @@ export default function HudLayout({
   };
   // V9.6.3: o do topo e o do rodapé do celular são o mesmo painel (o do celular não sabia do Modo Fã nem do Modo Gamer)
   const controles = { zenMode, onToggleZen, onOpenWidgets, onOpenSettings, onCommand, fanModeEnabled, api, gamerOn, audioOn: audioVisible,
-    modoFaOn: Boolean(modoFa?.ativo) && !modoFa?.assistido, onLock: onExit, onToggleAudio, onOpenSpotify,
+    modoFaOn: Boolean(modoFa?.ativo) && !modoFa?.assistido, onLock: onExit, onToggleAudio, onOpenSpotify, onOpenMenu: onOpenSideNav,
     onUpdate: onCheckUpdate || onUpdate ? atualizar : null };
   const hoje = view === "hoje" && !zenMode && !briefing && !marketStage; // V9.6.3
   const waiting = busy && !listening && log.length > 0 && log[log.length - 1].role === "user";

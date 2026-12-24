@@ -1498,3 +1498,26 @@ body:has(.dk-root:not(.is-embedded)) .hl-root { display: none !important; }
 .hv-volume input[type="range"] { width: 100%; accent-color: #fbbf24; cursor: pointer; }
 .hv-volume b { font-variant-numeric: tabular-nums; text-align: right; }
 .hv-volnote { color: #fecaca; font-size: 0.78rem; }
+
+/* ---------- V9.6.3: painel rápido e menu do perfil ---------- */
+.qp-title { margin: 10px 4px 6px; font: 600 9px "Orbitron", sans-serif; letter-spacing: 0.14em; color: rgba(79, 220, 255, 0.7); }
+.qp-vol { display: flex; align-items: center; gap: 10px; margin: 0 4px 8px; font-size: 0.75rem; color: #c9f6ff; }
+.qp-vol input { flex: 1; min-width: 0; accent-color: #4fdcff; }
+.qp-vol b { min-width: 38px; text-align: right; font: 600 0.75rem "JetBrains Mono", Consolas, monospace; }
+.qp-more { margin-bottom: 4px; }
+.qp-group, .qp-all { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid transparent; background: transparent; color: #c9f6ff; cursor: pointer; }
+.qp-group b { font: 600 10px "Orbitron", sans-serif; letter-spacing: 0.1em; }
+.qp-group i { font-style: normal; color: var(--hl-cy); }
+.qp-group:hover, .qp-group[aria-expanded="true"] { background: rgba(31, 194, 245, 0.12); }
+.qp-group[aria-expanded="true"] { margin-bottom: 6px; }
+.qp-all { justify-content: center; margin-top: 8px; border-color: rgba(79, 220, 255, 0.35); font-size: 0.85rem; }
+.qp-all:hover { background: rgba(31, 194, 245, 0.18); }
+.pf-wrap { position: relative; }
+.pf-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 45; width: 290px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 96px); overflow-y: auto; padding: 10px; }
+.pf-head { display: flex; align-items: center; gap: 10px; padding: 4px 6px 10px; border-bottom: 1px solid var(--hl-line); }
+.pf-head b { display: block; color: #fff; font: 600 0.95rem "Orbitron", sans-serif; letter-spacing: 0.06em; }
+.pf-head small { color: rgba(201, 246, 255, 0.65); font-size: 0.78rem; }
+.pf-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px; border: 0; background: transparent; color: #e6fbff; text-align: left; font-size: 0.9rem; cursor: pointer; }
+.pf-item:hover, .pf-item:focus-visible { background: rgba(31, 194, 245, 0.16); }
+.pf-item span { width: 20px; text-align: center; }
+.pf-item.is-red { color: #fecaca; }

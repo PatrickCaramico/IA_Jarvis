@@ -86,3 +86,18 @@ export const CONTROL_SECTIONS = [
 /** O que identifica um botão do CONTROLES: o id da ação ou a frase que ele manda. */
 export const controlKey = (item) => item.id || item.cmd;
 export const CONTROL_ITEMS = CONTROL_SECTIONS.flatMap((s) => s.items);
+
+// V9.6.3: PAINEL RÁPIDO: o que se usa toda hora fica à vista; o resto, recolhido por assunto (eram 46 botões numa rolagem só).
+const RAPIDO = ["silent", "zen", "gamer", "modo trabalho", "reminder", "timer de 5 minutos", "bebi um copo de água", "resumo"];
+const SOM = "MÚSICA & SOM";
+
+/** { quick, sound, more }: cada botão aparece uma vez só. */
+export function quickPanel() {
+  const quick = RAPIDO.map((k) => CONTROL_ITEMS.find((i) => controlKey(i) === k)).filter(Boolean).map((i) => ({ ...i, wide: false }));
+  return {
+    quick,
+    sound: CONTROL_SECTIONS.find((s) => s.title === SOM),
+    more: CONTROL_SECTIONS.filter((s) => s.title !== SOM)
+      .map((s) => ({ ...s, items: s.items.filter((i) => !RAPIDO.includes(controlKey(i))) })).filter((s) => s.items.length),
+  };
+}

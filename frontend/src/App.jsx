@@ -814,14 +814,6 @@ export default function App() {
     }).catch(() => {});
   }, [activeWidgets, fanTeam]);
 
-  const handleWidgetsChange = useCallback((widgets) => {
-    setActiveWidgets(widgets);
-    api("/api/prefs", {
-      method: "PATCH",
-      body: JSON.stringify({ widgets }),
-    }).catch(() => {});
-  }, []);
-
   // V9.4: o Modo Torcedor NÃO abre mais as janelas flutuantes de notícias e placar sozinho. Antes elas subiam a
   // cada abertura da central (no dia de jogo o modo liga sozinho), por cima do briefing e da coluna esquerda, que
   // já mostra PARTIDA e NOTÍCIAS. Continuam disponíveis na Central de Widgets; ao desligar o modo, elas fecham.
@@ -2745,11 +2737,84 @@ export default function App() {
       logs: () => setShowLogReport(true),
       security: () => setSecurity({ initial: null, at: Date.now() }),
       qr: () => setShowNetworkQr(true),
+      microphone: () => setShowMicrophoneSelect(true),
+      monitors: () => setShowMonitorPanel(true),
       zen: () => setZenMode((z) => !z),
       mic: () => toggleMic(),
       lock: () => returnToWaiting(),
     }[id] || (() => {}))();
   }, [toggleMic, returnToWaiting]);
+
+  // V9.6.3: executa um item do menu por intenção (utils/menu.js); usado pelo menu lateral e pelo menu do perfil
+  const runMenu = (item) => {
+    // V9.6.3: menu por intenção (utils/menu.js)
+    const { type, id, text } = item.run;
+    if (type !== "nav") {
+      setShowSideNav(false);
+      setScreensTab(null); // V9.6.3: a resposta ou o botão agiam por trás da tela que continuava aberta
+      if (type === "send") send(text);
+      else if (type === "view") { window.dispatchEvent(new CustomEvent("jarvis-view", { detail: id })); }
+      else if (id === "controls") window.dispatchEvent(new CustomEvent("jarvis-open-controls"));
+      else if (type === "control") window.dispatchEvent(new CustomEvent("jarvis-control", { detail: id }));
+      else if (id === "godseye") openGodsEye();
+      else runPaletteAction(id);
+      return;
+    }
+    const section = id;
+    setActiveSection(section);
+    const narrations = {
+      chat: "Canal principal de comando ativado.",
+      hud: "Projetando interface de widgets e telemetria.",
+      water: "Acessando controle de hidratação.",
+      briefing: "Carregando briefing diário e notícias.",
+      memoria: "Abrindo a memória.",
+      fontes: "Abrindo fontes de dados e conexões.",
+      financeiro: "Acessando painel do mercado financeiro.",
+      monitoramento: "Telemetria de sensores e diagnóstico.",
+      logs: "Abrindo registros de eventos e auditoria.",
+      configuracoes: "Acessando configurações do sistema.",
+      onboarding: "Abrindo os primeiros passos.",
+    };
+    if (narrations[section]) {
+      api("/api/speak", { method: "POST", body: JSON.stringify({ text: narrations[section] }) }).catch(() => {});
+    }
+
+    if (section === "chat") {
+      setShowSideNav(false);
+      setScreensTab(null);
+      window.dispatchEvent(new CustomEvent("jarvis-open-chat"));
+    } else if (section === "hud") {
+      setShowSideNav(false);
+      setShowWidgetWorkspace(true);
+    } else if (section === "water") {
+      setShowSideNav(false);
+      send("índice de água");
+    } else if (section === "briefing") {
+      setShowSideNav(false);
+      setScreensTab("briefing");
+    } else if (section === "fontes") {
+      setShowSideNav(false);
+      setScreensTab("datasources");
+    } else if (section === "memoria") {
+      setShowSideNav(false);
+      setScreensTab("memory");
+    } else if (section === "financeiro") {
+      setShowSideNav(false);
+      setScreensTab("finance");
+    } else if (section === "monitoramento") {
+      setShowSideNav(false);
+      setScreensTab("system");
+    } else if (section === "logs") {
+      setShowSideNav(false);
+      setShowLogReport(true);
+    } else if (section === "configuracoes") {
+      setShowSideNav(false);
+      setShowSettings(true);
+    } else if (section === "onboarding") {
+      setShowSideNav(false);
+      setShowOnboarding(true);
+    }
+  };
 
   useEffect(() => {
     const onKey = (e) => {
@@ -4171,75 +4236,7 @@ export default function App() {
       {showSideNav && (
         <SideNav
           activeSection={activeSection}
-          onRun={(item) => {
-            // V9.6.3: menu por intenção (utils/menu.js)
-            const { type, id, text } = item.run;
-            if (type !== "nav") {
-              setShowSideNav(false);
-              setScreensTab(null); // V9.6.3: a resposta ou o botão agiam por trás da tela que continuava aberta
-              if (type === "send") send(text);
-              else if (type === "view") { window.dispatchEvent(new CustomEvent("jarvis-view", { detail: id })); }
-              else if (id === "controls") window.dispatchEvent(new CustomEvent("jarvis-open-controls"));
-              else if (type === "control") window.dispatchEvent(new CustomEvent("jarvis-control", { detail: id }));
-              else if (id === "godseye") openGodsEye();
-              else runPaletteAction(id);
-              return;
-            }
-            const section = id;
-            setActiveSection(section);
-            const narrations = {
-              chat: "Canal principal de comando ativado.",
-              hud: "Projetando interface de widgets e telemetria.",
-              water: "Acessando controle de hidratação.",
-              briefing: "Carregando briefing diário e notícias.",
-              memoria: "Abrindo a memória.",
-              fontes: "Abrindo fontes de dados e conexões.",
-              financeiro: "Acessando painel do mercado financeiro.",
-              monitoramento: "Telemetria de sensores e diagnóstico.",
-              logs: "Abrindo registros de eventos e auditoria.",
-              configuracoes: "Acessando configurações do sistema.",
-              onboarding: "Iniciando apresentação do Stark OS.",
-            };
-            if (narrations[section]) {
-              api("/api/speak", { method: "POST", body: JSON.stringify({ text: narrations[section] }) }).catch(() => {});
-            }
-
-            if (section === "chat") {
-              setShowSideNav(false);
-              setScreensTab(null);
-              window.dispatchEvent(new CustomEvent("jarvis-open-chat"));
-            } else if (section === "hud") {
-              setShowSideNav(false);
-              setShowWidgetWorkspace(true);
-            } else if (section === "water") {
-              setShowSideNav(false);
-              send("índice de água");
-            } else if (section === "briefing") {
-              setShowSideNav(false);
-              setScreensTab("briefing");
-            } else if (section === "fontes") {
-              setShowSideNav(false);
-              setScreensTab("datasources");
-            } else if (section === "memoria") {
-              setShowSideNav(false);
-              setScreensTab("memory");
-            } else if (section === "financeiro") {
-              setShowSideNav(false);
-              setScreensTab("finance");
-            } else if (section === "monitoramento") {
-              setShowSideNav(false);
-              setScreensTab("system");
-            } else if (section === "logs") {
-              setShowSideNav(false);
-              setShowLogReport(true);
-            } else if (section === "configuracoes") {
-              setShowSideNav(false);
-              setShowSettings(true);
-            } else if (section === "onboarding") {
-              setShowSideNav(false);
-              setShowOnboarding(true);
-            }
-          }}
+          onRun={runMenu}
           onClose={() => setShowSideNav(false)}
         />
       )}
@@ -4336,13 +4333,7 @@ export default function App() {
           <ProfileMenu
             photoUrl={photoUrl}
             name={name}
-            activeWidgets={activeWidgets}
-            onWidgetsChange={handleWidgetsChange}
-            onOpenSettings={() => setShowSettings(true)}
-            onOpenQr={() => setShowNetworkQr(true)}
-            onOpenWidgets={() => setShowWidgetWorkspace(true)}
-            onOpenMonitors={() => setShowMonitorPanel(true)}
-            onOpenMicrophone={() => setShowMicrophoneSelect(true)}
+            onRun={runMenu}
             api={api}
           />
         )}
