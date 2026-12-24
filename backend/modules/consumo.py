@@ -54,6 +54,8 @@ FECHA_S = 60              # tanto tempo abaixo disso encerra o episódio
 PICO_MIN_S = 45           # mais curto que isso nem entra no histórico
 BURACO_S = 300            # sem leitura por tanto tempo (suspenso, desligado): outro episódio
 MESMA_CAUSA_S = 6 * 3600  # o mesmo culpado não rende outro aviso antes disso
+SEM_MEDIDA_S = 3600     # "não sei quem é" não vale como culpado: não cala seis horas de picos, só não repete na mesma hora
+CAUSA_VOLTA = 4         # leituras completas para trocar "não sei" pelo nome
 PADRAO_VEZES, PADRAO_S = 3, 24 * 3600
 MAX_EPISODIOS, DIAS_MEDIAS = 60, 30
 GRAVA_CADA = 20           # leituras entre uma gravação das médias e outra (5 min)
@@ -181,22 +183,30 @@ def _threads() -> dict[int, float]:
             k.CloseHandle(atual)
 
 
-def _marco() -> dict[int, float]:
-    """As threads vivas que não são do Python (as do OpenCV ficam vivas entre um trabalho e outro)."""
+def _marco() -> Optional[tuple[dict[int, float], set[int]]]:
+    """(segundos das threads vivas que não são do Python, números das que são). As do OpenCV ficam vivas entre um trabalho e outro.
+
+    None = não deu para ler, que é diferente de "nenhuma" ({}). A lista do Python é lida antes e depois: uma thread que nasce ou
+    termina bem nesta hora ainda é (ou já era) dele."""
     try:
+        do_python = {t.native_id for t in threading.enumerate()}
         todas = _threads()
+        do_python |= {t.native_id for t in threading.enumerate()}
     except Exception:  # noqa: BLE001 - sem elas, a câmera conta só a própria thread
         log.debug("Consumo: sem a lista de threads", exc_info=True)
-        return {}
-    do_python = {t.native_id for t in threading.enumerate()}
-    return {n: v for n, v in todas.items() if n not in do_python}
+        return None
+    return {n: v for n, v in todas.items() if n not in do_python}, {n for n in do_python if n}
 
 
-def _fora_do_python(antes: dict[int, float], depois: dict[int, float]) -> float:
+def _fora_do_python(antes: Optional[tuple], depois: Optional[tuple]) -> float:
     """O que elas gastaram entre os dois marcos. Soma quem está vivo, e não "o programa menos o Python": assim, uma thread curta
-    que nasce e morre no meio não cai na câmera (fica em "telas"). Limite: outra biblioteca com threads próprias trabalhando
-    exatamente enquanto a câmera trabalha ainda entra na conta dela."""
-    return sum(max(0.0, v - antes.get(n, 0.0)) for n, v in depois.items())
+    que nasce e morre no meio não cai na câmera (fica em "telas"). A que era do Python no primeiro marco também não entra: ao
+    terminar, ela sai da lista dele um instante antes de o Windows encerrá-la.
+    Faltando um dos marcos é 0: sem o começo, a vida inteira de cada thread (horas de câmera) cairia neste trabalho.
+    Limite: outra biblioteca com threads próprias trabalhando exatamente enquanto a câmera trabalha ainda entra na conta dela."""
+    if antes is None or depois is None:
+        return 0.0
+    return sum(max(0.0, v - antes[0].get(n, 0.0)) for n, v in depois[0].items() if n not in antes[1])
 
 
 _nativo: dict[str, Any] = {"ativos": 0, "marco": None}
@@ -206,7 +216,8 @@ def conta(parte: str) -> Callable:
     """Para trabalho que abre threads próprias (OpenCV): vale a thread dele mais as que não são do Python.
 
     Antes valia o programa inteiro enquanto ele rodava: uma sincronização no mesmo instante contava duas vezes, nela e na câmera.
-    O marco é um só para todos, então dois trabalhos destes ao mesmo tempo também não contam o mesmo trecho duas vezes."""
+    O marco é um só para todos, então dois trabalhos destes ao mesmo tempo também não contam o mesmo trecho duas vezes. Limite:
+    com duas partes diferentes ao mesmo tempo, as threads nativas de cada trecho vão para quem terminou primeiro (hoje só a câmera usa)."""
     def deco(fn: Callable) -> Callable:
         @functools.wraps(fn)
         def dentro(*args: Any, **kw: Any) -> Any:
@@ -224,8 +235,9 @@ def conta(parte: str) -> Callable:
                 with _lock:
                     _nativo["ativos"] -= 1
                     agora = _marco()
-                    creditar(parte, _fora_do_python(_nativo["marco"], agora))
-                    _nativo["marco"] = agora
+                    if agora is not None:  # falhou agora: o marco antigo fica, e quem terminar depois conta este trecho
+                        creditar(parte, _fora_do_python(_nativo["marco"], agora))
+                        _nativo["marco"] = agora
         return dentro
     return deco
 
@@ -264,11 +276,24 @@ def _ler_buffer(raw: bytes, base: int) -> dict[int, dict[str, Any]]:
 
 
 TENTA_S, TENTA_MAX_S = 60, 3600
-FALHA: dict[str, float] = {"desde": 0.0, "proxima": 0.0, "espera": 0.0}  # a leitura direta do Windows parou de funcionar
+FALHA: dict[str, Any] = {"desde": 0.0, "proxima": 0.0, "espera": 0.0}  # a leitura direta do Windows parou de funcionar
 
 
 def degradada() -> bool:
     return FALHA["desde"] > 0
+
+
+def python_32() -> bool:
+    """A leitura direta é a do Windows de 64 bits. Com um Python de 32 ela nunca volta sozinha."""
+    return os.name == "nt" and struct.calcsize("P") != 8
+
+
+def por_que_parcial() -> tuple[str, str]:
+    """(causa de verdade, o que o senhor pode fazer) da medição parcial."""
+    if python_32():
+        return ("o Python deste JARVIS é de 32 bits e não lê a lista de programas do Windows de 64",
+                "Instale o Python 3.12 de 64 bits, apague a pasta backend\\venv e abra o Iniciar-JARVIS: ele monta tudo de novo.")
+    return "o Windows não está mostrando os programas ao vigia", "Reinicie o PC quando puder; enquanto isso, eu tento de novo sozinho."
 
 
 def _falhou() -> None:
@@ -277,7 +302,8 @@ def _falhou() -> None:
     FALHA["espera"] = min(TENTA_MAX_S, FALHA["espera"] * 2 or TENTA_S)
     FALHA["proxima"] = time.monotonic() + FALHA["espera"]
     if novo:  # uma vez só: antes, isto ia para o log a cada 15 s
-        log.warning("Consumo: a leitura direta do Windows falhou; meço só o total do PC e tento de novo cada vez mais devagar", exc_info=True)
+        log.warning("Consumo: a leitura direta do Windows falhou (%s); o vigia mede só o total do PC e tento de novo cada vez mais devagar. "
+                    "Quem perguntar ainda recebe a medida completa, mais lenta", por_que_parcial()[0], exc_info=True)
 
 
 def foto(caro: bool = True) -> Optional[dict[int, dict[str, Any]]]:
@@ -290,7 +316,7 @@ def foto(caro: bool = True) -> Optional[dict[int, dict[str, Any]]]:
             return None
     elif os.name == "nt":
         try:
-            if struct.calcsize("P") != 8:
+            if python_32():
                 raise OSError("Python de 32 bits")
             ntdll = ctypes.WinDLL("ntdll")
             for _ in range(6):
@@ -425,18 +451,35 @@ def ratear(total: float, gastos: dict[str, float]) -> dict[str, float]:
     return {**out, "telas": max(0.0, total - sum(out.values()))} if total or out else {}
 
 
+DEVE_S = 5 * 60
+
+
 class Medidor:
     """Duas fotos e a diferença. Tudo em % do PC inteiro (100 = todos os núcleos)."""
 
     def __init__(self, caro: bool = False) -> None:
         self.antes: Optional[tuple] = None
         self.caro = caro
+        self.deve: dict[str, float] = {}  # segundos creditados que não couberam no total da leitura
+        self.deve_ate = 0.0
 
     def _pc(self) -> tuple[float, float]:
         import psutil
 
         t = psutil.cpu_times()
         return sum(t[:3]), t.idle  # usuário, sistema e ocioso (as interrupções já estão no do sistema, no Windows)
+
+    def _dividir(self, total: float, novos: dict[str, float], agora: float) -> dict[str, float]:
+        """O rateio em segundos, levando o que não coube para a leitura seguinte: um trabalho de um minuto é creditado de uma vez,
+        no fim, e quase tudo sumia da conta dele (ficava em "telas"). Depois de DEVE_S o resto é esquecido: já é passado demais
+        para explicar o peso de agora."""
+        velho = self.deve if agora < self.deve_ate else {}
+        gastos = {k: v for k in set(novos) | set(velho) if (v := max(0.0, novos.get(k, 0.0)) + velho.get(k, 0.0)) > 0}
+        out = ratear(total, gastos)
+        if any(v > 0 for v in novos.values()):
+            self.deve_ate = agora + DEVE_S
+        self.deve = {k: falta for k, v in gastos.items() if (falta := v - out.get(k, 0.0)) > 1e-6}
+        return out
 
     def medir(self) -> Optional[dict[str, Any]]:
         f, agora, (total, ocioso) = foto(self.caro), time.monotonic(), self._pc()
@@ -462,8 +505,8 @@ class Medidor:
                 partes[donos[pid]] = partes.get(donos[pid], 0.0) + pct
             elif pct:
                 progs[p["nome"]] = progs.get(p["nome"], 0.0) + pct
-        for k, v in ratear(partes.get("telas", 0.0), {k: (v - seg0.get(k, 0.0)) * por_pct for k, v in seg.items() if k != "telas"}).items():
-            partes[k] = v if k == "telas" else partes.get(k, 0.0) + v
+        for k, v in self._dividir(partes.get("telas", 0.0) / por_pct, {k: v - seg0.get(k, 0.0) for k, v in seg.items() if k != "telas"}, agora).items():
+            partes[k] = v * por_pct if k == "telas" else partes.get(k, 0.0) + v * por_pct
         return {"pc": pc, "jarvis": round(sum(partes.values()), 2),
                 "partes": {k: round(v, 2) for k, v in partes.items()},
                 "programas": sorted(({"name": n, "cpu": round(v, 1)} for n, v in progs.items() if v >= 0.5), key=lambda x: -x["cpu"])[:12]}
@@ -613,6 +656,8 @@ def passo(d: dict[str, Any], agora: float, m: dict[str, Any], ctx: str, limite: 
     ep, padrao = d["aberto"], None
     if ep and agora - ep["visto"] > BURACO_S:
         padrao, ep = _fechar(d, agora, avisar), None
+    if ep and ep["avisado"] == "sem_medida" and not m.get("degradado") and m["pc"] >= limite:
+        ep["avisado"] = ep.get("medidas", 0) + 1 < CAUSA_VOLTA and "sem_medida"  # a medida voltou: com 1 min dela, dá para dizer quem é
     if ep is None:
         if m["pc"] < limite:
             return padrao
@@ -634,7 +679,9 @@ def passo(d: dict[str, Any], agora: float, m: dict[str, Any], ctx: str, limite: 
         return padrao
     ep["avisado"] = True  # antes de entregar: uma falha na entrega não vira repetição
     c = causa(ep)
-    if agora - d["avisos"].get(c["chave"], 0) < MESMA_CAUSA_S:
+    if c["tipo"] == "sem_medida":
+        ep["avisado"] = "sem_medida"  # se a medida voltar neste episódio, o culpado ainda pode ser dito
+    if agora - d["avisos"].get(c["chave"], 0) < (SEM_MEDIDA_S if c["tipo"] == "sem_medida" else MESMA_CAUSA_S):
         return None  # já falei deste culpado hoje: fica só no histórico
     d["avisos"][c["chave"]] = agora
     return {"motivo": "longo", "ep": ep, "causa": c}
@@ -711,6 +758,8 @@ def frase(a: dict[str, Any], agora: float, feito: str = "") -> tuple[str, Option
             return f"{texto} Desta vez sou eu, com {c['eu']}% somando tudo; a maior parte é {PARTES[c['parte']]}, com {c['parte_pct']}%.{feito} {REINICIE}, se incomodar.", None
         return f"{texto} Desta vez sou eu: {PARTES[c['parte']]}, com {c['parte_pct']}%.{feito} {acao_para(c['parte'])}, se incomodar.", None
     if c["tipo"] == "sem_medida":
+        if python_32():
+            return texto + " Não consigo ver qual programa é, porque o meu Python é de 32 bits." + feito + " O autodiagnóstico diz como resolver.", None
         return texto + " Desta vez o Windows não me deixou ver qual programa é." + feito + " O Gerenciador de Tarefas mostra.", None
     if c["tipo"] == "programa":
         texto += f" Quem mais usa é {rotulo(c['nome'])}, com {c['pct']}%.{eu}{feito}"
@@ -743,12 +792,30 @@ def media(d: dict[str, Any], sit: str, dias: Optional[list[str]] = None) -> Opti
     return {"n": tot["n"], "pc": tot["pc"] / tot["n"], "jarvis": sum(partes.values()), "partes": partes}
 
 
+CARO_VALE_S = 30
+_caro: dict[str, Any] = {"em": -1e9, "m": None}
+_caro_trava = threading.Lock()
+
+
 def agora_mesmo(espera_s: float = 2.0) -> dict[str, Any]:
-    """Uma medida na hora, para quem perguntou (bloqueante: duas fotos com uma pausa)."""
-    med = Medidor(caro=True)  # perguntaram: aqui vale o custo do psutil, se for preciso
-    med.medir()
-    time.sleep(espera_s)
-    return med.medir() or {"pc": 0.0, "jarvis": 0.0, "partes": {}, "programas": []}
+    """Uma medida na hora, para quem perguntou (bloqueante: duas fotos com uma pausa).
+
+    Com a leitura direta fora do ar, cada foto passa pelo psutil e custa de 1 a 5 s de processador: aí a resposta vale por
+    CARO_VALE_S, e quem pergunta junto espera a mesma medida em vez de começar outra."""
+    with _caro_trava:
+        if degradada() and _caro["m"] is not None and time.monotonic() - _caro["em"] < CARO_VALE_S:
+            return copy.deepcopy(_caro["m"])
+        med = Medidor(caro=True)
+        try:
+            med.medir()
+            time.sleep(espera_s)
+            m = med.medir()
+        except Exception:  # noqa: BLE001 - nem o psutil leu
+            log.exception("Consumo: não consegui medir agora")
+            m = None
+        m = m or {"pc": 0.0, "jarvis": 0.0, "partes": {}, "programas": [], "degradado": True}
+        _caro.update(em=time.monotonic(), m=copy.deepcopy(m))
+        return m
 
 
 ULTIMA: dict[str, Any] = {"em": 0.0, "m": None}

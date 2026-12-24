@@ -445,6 +445,8 @@ def peso_do_jarvis(ctx: SkillContext) -> SkillResult:
     from modules import consumo
 
     m = consumo.agora_mesmo()
+    if m.get("degradado"):  # V9.6.3: dizia "0% do processador"
+        return SkillResult(speech="Não consegui medir agora, senhor. O autodiagnóstico diz o motivo.")
     partes = sorted(m["partes"].items(), key=lambda x: -x[1])
     fala = f"Estou usando {consumo.pct(m['jarvis'])} do processador, senhor, e o PC inteiro, {m['pc']:.0f}%."
     if partes and partes[0][1] >= 0.5:
