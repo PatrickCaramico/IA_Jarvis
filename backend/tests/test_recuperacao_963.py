@@ -188,6 +188,8 @@ def test_backup_de_20_minutos_andando_nao_e_travamento(avisos, monkeypatch, anda
     solta, vezes, minuto = threading.Event(), [], {"n": 0}
 
     def trabalho(_):
+        if not vezes:
+            return None
         minuto["n"] += 1
         return {"desde": 0.0, "cpu": minuto["n"] * 0.1 if anda == "processador" else 1.0}
 
@@ -238,6 +240,123 @@ def test_trabalho_preso_fica_parado_oferece_reiniciar_e_volta_se_soltar(avisos):
     asyncio.run(roda())
     assert vezes == [1]  # não abriu outra por cima da presa
     assert len(avisos) == 1 and avisos[0][0] == "falha" and avisos[0][2][1]["name"] == "reiniciar_jarvis"
+
+
+@pytest.mark.parametrize("jeito", ["gather", "filha", "shield"])
+def test_trabalho_longo_por_outra_tarefa_com_batida_nao_e_travamento(avisos, jeito):
+    solta, vezes, minuto = threading.Event(), [], {"bate": True}
+
+    async def roda():
+        consumo.instalar(asyncio.get_running_loop())
+
+        def trabalha():
+            while not solta.wait(0.0005):
+                if minuto["bate"]:
+                    consumo.batida()
+
+        async def otimizacao_diaria():
+            vezes.append(1)
+            dentro = asyncio.to_thread(trabalha)
+            await (asyncio.gather(dentro, asyncio.sleep(0)) if jeito == "gather" else asyncio.create_task(dentro) if jeito == "filha" else asyncio.shield(dentro))
+            await asyncio.sleep(86400)
+
+        t = asyncio.create_task(recuperacao.vigiar("otimizacao_diaria", otimizacao_diaria))
+        await ate(lambda: consumo.trabalho("otimizacao_diaria"))
+        em = await passa(50)
+        assert vezes == [1] and avisos == [] and recuperacao.estado()["ok"] == ["a tarefa “otimizacao diaria”"]
+        minuto["bate"] = False  # parou de dar notícia
+        consumo._em_curso["otimizacao_diaria"] = {k: (-1, c, d) for k, (n, c, d) in consumo._em_curso["otimizacao_diaria"].items()}
+        await passa(40, em + 60)
+        assert vezes == [1] and len(avisos) == 1  # presa: oferece reiniciar, sem abrir outra por cima
+        solta.set()
+        await fim(t)
+
+    asyncio.run(roda())
+
+
+def test_subprocesso_e_filha_que_anda_contam_como_andar(avisos):
+    async def roda():
+        passos = asyncio.Queue()
+
+        async def interna():
+            while True:
+                await passo()
+
+        async def passo():
+            await asyncio.get_running_loop().create_task(_um())
+
+        async def _um():
+            fut = asyncio.get_running_loop().create_future()
+            passos.put_nowait(fut)
+            await fut
+
+        async def laco():
+            await asyncio.gather(interna(), asyncio.get_running_loop().create_future())
+
+        t = asyncio.create_task(recuperacao.vigiar("laco", laco))
+        for i in range(40):
+            fut = await passos.get()
+            await REAL_SLEEP(0)
+            await recuperacao.conferir(1e6 + i * 60)
+            fut.set_result(None)
+        s = recuperacao._servicos["laco"]
+        assert s["estado"] == "ok" and not s["motivo"]
+        await fim(t)
+
+        import sys
+
+        async def git():
+            p = await asyncio.create_subprocess_exec(sys.executable, "-c", "import time; time.sleep(20)")
+            try:
+                await asyncio.gather(p.wait())
+            finally:
+                p.kill()
+
+        t = asyncio.create_task(recuperacao.vigiar("git", git))
+        await ate(lambda: "git" in recuperacao._servicos and "wait" in recuperacao.onde_espera(recuperacao._servicos["git"]["coro"], recuperacao._servicos["git"]["tarefa"])[1])
+        await passa(30, 5e6)
+        assert "a tarefa “git”" in recuperacao.estado()["ok"] and recuperacao._servicos["git"]["quedas"] == 0  # esperar um programa vale como esperar um sinal: até 1 h
+        await fim(t)
+
+    asyncio.run(roda())
+    assert avisos == []
+
+
+def test_religar_espera_a_thread_da_antiga_acabar(avisos, monkeypatch):
+    monkeypatch.setattr(recuperacao, "THREAD_S", 0.005)
+    solta, juntas, vezes = threading.Event(), {"agora": 0, "max": 0}, []
+
+    def trabalha():
+        juntas["agora"] += 1
+        juntas["max"] = max(juntas["max"], juntas["agora"])
+        solta.wait(10)
+        juntas["agora"] -= 1
+
+    async def roda():
+        consumo.instalar(asyncio.get_running_loop())
+
+        async def curta():
+            vezes.append(1)
+            await asyncio.to_thread(trabalha)
+            await asyncio.sleep(86400)
+
+        t = asyncio.create_task(recuperacao.vigiar("curta", curta))
+        await ate(lambda: juntas["agora"])
+        s = recuperacao._servicos["curta"]
+        s.update(pesado=1.0, segundos=-1e6)
+        assert recuperacao._pesou(s, "curta", 1e4, 30)  # o trabalho é novo, dá para cortar
+        recuperacao._religar(s, "peso", "x")
+        await REAL_SLEEP(0.1)
+        assert vezes == [1] and juntas["agora"] == 1
+        monkeypatch.setattr(recuperacao, "TRAVOU_S", 0)
+        await ate(lambda: avisos)
+        assert recuperacao.estado()["parada"] == ["a tarefa “curta”"]
+        solta.set()
+        await ate(lambda: len(vezes) == 2)
+        assert juntas["max"] == 1
+        await fim(t)
+
+    asyncio.run(roda())
 
 
 def test_pc_suspenso_nao_e_travamento(avisos):
@@ -526,10 +645,11 @@ def troca(monkeypatch):
 
     from modules import palavra_jarvis
 
-    d = {"vivos": [], "abriu": 0, "modo": "palavra"}
+    d = {"vivos": [], "abriu": 0, "modo": "palavra", "pausa": []}
     monkeypatch.setattr(recuperacao, "_ouvidos_vivos", lambda: d["vivos"])
     monkeypatch.setattr(recuperacao, "_abrir_ouvido", lambda: d.update(abriu=d["abriu"] + 1))
     monkeypatch.setattr(palavra_jarvis, "mode", lambda *a: d["modo"])
+    monkeypatch.setattr(palavra_jarvis, "pause_check", lambda data: (d["pausa"].pop(0) if d["pausa"] else None, False))
     monkeypatch.setattr(psutil, "wait_procs", lambda ps, timeout: ([p for p in ps if not p.vivo], [p for p in ps if p.vivo]))
     return d
 
@@ -546,6 +666,37 @@ def test_na_duvida_nao_abre_um_segundo_ouvido(troca):
     assert not recuperacao._trocar_ouvido()
     troca.update(vivos=[], modo="botao")  # desligou a espera no meio
     assert not recuperacao._trocar_ouvido() and troca["abriu"] == 0
+
+
+def test_jogo_que_abre_durante_a_troca_nao_ganha_um_ouvido(troca):
+    velho = Processo()
+    troca.update(vivos=[velho], pausa=["jogo"])
+    assert recuperacao._trocar_ouvido() is None and velho.vivo  # já estava pausado: nem encerra
+    troca["pausa"] = [None, "jogo"]
+    assert recuperacao._trocar_ouvido() is None and troca["abriu"] == 0
+    assert recuperacao._trocar_ouvido() and troca["abriu"] == 1  # a pausa acabou
+
+
+def test_troca_que_a_pausa_interrompeu_nao_gasta_tentativa(ouvido):
+    confere(1000)
+    ouvido.update(vivo=False, abre=None)
+    confere(*range(1030, 1900, 30))
+    assert recuperacao._ouvido["religadas"] == [] and recuperacao.cuidando_do_ouvido()
+
+
+def test_pausa_longa_com_o_ouvido_parado_nao_cala_o_aviso_para_sempre(ouvido, monkeypatch):
+    relogio = {"t": 1000.0}
+    monkeypatch.setattr(recuperacao.time, "monotonic", lambda: relogio["t"])
+    confere(1000)
+    ouvido.update(vivo=False, pausado=True)
+    confere(1030)
+    relogio["t"] = 1030 + recuperacao.PAUSA_CALA_S - 1
+    assert recuperacao.cuidando_do_ouvido()
+    relogio["t"] += 1
+    assert not recuperacao.cuidando_do_ouvido() and ouvido["abriu"] == 0
+    ouvido["pausado"] = False
+    confere(relogio["t"])
+    assert recuperacao.cuidando_do_ouvido()  # acabou a pausa: a vez é da religada
 
 
 def test_o_windows_negou_abrir_nao_conta_como_religado(troca, monkeypatch):

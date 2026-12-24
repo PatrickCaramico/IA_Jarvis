@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-_write_lock = threading.Lock()
+_write_lock = threading.RLock()  # V9.6.3: o write_json segura a troca, a conferência e o cache juntos
 TRIES = 6
 DELAY_S = 0.15
 
@@ -138,13 +138,18 @@ def read_json(path: Path | str) -> object:
 def write_json(path: Path | str, data: object, indent: int | None = 2) -> None:
     """Grava o JSON de forma atômica (temporário + troca) e atualiza o cache de leitura."""
     path = Path(path)
-    write_text(path, json.dumps(data, ensure_ascii=False, indent=indent))
-    try:
-        key = _stat_key(path)
-    except OSError:
-        return
-    with _json_lock:
-        _json_cache[str(path)] = (key, copy.deepcopy(data))
+    copia = copy.deepcopy(data)
+    texto = json.dumps(copia, ensure_ascii=False, indent=indent)
+    # V9.6.3: tudo sob a mesma trava. Soltando depois da troca, outra gravação entrava antes da conferência, e o cache ficava com o
+    # MEU conteúdo na data do arquivo DELA: o read_json devolvia dado velho até a gravação seguinte
+    with _write_lock:
+        write_text(path, texto)
+        try:
+            key = _stat_key(path)
+        except OSError:
+            return
+        with _json_lock:
+            _json_cache[str(path)] = (key, copia)
 
 
 def forget_json_cache() -> None:
