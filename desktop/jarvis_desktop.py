@@ -1030,11 +1030,15 @@ def should_relaunch(changed_at: float | None, now: float, mode: str, up: bool, s
     return changed_at is not None and now - changed_at >= settle_s and up and mode != "painel"
 
 
+REABRINDO = "--reabrindo"
+ESPERA_SAIR_S = 20
+
+
 def relaunch() -> bool:
     """Abre uma cópia nova deste app (o pythonw do atalho) e deixa esta fechar."""
     try:
         flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        subprocess.Popen([sys.executable, str(Path(__file__).resolve())], cwd=str(Path(__file__).resolve().parent),  # noqa: S603
+        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), REABRINDO], cwd=str(Path(__file__).resolve().parent),  # noqa: S603
                          creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return True
@@ -1139,6 +1143,25 @@ def single_instance(name: str = MUTEX_NAME) -> bool:
     return True
 
 
+def pode_abrir(reabrindo: bool) -> bool:
+    """V9.6.3: False = há outro app aberto de verdade (e a janela dele já veio para a frente).
+
+    Na atualização, a cópia nova nasce antes de a antiga terminar de sair. Ela via a trava, achava que o app "já estava
+    aberto" e fechava também: a ilha sumia até alguém clicar no atalho (24/12, 12:00). Trava sem janela para mostrar é
+    um app saindo: espera a vez dele acabar."""
+    fim = time.monotonic() + ESPERA_SAIR_S
+    while not single_instance():
+        if not reabrindo and show_running_app():
+            log.info("o app já estava aberto: mostrei a janela dele")
+            return False
+        if time.monotonic() >= fim:
+            log.info("o outro app não saiu em %d s: não abri outra ilha", ESPERA_SAIR_S)
+            show_running_app()
+            return False
+        time.sleep(0.5)
+    return True
+
+
 def show_running_app() -> bool:
     """V9.6.2: o app já está aberto: traz a janela grande dele para a frente (em vez de abrir outra ilha)."""
     if sys.platform != "win32":
@@ -1181,9 +1204,7 @@ def main() -> None:
     except Exception:  # noqa: BLE001
         pass
 
-    if not single_instance():  # V9.6.2: já há uma ilha aberta: mostra o app que já está rodando e sai
-        log.info("o app já estava aberto: mostrando a janela dele")
-        show_running_app()
+    if not pode_abrir(REABRINDO in sys.argv):  # V9.6.2: já há uma ilha aberta: mostra o app que já está rodando e sai
         return
     if not jarvis_up() and not start_jarvis():
         webview.create_window("JARVIS", html=(

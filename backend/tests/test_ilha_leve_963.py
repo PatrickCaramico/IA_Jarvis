@@ -62,3 +62,48 @@ def test_falha_na_pagina_nao_derruba_o_app(ponte):
     ponte._island.evaluate_js = lambda js: 1 / 0
     ponte.island_conceal()
     assert ponte._hidden
+
+
+# ------------------------------------------------------------------ reabrir depois da atualização
+@pytest.fixture
+def app(monkeypatch):
+    d = _desktop()
+    t = {"agora": 0.0, "sai_em": 0.0, "janela": False, "mostrou": 0}
+
+    def dorme(s):
+        t["agora"] += s
+
+    def mostra():
+        t["mostrou"] += 1
+        return t["janela"]
+
+    monkeypatch.setattr(d.time, "monotonic", lambda: t["agora"])
+    monkeypatch.setattr(d.time, "sleep", dorme)
+    monkeypatch.setattr(d, "single_instance", lambda: t["agora"] >= t["sai_em"])
+    monkeypatch.setattr(d, "show_running_app", mostra)
+    return d, t
+
+
+@pytest.mark.parametrize("reabrindo,janela", [(True, True), (True, False), (False, False)])
+def test_copia_nova_espera_a_antiga_sair(app, reabrindo, janela):
+    d, t = app
+    t.update(sai_em=3, janela=janela)
+    assert d.pode_abrir(reabrindo) is True
+
+
+def test_clique_no_atalho_com_o_app_aberto_mostra_a_janela_na_hora(app):
+    d, t = app
+    t.update(sai_em=1e9, janela=True)
+    assert d.pode_abrir(False) is False and t["agora"] == 0 and t["mostrou"] == 1
+
+
+def test_antigo_que_nao_sai_nao_ganha_uma_segunda_ilha(app):
+    d, t = app
+    t["sai_em"] = 1e9
+    assert d.pode_abrir(True) is False and t["agora"] >= d.ESPERA_SAIR_S
+
+
+def test_reabrir_avisa_a_copia_nova(monkeypatch):
+    d, abriu = _desktop(), []
+    monkeypatch.setattr(d.subprocess, "Popen", lambda args, **k: abriu.append(args))
+    assert d.relaunch() and abriu[0][-1] == d.REABRINDO
