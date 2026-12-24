@@ -40,6 +40,9 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O ouvido do microfone também é religado se parar ou pesar demais, até 3 vezes por hora, e só com a espera ligada e sem pausa. Nunca ficam dois abertos.
 - Parte travada que não dá para encerrar: o resto continua, e o JARVIS oferece reiniciar. "Reinicia o JARVIS" agora funciona por voz, com confirmação.
 - O autodiagnóstico mostra as tarefas de fundo.
+- Antes de religar uma parte, ele espera o trabalho antigo dela terminar: nunca dois backups ou duas leituras de e-mail juntos.
+- Ouvido parado durante uma pausa longa (jogo, reunião) avisa depois de 15 minutos, e um jogo aberto bem na hora da troca não ganha o microfone.
+- Uma configuração recém-gravada não aparece mais com o valor antigo quando duas gravações caem juntas.
 - Duas mudanças de configuração ao mesmo tempo não se apagam mais, nem voltam tudo ao padrão.
 
 **📊 Medidor de peso e aviso de processador**

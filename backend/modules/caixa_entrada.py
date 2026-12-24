@@ -161,7 +161,10 @@ def _desde(quando: datetime) -> str:
 
 
 def _cabecalhos(conn, uids: list[bytes], campos: str) -> Iterable[tuple[bytes, Any]]:
+    from modules import consumo
+
     for i in range(0, len(uids), LOTE):
+        consumo.batida()  # V9.6.3: caixa grande andando não é caixa travada
         status, rows = conn.uid("FETCH", b",".join(uids[i:i + LOTE]), campos)
         if status != "OK":
             raise imaplib.IMAP4.error("leitura recusada")
@@ -370,8 +373,11 @@ def _marco(conn, pasta: str) -> dict[str, str]:
 
 def _na_pasta(conn, mids: Iterable[str], a_partir: int = 0) -> dict[str, list[int]]:
     """Onde está cada e-mail na pasta aberta, procurando pelo Message-ID (a data do cabeçalho é de quem enviou e mente)."""
+    from modules import consumo
+
     out: dict[str, list[int]] = {}
     for mid in dict.fromkeys(mids):
+        consumo.batida()
         if not _MID.fullmatch(mid):
             continue
         achados = [u for u in _uids(conn, "HEADER", "MESSAGE-ID", f'"{mid}"') if int(u) >= a_partir]

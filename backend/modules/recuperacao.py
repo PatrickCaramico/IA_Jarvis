@@ -45,12 +45,14 @@ TRABALHO_LONGO = {"guardiao_dados": (3 * 3600, 1800), "otimizacao_diaria": (2 * 
 CONFIRMA_S = 10         # religada de pé por tanto tempo = voltou de verdade; só então eu conto
 NAO_VOLTOU = 5          # quedas seguidas sem parar de pé
 SAIR_S = 5
+THREAD_S = 1.0          # de quanto em quanto tempo olho se a thread de quem saiu já acabou
 PESO_NUCLEO = 50.0      # % de um núcleo
 PESO_S = 5 * 60
 DE_NOVO_S = 3600
 DESCANSO_S = 30 * 60
 AVISA_DE_NOVO_S = 24 * 3600
 SEM_OUVIDO_S = 45
+PAUSA_CALA_S = 15 * 60  # ouvido parado numa pausa: até aqui espero a pausa acabar; depois, o aviso sai
 OUVIDO_POR_HORA = 3
 ESSENCIAIS = {"reminder_worker_loop", "worker_loop", "lembretes_remedios", "vigia_camera", "vigia_usb", "servico", "recuperacao"}
 ESPERAS = {"sleep": "delay", "wait_for": "timeout", "wait": "timeout", "get": "", "acquire": ""}  # função -> onde ela guarda o prazo
@@ -113,6 +115,7 @@ async def vigiar(nome: str, fn: Callable[[], Any]) -> None:
     consumo.marcar(parte, chave)
     espera = 5.0
     while True:
+        await _esperar_a_thread(chave, s)
         ini, coro = time.monotonic(), fn()
         t = asyncio.create_task(_medida(coro, chave, parte))
         s.update(tarefa=t, coro=coro, alvo=None, pesado=None)
@@ -188,8 +191,11 @@ async def _avisar(chave: str, texto: str, reiniciar: bool = False) -> None:
 
 
 # ------------------------------------------------------------------ travou? pesou?
-def onde_espera(coro: Any) -> tuple[Any, list[str], Optional[float]]:
-    """(o que a tarefa está esperando, as funções no caminho, o prazo que ela mesma deu). O mesmo objeto por muito tempo = não andou."""
+def onde_espera(coro: Any, tarefa: Any = None) -> tuple[tuple[Any, ...], list[str], Optional[float]]:
+    """(o que a tarefa está esperando, as funções no caminho, o prazo que ela mesma deu). Os mesmos objetos por muito tempo = não andou.
+
+    Com a tarefa em mãos, segue também para dentro das filhas (await de outra tarefa, gather): basta uma andar para o conjunto ter
+    andado, e vale o maior prazo. Limite: o asyncio.shield esconde a de dentro; ali, o que mostra vida é a thread dela ou consumo.batida()."""
     o, nomes, prazo = coro, [], None
     while True:
         if inspect.iscoroutine(o):
@@ -200,28 +206,40 @@ def onde_espera(coro: Any) -> tuple[Any, list[str], Optional[float]]:
                 prazo = valor if prazo is None else min(prazo, valor)
         prox = getattr(o, "cr_await", None) or getattr(o, "gi_yieldfrom", None) or getattr(o, "ag_await", None)
         if prox is None:
-            return o, nomes, prazo
+            break
         o = prox
+    espera = getattr(tarefa, "_fut_waiter", None)
+    filhas = [f for f in (getattr(espera, "_children", None) or [espera]) if isinstance(f, asyncio.Task) and not f.done()]
+    if not filhas or set(ESPERAS) & set(nomes):
+        return (o,), nomes, prazo
+    alvos, prazos = [], []
+    for f in filhas:
+        alvo, dela, dura = onde_espera(f.get_coro(), f)
+        alvos.extend(alvo)
+        nomes.extend(dela)
+        prazos.append(dura)
+    return tuple(alvos), nomes, None if None in prazos else max(prazos)
 
 
 def _parada(s: dict[str, Any], chave: str, agora: float) -> str:
     """"" = está bem; "thread" ou "espera" = parada no mesmo ponto além do que devia."""
     from modules import consumo
 
-    alvo, nomes, prazo = onde_espera(s["coro"])
-    if alvo is not s["alvo"]:
+    alvo, nomes, prazo = onde_espera(s["coro"], s["tarefa"])
+    if alvo != s["alvo"]:
         s.update(alvo=alvo, desde=agora, marca=None, andou=agora)
         return ""
-    ha, thread = agora - s["desde"], "to_thread" in nomes
-    if set(ESPERAS) & set(nomes):  # dormir ou esperar um sinal não é travar, enquanto durar o que ela disse que ia durar
-        return "" if ha < (SINAL_S if prazo is None else prazo + FOLGA_PRAZO_S) else "thread" if thread else "espera"
-    if not thread:
-        return "" if ha < TRAVOU_S else "espera"
-    # trabalho comprido (backup, varredura, caixa grande) não é travamento enquanto anda: o processador da thread mexeu ou ela deu notícia
+    # um trabalho dela numa thread vale como thread mesmo quando ela o espera por outra tarefa: religar abriria outro por cima
     j = consumo.trabalho(chave)
+    ha, thread = agora - s["desde"], j is not None or "to_thread" in nomes
     marca = (j and round(j["cpu"], 2), consumo.batidas(chave))
     if marca != s["marca"]:
         s.update(marca=marca, andou=agora)
+    if set(ESPERAS) & set(nomes):  # dormir ou esperar um sinal não é travar, enquanto durar o que ela disse que ia durar
+        return "" if ha < (SINAL_S if prazo is None else prazo + FOLGA_PRAZO_S) else "thread" if thread else "espera"
+    # trabalho comprido (backup, varredura, caixa grande) não é travamento enquanto anda: o processador da thread mexeu ou ele deu notícia
+    if not thread:
+        return "" if agora - s["andou"] < TRAVOU_S and ha < TRABALHO_LONGO.get(s["nome"], TRABALHO_S)[0] else "espera"
     total, sem_andar = TRABALHO_LONGO.get(s["nome"], TRABALHO_S)
     return "thread" if ha >= total or agora - s["andou"] >= sem_andar else ""
 
@@ -234,8 +252,24 @@ def _pesou(s: dict[str, Any], chave: str, agora: float, passou: float) -> bool:
     s["pesado"] = (s["pesado"] or agora) if nucleo >= PESO_NUCLEO else None
     if s["pesado"] is None or agora - s["pesado"] < PESO_S:
         return False
-    j = consumo.trabalho(chave)  # um trabalho comprido no meio: cortar não o para (é uma thread) e faria começar outro por cima
-    return j is None or time.monotonic() - j["desde"] < CONFERE_S
+    j = consumo.trabalho(chave)  # um trabalho comprido no meio: cortar não o para (é uma thread), só perderia o que ele já fez
+    return j is None or time.monotonic() - j["desde"] < CONFERE_S  # o curto pode ser cortado: o vigiar espera a thread acabar antes de religar
+
+
+async def _esperar_a_thread(chave: str, s: dict[str, Any]) -> None:
+    """Cancelar a tarefa não para a thread que ela abriu. Religar antes de ela acabar deixaria duas fazendo o mesmo (dois backups, dois
+    e-mails lidos juntos). Se ela não acaba, a parte fica parada e o aviso oferece reiniciar."""
+    from modules import consumo
+
+    ini = time.monotonic()
+    while consumo.trabalho(chave) is not None:
+        if s["estado"] != "parada" and time.monotonic() - ini >= TRAVOU_S:
+            s["estado"] = "parada"
+            log.error("A tarefa %s saiu, mas o trabalho dela numa thread não termina; não religo por cima.", chave)
+            await _avisar(chave, f"Senhor, {nome_de(s['nome'])}: essa parte travou e eu não consigo encerrar só ela. O resto continua funcionando.", True)
+        await asyncio.sleep(THREAD_S)
+    if s["estado"] == "parada":
+        s["estado"] = "ok"
 
 
 def _religar(s: dict[str, Any], motivo: str, texto: str) -> None:
@@ -329,12 +363,20 @@ def _abrir_ouvido() -> None:
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def _trocar_ouvido() -> bool:
-    """Encerra os que houver e abre um, como o Iniciar-JARVIS.bat faz. False = não abri: na dúvida, nunca dois ouvidos."""
+def _ouvido_liberado() -> bool:
+    """A espera está ligada e sem pausa AGORA? Pergunta de novo, sem o cache do estado: um jogo pode ter acabado de abrir."""
+    from modules import palavra_jarvis, prefs
+
+    return palavra_jarvis.mode() == "palavra" and not palavra_jarvis.pause_check(prefs.get_all())[0]
+
+
+def _trocar_ouvido() -> Optional[bool]:
+    """Encerra os que houver e abre um, como o Iniciar-JARVIS.bat faz. False = não abri: na dúvida, nunca dois ouvidos.
+    None = desligou ou pausou neste meio-tempo; não é uma tentativa que falhou."""
     import psutil
 
-    from modules import palavra_jarvis
-
+    if not _ouvido_liberado():
+        return None
     vivos = _ouvidos_vivos()
     if vivos is None:
         return False
@@ -348,8 +390,8 @@ def _trocar_ouvido() -> bool:
     if psutil.wait_procs(vivos, timeout=5)[1]:
         log.error("O ouvido antigo não encerrou; não abro outro por cima.")
         return False
-    if palavra_jarvis.mode() != "palavra":  # desligou a espera neste meio-tempo
-        return False
+    if not _ouvido_liberado():  # encerrar leva segundos. Quando a pausa acabar, ele é aberto como qualquer ouvido parado
+        return None
     try:
         _abrir_ouvido()
     except OSError:
@@ -360,6 +402,9 @@ def _trocar_ouvido() -> bool:
 
 def cuidando_do_ouvido() -> bool:
     """O aviso "não estou ouvindo" espera a tentativa de religar: só sai se ela não resolver."""
+    pausa = _ouvido["pausa"]  # na pausa ninguém tenta religar: sem este prazo, uma pausa longa calava o aviso para sempre
+    if pausa is not None and time.monotonic() - pausa >= PAUSA_CALA_S:
+        return False
     return not _ouvido["desistiu"] and _pode_ligar_ouvido()
 
 
@@ -373,7 +418,9 @@ async def conferir_ouvido(agora: Optional[float] = None) -> None:
         if _ouvido["contar"] and microfone.ultima_noticia() > _ouvido["religou"]:  # deu notícia depois de religado: voltou mesmo
             texto, _ouvido["contar"] = _ouvido["contar"], ""
             await _avisar("ouvido", texto)
-    if not s["espera_ligada"] or (await palavra_jarvis.state()).get("paused"):  # desligada ou pausada: o microfone fica como o senhor deixou
+    pausado = bool((await palavra_jarvis.state()).get("paused"))
+    _ouvido["pausa"] = (_ouvido["pausa"] or agora) if pausado and s["espera_ligada"] and not s["ouvido"] else None
+    if not s["espera_ligada"] or pausado:  # desligada ou pausada: o microfone fica como o senhor deixou
         _ouvido.update(fora=None, pesado=None)
         return
     if s["ouvido"]:
@@ -403,7 +450,10 @@ async def conferir_ouvido(agora: Optional[float] = None) -> None:
     _ouvido["religadas"].append(agora)
     _ouvido.update(fora=None, pesado=None)
     log.warning("Religando o ouvido do microfone (%s).", "pesava demais" if motivo == "peso" else "parou de dar notícia")
-    if await asyncio.to_thread(_trocar_ouvido):
+    trocou = await asyncio.to_thread(_trocar_ouvido)
+    if trocou is None:
+        _ouvido["religadas"].remove(agora)
+    elif trocou:
         _ouvido.update(religou=agora, contar="Senhor, o ouvido do microfone " + ("estava pesando" if motivo == "peso" else "tinha parado") + " e o religuei sozinho.")
 
 
@@ -417,7 +467,7 @@ def estado() -> dict[str, list[str]]:
 
 
 def _ouvido_novo() -> dict[str, Any]:
-    return {"visto": False, "fora": None, "pesado": None, "religadas": [], "desistiu": False, "subiu": time.monotonic(), "religou": 0.0, "contar": ""}
+    return {"visto": False, "fora": None, "pesado": None, "religadas": [], "desistiu": False, "subiu": time.monotonic(), "religou": 0.0, "contar": "", "pausa": None}
 
 
 def reset_for_tests() -> None:

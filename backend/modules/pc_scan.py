@@ -74,7 +74,10 @@ def _dir_size(path: Path, min_age_s: float = 0, now: float | None = None) -> tup
     """(bytes, arquivos) dos arquivos da pasta (com idade mínima). Erros de permissão são pulados."""
     now = now or time.time()
     total = count = 0
+    from modules import consumo
+
     for root, _dirs, files in os.walk(path, onerror=lambda _e: None):
+        consumo.batida()  # V9.6.3: pasta temporária enorme é demora, não travamento
         for f in files:
             try:
                 st = os.stat(os.path.join(root, f))
