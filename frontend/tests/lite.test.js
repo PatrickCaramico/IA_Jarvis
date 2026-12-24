@@ -26,5 +26,8 @@ test("V9.6.3: perder o backend solta o modo leve, e o canvas obedece com a tela 
   assert.match(src("App.jsx"), /if \(!connected\) esquecerPc\(\);/);
   assert.match(src("components/IslandApp.jsx"), /st\?\.offline \? esquecerPc\(\)/);
   assert.match(src("components/HoloStage.jsx"), /if \(leve \|\| calmScreen\(\)\) return undefined;[\s\S]*?\}, \[leve\]\);/);
-  assert.match(src("components/TangleOrb.jsx"), /const reduce = leve \|\|/);
+  const orbe = src("components/TangleOrb.jsx");
+  assert.match(orbe, /const reduce = leve \|\|/);
+  assert.match(orbe, /leve && tone, leve && cor\]/); // a cor escolhida em REATOR redesenha o orbe parado
+  assert.match(orbe, /fit\(\); if \(reduce\) raf = requestAnimationFrame\(draw\)/); // mudar o tamanho apaga o canvas
 });

@@ -31,7 +31,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O aviso de processador só diz "já entrei no modo leve" quando foi por causa dele.
 - Desligar no meio do jogo vale até aquele jogo acabar, mesmo na bateria ou se o JARVIS reiniciar, e ele diz que backup, atualização e varredura continuam esperando.
 - O que foi adiado volta em minutos quando o jogo acaba. Aviso de chuva forte, terremoto e e-mail espera no máximo um minuto e meio, mesmo com um backup comprido no meio.
-- PC com pouca memória fica leve, mas não perde mais o backup, a atualização nem a varredura.
+- PC com pouca memória fica leve, mas não perde mais o backup, a atualização nem a varredura. Desligar por voz nele fica valendo até o senhor pedir de novo.
+- Backup e varredura conferem de novo quando a vez deles chega: nada de backup repetido nem varredura com o senhor de volta ao PC. Uma atualização esperando a hora certa não segura mais o backup.
 - Os desenhos do fundo e do orbe também param na hora, e a tela volta ao normal se o JARVIS cair.
 
 **🔁 Recuperação sozinha**

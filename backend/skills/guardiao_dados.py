@@ -384,7 +384,10 @@ async def guardiao_dados() -> None:
             avisos = []
             if backup_devido(data, agora):
                 async with modo_leve.trabalho("backup", "leve") as pode:  # V9.6.3: nunca no meio do jogo
-                    if pode and not await _backup_automatico(data, agora):
+                    # a fila pode levar 20 min: o senhor pode ter feito o backup por voz ou desligado o automático nesse tempo
+                    agora = datetime.now()
+                    data = await asyncio.to_thread(_load)
+                    if pode and backup_devido(data, agora) and not await _backup_automatico(data, agora):
                         avisos.append("Senhor, o backup automático dos dados falhou hoje. Diga \"faz um backup\" para "
                                       "tentar de novo; o motivo ficou no log.")
             livre, pct = await asyncio.to_thread(disco_sistema)

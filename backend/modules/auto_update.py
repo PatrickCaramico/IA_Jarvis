@@ -235,15 +235,17 @@ async def check_and_update(sleep=asyncio.sleep, now=time.time) -> str:
 async def auto_update_loop() -> None:
     if os.name != "nt":  # o reinício automático é pelo Iniciar-JARVIS.bat (Windows)
         return
-    from modules import modo_leve
+    from modules import modo_leve, self_update
 
     await asyncio.sleep(FIRST_CHECK_S)
     while True:
         try:
             # V9.6.3: conferir versão usa o git e a rede; jogando, gravando ou no modo leve, fica para depois
             async with modo_leve.trabalho("atualizacao", "leve") as pode:
-                if pode and await check_and_update() == "atualizando":
-                    return
+                tem = pode and enabled() and (await asyncio.to_thread(self_update.check, True)).get("available")
+            # fora da vaga: com versão nova, ela avisa e espera até 3 h por um bom momento, e segurava o backup e a varredura junto
+            if tem and await check_and_update() == "atualizando":
+                return
         except Exception as exc:  # noqa: BLE001 - sem internet etc.: tenta na próxima
             log.info("Atualização automática: não deu agora (%s).", exc)
         await modo_leve.descansar("atualizacao", CHECK_EVERY_S)

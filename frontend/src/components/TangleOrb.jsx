@@ -16,6 +16,7 @@ const SPIN = { idle: 1, listening: 1.2, processing: 2.6, speaking: 1.4 };
 export default function TangleOrb({ state = "idle", tone = "default", lite = false, className = "", rgb = null, fps = 0 }) {
   const canvasRef = useRef(null);
   const live = useRef({ state, tone, rgb });
+  const cor = rgb ? rgb.join() : ""; // a lista é nova a cada desenho da tela; o texto, só quando a cor muda
   const leve = useLeve(); // V9.6.3: no modo leve do PC, um desenho parado por estado
   useEffect(() => {
     live.current = { state, tone, rgb };
@@ -43,7 +44,8 @@ export default function TangleOrb({ state = "idle", tone = "default", lite = fal
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     fit();
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
+    // mudar o tamanho apaga o canvas: no modo leve ninguém redesenharia
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => { fit(); if (reduce) raf = requestAnimationFrame(draw); }) : null;
     ro?.observe(canvas);
 
     const minGap = fps > 0 ? 1000 / fps - 2 : 0;
@@ -109,7 +111,7 @@ export default function TangleOrb({ state = "idle", tone = "default", lite = fal
       cancelAnimationFrame(raf);
       ro?.disconnect();
     };
-  }, [lite, fps, leve, leve && state, leve && tone]);
+  }, [lite, fps, leve, leve && state, leve && tone, leve && cor]);
 
   return <canvas ref={canvasRef} className={`to-canvas ${className}`} aria-hidden="true" />;
 }

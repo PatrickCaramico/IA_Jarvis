@@ -827,11 +827,11 @@ function Personalize({ api, cfg, setCfg, aiName, onRename }) {
               <span>Brincadeiras quando parado (olha em volta, boceja, cochila)</span></label>
             <label className="dk-slider"><span>Modo leve</span>
               <select value={cfg?.desempenho?.leve || "auto"} onChange={(e) => save({ desempenho: { leve: e.target.value } })} aria-label="Modo leve">
-                <option value="auto">Automático (jogo, gravação, bateria ou PC no limite)</option>
+                <option value="auto">Automático (jogo, gravação, bateria, PC no limite ou PC fraco)</option>
                 <option value="sim">Sempre ligado</option>
                 <option value="nao">Desligado</option>
               </select></label>
-            <small className="dk-muted">Modo leve: sem animações, telas atualizando mais devagar e backup, atualização e varredura para depois. No automático, ele liga em jogo ou tela cheia, gravação, bateria e processador no limite. Em PC com pouca memória ou poucos núcleos fica ligado, mas não adia o backup, a atualização nem a varredura; para não usar, escolha nunca. Por voz: "Jarvis, modo leve".</small>
+            <small className="dk-muted">Modo leve: sem animações, telas atualizando mais devagar e backup, atualização e varredura para depois. No automático, ele liga em jogo ou tela cheia, gravação, bateria e processador no limite. Em PC com pouca memória ou poucos núcleos fica ligado, mas não adia o backup, a atualização nem a varredura. Desligar por voz vale até a causa passar; em PC fraco ela não passa, então fica desligado até escolher Automático de novo aqui ou dizer "Jarvis, modo leve".</small>
           </div>
           <div className="dk-field"><span>Cor do app</span><Swatches value={cfg?.cor || "#22d3ee"} colors={DESK_COLORS} onPick={(c) => save({ cor: c })} /></div>
           {msg && <p className="dk-err" role="alert">{msg}</p>}

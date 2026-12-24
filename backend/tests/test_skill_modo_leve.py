@@ -107,10 +107,86 @@ def test_desligar_no_meio_do_jogo_vale_para_este_jogo(pc, monkeypatch):
     pc["ctx"] = "gamer"
     assert leve() == (False, "")  # foi só um Alt+Tab
     pc["ctx"] = "livre"
-    agora["t"] += modo_leve.ESQUECE_S
+    leve()
+    agora["t"] += modo_leve.ESQUECE_S - 1
+    leve()
+    modo_leve.reset_for_tests()  # reiniciar não zera o relógio da ausência
+    agora["t"] += 1
     assert leve() == (False, "")  # a bateria continua dispensada
     pc["ctx"] = "gamer"
     assert leve() == (True, "jogo")  # outro jogo: liga de novo
+
+
+def test_horas_sem_ninguem_perguntar_nao_sao_ausencia(pc, monkeypatch):
+    agora = {"t": 1e9}
+    monkeypatch.setattr(modo_leve.time, "time", lambda: agora["t"])
+    pc["ctx"] = "gamer"
+    modo_leve.definir(False)
+    agora["t"] += 3 * 3600  # a última leitura é velha, mas o jogo é o mesmo
+    assert leve() == (False, "")
+    pc["ctx"] = "livre"
+    leve()
+    agora["t"] -= 7200  # o relógio do PC voltou
+    leve()
+    agora["t"] += modo_leve.ESQUECE_S
+    leve()
+    pc["ctx"] = "gamer"
+    assert leve() == (True, "jogo")
+
+
+def test_arquivo_do_formato_anterior_ou_estragado(pc):
+    pc["ctx"] = "gamer"
+    modo_leve.safe_io.write_json(modo_leve._PATH, {"dispensados": ["jogo", 3, "nada"]})
+    assert leve() == (False, "")
+    for lixo in ({"dispensados": {"jogo": "x"}}, {"dispensados": 5}, []):
+        modo_leve.safe_io.write_json(modo_leve._PATH, lixo)
+        modo_leve.reset_for_tests()
+        assert leve() == (True, "jogo")
+
+
+def test_falha_ao_guardar_nao_quebra_a_fala_e_tenta_de_novo(pc, monkeypatch, caplog):
+    grava, falha = modo_leve.safe_io.write_json, {"sim": True}
+
+    def as_vezes(path, dado):
+        if falha["sim"] and path == modo_leve._PATH:
+            raise PermissionError("OneDrive")
+        grava(path, dado)
+
+    monkeypatch.setattr(modo_leve.safe_io, "write_json", as_vezes)
+    pc["ctx"] = "gamer"
+    assert modo_leve.definir(False)["dispensei"] == "jogo" and leve() == (False, "")
+    leve()
+    assert sum("não consegui guardar" in r.getMessage() for r in caplog.records) == 1
+    falha["sim"] = False
+    leve()
+    modo_leve.reset_for_tests()
+    assert leve() == (False, "")  # chegou ao arquivo
+
+
+def test_pc_fraco_dispensado_por_voz_volta_quando_ele_pede(pc):
+    pc["fraco"] = True
+    assert modo_leve.definir(False)["dispensei"] == "fraco" and leve() == (False, "")
+    pc["bateria"] = True
+    assert leve() == (True, "bateria")  # as outras causas continuam valendo
+    pc["bateria"] = False
+    desk.update_config({"desempenho": {"leve": "auto"}})  # escolheu Automático em Personalizar
+    assert leve() == (True, "fraco")
+    modo_leve.definir(False)
+    modo_leve.definir(True)
+    assert leve() == (True, "manual")
+
+
+def test_voz_e_personalizar_ao_mesmo_tempo_nao_travam(pc):
+    import threading
+
+    pc["ctx"] = "gamer"
+    ts = [threading.Thread(target=lambda: [modo_leve.definir(i % 2 == 0) for i in range(15)], daemon=True),
+          threading.Thread(target=lambda: [desk.update_config({"desempenho": {"leve": "auto"}}) for _ in range(15)], daemon=True)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(20)
+    assert not any(t.is_alive() for t in ts)
 
 
 def test_sem_conseguir_ler_o_contexto_vale_a_ultima(pc, monkeypatch):
@@ -170,8 +246,7 @@ async def test_o_jogo_que_comeca_enquanto_ele_esta_na_fila_tambem_segura(pc, rel
     anda = modo_leve.asyncio.sleep
 
     async def dorme(s):
-        pc["ctx"] = "gamer"
-        modo_leve.esquecer()
+        pc["ctx"] = "gamer"  # sem esquecer(): a leitura de segundos atrás ainda diz "livre"
         await anda(s)
 
     monkeypatch.setattr(modo_leve.asyncio, "sleep", dorme)
@@ -211,7 +286,6 @@ async def test_adiado_volta_em_minutos_quando_o_jogo_acaba(pc, relogio):
         voltas.append(1)
         if len(voltas) == 3:
             pc["ctx"] = "livre"
-        modo_leve.esquecer()
         return segura(*a)
 
     modo_leve._segura = olha
@@ -417,3 +491,113 @@ async def test_desligar_no_jogo_diz_que_o_pesado_continua_esperando(real_skills,
     pc["ctx"] = "gamer"
     r = await registry.get("modo_leve").handler(SkillContext(message="", norm=""), ativo=False)
     assert "continuam esperando o jogo acabar" in r.speech and "Voltei ao normal" not in r.speech
+
+
+@em_laco
+async def test_pc_fraco_ouve_que_nao_volta_sozinho(real_skills, pc):
+    from core.skills import SkillContext
+
+    pc["fraco"] = True
+    r = await registry.get("modo_leve").handler(SkillContext(message="", norm=""), ativo=False)
+    assert "assim fica" in r.speech and "depois que isso passar" not in r.speech
+
+
+# ------------------------------------------------------------------ dentro da vaga, a condição é conferida de novo
+class Chega(BaseException):
+    pass
+
+
+def vaga_que_muda(monkeypatch, muda):
+    """A fila demora e, quando a vez chega, o mundo mudou."""
+    import contextlib
+
+    @contextlib.asynccontextmanager
+    async def trabalho(*a, **k):
+        muda()
+        yield True
+
+    async def fim(*a, **k):
+        raise Chega
+
+    monkeypatch.setattr(modo_leve, "trabalho", trabalho)
+    monkeypatch.setattr(modo_leve, "descansar", fim)
+
+
+@pytest.mark.parametrize("fez_por_voz", [False, True])
+def test_backup_feito_por_voz_durante_a_fila_nao_se_repete(monkeypatch, fez_por_voz):
+    from skills import guardiao_dados as gd
+
+    d, feitos = {"devido": True}, []
+
+    async def backup(data, agora):
+        feitos.append(1)
+        return True
+
+    monkeypatch.setattr(gd, "backup_devido", lambda data, agora: d["devido"])
+    monkeypatch.setattr(gd, "_backup_automatico", backup)
+    monkeypatch.setattr(gd, "disco_sistema", lambda: (100.0, 50.0))
+    monkeypatch.setattr(gd, "disco_aviso", lambda *a: "")
+    vaga_que_muda(monkeypatch, lambda: d.update(devido=not fez_por_voz))
+    with pytest.raises(Chega):
+        asyncio.run(gd.guardiao_dados.__wrapped__() if hasattr(gd.guardiao_dados, "__wrapped__") else gd.guardiao_dados())
+    assert len(feitos) == (0 if fez_por_voz else 1)
+
+
+@pytest.mark.parametrize("voltou", [False, True])
+def test_varredura_nao_comeca_se_ele_voltou_ao_pc_durante_a_fila(monkeypatch, voltou):
+    from modules import pc_scan
+    from skills import seguranca, tempo_de_tela
+
+    parado, varreu, voltas, real = {"s": 1e6}, [], [], asyncio.sleep
+
+    async def dorme(s):
+        voltas.append(s)
+        if len(voltas) > 1:
+            raise Chega
+        await real(0)
+
+    class Hora(seguranca.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 24, 15, 0)
+
+    monkeypatch.setattr(seguranca, "datetime", Hora)
+    monkeypatch.setattr(seguranca.asyncio, "sleep", dorme)
+    monkeypatch.setattr(tempo_de_tela, "idle_seconds", lambda: parado["s"])
+    monkeypatch.setattr(pc_scan, "scan", lambda: varreu.append(1) or {})
+    monkeypatch.setattr(seguranca, "worth_optimizing", lambda scan: [])
+    vaga_que_muda(monkeypatch, lambda: parado.update(s=0 if voltou else 1e6))
+    with pytest.raises(Chega):
+        asyncio.run(seguranca.optimize_loop())
+    assert len(varreu) == (0 if voltou else 1)
+
+
+def test_atualizacao_avisa_e_espera_fora_da_vaga(monkeypatch):
+    """Com versão nova ela espera até 3 h por um bom momento: segurando a vaga, o backup ficava parado junto."""
+    import contextlib
+
+    from modules import auto_update, self_update
+
+    dentro, visto = {"n": 0}, []
+
+    @contextlib.asynccontextmanager
+    async def trabalho(*a, **k):
+        dentro["n"] += 1
+        yield True
+        dentro["n"] -= 1
+
+    async def rodada():
+        visto.append(dentro["n"])
+        return "atualizando"
+
+    async def nada(*a):
+        return None
+
+    monkeypatch.setattr(auto_update.os, "name", "nt")
+    monkeypatch.setattr(auto_update.asyncio, "sleep", nada)
+    monkeypatch.setattr(auto_update, "enabled", lambda: True)
+    monkeypatch.setattr(self_update, "check", lambda *a: visto.append(dentro["n"]) or {"available": True})
+    monkeypatch.setattr(auto_update, "check_and_update", rodada)
+    monkeypatch.setattr(modo_leve, "trabalho", trabalho)
+    asyncio.run(auto_update.auto_update_loop())
+    assert visto == [1, 0]
