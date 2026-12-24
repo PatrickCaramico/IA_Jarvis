@@ -94,7 +94,7 @@ function TriggersSection({ api, onPatch }) {
         <NumberField label="Minutos antes" value={cfg.match_soon.minutes} min={5} max={180} suffix="min"
           onChange={(v) => change("match_soon", "minutes", v)} />
       )}
-      <Toggle label="Processador alto" hint="Avisa se ficar acima do limite por alguns minutos (no máximo 1 aviso a cada 30 min)."
+      <Toggle label="Processador alto" hint="Um aviso por episódio, com quem está pesando. Pico curto não avisa, e no jogo ou na gravação fica para o resumo."
         checked={cfg.cpu_high.enabled} onChange={(v) => change("cpu_high", "enabled", v)} />
       {cfg.cpu_high.enabled && (
         <>

@@ -62,6 +62,9 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   em `turns.py` a frase `privada()` vai direto para a skill, e texto do pedido que vai para log ou tela passa por `para_registro()`. Skill que lida com dado de saúde leva `sensivel=True`.
   Aviso pela conexão ao vivo diz só "releia"; a tela busca em `/api/diario-saude`. Emergência (`emergencia()`) tem texto fixo e expressões iguais em `netlify/nuvem/core.mjs`: mudou um, copie no outro
   (há teste; frases em `tests/dados/emergencia_frases.json`).
+- `modules/consumo.py` (V9.6.3): quanto o JARVIS e o PC usam do processador, por parte (`PARTES`). Um vigia só (`system_guard.watch_loop`) mede e avisa: não crie outro.
+  Serviço novo entra na conta sozinho pelo nome (`parte_do_servico`); trabalho que abre threads próprias leva `@consumo.conta("parte")`. Não use `psutil.process_iter` com
+  tempos em laço: custa de 1 a 5 s de processador (a `foto()` custa 7 ms). Causa de aviso é sempre a medida; sem culpado claro, a frase diz isso.
 - `modules/modo_gamer.py` (V9.6.3): com o Modo Gamer ligado, `atencao.contexto()` é "gamer" e nada fala nem aparece no PC. Evento novo que
   apareça sozinho na tela entra em `SEGURA`; a notificação do Windows (`notificar`) leva só o nome da categoria.
 - `core/confirm.py`: ações que esperam "sim" (`offer(kind, data)` / `answer(norm)`).

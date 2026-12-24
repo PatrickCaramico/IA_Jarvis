@@ -72,6 +72,9 @@ def quiet_connection_reset(loop: asyncio.AbstractEventLoop, context: dict) -> No
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     asyncio.get_running_loop().set_exception_handler(quiet_connection_reset)
+    from modules import consumo
+
+    consumo.instalar(asyncio.get_running_loop())  # V9.6.3: as tarefas em segundo plano contam quanto cada parte gasta
     try:  # V8.12.2: voltando de uma atualização com a central liberada: continua liberada
         await asyncio.to_thread(access.resume_after_restart)
     except Exception:  # noqa: BLE001 - na dúvida, liga bloqueado (como sempre)

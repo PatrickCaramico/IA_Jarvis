@@ -17,6 +17,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 **📱 App do celular**
 - Quando o PC muda de endereço na Wi-Fi de casa, o app procura o JARVIS sozinho e guarda o endereço novo. Antes ele passava a achar que o JARVIS estava desligado. Os avisos do celular também procuram o PC.
 
+**📊 Medidor de peso e aviso de processador**
+- "Quanto você está pesando?" mede o JARVIS parte por parte, separado dos outros programas. O autodiagnóstico mostra o mesmo.
+- Histórico dos picos dos últimos 7 dias, com horário, causa e o que o senhor fazia: "quais foram os picos do processador?".
+- Pico curto não avisa. Episódio longo gera um aviso só, com a causa medida. Antes dois vigias avisavam do mesmo pico, os dois esqueciam o que
+  já tinham dito quando o JARVIS reiniciava, e a causa só era procurada entre os programas que mais usam memória.
+- No jogo e na gravação o aviso vai para o resumo; só a memória a ponto de travar o PC avisa na hora.
+
 **♡ Atualização Baymax: check-in e diário de saúde**
 - Uma vez por dia, no horário escolhido e só com o senhor livre: "Como você está se sentindo hoje, senhor?". "Hoje não" encerra sem insistir.
 - "Estou com dor de cabeça": nível de 0 a 10, onde, desde quando e o que tomou, com o ponto num corpo em holograma que se corrige tocando ou falando.

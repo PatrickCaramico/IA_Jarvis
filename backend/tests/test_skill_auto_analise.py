@@ -84,10 +84,11 @@ def test_watch_soft_memory_alert():
     t0 = 1_000_000.0
     steps = int(sg.RAM_SOFT_WINDOW_S // sg.SAMPLE_S) + 1
     for i in range(steps):  # 3 min a 87%: aviso calmo, não o crítico
-        w.add(t0 + i * sg.SAMPLE_S, 30, 87)
+        w.add(t0 + i * sg.SAMPLE_S, 87)
     now = t0 + (steps - 1) * sg.SAMPLE_S
-    assert w.check(now) == ["ram_suave"]
-    assert w.check(now + 40 * 60) == []  # no máximo 1 vez por hora
+    dados = {}
+    assert w.check(now, dados) == "ram_suave"
+    assert w.check(now + sg.SAMPLE_S, dados) is None  # V9.6.3: um aviso só, até a memória baixar
 
 
 @pytest.mark.parametrize("ram", [87.0])
@@ -106,7 +107,7 @@ def test_soft_alert_is_screen_only(real_skills, monkeypatch, ram):
     monkeypatch.setattr(runtime.manager, "broadcast", fake_broadcast)
     monkeypatch.setattr(runtime, "notify", lambda kind, title, body, **k: notified.append(body))
     monkeypatch.setattr(speech, "say_quietly", fake_say)
-    asyncio.run(sg._alert("ram_suave", 30, ram))
+    asyncio.run(sg._alert_ram("ram_suave", ram, "livre"))
     assert notified and notified[0].startswith("Senhor, a memória está em 87% há alguns minutos. O Google Chrome")
     assert sent and sent[0]["type"] == "alert" and said == []  # só tela e celular, sem voz
     assert session.pending_action is None or session.pending_action.get("data", {}).get("name") != "fechar_programa"

@@ -248,6 +248,9 @@ def start_services(track) -> int:
 async def _guarded(name: str, fn) -> None:
     import asyncio
 
+    from modules import consumo
+
+    consumo.marcar(consumo.parte_do_servico(name))  # V9.6.3: o medidor sabe de quem é o trabalho
     delay = 5.0
     while True:
         started = time.monotonic()

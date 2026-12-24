@@ -30,7 +30,7 @@ BACKUP_VELHO_H = 50
 REAVISO_H = 24
 MANTER_DIAS = 30
 ESSENCIAIS = {"internet", "ia", "voz", "microfone", "saida", "dados", "historico"}
-OUTRO_AVISA = {"disco", "backup", "versao", "lentidao"}  # o guardião dos dados e a atualização já avisam destes
+OUTRO_AVISA = {"disco", "backup", "versao", "lentidao", "peso"}  # o guardião dos dados, a atualização e o vigia do sistema já avisam destes
 PELA_INTERNET = {"ia", "voz", "nuvem", "agenda", "spotify", "versao"}
 
 
@@ -300,6 +300,40 @@ async def ver_lentidao(ativo: bool) -> Optional[dict]:
     return item("lentidao", "Última resposta", OK, f"levou {_s(total)}")
 
 
+PESO_ALTO = 15.0
+
+
+async def ver_peso(ativo: bool) -> list[dict]:
+    """V9.6.3: o que pesa no JARVIS, separado do resto do PC, e a comparação com os dias anteriores. Só o que foi medido."""
+    from modules import consumo
+
+    m = consumo.ULTIMA["m"] if time.time() - consumo.ULTIMA["em"] < 60 else None
+    if m is None and ativo:
+        m = await asyncio.to_thread(consumo.agora_mesmo)
+    if m is None:
+        return [sem_uso("peso", "Peso do JARVIS", "ainda não medi")]
+    partes = sorted(m["partes"].items(), key=lambda x: -x[1])[:3]
+    texto = f"{consumo.pct(m['jarvis'])} do processador"
+    if partes:
+        texto += " (" + ", ".join(f"{consumo.PARTES[k]} {consumo.pct(v)}" for k, v in partes if v >= 0.1) + ")" if partes[0][1] >= 0.1 else ""
+    alto = m["jarvis"] >= PESO_ALTO
+    out = [item("peso", "Peso do JARVIS", ATENCAO if alto else OK, texto, "Recolha a ilha ou reinicie o JARVIS, se incomodar.")]
+    prog = m["programas"][0] if m["programas"] else None
+    resto = f"processador em {m['pc']:.0f}%"
+    if prog and prog["cpu"] >= 5:
+        resto += f"; fora do JARVIS, quem mais usa é {consumo.rotulo(prog['name'])}, com {consumo.pct(prog['cpu'])}"
+    d = await asyncio.to_thread(consumo.ler)
+    picos = len(consumo.resumo_dos_picos(d, dias=1))
+    if picos:
+        resto += f"; {picos} pico{'s' if picos > 1 else ''} nas últimas 24 horas"
+    out.append(item("peso_pc", "Processador do PC", OK, resto))
+    medias = [(consumo.SITUACOES[s], consumo.media(d, s)) for s in consumo.SITUACOES]
+    texto = "; ".join(f"{nome.lower()} {consumo.pct(x['jarvis'])}" for nome, x in medias if x and x["n"] >= 20)
+    if texto:
+        out.append(item("peso_medio", "Peso médio do JARVIS", OK, texto))
+    return out
+
+
 async def ver_versao(ativo: bool) -> dict:
     from modules import self_update
 
@@ -313,7 +347,7 @@ async def ver_versao(ativo: bool) -> dict:
 
 VERIFICACOES: tuple[tuple[str, str, Callable[[bool], Awaitable[Any]]], ...] = (
     ("internet", "Internet", ver_internet), ("ia", "Inteligência artificial", ver_ia), ("voz", "Voz", ver_voz),
-    ("escuta", "Escuta do JARVIS", ver_escuta), ("som", "Microfone e saída de som", ver_som), ("lentidao", "Última resposta", ver_lentidao),
+    ("escuta", "Escuta do JARVIS", ver_escuta), ("som", "Microfone e saída de som", ver_som), ("lentidao", "Última resposta", ver_lentidao), ("peso", "Peso do JARVIS", ver_peso),
     ("agenda", "Agenda", ver_agenda), ("spotify", "Spotify", ver_spotify), ("nuvem", "Modo nuvem", ver_nuvem),
     ("avisos", "Fila de avisos", ver_avisos), ("seguranca", "Vigia da câmera", ver_seguranca), ("historico", "Histórico de ações", ver_historico),
     ("dados", "Arquivos de dados", ver_dados), ("backup", "Backup", ver_backup), ("disco", "Espaço em disco", ver_disco),
