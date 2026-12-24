@@ -34,9 +34,11 @@ async def modo_leve(ctx: SkillContext, ativo: bool) -> SkillResult:
     await leve.anunciar(forcar=True)
     if ativo:
         return SkillResult(speech="Modo leve ligado, senhor. Parei as animações e adiei o que pode esperar, até o senhor desligar.")
+    resto = {"jogo": " Backup, atualização e varredura continuam esperando o jogo acabar.",
+             "gravacao": " Backup, atualização e varredura continuam esperando a gravação acabar."}.get(e.get("esperando") or "", "")
     if e.get("dispensei"):
-        return SkillResult(speech=f"Modo leve desligado, senhor. Ele tinha ligado porque {leve.MOTIVOS[e['dispensei']]}; não volta sozinho por esse motivo agora.")
-    return SkillResult(speech="Modo leve desligado, senhor. Voltei ao normal.")
+        return SkillResult(speech=f"Modo leve desligado, senhor. Ele tinha ligado porque {leve.MOTIVOS[e['dispensei']]}; só volta sozinho depois que isso passar.{resto}")
+    return SkillResult(speech="Modo leve desligado, senhor." + (resto or " Voltei ao normal."))
 
 
 @skill(

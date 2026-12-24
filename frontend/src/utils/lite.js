@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { BACKEND_ON_THIS_PC } from "./api.js";
 
 // V8.4.0 (ideia 10): MODO LEVE. Ligado: menos animações, avatar parado quando não fala, ilha atualizando mais
@@ -17,6 +17,23 @@ export function desempenhoDoPc(estado) {
   window.dispatchEvent(new CustomEvent(EVENTO));
 }
 
+/** Sem notícia do PC (o JARVIS caiu ou está reiniciando): ninguém sabe se ele está leve, então a tela volta ao normal dela. */
+export function esquecerPc() {
+  if (!doPc) return;
+  doPc = null;
+  window.dispatchEvent(new CustomEvent(EVENTO));
+}
+
+// Quem está cuidando das classes da página (a central e o Desk podem estar juntos). Sem ninguém, elas saem.
+const donos = new Map();
+
+export function porClasses(dono, estado, raiz = document.documentElement) {
+  if (estado) donos.set(dono, estado); else donos.delete(dono);
+  const algum = (k) => [...donos.values()].some((d) => d[k]);
+  raiz.classList.toggle("is-lite", algum("lite"));
+  raiz.classList.toggle("is-leve", algum("parado"));
+}
+
 /** O modo leve está ligado? `battery`: { charging } do navegador, ou null (PC de mesa / sem informação). */
 export function liteFrom(setting, battery, pc = null) {
   if (pc) return pc.ativo;
@@ -25,8 +42,8 @@ export function liteFrom(setting, battery, pc = null) {
   return Boolean(battery && battery.charging === false);
 }
 
-/** `setting` null: só segue o PC (a central); sem notícia dele, não mexe na página, que o Desk pode estar cuidando. */
-/** Liga/desliga a classe "is-lite" na página conforme a escolha e a bateria. Devolve se está leve. */
+/** Liga/desliga a classe "is-lite" na página conforme a escolha e a bateria. Devolve se está leve.
+ *  `setting` null: só segue o PC (a central); sem notícia dele, não mexe na página, que o Desk pode estar cuidando. */
 export function useLiteMode(setting = "auto") {
   const [battery, setBattery] = useState(null);
   const [pc, setPc] = useState(() => (BACKEND_ON_THIS_PC ? doPc : null));
@@ -56,11 +73,20 @@ export function useLiteMode(setting = "auto") {
   const parado = Boolean(pc?.ativo); // no PC, para tudo; no celular na bateria continua como era (só o Desk e a ilha)
   const cuida = setting !== null || Boolean(pc);
   useEffect(() => {
-    if (!cuida) return;
-    document.documentElement.classList.toggle("is-lite", lite);
-    document.documentElement.classList.toggle("is-leve", parado);
+    if (!cuida) return undefined;
+    const dono = {};
+    porClasses(dono, { lite, parado });
+    return () => porClasses(dono, null); // antes, ao fechar o Desk ou perder o PC, a página ficava parada para sempre
   }, [cuida, lite, parado]);
   return lite;
 }
 
 export const isLite = () => typeof document !== "undefined" && document.documentElement.classList.contains("is-lite");
+
+/** Muda de verdade enquanto a tela está aberta: os desenhos em canvas não obedecem ao CSS e precisam parar sozinhos. */
+const assinar = (fn) => {
+  const mo = new window.MutationObserver(fn);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => mo.disconnect();
+};
+export const useLeve = () => useSyncExternalStore(assinar, () => document.documentElement.classList.contains("is-leve"), () => false);

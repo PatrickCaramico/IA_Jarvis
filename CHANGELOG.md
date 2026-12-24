@@ -26,7 +26,11 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - "Jarvis, modo leve": para as animações, atualiza as telas mais devagar e deixa backup, atualização e varredura para depois. Vale até o senhor desligar, e volta para a escolha de antes.
 - Liga e desliga sozinho em jogo, gravação, bateria e com o processador no limite. "O modo leve está ligado?" diz o motivo.
 - Conferências pesadas de fundo não começam mais no mesmo minuto, e backup, atualização, varredura e notícias não rodam no meio do jogo ou da gravação.
-- O aviso de processador conta quando o JARVIS já entrou no modo leve sozinho.
+- O aviso de processador só diz "já entrei no modo leve" quando foi por causa dele.
+- Desligar no meio do jogo vale até aquele jogo acabar, mesmo na bateria ou se o JARVIS reiniciar, e ele diz que backup, atualização e varredura continuam esperando.
+- O que foi adiado volta em minutos quando o jogo acaba. Aviso de chuva forte, terremoto e e-mail espera no máximo um minuto e meio, mesmo com um backup comprido no meio.
+- PC com pouca memória fica leve, mas não perde mais o backup, a atualização nem a varredura.
+- Os desenhos do fundo e do orbe também param na hora, e a tela volta ao normal se o JARVIS cair.
 
 **🔁 Recuperação sozinha**
 - Uma parte que cai ou trava é religada sem derrubar o JARVIS inteiro. Ele avisa uma vez por dia, e só depois de ver que ela voltou. Antes, várias tarefas de fundo morriam em silêncio até o próximo reinício.

@@ -10,6 +10,7 @@ _WRITABLE = (
     ("atencao", "_PATH", "atencao.json"),  # V9.6.3
     ("ausencia", "_PATH", "ausencia.json"),  # V9.6.3
     ("microfone", "_PATH", "microfone.json"),  # V9.6.3
+    ("modo_leve", "_PATH", "modo_leve.json"),  # V9.6.3
     ("recuperacao", "_PATH", "recuperacao.json"),  # V9.6.3
     ("consumo", "_PATH", "consumo.json"),  # V9.6.3
     ("anotacoes", "_PATH", "anotacoes.json"),  # V9.6.3

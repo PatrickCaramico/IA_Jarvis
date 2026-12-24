@@ -169,17 +169,23 @@ def historico_erros(ctx: SkillContext, periodo: str = "") -> SkillResult:
     return SkillResult(speech=fala, cards=[_card("O QUE DEU ERRO", erros, quando)])
 
 
+PODA_DEPOIS_S = 15 * 60
+
+
 @service("historico_poda")
 async def historico_poda() -> None:
     """Uma vez por dia, apaga o histórico mais velho que a retenção escolhida (padrão 30 dias)."""
     from modules import modo_leve
 
+    await asyncio.sleep(PODA_DEPOIS_S)  # V9.6.3: a subida já pesa bastante
     while True:
+        saiu = 0
         try:
-            await modo_leve.vez("historico")  # V9.6.3
-            saiu = await asyncio.to_thread(acoes.podar)
+            async with modo_leve.trabalho("historico", "leve") as pode:
+                if pode:
+                    saiu = await asyncio.to_thread(acoes.podar)
             if saiu:
                 log.info("Histórico: %d ações antigas apagadas (retenção de %d dias)", saiu, acoes.retencao())
         except Exception:  # noqa: BLE001
             log.exception("Histórico: a poda falhou")
-        await asyncio.sleep(24 * 3600)
+        await modo_leve.descansar("historico", 24 * 3600)

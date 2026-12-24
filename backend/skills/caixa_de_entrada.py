@@ -467,8 +467,8 @@ async def caixa_de_entrada_loop() -> None:
     while True:
         await asyncio.sleep(INTERVALO_S)
         try:
-            await modo_leve.vez("email")  # V9.6.3: não junto com outra conferência pesada
-            await rodada()
+            async with modo_leve.trabalho("email", urgente=True):  # V9.6.3: não junto com outra conferência pesada, mas sem esperar muito
+                await rodada()
         except asyncio.CancelledError:
             raise
         except ERROS as exc:

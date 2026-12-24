@@ -831,7 +831,7 @@ function Personalize({ api, cfg, setCfg, aiName, onRename }) {
                 <option value="sim">Sempre ligado</option>
                 <option value="nao">Desligado</option>
               </select></label>
-            <small className="dk-muted">Modo leve: sem animações, telas atualizando mais devagar e backup, atualização e varredura para depois. Por voz: "Jarvis, modo leve".</small>
+            <small className="dk-muted">Modo leve: sem animações, telas atualizando mais devagar e backup, atualização e varredura para depois. No automático, ele liga em jogo ou tela cheia, gravação, bateria e processador no limite. Em PC com pouca memória ou poucos núcleos fica ligado, mas não adia o backup, a atualização nem a varredura; para não usar, escolha nunca. Por voz: "Jarvis, modo leve".</small>
           </div>
           <div className="dk-field"><span>Cor do app</span><Swatches value={cfg?.cor || "#22d3ee"} colors={DESK_COLORS} onPick={(c) => save({ cor: c })} /></div>
           {msg && <p className="dk-err" role="alert">{msg}</p>}

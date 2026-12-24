@@ -69,7 +69,7 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
 - `modules/recuperacao.py` (V9.6.3): supervisor de toda tarefa de fundo (`@service` e `runtime.track_service(funcao)`: passe a função, não a chamada). Religa a que cai, trava ou pesa e religa o ouvido.
   Tarefa nova com nome feio entra em `NOMES` (é o que o senhor ouve); a que não pode descansar por peso, em `ESSENCIAIS`. Espera longa de propósito use `asyncio.sleep`, um `Event` ou `wait_for`: outra parada de 15 min conta como travada. Trabalho comprido numa thread chama `consumo.batida()` enquanto anda; se passar de 1 h, entra em `TRABALHO_LONGO`.
 - `modules/modo_leve.py` (V9.6.3): decide sozinho se o JARVIS deve pesar menos (jogo, gravação, bateria, pico, PC fraco ou pedido). Trabalho pesado de fundo novo
-  começa com `await modo_leve.vez("nome", espera)` (um por minuto; `"leve"` ou `"jogo"` = pode esperar) e laço adiável dorme `modo_leve.ritmo(s)`. Segurança, lembrete e
+  roda dentro de `async with modo_leve.trabalho("nome", espera) as pode:` (um de cada vez; `"leve"` ou `"jogo"` = pode esperar; `urgente=True` passa na frente) e o laço dorme com `modo_leve.descansar("nome", s)`, que volta em minutos se foi adiado; laço adiável dorme `modo_leve.ritmo(s)`. Segurança, lembrete e
   alarme não passam por ele. Na tela é `html.is-leve` (`utils/lite.js`), só no PC; consulta periódica usa `startPolling`, que já fica mais lenta.
 - `frontend/src/utils/slowSpin.js` (V9.6.3): na ilha, toda animação sem fim anda a 10 quadros/s, e escondida (`is-app-hidden`, posta por `Bridge._mark` no `desktop/jarvis_desktop.py`)
   nada desenha. Antes ela custava 60% de um núcleo parada. Medir a ilha: só numa janela WebView2 (navegador sem janela para de desenhar sozinho e engana).

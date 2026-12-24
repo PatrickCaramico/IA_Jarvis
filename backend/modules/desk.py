@@ -219,6 +219,9 @@ def update_config(patch: dict) -> dict:
             if des["leve"] == "sim" and d["desempenho"]["leve"] != "sim":
                 d["desempenho"]["antes"] = d["desempenho"]["leve"]  # V9.6.3: "desliga o modo leve" volta para cá
             d["desempenho"]["leve"] = des["leve"]
+            from modules import modo_leve
+
+            modo_leve.esquecer()  # V9.6.3: a escolha fica guardada na memória dele
         if isinstance(patch.get("cor"), str) and HEX.match(patch["cor"]):
             d["cor"] = patch["cor"].lower()
         ilha = patch.get("ilha") if isinstance(patch.get("ilha"), dict) else {}

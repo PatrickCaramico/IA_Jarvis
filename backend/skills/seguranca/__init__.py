@@ -523,10 +523,13 @@ async def optimize_loop() -> None:
             idle = await asyncio.to_thread(tempo_de_tela.idle_seconds)
         except Exception:  # noqa: BLE001
             idle = 0
-        if idle < OPT_IDLE_S or not await modo_leve.vez("varredura", "leve"):  # V9.6.3
+        if idle < OPT_IDLE_S:
             continue
         try:
-            scan = await asyncio.to_thread(pc_scan.scan)
+            async with modo_leve.trabalho("varredura", "leve") as pode:  # V9.6.3
+                scan = await asyncio.to_thread(pc_scan.scan) if pode else None
+            if scan is None:
+                continue
         except Exception:  # noqa: BLE001
             log.exception("Otimização do dia: a varredura falhou")
             continue
