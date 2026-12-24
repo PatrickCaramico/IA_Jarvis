@@ -12,7 +12,8 @@ public class BootReceiver extends BroadcastReceiver {
         String acao = intent.getAction();
         if (!Intent.ACTION_BOOT_COMPLETED.equals(acao) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(acao)) return;
         SharedPreferences prefs = NotifyService.prefs(ctx);
-        if (!prefs.getBoolean(NotifyService.KEY_ENABLED, false) || prefs.getString("url", "").isEmpty()) return;
+        boolean temFonte = !prefs.getString("url", "").isEmpty() || !prefs.getString(MainActivity.KEY_CLOUD_TOKEN, "").isEmpty();
+        if (!prefs.getBoolean(NotifyService.KEY_ENABLED, true) || !temFonte) return; // V9.6.3 (mobile): quem só usa a nuvem ficava sem avisos
         NotifyService.createChannels(ctx);
         NotifyService.start(ctx);
         Lembretes.reagendar(ctx);

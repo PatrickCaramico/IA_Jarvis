@@ -70,5 +70,6 @@ def test_app_abre_a_foto_ao_tocar_no_aviso():
     root = Path(__file__).resolve().parents[2] / "mobile" / "android" / "src" / "com" / "patrick" / "jarvis"
     svc = (root / "NotifyService.java").read_text(encoding="utf-8")
     act = (root / "MainActivity.java").read_text(encoding="utf-8")
-    assert 'jarvis://intruso?foto=' in svc and 'n.optString("photo", "")' in svc
-    assert '"intruso".equals(uri.getHost())' in act and "/api/mobile/intruder-photo?name=" in act
+    assert '.put("foto", intruder ? photo : "")' in svc and 'n.optString("photo", "")' in svc
+    assert "?foto=" not in svc  # V9.6.3 (mobile): no endereço vai só o número do aviso
+    assert 'showIntruder(foto)' in act and "/api/mobile/intruder-photo?name=" in act

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { upcoming, whenLabel } from "../utils/reminderTime.js";
+import { startPolling } from "../utils/polling.js";
 
 // V9.4.2: os próximos lembretes visíveis na central (acima da frase de inspiração). Atualiza sozinha quando um
 // lembrete é criado ou apagado (botão, voz ou outro aparelho) e a cada minuto (os que já tocaram somem).
@@ -13,8 +14,7 @@ export default function RemindersStrip({ api }) {
   }, [api]);
 
   useEffect(() => {
-    load();
-    const t = setInterval(() => { setNow(new Date()); load(); }, 60_000);
+    const parar = startPolling(() => { setNow(new Date()); load(); }, 60_000); // V9.6.3 (mobile): para com a tela escondida
     const onWs = (e) => {
       const type = e.detail?.type;
       // "response": o lembrete pode ter sido criado por voz ("me lembra de ... às 15h")
@@ -23,7 +23,7 @@ export default function RemindersStrip({ api }) {
     window.addEventListener("jarvis_ws_event", onWs);
     window.addEventListener("jarvis-reminders-changed", load);
     return () => {
-      clearInterval(t);
+      parar();
       window.removeEventListener("jarvis_ws_event", onWs);
       window.removeEventListener("jarvis-reminders-changed", load);
     };

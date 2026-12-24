@@ -37,7 +37,14 @@ public class NotifyService extends JobService {
     static final String CH_ALERTS = "jarvis_avisos";
     static final String KEY_ENABLED = "notify_enabled";
     static final String KEY_ESTADO = "avisos_estado"; // pc | nuvem | sem
-    static final String KEY_QUANDO = "avisos_em";
+    static final String KEY_QUANDO = "avisos_em"; // última tentativa
+    static final String KEY_OK = "avisos_ok_em"; // última que deu certo
+    private static final String KEY_PROXIMA = "avisos_proxima";
+    static final String KEY_SEGUIDAS = "avisos_falhas_seguidas";
+    private static final String KEY_VISTA = "central_vista";
+    private static final long AO_ABRIR_MS = 2 * 60_000L;
+    private static final int GUARDAR = 20;
+    private static final long GUARDAR_MS = 3 * 24 * 60 * 60_000L;
     private static final String KEY_SINCE = "notify_since";
     private static final String KEY_CLOUD_SINCE = "cloud_notify_since";
     private static final String KEY_GUARDADOS = "avisos_guardados";
@@ -83,9 +90,9 @@ public class NotifyService extends JobService {
         new Thread(() -> {
             try {
                 SharedPreferences p = prefs(ctx);
-                long passou = System.currentTimeMillis() - p.getLong(KEY_QUANDO, 0);
+                long falta = p.getLong(KEY_PROXIMA, 0) - System.currentTimeMillis();
                 // o Android acorda a cada 15 min; poupando, a maioria das vezes volta a dormir sem usar a rede
-                if (p.getBoolean(KEY_ENABLED, true) && (passou < 0 || passou >= Economia.intervalo(ctx, p) - 2 * 60_000L)) conferir(ctx);
+                if (p.getBoolean(KEY_ENABLED, true) && (falta <= 2 * 60_000L || falta > 5 * 60 * 60_000L)) conferir(ctx, false);
             } finally {
                 jobFinished(params, false);
             }
@@ -98,30 +105,33 @@ public class NotifyService extends JobService {
         return false; // a próxima vez já está marcada
     }
 
-    /** Uma consulta agora, fora da tela (ao abrir e ao sair do app). */
+    /** Uma consulta ao abrir o app, fora da tela. Abrir e fechar várias vezes não vira uma consulta por vez. */
     static void conferirAgora(Context ctx) {
-        Context app = ctx.getApplicationContext();
-        if (!prefs(app).getBoolean(KEY_ENABLED, true)) return;
-        new Thread(() -> conferir(app), "jarvis-avisos").start();
-    }
-
-    /** Ao sair: avança a contagem sem notificar o que a central aberta já mostrou. */
-    static void conferirAoSair(Context ctx) {
         Context app = ctx.getApplicationContext();
         if (!prefs(app).getBoolean(KEY_ENABLED, true)) return;
         new Thread(() -> conferir(app, true), "jarvis-avisos").start();
     }
 
-    private static void conferir(Context ctx) {
-        conferir(ctx, false);
+    static synchronized void aoIniciar(Context ctx) {
+        SharedPreferences p = prefs(ctx);
+        p.edit().putString(KEY_VISTA, Regras.aoIniciar(p.getString(KEY_VISTA, ""))).apply();
     }
 
-    private static void conferir(Context ctx, boolean jaVisto) {
+    /** A central ficou à vista (ou saiu): o que chega nesse meio já foi visto nela. */
+    static synchronized void central(Context ctx, boolean aberta) {
+        SharedPreferences p = prefs(ctx);
+        String antes = p.getString(KEY_VISTA, "");
+        long agora = System.currentTimeMillis();
+        p.edit().putString(KEY_VISTA, aberta ? Regras.abrir(antes, agora) : Regras.fechar(antes, agora)).apply();
+    }
+
+    private static void conferir(Context ctx, boolean aoAbrir) {
         synchronized (TRAVA) {
             SharedPreferences prefs = prefs(ctx);
+            if (aoAbrir && !Regras.podeConferir(prefs.getLong(KEY_QUANDO, 0), System.currentTimeMillis(), AO_ABRIR_MS)) return;
             String estado = "sem";
             try {
-                if (consultarPc(ctx, prefs, jaVisto)) estado = "pc";
+                if (consultarPc(ctx, prefs)) estado = "pc";
             } catch (Exception e) {
                 // V9.6.3: o PC pode ter mudado de endereço na Wi-Fi: procura de novo de vez em quando, nunca nos dados móveis
                 int falhas = prefs.getInt(KEY_FALHAS, 0) + 1;
@@ -135,20 +145,25 @@ public class NotifyService extends JobService {
             }
             if ("sem".equals(estado)) {
                 try {
-                    if (consultarNuvem(ctx, prefs, jaVisto)) estado = "nuvem";
+                    if (consultarNuvem(ctx, prefs)) estado = "nuvem";
                 } catch (Exception ignored) {
                     // sem internet: tenta na próxima vez
                 }
             } else {
                 prefs.edit().putInt(KEY_FALHAS, 0).apply();
             }
-            SharedPreferences.Editor e = prefs.edit().putString(KEY_ESTADO, estado).putLong(KEY_QUANDO, System.currentTimeMillis());
-            if (!"sem".equals(estado)) e.putLong("avisos_ok_em", System.currentTimeMillis());
+            // falhou: tenta de novo com espera crescente, e a tela continua dizendo quando foi a última que deu certo
+            boolean ok = !"sem".equals(estado);
+            long agora = System.currentTimeMillis();
+            int seguidas = ok ? 0 : prefs.getInt(KEY_SEGUIDAS, 0) + 1;
+            SharedPreferences.Editor e = prefs.edit().putString(KEY_ESTADO, estado).putLong(KEY_QUANDO, agora).putInt(KEY_SEGUIDAS, seguidas)
+                    .putLong(KEY_PROXIMA, agora + Regras.espera(Economia.intervalo(ctx, prefs), seguidas));
+            if (ok) e.putLong(KEY_OK, agora).putString("avisos_fonte", estado);
             e.apply();
         }
     }
 
-    private static boolean consultarPc(Context ctx, SharedPreferences prefs, boolean jaVisto) throws Exception {
+    private static boolean consultarPc(Context ctx, SharedPreferences prefs) throws Exception {
         String saved = prefs.getString("url", "");
         if (saved.isEmpty()) return false;
         Uri u = Uri.parse(saved);
@@ -176,13 +191,13 @@ public class NotifyService extends JobService {
         long latest = json.optLong("latest", 0);
         // O PC reiniciou (a fila recomeçou do zero): volta a contar dali
         if (since > latest) since = 0;
-        receber(ctx, prefs, json, "pc", since, jaVisto);
+        receber(ctx, prefs, json, "pc", since);
         prefs.edit().putLong(KEY_SINCE, latest).apply();
         return true;
     }
 
     /** V6.6: avisos do modo nuvem (mesmo formato da fila do PC). */
-    private static boolean consultarNuvem(Context ctx, SharedPreferences prefs, boolean jaVisto) throws Exception {
+    private static boolean consultarNuvem(Context ctx, SharedPreferences prefs) throws Exception {
         String token = prefs.getString(MainActivity.KEY_CLOUD_TOKEN, "");
         if (token.isEmpty()) return false;
         long since = prefs.getLong(KEY_CLOUD_SINCE, -1);
@@ -203,7 +218,7 @@ public class NotifyService extends JobService {
         }
         JSONObject json = new JSONObject(ler(c));
         prefs.edit().remove("sessao_nuvem").apply();
-        receber(ctx, prefs, json, "nuvem", since, jaVisto);
+        receber(ctx, prefs, json, "nuvem", since);
         prefs.edit().putLong(KEY_CLOUD_SINCE, json.optLong("latest", 0)).apply();
         return true;
     }
@@ -219,51 +234,75 @@ public class NotifyService extends JobService {
         return sb.toString();
     }
 
-    private static void receber(Context ctx, SharedPreferences prefs, JSONObject json, String origem, long since, boolean jaVisto) throws Exception {
+    private static void receber(Context ctx, SharedPreferences prefs, JSONObject json, String origem, long since) throws Exception {
+        String vista = prefs.getString(KEY_VISTA, "");
         JSONArray items = json.optJSONArray("items");
         if (items != null && since >= 0) {
             for (int i = 0; i < items.length(); i++) {
                 JSONObject n = items.getJSONObject(i);
                 String ref = n.optString("ref", "");
-                if (!ref.isEmpty()) {
-                    if (Lembretes.jaAvisou(prefs, ref)) continue; // já tocou na hora, pelo próprio celular
-                    Lembretes.marcar(prefs, ref);
-                }
-                if (jaVisto || MainActivity.mostrando() || !"importante".equals(n.optString("nivel", "importante"))) continue;
+                if (!ref.isEmpty() && !Lembretes.reivindicar(prefs, ref)) continue; // já tocou na hora, pelo próprio celular
+                long quando = n.has("ts") ? (long) (n.optDouble("ts") * 1000) : System.currentTimeMillis();
+                if (Regras.visto(vista, quando) || MainActivity.mostrando() || !"importante".equals(n.optString("nivel", "importante"))) continue;
                 String chave = n.optString("chave", "");
                 mostrar(ctx, origem + "-" + n.optLong("id"), chave.isEmpty() ? origem + n.optLong("id") : chave, n.optString("title", "JARVIS"),
                         n.optString("body", ""), n.optString("kind", ""), n.optString("photo", ""), n.optJSONObject("pedir"),
-                        n.has("ts") ? (long) (n.optDouble("ts") * 1000) : System.currentTimeMillis());
+                        quando);
             }
         }
-        JSONArray agenda = json.optJSONArray("agenda"); // sem o campo, o que já estava agendado continua valendo
-        if (agenda != null) Lembretes.agendar(ctx, agenda);
+        Lembretes.receber(ctx, json, origem);
     }
 
     /** Uma vez por queda: sem isto os avisos paravam de chegar e ninguém sabia. */
     private static void sessaoCaiu(Context ctx, SharedPreferences prefs, String qual, String texto) {
         if (prefs.getBoolean("sessao_" + qual, false)) return;
         prefs.edit().putBoolean("sessao_" + qual, true).apply();
+        esquecer(ctx, qual);
         if (!MainActivity.mostrando()) mostrar(ctx, "sessao-" + qual, "sessao-" + qual, "JARVIS sem acesso", texto, "system", "", null, System.currentTimeMillis());
+    }
+
+    /** Desconectou: o que o PC (ou a nuvem) tinha deixado no celular sai, junto com as notificações na barra. */
+    static void esquecer(Context ctx, String origem) {
+        SharedPreferences p = prefs(ctx);
+        synchronized (NotifyService.class) {
+            JSONArray fica = new JSONArray();
+            JSONArray todos = guardados(p);
+            for (int i = 0; i < todos.length(); i++) {
+                JSONObject a = todos.optJSONObject(i);
+                if (a != null && !a.optString("id").startsWith(origem + "-") && !a.optString("id").startsWith("lembrete-")) fica.put(a);
+            }
+            p.edit().putString(KEY_GUARDADOS, fica.toString()).putLong("pc".equals(origem) ? KEY_SINCE : KEY_CLOUD_SINCE, -1).commit();
+        }
+        Lembretes.esquecer(ctx, origem);
+        ctx.getSystemService(NotificationManager.class).cancelAll();
+    }
+
+    private static JSONArray guardados(SharedPreferences p) {
+        try {
+            return new JSONArray(p.getString(KEY_GUARDADOS, "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
     }
 
     /** O aviso guardado, para a central abrir no item em que se tocou. */
     static JSONObject guardado(Context ctx, String id) {
-        try {
-            JSONArray todos = new JSONArray(prefs(ctx).getString(KEY_GUARDADOS, "[]"));
-            for (int i = 0; i < todos.length(); i++) if (id.equals(todos.getJSONObject(i).optString("id"))) return todos.getJSONObject(i);
-        } catch (Exception ignored) {
+        JSONArray todos = guardados(prefs(ctx));
+        for (int i = 0; i < todos.length(); i++) {
+            JSONObject a = todos.optJSONObject(i);
+            if (a != null && id.equals(a.optString("id"))) return a;
         }
         return null;
     }
 
+    /** Só o que ainda pode ser tocado na barra: os últimos 20, por 3 dias. */
     private static synchronized void guardar(Context ctx, JSONObject aviso) {
         SharedPreferences p = prefs(ctx);
         JSONArray novo = new JSONArray();
-        try {
-            JSONArray todos = new JSONArray(p.getString(KEY_GUARDADOS, "[]"));
-            for (int i = Math.max(0, todos.length() - 29); i < todos.length(); i++) novo.put(todos.get(i));
-        } catch (Exception ignored) {
+        JSONArray todos = guardados(p);
+        for (int i = Math.max(0, todos.length() - GUARDAR + 1); i < todos.length(); i++) {
+            JSONObject a = todos.optJSONObject(i);
+            if (a != null && System.currentTimeMillis() - a.optLong("quando") < GUARDAR_MS) novo.put(a);
         }
         p.edit().putString(KEY_GUARDADOS, novo.put(aviso).toString()).apply();
     }
@@ -272,11 +311,11 @@ public class NotifyService extends JobService {
         boolean intruder = "security".equals(kind) && photo != null && !photo.isEmpty();
         try {
             guardar(ctx, new JSONObject().put("id", id).put("titulo", title).put("corpo", body).put("tipo", kind).put("quando", quando)
-                    .put("pedir", pedir == null ? JSONObject.NULL : pedir));
+                    .put("foto", intruder ? photo : "").put("pedir", pedir == null ? JSONObject.NULL : pedir));
         } catch (Exception ignored) {
         }
-        // V9.6.2: aviso de pessoa não reconhecida abre a foto dela; V9.6.3: os outros abrem no próprio aviso, não na tela inicial
-        Uri destino = Uri.parse(intruder ? "jarvis://intruso?foto=" + Uri.encode(photo) : "jarvis://aviso?id=" + Uri.encode(id));
+        // V9.6.3: abre no próprio aviso (ou na foto de quem não foi reconhecido). No endereço vai só o número dele
+        Uri destino = Uri.parse("jarvis://aviso?id=" + Uri.encode(id));
         Intent open = new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).setAction(Intent.ACTION_VIEW).setData(destino);
         PendingIntent pi = PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         int cor = Color.parseColor(intruder ? "#F87171" : "#22D3EE");

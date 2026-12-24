@@ -6,10 +6,21 @@ export function horaDoAviso(n) {
   return Number.isNaN(t) ? 0 : t;
 }
 
-/** Os avisos que chegaram com o app fechado: o importante primeiro, depois do mais novo para o mais antigo. */
-export function resumoDosAvisos(itens, vistoAte = 0) {
+// Quando a central esteve à vista, "de-ate;de-" (o mesmo formato de Regras.java). Só horários: nenhum texto fica no navegador
+const aberta = (j) => j.endsWith("-");
+export const abrirJanela = (j, agora) => (aberta(j) ? j : `${j.split(";").filter(Boolean).slice(-19).map((x) => `${x};`).join("")}${agora}-`);
+export const fecharJanela = (j, agora) => (aberta(j) ? `${j}${agora};` : j);
+/** A página foi encerrada com a janela aberta: sem saber até quando, ela não vale. */
+export const janelaAoIniciar = (j) => (aberta(j) ? j.slice(0, j.lastIndexOf(";") + 1) : j);
+export const naJanela = (j, quando) => j.split(";").filter(Boolean).some((x) => {
+  const [de, ate] = x.split("-");
+  return quando >= Number(de) && (ate === "" || quando <= Number(ate));
+});
+
+/** O que chegou com o app fechado e ninguém leu nem dispensou: o importante primeiro, depois do mais novo para o mais antigo. */
+export function resumoDosAvisos(itens, janelas = "", lidos = []) {
   return (itens || [])
-    .filter((n) => horaDoAviso(n) > vistoAte)
+    .filter((n) => !naJanela(janelas, horaDoAviso(n)) && !lidos.includes(String(n.id)))
     .map((n) => ({ id: String(n.id), titulo: n.title || "JARVIS", corpo: n.body || "", quando: horaDoAviso(n), importante: n.nivel === "importante", pedir: n.pedir || null }))
     .sort((a, b) => Number(b.importante) - Number(a.importante) || b.quando - a.quando);
 }

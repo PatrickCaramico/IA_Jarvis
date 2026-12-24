@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { MAX_SHOWN, fmtLeft, isUrgent, liveLeft, orderTimers, progress } from "../utils/timerPill.js";
 import "../timer-pill.css";
+import { startPolling } from "../utils/polling.js";
 
 /** Lê /api/timers (público) de tempos em tempos e conta segundo a segundo entre as leituras. */
 export function useTimers(api, everyMs = 4000) {
@@ -12,12 +13,11 @@ export function useTimers(api, everyMs = 4000) {
       .catch(() => {});
   }, [api]);
   useEffect(() => {
-    load();
-    const t = setInterval(load, everyMs);
+    const parar = startPolling(load, everyMs);
     const onFocus = () => load();
     window.addEventListener("focus", onFocus);
     return () => {
-      clearInterval(t);
+      parar();
       window.removeEventListener("focus", onFocus);
     };
   }, [load, everyMs]);

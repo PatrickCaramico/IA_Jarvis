@@ -15,6 +15,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O JARVIS abre sempre na central, não mais no Modo Desk.
 
 **📱 App do celular**
+- **Alarme e lembrete não somem mais do celular.** A lista do PC e a da nuvem se juntam: uma só cancela o que veio da outra se o item foi mesmo apagado. Mandar lembretes para o resumo não cala alarme. Celular desligado na hora: toca ao ligar.
+- **Um aviso por assunto**, mesmo depois de reiniciar o JARVIS. Duas contas ou duas encomendas diferentes agora são dois avisos.
+- Remédio, microfone, segurança, família e check-in chegam ao celular sem o texto.
+- O resumo do que chegou com o app fechado espera até ser lido ou dispensado. Aviso antigo tocado explica que expirou.
+- Consulta econômica: abrir e fechar o app não gasta rede; se falhar, tenta de novo com espera crescente; Configurações mostra de onde veio a última conferência e a permissão que falta.
+- Modo nuvem: dois comandos ao mesmo tempo não se apagam mais, e uma falha não vista não some da lista.
+- Desconectar do PC ou da nuvem limpa do celular o que ele tinha mandado.
 - **O que é só do PC não escapa mais por outra porta.** A resposta sobre a memória pedida no PC não aparece nem é lida pelo celular, nem por "mais detalhes" ou "repete". Continua na conversa guardada do PC.
 - O celular não liga a câmera da casa (nem para entrar: ali é com PIN), não muda microfone, câmera, bloqueio ou memória e não recebe o endereço secreto da agenda.
 - "Não guarda mais isso" só no PC. "Anota..." pelo celular apenas confirma.

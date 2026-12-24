@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MISSION_ICON, MISSION_KIND, missionHint, missionPct, progressDelta } from "../utils/hudProgress.js";
+import { startPolling } from "../utils/polling.js";
 
 // V8.12.5: XP, ofensiva e missões do dia na central (antes só no Modo Desk). Mesmos dados e rotas do Modo Desk
 // (/api/desk/xp e /api/desk/missions): o que você faz aqui conta lá, e vice-versa.
@@ -11,15 +12,14 @@ export function useDeskProgress(api, response) {
     api("/api/desk/missions").then((m) => m?.itens && setMissions(m)).catch(() => {});
   }, [api]);
   useEffect(() => {
-    refresh();
-    const t = setInterval(refresh, 60_000);
+    const parar = startPolling(refresh, 60_000);
     const onPush = (e) => {
       if (e.detail?.itens) setMissions(e.detail);
       api("/api/desk/xp").then(setLevel).catch(() => {});
     };
     window.addEventListener("jarvis-desk-missions", onPush);
     return () => {
-      clearInterval(t);
+      parar();
       window.removeEventListener("jarvis-desk-missions", onPush);
     };
   }, [refresh, api]);

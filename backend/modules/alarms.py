@@ -60,6 +60,10 @@ def _load() -> list[dict]:
 
 
 def _save(items: list[dict]) -> None:
+    from modules import celular
+
+    # V9.6.3 (mobile): alarme apagado ou mudado aqui para de tocar também no celular
+    celular.anotar_removidos(*({celular.ref(a["proximo"], f"alarme {a['hora']}"): a["proximo"] for a in lista} for lista in (_load(), items)))
     _PATH.parent.mkdir(parents=True, exist_ok=True)
     _PATH.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
 

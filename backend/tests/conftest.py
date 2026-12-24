@@ -47,6 +47,7 @@ _WRITABLE = (
     ("device_keys", "_PATH", "chaves_aparelho.json"),  # V6.0
     ("news_alerts", "_PATH", "noticias_avisadas.json"),  # V6.5
     ("phrases", "_PATH", "frases_recentes.json"),  # V6.5.3
+    ("celular", "_PATH", "celular_episodios.json"), ("celular", "_REMOVIDOS", "agenda_removidos.json"),  # V9.6.3 (mobile)
     ("phone_feed", "_PATH", "avisos_celular.json"),  # V6.5.4
     ("triggers", "_FIRED_PATH", "gatilhos_avisados.json"),  # V6.5.17
     ("wellbeing", "_PATH", "humor.json"),  # V6.7

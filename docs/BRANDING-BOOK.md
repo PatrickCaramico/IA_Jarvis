@@ -1068,7 +1068,12 @@ O aviso do topo é um botão, com palavra e cor: ciano "PC ligado", âmbar "PC s
 internet, e isso é dito. Comando nunca some: fica como Esperando o PC, Executado ou Falhou, com o motivo em palavras simples.
 A sessão mostra a data em que vence.
 
-### Celular: o que fica no PC (V9.6.3, 24/12)
+### Celular: textos dos avisos (V9.6.3, 24/12)
+- Assunto sensível chega genérico: *“Um lembrete pessoal chegou. Os detalhes estão no PC.”*, *“Alerta de segurança no PC. Os detalhes estão no relatório de segurança.”*
+- Aviso antigo: *“Esse aviso já expirou neste celular.”* Nunca abre uma tela vazia.
+- Falha de consulta é dita com o próximo passo: *“A última tentativa não alcançou nem o PC nem a nuvem. Tento de novo sozinho.”*
+
+### Celular: recusas e entrada (V9.6.3, 24/12)
 - Recusa curta e sem detalhe: *“Isso fica só no seu PC, senhor. Daqui eu não abro.”* Nunca diz o que estava anotado.
 - Anotar pelo celular só confirma: *“Anotado, senhor.”*
 - Do microfone do PC, o celular mostra apenas o estado, em palavra e cor. A entrada no celular é com PIN: a câmera da casa não liga por ele.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { PERMISSIONS, groupSkills, statsText, summary, titleOf } from "../utils/skillsCatalog.js";
+import { startPolling } from "../utils/polling.js";
 
 // V8.11: aba ⚡ HABILIDADES da Central de Agentes. Lista as Skills (backend/skills/) por grupo, com o nível de
 // permissão, liga/desliga, números de uso e os exemplos (um toque manda a frase para o JARVIS).
@@ -19,9 +20,7 @@ export default function SkillsPanel({ api, onSend }) {
   }, [api]);
 
   useEffect(() => {
-    load();
-    const id = setInterval(load, 15_000); // números de uso e pausas atualizados enquanto a aba está aberta
-    return () => clearInterval(id);
+    return startPolling(load, 15_000); // números de uso e pausas atualizados enquanto a aba está aberta
   }, [load]);
 
   const toggle = async (item) => {

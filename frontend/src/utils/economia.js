@@ -26,8 +26,15 @@ export function economiaTexto(i, agora = Date.now()) {
   if (!i?.intervalo_min) return estado;
   const quando = `Avisos conferidos a cada ${i.intervalo_min >= 60 ? "hora" : `${i.intervalo_min} minutos`}; lembrete com hora marcada toca na hora.`;
   const min = i.conferido_em ? Math.max(0, Math.round((agora - i.conferido_em) / 60000)) : null;
-  const ultima = min === null ? "Ainda não consegui conferir." : `Última conferência há ${min < 1 ? "menos de 1 minuto" : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h`}.`;
-  return `${estado} ${quando} ${ultima}`;
+  const fonte = { pc: ", pelo PC", nuvem: ", pela nuvem" }[i.fonte] || "";
+  const ultima = min === null ? "Ainda não consegui conferir." : `Última conferência há ${min < 1 ? "menos de 1 minuto" : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h`}${fonte}.`;
+  const problemas = [
+    i.ligados === false && "Os avisos estão desligados neste app.",
+    i.permitido === false && "O Android está bloqueando as notificações: libere em Configurações › Apps › JARVIS.",
+    i.na_hora === false && "Sem a permissão de alarme exato, um lembrete pode atrasar alguns minutos.",
+    i.falhas > 0 && "A última tentativa não alcançou nem o PC nem a nuvem. Tento de novo sozinho.",
+  ].filter(Boolean);
+  return [estado, quando, ultima, ...problemas].join(" ");
 }
 
 export function lerEconomia(win = window) {

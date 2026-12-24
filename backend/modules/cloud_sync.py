@@ -96,6 +96,23 @@ def _aplicar_novas(ops: list[dict]) -> tuple[list[dict], int]:
     return resultados, novas
 
 
+_sair = {"falhas": 0, "depois_de": 0.0}
+
+
+def derrubar_pendente(agora: float | None = None) -> bool:
+    """V9.6.3 (mobile): insiste no "sair de todos" que ficou pendente, com espera crescente (1 min até 1 h). Antes tentava a cada
+    rodada, para sempre, com três tentativas cada."""
+    agora = time.monotonic() if agora is None else agora
+    if agora < _sair["depois_de"]:
+        return False
+    if sair_de_todos() == "pendente":
+        _sair["falhas"] += 1
+        _sair["depois_de"] = agora + min(3600, 60 * 2 ** (_sair["falhas"] - 1))
+    else:
+        _sair.update(falhas=0, depois_de=0.0)
+    return True
+
+
 def sair_de_todos() -> str:
     """Derruba quem entrou pela nuvem: "ok", "pendente" (tenta de novo sozinho) ou "desligada"."""
     from modules import device_access
@@ -460,7 +477,7 @@ async def sync_loop() -> None:
 
     while True:
         if device_access.nuvem_a_derrubar():
-            await asyncio.to_thread(sair_de_todos)
+            await asyncio.to_thread(derrubar_pendente)
         if profiles.is_owner_active():
             try:
                 res = await asyncio.to_thread(sync_once)

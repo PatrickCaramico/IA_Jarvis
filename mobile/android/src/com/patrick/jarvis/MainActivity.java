@@ -145,6 +145,7 @@ public class MainActivity extends Activity {
         live = new java.lang.ref.WeakReference<>(this);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         NotifyService.createChannels(this);
+        NotifyService.aoIniciar(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(Color.parseColor("#0D3170"));
         getWindow().setNavigationBarColor(Color.parseColor("#0D3170"));
@@ -698,6 +699,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
+        if (centralAberta) NotifyService.central(this, true);
         NotifyService.conferirAgora(this); // V9.6.3 (mobile): atualiza ao abrir
         emitEconomia();
         if (web != null) web.onResume(); // V9.6.0: volta a desenhar (ver onPause)
@@ -719,10 +721,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        // V9.6.3 (mobile): o que chegou com a central aberta já foi visto nela: não vira notificação depois. A consulta vai
-        // antes de sair (visible ainda ligado), senão o último aviso visto tocaria de novo em 15 minutos
-        if (centralAberta) NotifyService.conferirAoSair(this);
+        // V9.6.3 (mobile): o que chegou com a central aberta já foi visto nela e não vira notificação depois. Fica anotado de quando
+        // até quando ela esteve à vista; antes isso custava uma consulta à rede a cada saída
         visible = false;
+        NotifyService.central(this, false);
         pausedAt = System.currentTimeMillis();
         // V9.6.0: app em segundo plano não desenha a central. Antes a WebView seguia girando o orbe e as animações
         // com a tela fora de vista (bateria e calor à toa). Os avisos continuam (NotifyService).
@@ -802,6 +804,14 @@ public class MainActivity extends Activity {
         }, "jarvis-intruso").start();
     }
 
+    private static JSONObject expirado() {
+        try {
+            return new JSONObject().put("expirou", true);
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
     /** jarvis://connect?url=http://IP:5173/?token=...  |  jarvis://open */
     private boolean handleUri(Uri uri) {
         if (!"jarvis".equals(uri.getScheme())) return false;
@@ -811,21 +821,16 @@ public class MainActivity extends Activity {
             if (!isHttp(currentUrl)) loadSavedOrSetup();
             return true;
         }
-        // V9.6.2: tocou no aviso de pessoa não reconhecida: abre a foto dela por cima do JARVIS
-        if ("intruso".equals(uri.getHost()) && savedUri() != null) {
-            if (!isHttp(currentUrl)) loadSavedOrSetup();
-            showIntruder(uri.getQueryParameter("foto"));
-            setIntent(new Intent(this, MainActivity.class)); // não reabre a foto ao girar a tela
-            return true;
-        }
         // V9.6.3 (mobile): tocou num aviso: a central abre nele, com o botão que leva ao assunto. O conteúdo vem do que o app
         // guardou, nunca do endereço: uma página de fora não consegue inventar um aviso
         if ("aviso".equals(uri.getHost()) && savedUri() != null) {
             String id = uri.getQueryParameter("id");
             JSONObject aviso = id == null ? null : NotifyService.guardado(this, id);
-            if (aviso != null) queueJs(event("jarvis-app-aviso", aviso));
+            String foto = aviso == null ? "" : aviso.optString("foto");
+            if (!foto.isEmpty()) showIntruder(foto); // V9.6.2: pessoa não reconhecida: a foto dela por cima do JARVIS
+            else queueJs(event("jarvis-app-aviso", aviso != null ? aviso : expirado()));
             if (!isHttp(currentUrl)) loadSavedOrSetup();
-            setIntent(new Intent(this, MainActivity.class));
+            setIntent(new Intent(this, MainActivity.class)); // não reabre ao girar a tela
             return true;
         }
         // V6.5: tocou no aviso de notícia: abre a janela de notícias
@@ -940,6 +945,9 @@ public class MainActivity extends Activity {
     }
 
     private void connect(String url) {
+        Uri antes = savedUri();
+        String chave = Uri.parse(url.trim()).getQueryParameter("token");
+        if (antes != null && !String.valueOf(antes.getQueryParameter("token")).equals(String.valueOf(chave))) NotifyService.esquecer(this, "pc"); // outro PC
         prefs.edit().putString(KEY_URL, url.trim()).putLong("notify_since", -1).apply();
         web.loadUrl(url.trim());
         enableNotifications(true);
@@ -1253,6 +1261,7 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ avisos
     private void enableNotifications(boolean ask) {
+        if (!notificationsOn()) prefs.edit().remove(NotifyService.KEY_QUANDO).apply(); // religou: busca a agenda já
         prefs.edit().putBoolean(NotifyService.KEY_ENABLED, true).apply();
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -1261,6 +1270,7 @@ public class MainActivity extends Activity {
         }
         try {
             NotifyService.start(this);
+            NotifyService.conferirAgora(this);
         } catch (Exception ignored) {
         }
     }
@@ -1572,6 +1582,7 @@ public class MainActivity extends Activity {
         public void setCloudToken(String token) {
             if (currentUrl == null || !CLOUD_HOST.equals(Uri.parse(currentUrl).getHost())) return;
             prefs.edit().putString(KEY_CLOUD_TOKEN, token == null ? "" : token.trim()).apply();
+            if (token == null || token.trim().isEmpty()) NotifyService.esquecer(MainActivity.this, "nuvem"); // V9.6.3 (mobile): saiu da nuvem
             if (token != null && !token.trim().isEmpty() && notificationsOn()) runOnUiThread(() -> NotifyService.start(MainActivity.this));
         }
 
@@ -1655,7 +1666,13 @@ public class MainActivity extends Activity {
                 return Economia.estado(MainActivity.this).put("escolha", Economia.escolha(prefs))
                         .put("intervalo_min", Economia.intervalo(MainActivity.this, prefs) / 60_000L)
                         .put("avisos", prefs.getString(NotifyService.KEY_ESTADO, ""))
-                        .put("conferido_em", prefs.getLong("avisos_ok_em", 0)).toString();
+                        .put("conferido_em", prefs.getLong(NotifyService.KEY_OK, 0))
+                        .put("fonte", prefs.getString("avisos_fonte", ""))
+                        .put("tentado_em", prefs.getLong(NotifyService.KEY_QUANDO, 0))
+                        .put("falhas", prefs.getInt(NotifyService.KEY_SEGUIDAS, 0))
+                        .put("ligados", notificationsOn())
+                        .put("permitido", ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled())
+                        .put("na_hora", Lembretes.exato(MainActivity.this)).toString();
             } catch (Exception e) {
                 return "{}";
             }
@@ -1663,7 +1680,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setCentral(boolean aberta) {
-            if (fromJarvis()) centralAberta = aberta;
+            if (!fromJarvis()) return;
+            centralAberta = aberta;
+            NotifyService.central(MainActivity.this, mostrando());
         }
 
         @JavascriptInterface

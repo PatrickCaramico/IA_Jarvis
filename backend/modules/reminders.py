@@ -43,7 +43,9 @@ def due_message(texto: str, alvo: datetime, agora: datetime) -> str:
 
 def ref(r: dict) -> str:
     """V9.6.3 (mobile): identidade de um disparo, igual no PC, na nuvem e no celular (o id muda de um para o outro)."""
-    return f"{r.get('data_hora', '')}|{r.get('texto', '')}"
+    from modules import celular
+
+    return celular.ref(r.get("data_hora", ""), r.get("texto", ""))
 
 
 def _load_reminders() -> list[dict]:
@@ -57,6 +59,10 @@ def _load_reminders() -> list[dict]:
 
 
 def _save_reminders(rems: list[dict], caminho=None) -> None:
+    from modules import celular, profiles
+
+    if caminho in (None, _REMINDERS_PATH) and profiles.is_owner_active():  # V9.6.3 (mobile): o celular fica sabendo do que saiu
+        celular.anotar_removidos(*({ref(r): r.get("data_hora", "") for r in lista if not r.get("disparado")} for lista in (_load_reminders(), rems)))
     (caminho or _REMINDERS_PATH).write_text(json.dumps(rems, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
