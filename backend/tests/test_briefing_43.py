@@ -22,6 +22,7 @@ NEWS = [{"title": "Manchete de teste", "source": "Correio Braziliense",
 @pytest.fixture
 def offline(monkeypatch, isolated_data):
     """Todas as fontes do briefing sem rede."""
+    prefs.update({"briefing_curto": False})  # V9.6.3: aqui se testa o completo; o curto está em test_enquanto_fora_963
     monkeypatch.setattr(tools, "_fetch_weather", lambda city: WEATHER)
     monkeypatch.setattr(google_calendar, "connected", lambda: False)
     monkeypatch.setattr(email_triage, "configured", lambda: False)

@@ -53,6 +53,7 @@ export const GROUPS = {
   youtube_controle: { label: "Controle do vídeo", icon: "⏯", order: 68 }, // V9.6.2: pausar, pular, tela cheia pela voz
   timer_controle: { label: "Timer", icon: "⏱", order: 22 }, // V9.6.2: pausar, continuar, contagem falada
   rotinas: { label: "Rotinas", icon: "🔁", order: 23 }, // V9.6.2: criar, agendar e apagar rotinas por voz
+  briefing_ajuste: { label: "Briefing", icon: "☀", order: 24 }, // V9.6.3: curto ou completo
   o_que_perdi: { label: "O que eu perdi", icon: "🕒", order: 24 }, // V9.6.2: resumo da volta ao PC
   saindo_chegando: { label: "Saindo e chegando", icon: "🚪", order: 32 }, // V9.6.2: tô saindo / cheguei
   contas: { label: "Contas sem susto", icon: "🧾", order: 33 }, // V9.6.3: vencimentos, "paguei" e parcelas

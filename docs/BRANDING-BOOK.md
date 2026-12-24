@@ -793,6 +793,10 @@ Nada pessoal: a tela continua bloqueada.
 - **Tela Hoje (V9.6.3):** a primeira tela mostra pouco. No centro, o reator e o estado numa palavra; embaixo, até 5 cartões de mesma forma, com título
   pequeno, valor grande e uma linha de detalhe. Só o que já venceu ganha borda âmbar. O estado tem cor própria: ciano (em espera e ouvindo), roxo
   (pensando), âmbar (falando) e vermelho (sem conexão). A palavra sempre acompanha a cor. O painel completo fica a um clique.
+- **Honestidade offline (V9.6.3):** desligada, a marca não fez nada, e diz isso. "Nada, senhor. Desligado eu não ouço, não vigio e não aviso." O humor
+  cabe só na pergunta sobre sonhos, em meia frase. O resumo da volta sai uma vez; repetir sem novidade é ruído.
+- **Briefing curto (V9.6.3):** por importância, não por fonte: agenda, pendência, e-mail que pede ação, conta, clima e até 2 notícias.
+- **Sugestão com motivo (V9.6.3):** sempre "Sugiro porque...", com o fato. "Não sugere isso de novo" vale para sempre.
 - **Menu por intenção (V9.6.3):** sete grupos pelo que o senhor quer fazer, não pelo nome da tela, com busca no topo.
 - **Segurança (V9.6.3):** a marca não fala com sala vazia nem com quem está de passagem, e nunca pede para "liberar a central" por causa de um aviso.
   Travada, a tela diz só "Guardei um aviso, senhor. Mostro quando o senhor entrar." Na volta, uma frase com quantas tentativas e a hora da última.

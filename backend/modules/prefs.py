@@ -47,6 +47,8 @@ _DEFAULTS: dict[str, Any] = {
     "voz_normal_ate": "",                 # V9.6.3: "volta ao normal" de noite vale até esta hora (ISO)
     "resposta_curta": True,               # V9.6.3: fala o começo e deixa o resto na tela ("pode detalhar" fala tudo)
     "voice_style": "natural",             # V6.1: natural | grave | classica | thalita | andrew
+    "briefing_curto": True,               # V9.6.3: "bom dia" em ordem de importância; False = todos os assuntos
+    "briefing_noticias": True,            # V9.6.3: até 2 notícias no "bom dia" curto
     "briefing_news_themes": [],           # V6.2: temas de notícias do "bom dia" ([] = padrões, com Marvel)
     "voice_listener_enabled": True,       # V6.3: ouvido offline ("Jarvis, ..." sem o navegador)
     "skills_disabled": [],                # V8.11: Skills desligadas pelo usuário (nomes)
@@ -196,6 +198,7 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
         "routine_suggestions_enabled", "notifications_enabled", "notifications_read_content",
         "always_on", "keep_awake",  # V8.12.3
         "intro_song_on_entry", "intro_song_morning", "briefing_pause_music",  # V8.13 / V8.14.1 / V8.15.1
+        "briefing_curto", "briefing_noticias",  # V9.6.3
         "screen_time_enabled",  # V9.0
         "camera_guard_enabled", "camera_guard_auto_lock", "camera_guard_lock_windows", "usb_alert_enabled",
         "auto_optimize_enabled",  # V9.3

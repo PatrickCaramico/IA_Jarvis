@@ -638,6 +638,9 @@ def observar_reacoes(ultima_conversa_ts: float) -> None:
             _save_fila(data)
 
 
+NUNCA = 9e12  # "não sugere isso de novo": uma data que nunca chega
+
+
 def sugestao_rebaixar() -> Optional[str]:
     """Categoria em que os últimos 5 avisos falados não tiveram reação, sem regra sua e não sugerida há 30 dias."""
     data, regras_ = _fila(), regras()
@@ -652,6 +655,15 @@ def sugestao_rebaixar() -> Optional[str]:
                 and time.time() - float(feitas.get(cat) or 0) > SUGERIR_DE_NOVO_S):
             return cat
     return None
+
+
+def nunca_sugerir(cat: str) -> str:
+    """ "Não sugere isso de novo", sobre levar uma categoria para o resumo: a pergunta não volta."""
+    with _lock:
+        data = _fila()
+        data["sugeridas"] = {**(data.get("sugeridas") or {}), cat: NUNCA}
+        _save_fila(data)
+    return f"Entendido, senhor. Não sugiro mais isso para os avisos de {info(cat).rotulo}."
 
 
 def marcar_sugerida(cat: str) -> None:

@@ -380,6 +380,8 @@ async def _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extr
     if perguntar:
         confirm.offer(*pergunta)
         confirm.registrar(fala or text)
+        if kind == "sugestao":
+            _sugestao.update(pergunta=pergunta, em=time.time())
         _voz["ultima"] = time.monotonic()
         runtime.track(_perguntar(d["id"], fala or text, d["forcar"], pergunta[1], ao_perguntar))
     elif vai_falar:
@@ -401,6 +403,27 @@ async def _maybe_suggest_routine(p: dict) -> None:
         return
     await deliver_alert("sugestao", habit["text"], evento=False, celular=None, extra={"suggestion": habit["key"]},
                         pergunta=("routine", habit))
+
+
+_sugestao: dict = {"pergunta": None, "em": 0.0}  # a última sugestão perguntada ("não sugere isso de novo")
+SUGESTAO_VALE_S = 30 * 60
+
+
+def recusar_ultima_sugestao() -> str:
+    """V9.6.3: recusa de vez a última sugestão, qualquer que seja a origem ("" = não era daqui; quem chamou continua)."""
+    pergunta, em = _sugestao["pergunta"], _sugestao["em"]
+    if not pergunta or time.time() - em > SUGESTAO_VALE_S:
+        return ""
+    tipo, dados = pergunta
+    if tipo == "routine":
+        routine.dismiss(dados["key"], forever=True)
+        fala = f"Entendido, senhor. Não sugiro mais {dados['label']}."
+    elif dados.get("origin") == "atencao":
+        fala = atencao.nunca_sugerir(dados["args"]["categoria"])
+    else:
+        return ""  # rotinas sugeridas e memória proativa têm a própria recusa
+    _sugestao["pergunta"] = None
+    return fala
 
 
 NOTIFICACAO_TEXT = "Chegaram notificações no Windows. Elas estão no painel."

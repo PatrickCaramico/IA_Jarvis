@@ -4,7 +4,7 @@ from datetime import datetime
 
 import pytest
 
-from modules import leitura, news_preview
+from modules import leitura, news_preview, prefs
 
 # ---------------------------------------------------------------- prévia das notícias
 
@@ -299,6 +299,7 @@ def test_morning_briefing_brings_the_reading(monkeypatch, isolated_data):
                                              "daily": {"temperature_2m_min": [23.0], "temperature_2m_max": [28.0],
                                                        "precipitation_probability_max": [70]}}}
     today = datetime.now().strftime("%Y-%m-%d")
+    prefs.update({"briefing_curto": False})  # V9.6.3: a Leitura é do briefing completo
     monkeypatch.setattr(tools, "_fetch_weather", lambda city: weather)
     monkeypatch.setattr(google_calendar, "connected", lambda: False)
     monkeypatch.setattr(email_triage, "configured", lambda: False)

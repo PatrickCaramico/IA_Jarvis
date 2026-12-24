@@ -254,7 +254,7 @@ def test_fala_agrupada_que_perdeu_a_vez_e_registrada_como_foi(monkeypatch, saida
         await watchers.deliver_alert("entrega", "Entrega 1.")
         await watchers.deliver_alert("entrega", "Entrega 2.")
         muda() if muda else monkeypatch.setattr(triggers, "is_quiet", lambda now: True)
-        await asyncio.sleep(0.4)
+        await asyncio.wait_for(watchers._voz["tarefa"], 10)  # espera a fala agrupada, e não um tempo fixo (o CI é mais lento)
     asyncio.run(go())
     r = atencao._fila()["registro"][-1]  # noqa: SLF001
     assert saida.voz == ["Entrega 1."] and r["texto"] == "Entrega 2." and r["acao"] == acao

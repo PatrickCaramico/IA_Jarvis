@@ -30,6 +30,7 @@ TABS = [
     {"id": "ideias", "label": "Ideias"},     # V9.5.6: projetos do bloco de ideias
     {"id": "jogo", "label": "Jogo"},         # V5.3: só em dia de jogo do time do Modo Torcedor
     {"id": "email", "label": "E-mails"},
+    {"id": "contas", "label": "Contas"},     # V9.6.3: só com conta vencida ou vencendo em até 3 dias
     {"id": "noticias", "label": "Notícias"},
     {"id": "saude", "label": "Prioridades"},
     {"id": "leitura", "label": "Leitura"},  # V9.6.2: Leitura JARVIS (só com observações)
@@ -662,6 +663,51 @@ def _personal_notes(now: datetime, agenda: list[dict], segments: list[dict]) -> 
         return []
 
 
+def _bills_segment(now: datetime) -> dict | None:
+    """V9.6.3: contas que venceram ou vencem em até 3 dias (as cadastradas por voz). Sem nenhuma, fica de fora."""
+    from skills import contas
+
+    try:
+        achadas = []
+        for c in contas._load()["contas"]:  # noqa: SLF001
+            p = contas._proximo(c, now.date())  # noqa: SLF001
+            if p and (p[1] - now.date()).days <= 3:
+                achadas.append((p[1], str(c["nome"])))
+    except Exception:  # noqa: BLE001 - as contas não derrubam o briefing
+        log.exception("Briefing: não consegui ler as contas")
+        return None
+    if not achadas:
+        return None
+
+    def quando(d) -> str:
+        n = (d - now.date()).days
+        return "já venceu" if n < 0 else "vence hoje" if n == 0 else "vence amanhã" if n == 1 else f"vence em {n} dias"
+
+    achadas.sort()
+    itens = [f"{n[:1].upper()}{n[1:]}: {quando(d)}" for d, n in achadas]
+    mais = len(achadas) - 1
+    fala = f"A conta {achadas[0][1]} {quando(achadas[0][0])}" + (f", e há mais {mais} por perto." if mais else ".")
+    card = {"kind": "tasks", "label": "CONTAS · PRÓXIMOS DIAS", "title": itens[0], "items": [{"text": i} for i in itens[:3]],
+            "more": max(0, len(itens) - 3), "total": len(itens), "footer": 'Quando pagar, diga "paguei a conta"'}
+    return {"tab": "contas", "progress": "Conferindo as contas...", "speech": fala, "card": card}
+
+
+CURTO_NOTICIAS = 2
+
+
+def _curto(segments: list[dict], noticias: bool) -> list[dict]:
+    """V9.6.3: o "bom dia" curto, em ordem de importância: agenda, pendência, e-mail que pede ação, conta, clima e até 2
+    notícias. Os outros assuntos (próximos dias, ideias, jogo, saúde) continuam no completo e quando o senhor pergunta."""
+    por = {}
+    for s in segments:
+        por.setdefault(s["tab"], s)
+    email = por.get("email")
+    if email and not email["card"].get("to_act"):
+        por.pop("email")
+    news = [s for s in segments if s["card"].get("kind") == "news"][:CURTO_NOTICIAS] if noticias else []
+    return [por[t] for t in ("agenda", "tarefas", "email", "contas", "clima") if t in por] + news
+
+
 async def build_morning_briefing() -> dict:
     """V4.3: briefing em segmentos para o "bom dia".
 
@@ -691,7 +737,13 @@ async def build_morning_briefing() -> dict:
             return news_radar.fetch_news_by_category(theme["topic"], limit=limit)
         return news_radar.fetch_news_by_query(theme["query"], limit=limit)
 
+    from modules import prefs
+
+    ajustes = await asyncio.to_thread(prefs.get_all)
+    curto, com_noticias = bool(ajustes.get("briefing_curto", True)), bool(ajustes.get("briefing_noticias", True))
     themes = news_themes()
+    if curto:  # poucas: uma manchete de cada um dos 2 primeiros temas
+        themes = [{**t, "count": 1} for t in themes[:CURTO_NOTICIAS]] if com_noticias else []
 
     def ideas_from_google() -> None:
         # V9.5.6: o que foi anotado no app do Google Tarefas (lista "Ideias JARVIS") entra antes de ler os projetos
@@ -723,6 +775,9 @@ async def build_morning_briefing() -> dict:
     upcoming_seg = _upcoming_segment(now, events or [])
     if upcoming_seg:
         segments.append(upcoming_seg)
+    bills_seg = _bills_segment(now)
+    if bills_seg:
+        segments.append(bills_seg)
     pending_list = tasks.get_tasks(include_completed=False)
     for extra in (_focus_segment(pending_list), _ideas_segment(), _match_segment(now)):  # V9.5.6: projetos
         if extra:
@@ -735,6 +790,8 @@ async def build_morning_briefing() -> dict:
             segments.append(seg)
     health_seg, readiness = _health_segment(health.load_telemetry())
     segments.append(health_seg)
+    if curto:
+        segments = _curto(segments, com_noticias)
 
     deviations = _deviations(now, weather_res)
     note = _day_note(now)
@@ -775,7 +832,7 @@ async def build_morning_briefing() -> dict:
         email=email_seg["card"],
         weather=weather_seg["card"] if weather_seg else None,
         pessoal=_personal_notes(now, agenda_seg["card"]["items"], segments),
-    ))
+    )) if not curto else None  # V9.6.3: no curto, só a ordem de importância
     spoken = [*segments, insight] if insight else segments
     health_note = await _health_note()
     speech = " ".join(p for p in [greeting, opening_speech, health_note, *(s["speech"] for s in spoken), closing] if p)

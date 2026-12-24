@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Note, Section } from "./SettingsControls.jsx";
+import { Note, Section, Toggle } from "./SettingsControls.jsx";
 
 // V6.2: temas de notícias do "bom dia" (Google Notícias). Cada tema tem um nome, o que buscar e quantas
 // manchetes o JARVIS lê (1 a 5). Ex.: Marvel com as 3 principais.
@@ -13,10 +13,23 @@ const MAX = 6;
 export default function BriefingNewsSettings({ api }) {
   const [themes, setThemes] = useState(null);
   const [status, setStatus] = useState("");
+  const [ajuste, setAjuste] = useState({ briefing_curto: true, briefing_noticias: true }); // V9.6.3
 
   useEffect(() => {
     api("/api/briefing/news-themes").then((d) => setThemes(d.items || [])).catch(() => setThemes([]));
+    api("/api/prefs").then((p) => setAjuste({ briefing_curto: p.briefing_curto !== false, briefing_noticias: p.briefing_noticias !== false })).catch(() => {});
   }, [api]);
+
+  const mudar = async (patch) => {
+    const antes = ajuste;
+    setAjuste({ ...ajuste, ...patch });
+    try {
+      await api("/api/prefs", { method: "PATCH", body: JSON.stringify(patch) });
+    } catch (err) {
+      setAjuste(antes); // não salvou: a chave volta
+      setStatus(`Erro: ${err.message}`);
+    }
+  };
 
   const save = async (next) => {
     setThemes(next);
@@ -37,7 +50,13 @@ export default function BriefingNewsSettings({ api }) {
   const names = new Set(themes.map((t) => t.title.toLowerCase()));
 
   return (
-    <Section title="NOTÍCIAS DO BRIEFING">
+    <Section title="BRIEFING DO DIA">
+      <Toggle label="Briefing curto" checked={ajuste.briefing_curto} onChange={(v) => mudar({ briefing_curto: v })}
+        hint="Agenda, pendência, e-mail que pede ação, conta e clima. Desligado: todos os assuntos." />
+      {ajuste.briefing_curto && (
+        <Toggle label="Notícias no briefing curto" checked={ajuste.briefing_noticias} onChange={(v) => mudar({ briefing_noticias: v })}
+          hint="Uma manchete de cada um dos 2 primeiros temas abaixo." />
+      )}
       <div className="space-y-2">
         {themes.map((t, i) => (
           <div key={i} className="flex flex-wrap items-center gap-1.5 rounded border border-cyan-500/15 bg-black/30 p-1.5">
