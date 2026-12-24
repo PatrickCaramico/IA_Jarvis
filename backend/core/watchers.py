@@ -402,10 +402,10 @@ async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento
     para_celular = celular and (celular[0], celular[1], celular[2] or text)
     if acao in {"resumo", "descartar", "windows"}:  # V9.6.3: "windows" já saiu pela notificação do Windows (Modo Gamer)
         if para_celular and atencao.so_no_celular(kind, d):
-            runtime.notify(*para_celular, perfil=de_quem)
+            runtime.notify(*para_celular, perfil=de_quem, categoria=kind)
         return acao
     if para_celular and not d.get("limitado"):  # V9.6.3: o limite por hora só calava a voz; o celular recebia todos
-        runtime.notify(*para_celular, perfil=de_quem)
+        runtime.notify(*para_celular, perfil=de_quem, categoria=kind)
     locked = access.is_restricted() and not publico
     if locked and so_celular_travado:
         return "celular"

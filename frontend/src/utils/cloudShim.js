@@ -9,6 +9,7 @@ import { CLOUD_URL, change, cloud, cloudChanged, cloudToken } from "./cloudApi.j
 import { APP_VERSION } from "./version.js";
 import { cloudTrack } from "./nowPlaying.js";
 import { quickReply } from "./quickReply.js";
+import { startPolling } from "./polling.js";
 import { volumeDaVoz } from "./sussurro.js";
 
 const NEEDS_PC = "Isso eu só faço ligado direto ao PC, senhor: abra pelo Wi-Fi de casa ou pelo Tailscale. Pela nuvem, cuido de conversa, listas, lembretes, alarmes, água, notícias e clima.";
@@ -420,6 +421,11 @@ async function route(method, path, query, body) {
       stopVoice();
       emit({ type: "state", state: "idle" });
       return ok({ status: "canceled" });
+    case "GET /api/celular/avisos": { // V9.6.3 (mobile): o resumo do que chegou com o app fechado, também fora de casa
+      const desde = Number(query.get("desde") ?? -1);
+      const feed = await cloud(`/notifications?since=${desde}`);
+      return ok({ itens: (feed.items || []).slice(-30), ultimo: feed.latest });
+    }
     case "GET /api/devices":
       return ok({ items: [] });
     case "GET /api/notifications":
@@ -589,8 +595,8 @@ export function installCloudShim(info) {
       /* tenta de novo no próximo ciclo */
     }
   };
-  poll();
-  setInterval(poll, 20000);
+  // V9.6.3 (mobile): era a cada 20 s, também com o app fora de vista. O lembrete com hora marcada já toca pelo próprio celular
+  startPolling(poll, 60000);
 }
 
 export function cloudShimActive() {

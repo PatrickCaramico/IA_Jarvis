@@ -5,10 +5,10 @@ avisos que o celular ainda não tinha buscado — e as notícias já marcadas co
 """
 from __future__ import annotations
 
-import json
 import logging
 
 from config import settings
+from core import safe_io
 
 log = logging.getLogger("jarvis.phone_feed")
 
@@ -18,7 +18,7 @@ KEEP = 50
 
 def load() -> list[dict]:
     try:
-        data = json.loads(_PATH.read_text(encoding="utf-8"))
+        data = safe_io.read_json(_PATH)
         return [d for d in data if isinstance(d, dict) and isinstance(d.get("id"), int)][-KEEP:]
     except (OSError, ValueError, TypeError):
         return []
@@ -27,6 +27,6 @@ def load() -> list[dict]:
 def save(items) -> None:
     try:
         _PATH.parent.mkdir(parents=True, exist_ok=True)
-        _PATH.write_text(json.dumps(list(items)[-KEEP:], ensure_ascii=False), encoding="utf-8")
+        safe_io.write_json(_PATH, list(items)[-KEEP:])
     except OSError as exc:
         log.warning("Não consegui guardar os avisos do celular: %s", exc)

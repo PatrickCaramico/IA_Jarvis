@@ -627,13 +627,13 @@ export async function tick(store, now = spNow()) {
   for (const r of state.lembretes) {
     if (!r.disparado && validStamp(r.data_hora) && r.data_hora <= now.stamp) {
       r.disparado = true;
-      fired.push({ title: "Lembrete do JARVIS", body: r.texto, kind: "reminder" });
+      fired.push({ title: "Lembrete do JARVIS", body: r.texto, kind: "reminder", nivel: "importante", ref: `${r.data_hora}|${r.texto}` });
     }
   }
   const keepAlarms = [];
   for (const a of state.alarmes) {
     if (validStamp(a.proximo) && a.proximo <= now.stamp) {
-      fired.push({ title: `Alarme · ${a.hora}`, body: a.rotulo || "Hora de levantar, senhor.", kind: "alarm" });
+      fired.push({ title: `Alarme · ${a.hora}`, body: a.rotulo || "Hora de levantar, senhor.", kind: "alarm", nivel: "importante", ref: `${a.proximo}|alarme ${a.hora}` });
       if (a.dias?.length) {
         a.proximo = nextAlarm(a.hora, a.dias, now);
         keepAlarms.push(a);
@@ -650,7 +650,7 @@ export async function tick(store, now = spNow()) {
   const nowMin = minutes(now.time);
   if (hour >= 8 && hour < 22 && !st.goal_reached && nowMin - minutes(lastLog) >= 120
       && !(meta.date === now.date && nowMin - minutes(meta.time) < 120)) {
-    fired.push({ title: "Água", body: `Hora de um copo d'água, senhor. Hoje: ${st.total_ml} de ${st.goal_ml} ml.`, kind: "water" });
+    fired.push({ title: "Água", body: `Hora de um copo d'água, senhor. Hoje: ${st.total_ml} de ${st.goal_ml} ml.`, kind: "water", nivel: "resumo" });
     await store.set("agua_aviso", { date: now.date, time: now.time });
   }
   if (fired.length) {
@@ -658,6 +658,17 @@ export async function tick(store, now = spNow()) {
     for (const n of fired) await pushNotice(store, n, now);
   }
   return fired;
+}
+
+/** V9.6.3 (mobile): o que tem hora marcada, para o celular agendar nele mesmo e tocar na hora, sem consultar a cada instante. */
+export function phoneAgenda(state, now) {
+  const ate = `${addDays(now.date, 7)} ${now.time}`;
+  const ms = (s) => Date.parse(`${s.replace(" ", "T")}:00-03:00`); // São Paulo não tem mais horário de verão
+  return [
+    ...state.lembretes.filter((r) => !r.disparado && validStamp(r.data_hora)).map((r) => ({ stamp: r.data_hora, ref: `${r.data_hora}|${r.texto}`, titulo: "Lembrete do JARVIS", corpo: r.texto })),
+    ...state.alarmes.filter((a) => validStamp(a.proximo)).map((a) => ({ stamp: a.proximo, ref: `${a.proximo}|alarme ${a.hora}`, titulo: `Alarme · ${a.hora}`, corpo: a.rotulo || "Hora de levantar, senhor." })),
+  ].filter((i) => i.stamp > now.stamp && i.stamp <= ate).sort((a, b) => a.stamp.localeCompare(b.stamp)).slice(0, 30)
+    .map(({ stamp, ...i }) => ({ ...i, quando: ms(stamp) }));
 }
 
 // --------------------------------------------------------------------------- notícias e clima
@@ -1690,7 +1701,7 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
       await tick(store, now);
       const since = Number(url.searchParams.get("since") ?? -1);
       const feed = (await store.get("avisos")) || { seq: 0, items: [] };
-      return json({ latest: feed.seq, items: since < 0 ? [] : feed.items.filter((i) => i.id > since) });
+      return json({ latest: feed.seq, items: since < 0 ? [] : feed.items.filter((i) => i.id > since), agenda: phoneAgenda(await loadState(store), now) });
     }
     if (path === "/chat" && method === "POST") {
       const { message, pode_musica: canMusic } = await body(req);

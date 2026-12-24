@@ -3,20 +3,18 @@ package com.patrick.jarvis;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 
-/** V4.5: religa os avisos do JARVIS depois que o celular reinicia (se estiverem ligados). */
+/** V4.5: religa os avisos do JARVIS depois que o celular reinicia (se estiverem ligados). V9.6.3: também depois de atualizar o app. */
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
-        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
-        boolean on = ctx.getSharedPreferences("jarvis", Context.MODE_PRIVATE).getBoolean(NotifyService.KEY_ENABLED, false);
-        String url = ctx.getSharedPreferences("jarvis", Context.MODE_PRIVATE).getString("url", "");
-        if (on && !url.isEmpty()) {
-            try {
-                NotifyService.start(ctx);
-            } catch (Exception ignored) {
-                // Alguns aparelhos bloqueiam serviço no boot; o app religa ao ser aberto.
-            }
-        }
+        String acao = intent.getAction();
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(acao) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(acao)) return;
+        SharedPreferences prefs = NotifyService.prefs(ctx);
+        if (!prefs.getBoolean(NotifyService.KEY_ENABLED, false) || prefs.getString("url", "").isEmpty()) return;
+        NotifyService.createChannels(ctx);
+        NotifyService.start(ctx);
+        Lembretes.reagendar(ctx);
     }
 }

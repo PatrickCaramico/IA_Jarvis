@@ -62,8 +62,8 @@ nome da IA.
 
 - **App Android:** tenta o PC (Wi-Fi de casa e, se configurado, o Tailscale). Se nenhum responder, abre
   `…/app/?nuvem=1` e continua conferindo o PC a cada 20 s; quando ele responde, volta para a central completa.
-  Com o app fechado, o serviço de avisos consulta a nuvem a cada 30 s (lembretes, alarmes e água), e a
-  resposta da nuvem é falada pela voz do Android.
+  Com o app fechado, o Android confere os avisos a cada 15 min (1 h poupando bateria ou dados); lembretes e
+  alarmes já ficam agendados no celular. A resposta da nuvem é falada pela voz do Android.
 - **Configurações:** a cada minuto o PC manda para a nuvem as configurações de aparência, voz e IA
   (nada de câmera, PIN, atalhos ou chaves). A tela da nuvem aplica a última que chegou.
 - **Chrome do celular:** a central tenta o PC; sem resposta, entra no modo nuvem.

@@ -1,6 +1,19 @@
 import { useState } from "react";
 import { Note, Section, SelectRow, Toggle } from "./SettingsControls.jsx";
+import { TELA_REMOTA } from "../../utils/api.js";
+import { ESCOLHAS, economiaTexto, salvarEscolha, useEconomiaInfo } from "../../utils/economia.js";
 import { peekEnabled, setPeekEnabled } from "../../utils/chatPeek.js";
+
+// V9.6.3 (mobile): a escolha é do celular, não do PC (cada aparelho tem a própria bateria e a própria rede)
+function EconomiaSection() {
+  const info = useEconomiaInfo();
+  return (
+    <Section title="BATERIA E DADOS DESTE CELULAR">
+      <SelectRow label="MODO LEVE" value={info.escolha} onChange={salvarEscolha} options={ESCOLHAS} />
+      <Note>{economiaTexto(info)}</Note>
+    </Section>
+  );
+}
 
 // V4.5: Acessibilidade. Cada mudança é salva na hora e vale em todas as telas (inclusive no bloqueio).
 export default function AccessibilitySettings({ prefs, onPatch }) {
@@ -28,6 +41,8 @@ export default function AccessibilitySettings({ prefs, onPatch }) {
           onChange={(v) => setPeek(setPeekEnabled(v))}
         />
       </Section>
+
+      {TELA_REMOTA && <EconomiaSection />}
 
       <Section title="MOVIMENTO">
         <Toggle

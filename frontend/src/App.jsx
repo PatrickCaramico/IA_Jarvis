@@ -31,6 +31,8 @@ import { REFAZER_EVENTO, shouldShowWelcome } from "./utils/primeiroUso.js";
 import { enqueueHere, stopSpeech } from "./utils/speakHere.js";
 import { applyAccessibility, applyBackground, applyFanMode, applyTheme } from "./utils/theme.js";
 import { IS_JARVIS_APP } from "./utils/device.js";
+import { useEconomia } from "./utils/economia.js";
+import AvisosDoCelular from "./components/AvisosDoCelular.jsx";
 import { canDrag } from "./utils/touchDrag.js";
 import { CLOUD_AVAILABLE, cloudRequested, isPhone, setCloudToken } from "./utils/cloudApi.js";
 import { installCloudShim } from "./utils/cloudShim.js";
@@ -233,6 +235,7 @@ export default function App() {
   }, [connected, screen]);
   // V9.6.3: modo leve do PC (jogo, gravação, bateria, processador no limite ou "Jarvis, modo leve")
   useLiteMode(null);
+  useEconomia(); // V9.6.3 (mobile): no celular, bateria fraca ou dados móveis deixam a tela e as consultas mais leves
   useEffect(() => {
     if (!connected) esquecerPc();
     if (!connected || !BACKEND_ON_THIS_PC) return;
@@ -3830,6 +3833,7 @@ export default function App() {
         </a>
       )}
       {/* V6.0: "Compartilhar -> JARVIS" */}
+      <AvisosDoCelular pronto={screen === "main"} onPedir={send} />
       {shareItem && createPortal(
         <div className="ld-overlay" role="dialog" aria-modal="true" aria-label="Compartilhado com o JARVIS" onClick={(e) => { if (e.target === e.currentTarget) setShareItem(null); }}>
           <section className="ld-card app-share">

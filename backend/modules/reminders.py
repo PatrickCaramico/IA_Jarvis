@@ -41,6 +41,11 @@ def due_message(texto: str, alvo: datetime, agora: datetime) -> str:
     return f"Atenção, lembrete: {texto}."
 
 
+def ref(r: dict) -> str:
+    """V9.6.3 (mobile): identidade de um disparo, igual no PC, na nuvem e no celular (o id muda de um para o outro)."""
+    return f"{r.get('data_hora', '')}|{r.get('texto', '')}"
+
+
 def _load_reminders() -> list[dict]:
     if not _REMINDERS_PATH.exists():
         return []
@@ -201,10 +206,15 @@ async def _check_pending(caminho) -> None:
                         except Exception:  # noqa: BLE001
                             log.exception("Falha ao mostrar o aviso do lembrete")
                     if _announcer:
+                        from core import runtime
+
+                        marca = runtime.ref_do_aviso.set(ref({"data_hora": alvo.strftime("%Y-%m-%d %H:%M"), "texto": r["texto"]}))
                         try:
                             await _announcer(msg)
                         except Exception:  # noqa: BLE001
                             log.exception("Falha ao anunciar lembrete")
+                        finally:
+                            runtime.ref_do_aviso.reset(marca)
             except ValueError:
                 # V9.5.6: antes passava em silêncio (o lembrete nunca disparava e ninguém sabia por quê)
                 log.warning("Lembrete com data inválida (%r): %s", r.get("data_hora"), r.get("texto"))

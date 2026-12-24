@@ -32,4 +32,4 @@ def test_app_procura_o_pc_quando_o_endereco_salvo_falha():
 
 def test_avisos_do_celular_tambem_procuram_o_pc():
     src = _read("NotifyService.java")
-    assert "++pcFails % 10 == 0" in src and "PcFinder.find(NotifyService.this, u)" in src
+    assert "falhas % 4 == 0" in src and "PcFinder.find(ctx, u)" in src
