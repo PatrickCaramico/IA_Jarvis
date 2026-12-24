@@ -48,13 +48,30 @@ export function paused(doc = document, win = window) {
 // Mais curtas que isto são de momento (a boca falando, mastigando) e ficam lisas.
 export const LENTA_MS = 700;
 
+// As que este relógio pausou para andar devagar. As outras pausadas (por script ou por animation-play-state) ficam paradas.
+const minhas = new WeakSet();
+
+/** O CSS pediu pausa nesta animação? Depois do pause() daqui, ela não obedece mais ao CSS sozinha: é preciso perguntar. */
+function pausadaNoCss(a, estilo) {
+  if (!estilo || !a.animationName || !a.effect.target) return false;
+  const cs = estilo(a.effect.target, a.effect.pseudoElement || null);
+  const estados = cs.animationPlayState.split(", ");
+  const i = cs.animationName.split(", ").indexOf(a.animationName);
+  return estados[Math.max(0, i) % estados.length] === "paused";
+}
+
 /** Passa as animações sem fim da ilha para este relógio: pausa cada uma e avança o tempo dela dt segundos.
  *  As de dentro do painel aberto (.dk-root) ficam lisas: ali o senhor está olhando, e ele fecha sozinho. */
-export function passoDaIlha(anims, dt) {
+export function passoDaIlha(anims, dt, estilo = globalThis.getComputedStyle) {
   for (const a of anims) {
     const t = a.effect?.getTiming?.();
     if (!t || t.iterations !== Infinity || t.duration < LENTA_MS || a.currentTime === null || a.effect.target?.closest?.(".dk-root")) continue;
-    if (a.playState !== "paused") a.pause();
+    if (a.playState === "paused") {
+      if (!minhas.has(a) || pausadaNoCss(a, estilo)) continue; // parada de propósito: não é este relógio que a move
+    } else {
+      minhas.add(a);
+      a.pause();
+    }
     a.currentTime = Number(a.currentTime) + dt * 1000;
   }
 }

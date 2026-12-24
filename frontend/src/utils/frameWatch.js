@@ -58,6 +58,13 @@ function sample(ms) {
   });
 }
 
+/** Dá para medir agora (ou valeu a medida que levou `levou` ms)? Só com a tela à vista e animando por conta própria. */
+export function medidaVale(doc, levou = 0) {
+  const root = doc.documentElement;
+  const parada = ["is-lite", "is-leve", "is-app-hidden", "is-eco"].some((c) => root.classList.contains(c));
+  return !doc.hidden && root.dataset.motion !== "reduce" && !parada && levou < SAMPLE_MS * 1.5; // demorou demais: o navegador parou no meio
+}
+
 /** Liga o vigia (uma vez). `?eco=1` / `?eco=0` na URL forçam (diagnóstico). Devolve a função que desliga. */
 export function startFrameWatch() {
   if (typeof window === "undefined") return () => {};
@@ -86,12 +93,12 @@ export function startFrameWatch() {
   let timer = null;
   const check = async () => {
     if (stopped) return;
-    const root = document.documentElement;
-    const motionOff = root.dataset.motion === "reduce" || root.classList.contains("is-lite") || root.classList.contains("is-app-hidden") || root.classList.contains("is-eco");
-    if (!document.hidden && !motionOff) {
+    if (medidaVale(document)) {
+      const ini = performance.now();
       const fps = await sample(SAMPLE_MS);
       window.__jarvisFps = [...(window.__jarvisFps || []), Math.round(fps)].slice(-10); // diagnóstico (DevTools)
-      if (!document.hidden) strikes = nextStrikes(strikes, fps);
+      // V9.6.3: a janela que foi escondida ou ficou leve no meio não é um PC lento (antes, isso deixava a central econômica até recarregar)
+      if (medidaVale(document, performance.now() - ini)) strikes = nextStrikes(strikes, fps);
       if (shouldEco(strikes)) {
         setEco(true);
         return; // econômico até recarregar a página

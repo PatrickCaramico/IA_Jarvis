@@ -76,6 +76,8 @@ export function islandMode(open, reply) {
   return reply ? "resposta" : "mini";
 }
 
+const ESCONDIDA_MS = 2400;
+
 export default function IslandApp() {
   const [st, setSt] = useState(null);
   const [track, setTrack] = useState(null);
@@ -132,8 +134,11 @@ export default function IslandApp() {
   useEffect(() => {
     document.documentElement.classList.add("is-island");
     let alive = true;
-    const tick = () => api("/api/desk/island").then((d) => alive && setSt(d)).catch(() => alive && setSt((s) => s && { ...s, offline: true }));
+    let ultima = 0;
+    const buscar = () => { ultima = Date.now(); return api("/api/desk/island").then((d) => alive && setSt(d)).catch(() => alive && setSt((s) => s && { ...s, offline: true })); };
     const escondida = () => document.documentElement.classList.contains("is-app-hidden"); // V9.6.3: no topo, ninguém vê a música
+    // V9.6.3: escondida, pergunta metade das vezes (a cada 2,4 s): é por aqui que ela sabe que tem uma resposta e desce
+    const tick = () => (escondida() && Date.now() - ultima < ESCONDIDA_MS - 100 ? null : buscar());
     const music = () => !escondida() && api("/api/integrations/spotify/track").then((d) => alive && setTrack(d || null)).catch(() => {});
     tick();
     music();

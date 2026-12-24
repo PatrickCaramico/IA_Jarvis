@@ -80,10 +80,10 @@ test("erro na busca não derruba o timer", (t) => {
   stop();
 });
 
-test("V9.6.3: no modo leve do PC sai uma consulta de cada três, e volta ao normal ao desligar", (t) => {
+for (const classe of ["is-leve", "is-app-hidden"]) test(`V9.6.3: com ${classe} sai uma consulta de cada três, e volta ao normal depois`, (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"] });
   let leve = true;
-  const doc = Object.assign(fakeDocument(false), { documentElement: { classList: { contains: (c) => c === "is-leve" && leve } } });
+  const doc = Object.assign(fakeDocument(false), { documentElement: { classList: { contains: (c) => c === classe && leve } } });
   let calls = 0;
   const stop = startPolling(() => { calls += 1; }, 1000, { doc });
   for (let i = 0; i < 9; i += 1) t.mock.timers.tick(1000);
