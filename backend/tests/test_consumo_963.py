@@ -112,8 +112,9 @@ def _p(nome, pai, cpu, criado=1):
 
 def test_separa_o_jarvis_do_resto_do_pc(monkeypatch):
     eu = os.getpid()
-    linhas = {50: "pythonw jarvis_desktop.py", 60: "pythonw voice_listener.py", 70: "python outra_coisa.py"}
-    monkeypatch.setattr(consumo, "_linha_de_comando", lambda pid: linhas.get(pid, ""))
+    linhas = {50: ["pythonw", "C:\\JARVIS\\desktop\\jarvis_desktop.py"], 60: ["pythonw", "scripts/voice_listener.py", "--x"],
+              70: ["python", "-m", "pytest", "tests/test_voice_listener.py", "voice_listener.py"]}  # testes do projeto não são o JARVIS
+    monkeypatch.setattr("psutil.Process", lambda pid: type("P", (), {"cmdline": lambda self: linhas.get(pid, [])})())
     f = {eu: _p("python.exe", 1, 0), 50: _p("pythonw.exe", 1, 0), 51: _p("msedgewebview2.exe", 50, 0, 2), 52: _p("msedgewebview2.exe", 51, 0, 3),
          60: _p("pythonw.exe", 1, 0), 70: _p("python.exe", 1, 0), 80: _p("msedgewebview2.exe", 9, 0),
          90: _p("jogo.exe", 50, 0, 0)}  # mais velho que o "pai": o número foi reaproveitado
