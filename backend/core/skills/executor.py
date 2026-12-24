@@ -117,6 +117,10 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
 
     if ctx.remote and so_no_pc.habilidade(sk):  # V9.6.3 (mobile): também quando quem pede é a IA ou um "sim" do celular
         return SkillResult(ok=False, speech=so_no_pc.SAUDE_FORA if sk.sensivel else so_no_pc.FALA, privado=sk.sensivel)
+    if not ctx.remote and so_no_pc.habilidade(sk):  # V9.6.3 (mobile): pedida no PC, a resposta aparece só no PC (e continua na conversa)
+        from core import runtime
+
+        runtime.marcar_so_neste_pc()
     if ctx.remote and not sk.allow_remote:
         return SkillResult(ok=False, speech=f"Por segurança, {title} só pode ser pedido no próprio computador.")
     try:

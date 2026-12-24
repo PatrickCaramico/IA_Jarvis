@@ -187,6 +187,8 @@ def anotar_sobre_mim(ctx: SkillContext, fato: str, categoria: str = "") -> Skill
                                              "Dá para liberar nas Configurações, em O que eu sei de você."))
     if not saved:
         return SkillResult(ok=False, speech="Não entendi o que anotar, senhor. Pode repetir?")
+    if ctx.remote:  # V9.6.3 (mobile): só confirma, sem dizer o que já sabia
+        return SkillResult(speech="Anotado, senhor.")
     label = perfil_vivo.CATEGORIES.get(saved["categoria"], ("Outros",))[0].lower()
     if status == "confirmado":
         return SkillResult(speech=f"Eu já sabia, senhor, e agora está confirmado: {_lower_first(saved['texto'])}."

@@ -4,7 +4,7 @@
 // respondidos pela nuvem (funções do Netlify, utils/cloudApi.js): conversa com a IA, compras, tarefas,
 // lembretes, alarmes, água, notícias e clima. O que só existe no PC (câmera, Spotify, controle do
 // Windows...) responde "precisa do notebook ligado".
-import { API_URL, WS_URL, clientId } from "./api.js";
+import { API_URL, WS_URL, clientId, telaRemota } from "./api.js";
 import { CLOUD_URL, change, cloud, cloudChanged, cloudToken } from "./cloudApi.js";
 import { APP_VERSION } from "./version.js";
 import { montaHoje } from "./cloudHoje.js";
@@ -560,6 +560,7 @@ export function installCloudShim(info) {
   if (installed) return;
   installed = true;
   window.__JARVIS_CLOUD__ = true;
+  telaRemota(); // V9.6.3 (mobile): na nuvem, nenhuma tela é a do PC
   window.__JARVIS_CLOUD_SPEAK__ = (text) => speak(text);
   try {
     localStorage.setItem("jarvis.onboarding.done", "1"); // quem usa a nuvem já conhece o JARVIS

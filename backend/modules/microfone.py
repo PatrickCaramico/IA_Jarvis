@@ -114,6 +114,11 @@ def situacao(modo: Optional[str] = None, agora: Optional[float] = None) -> dict:
             "nome": _ouvido["nome"] if _vivo(agora) else ""}
 
 
+def para_fora(s: dict) -> dict:
+    """V9.6.3 (mobile): o que outro aparelho lê do microfone do PC: só o estado. Nome do aparelho, motivo e peso ficam aqui."""
+    return {k: s.get(k) for k in ("estado", "rotulo", "espera_ligada", "ouvido")}
+
+
 async def avisar_telas(forcar: bool = False) -> dict:
     """Manda o estado para as telas quando muda, e avisa UMA vez quando a espera para de funcionar."""
     from core import runtime

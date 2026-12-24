@@ -157,7 +157,7 @@ class ConnectionManager:
         event = modo_gamer.sem_aviso_junto(event)
         from modules import so_no_pc
 
-        fora = so_no_pc.para_fora(event)
+        fora = so_no_pc.para_fora(event, so_neste_pc())
         envios = [(ws, event if self.is_local(ws) else fora) for ws in targets]
         envios = [(ws, ev) for ws, ev in envios if ev is not None]
         if len(envios) == 1:
@@ -184,7 +184,7 @@ class ConnectionManager:
 
 
 # V8.0: o que a ilha do JARVIS.exe mostra (estado e última resposta), sem depender de WebSocket
-ISLAND: dict = {"estado": "idle", "estado_em": 0.0, "resposta": "", "resposta_em": 0.0}
+ISLAND: dict = {"estado": "idle", "estado_em": 0.0, "resposta": "", "resposta_em": 0.0, "so_pc": False}
 STUCK_STATE_S = 45  # V8.5.0: "Pensando…"/"Falando…" sem novidade por mais que isso (e nada rodando) = parado
 
 
@@ -214,9 +214,31 @@ def note_island(event: dict) -> None:
     elif kind == "response" and isinstance(event.get("text"), str) and event["text"].strip():
         ISLAND["resposta"] = " ".join(event["text"].split())[:220]
         ISLAND["resposta_em"] = _time.time()
+        ISLAND["so_pc"] = bool(event.get("so_pc")) or so_neste_pc()
 
 
 manager = ConnectionManager()
+
+
+# V9.6.3 (mobile): o pedido em andamento só pode aparecer neste PC? O turno põe aqui um bilhete que todas as tarefas dele
+# enxergam (voz, cartões atrasados, texto da IA chegando aos poucos); a habilidade só marca.
+_turno: contextvars.ContextVar[dict | None] = contextvars.ContextVar("turno_so_neste_pc", default=None)
+
+
+def comecar_turno() -> None:
+    _turno.set({"so_pc": False})
+
+
+def marcar_so_neste_pc() -> None:
+    t = _turno.get()
+    if t is None:
+        _turno.set({"so_pc": True})
+    else:
+        t["so_pc"] = True
+
+
+def so_neste_pc() -> bool:
+    return bool((_turno.get() or {}).get("so_pc"))
 
 
 # ---------------------------------------------------------------- V4.5: avisos para o celular

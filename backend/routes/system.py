@@ -628,15 +628,20 @@ class AudioChoice(BaseModel):
 @router.get("/api/audio")
 async def audio_devices_list() -> dict:
     """V6.5.8: caixas de som e microfones do PC (botão de áudio da tela de bloqueio)."""
+    from core import voice_route
     from modules import audio_devices
 
-    return await asyncio.to_thread(audio_devices.snapshot)
+    d = await asyncio.to_thread(audio_devices.snapshot)
+    return {**d, "inputs": [], "input": ""} if voice_route.is_remote() else d  # V9.6.3 (mobile): microfone é só no PC
 
 
 @router.post("/api/audio")
 async def audio_devices_choose(req: AudioChoice) -> dict:
+    from core import voice_route
     from modules import audio_devices
 
+    if req.input is not None and voice_route.is_remote():  # V9.6.3 (mobile)
+        raise HTTPException(status_code=403, detail="O microfone do PC só se escolhe no próprio PC, senhor.")
     try:
         return await asyncio.to_thread(audio_devices.choose, req.output, req.input)
     except ValueError as exc:

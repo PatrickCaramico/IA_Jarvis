@@ -84,6 +84,8 @@ async def cerebro_anotar(ctx: SkillContext, texto: str, assunto: str = "") -> Sk
     except anotacoes.Recusada as exc:
         return SkillResult(ok=False, speech=str(exc))
     await ctx.broadcast({"type": "notes_updated"})
+    if ctx.remote:  # V9.6.3 (mobile): só confirma; as anotações ligadas a ela ficam no PC
+        return SkillResult(speech="Anotado, senhor.")
     rel = await asyncio.to_thread(anotacoes.relacionadas, nota)
     onde = f" em {nota['assunto']}" if nota["assunto"] else ""
     liga = f" Ela se liga a: {rel[0]['texto'][:80].rstrip('.')}." if rel else ""

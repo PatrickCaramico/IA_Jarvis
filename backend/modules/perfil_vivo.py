@@ -781,6 +781,14 @@ def pergunta_sobre(message: str, f: dict[str, Any]) -> bool:
     return bool(quer) and (len(quer & tem) >= 2 or quer <= tem)
 
 
+def pode_sair(f: dict[str, Any]) -> bool:
+    """V9.6.3 (mobile): este fato pode ir para a nuvem ou responder a outro aparelho? Fora: privado, vencido, senha, saúde,
+    dinheiro e família."""
+    from modules import rota_ia
+
+    return not f.get("privada") and not vencida(f) and not rota_ia.tem_dado_pessoal(f["texto"])
+
+
 def cita_privada(texto: str) -> bool:
     """O texto (uma conversa guardada) conta alguma memória privada?"""
     t = tokens(texto)
@@ -808,7 +816,7 @@ def prompt_context(message: str = "", max_chars: int = PROMPT_CHARS, sem=None) -
     from core import voice_route
 
     if voice_route.is_remote():  # V9.6.3 (mobile): a memória privada não responde a outro aparelho, nem perguntando dela
-        items = [f for f in items if not f.get("privada")]
+        items = [f for f in items if pode_sair(f)]
     if sem is not None:  # V9.6.3: a IA que não é o Claude não recebe saúde, dinheiro nem família
         items = [f for f in items if not f.get("privada") and not sem(f["texto"])]
     if not items:

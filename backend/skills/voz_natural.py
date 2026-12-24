@@ -116,9 +116,11 @@ def voz_baixa(ctx: SkillContext, ligar: bool) -> SkillResult:
     examples=["repete a última coisa"],
 )
 def voz_repetir(ctx: SkillContext) -> SkillResult:
-    from core import session, speech
+    from core import runtime, session, speech
 
-    texto = speech.ultima_fala() or next((h["content"] for h in reversed(session.history) if h.get("role") == "assistant"), "")
+    if speech.ultima_so_do_pc() and not ctx.remote:
+        runtime.marcar_so_neste_pc()  # V9.6.3 (mobile): repetida no PC, continua só no PC
+    texto = speech.ultima_fala() or next((h["content"] for h in reversed(session.conversa()) if h.get("role") == "assistant"), "")
     texto = re.sub(r"^(?:Eu disse:\s*)+", "", texto)
     return SkillResult(speech=f"Eu disse: {texto}" if texto else "Ainda não disse nada para repetir, senhor.")
 

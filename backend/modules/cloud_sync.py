@@ -22,7 +22,7 @@ import requests
 
 from config import settings
 from core import safe_io
-from modules import about, alarms, memory, profiles, reminders, shopping, tasks, water
+from modules import about, alarms, profiles, reminders, shopping, tasks, water
 from modules.quick_replies import _norm
 
 log = logging.getLogger("jarvis.cloud_sync")
@@ -264,10 +264,17 @@ def _holo_saved() -> list:
 
 def _sobre() -> str:
     """V9.6.3 (mobile): o texto "sobre mim" sem as frases de saúde, dinheiro ou dado de acesso. Antes ia inteiro."""
-    from modules import perfil_vivo
+    from modules import rota_ia
 
     frases = re.split(r"(?<=[.!?;])\s+|\n+", about.get_about() or "")
-    return " ".join(f for f in frases if f.strip() and not perfil_vivo.is_sensitive(f) and not perfil_vivo.is_credential(f))[:600]
+    return " ".join(f for f in frases if f.strip() and not rota_ia.tem_dado_pessoal(f))[:600]
+
+
+def _memorias() -> list[str]:
+    """V9.6.3 (mobile): só gostos e rotina. Antes iam os 30 últimos fatos, com remédio, dívida e família no meio, para uma IA gratuita."""
+    from modules import perfil_vivo
+
+    return [f["texto"] for f in perfil_vivo.facts() if perfil_vivo.pode_sair(f)][-30:]
 
 
 def snapshot() -> dict:
@@ -312,7 +319,7 @@ def snapshot() -> dict:
             "cidade": settings.WEATHER_CITY,
             "sobre": _sobre(),
             "prefs": shared,
-            "memorias": memory.facts(30),  # V6.7.3: o JARVIS da nuvem também conhece o senhor
+            "memorias": _memorias(),  # V6.7.3: o JARVIS da nuvem também conhece o senhor
             "agenda": _agenda(),  # V6.7.4: "o que tenho amanhã?" também fora de casa
             "lugares": _places(),  # V6.8: o agente de rotas também funciona fora de casa
         },

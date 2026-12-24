@@ -102,7 +102,7 @@ def esquecer_conversas(gone: list[dict[str, Any]]) -> None:
     session.history[:] = [h for h in session.history if not fala(str(h.get("content") or ""))]
 
 
-def add_conversation(user: str, assistant: str) -> None:
+def add_conversation(user: str, assistant: str, so_pc: bool = False) -> None:
     from modules import perfil_vivo
 
     if perfil_vivo.recem_apagado(f"{user} . {assistant}"):
@@ -112,7 +112,8 @@ def add_conversation(user: str, assistant: str) -> None:
         session.history[:] = [h for h in session.history if not perfil_vivo.recem_apagado(str(h.get("content") or ""))]
         user, assistant = "(pedido para esquecer uma memória)", "Feito, senhor."
     data = _load()
-    data["conversation"].append({"user": user, "assistant": assistant, "at": datetime.now().isoformat(timespec="seconds")})
+    data["conversation"].append({"user": user, "assistant": assistant, "at": datetime.now().isoformat(timespec="seconds"),
+                                 **({"so_pc": True} if so_pc else {})})  # V9.6.3 (mobile): guardada, mas não vai a outro aparelho
     data["conversation"] = data["conversation"][-20:]
     _save(data)
     from modules import memory_index  # V9.0: e no arquivo pesquisável (todas as conversas, não só as 20 últimas)
@@ -165,7 +166,10 @@ def prompt_context() -> str:
     parts = []
     # V9.6.3: os fatos entram pelo perfil vivo (perfil_vivo.prompt_context), que respeita validade e privacidade
     # V4.5: o que foi conversado nas sessões anteriores (o histórico da sessão atual já vai junto)
-    previous = [c for c in data["conversation"] if c.get("at", "") < _BOOT][-6:]
+    from core import voice_route
+
+    fora = voice_route.is_remote()
+    previous = [c for c in data["conversation"] if c.get("at", "") < _BOOT and not (fora and c.get("so_pc"))][-6:]
     if previous:
         lines = [f"- Usuário: {c['user'][:160]} | JARVIS: {c['assistant'][:200]}" for c in previous]
         parts.append("Conversas recentes de sessões anteriores:\n" + "\n".join(lines))

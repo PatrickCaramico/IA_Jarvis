@@ -71,6 +71,7 @@ const NOMES = Object.fromEntries(["JARVIS", "HUD", "PC", "IA", "TV", "PDF", "QR"
 export const title = (s) => (s !== s.toUpperCase() ? s : s.toLowerCase().split(" ").map((w, i) => NOMES[w] || (i ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" "));
 
 // V9.6.3 (mobile): o servidor recusa isto fora do PC (modules/so_no_pc.py); no celular o menu nem mostra
+export const ABAS_SO_NO_PC = ["camera", "microfone", "bloqueio", "perfil", "checkin"]; // abas das Configurações
 export const SO_NO_PC = new Set(["nav:memoria", "nav:fontes", "nav:logs", "send:abre o check-in", "send:relatar uma dor",
   "send:abre meu diário de saúde"]);
 

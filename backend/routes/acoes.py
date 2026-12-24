@@ -11,10 +11,11 @@ from __future__ import annotations
 import asyncio
 from typing import Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from modules import acoes, prefs
+from core import voice_route
+from modules import acoes, prefs, so_no_pc
 
 router = APIRouter()
 
@@ -26,11 +27,15 @@ class ConfigRequest(BaseModel):
 @router.get("/api/acoes")
 async def listar(q: str = "", erros: bool = False, dias: Optional[int] = None, leitura: bool = False) -> dict:
     itens = await asyncio.to_thread(acoes.lista, dias, erros, q[:80], leitura, 300)
+    if voice_route.is_remote():  # V9.6.3 (mobile): a frase sobre memória ou saúde dita no PC não aparece no celular
+        itens = [e for e in itens if not so_no_pc.acao(e)]
     return {"acoes": itens, "retencao_dias": acoes.retencao()}
 
 
 @router.post("/api/acoes/{ident}/desfazer")
 async def desfazer(ident: str) -> dict:
+    if voice_route.is_remote() and any(e.get("id") == ident and so_no_pc.acao(e) for e in await asyncio.to_thread(acoes.lista)):
+        raise HTTPException(status_code=403, detail=so_no_pc.FALA)
     ok, fala = await asyncio.to_thread(acoes.desfazer, ident[:20])
     return {"ok": ok, "mensagem": fala}
 

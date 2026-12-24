@@ -1068,6 +1068,12 @@ O aviso do topo é um botão, com palavra e cor: ciano "PC ligado", âmbar "PC s
 internet, e isso é dito. Comando nunca some: fica como Esperando o PC, Executado ou Falhou, com o motivo em palavras simples.
 A sessão mostra a data em que vence.
 
+### Celular: o que fica no PC (V9.6.3, 24/12)
+- Recusa curta e sem detalhe: *“Isso fica só no seu PC, senhor. Daqui eu não abro.”* Nunca diz o que estava anotado.
+- Anotar pelo celular só confirma: *“Anotado, senhor.”*
+- Do microfone do PC, o celular mostra apenas o estado, em palavra e cor. A entrada no celular é com PIN: a câmera da casa não liga por ele.
+- Abas de câmera, microfone, bloqueio, memória e check-in não aparecem fora do PC.
+
 ### Celular: tela Hoje (V9.6.3, 24/12)
 - Uma coluna: reator pequeno, estado em palavra e cor (*Pronto*, *Ouvindo*, *Pensando*, *Falando*), cartões dois a dois, atalhos e a conversa. O vencido ocupa a linha toda, com borda âmbar.
 - Topo só com menu, PAINEL/HOJE, cadeado e perfil. Rodapé com o microfone no meio: segurar fala, soltar envia.

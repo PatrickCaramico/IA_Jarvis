@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from core import runtime
 from core.skills import executor, registry
 from core.skills.base import SkillContext
+from modules import so_no_pc
 
 router = APIRouter()
 
@@ -39,7 +40,10 @@ async def list_skills() -> dict:
 
 
 @router.post("/api/skills/{name}/toggle")
-async def toggle_skill(name: str, req: ToggleRequest) -> dict:
+async def toggle_skill(name: str, req: ToggleRequest, request: Request) -> dict:
+    sk = registry.get(name)
+    if sk and not runtime.is_local_conn(request) and so_no_pc.habilidade(sk):  # V9.6.3 (mobile)
+        raise HTTPException(status_code=403, detail=so_no_pc.FALA)
     if not registry.set_enabled(name, req.enabled):
         raise HTTPException(status_code=404, detail="Habilidade não encontrada.")
     return {"name": name, "enabled": req.enabled}

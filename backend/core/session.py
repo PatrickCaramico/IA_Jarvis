@@ -18,6 +18,15 @@ current_stop: asyncio.Event | None = None  # para os avisos "só um minutinho"
 history: list[dict] = []
 
 
+def conversa() -> list[dict]:
+    """V9.6.3 (mobile): a conversa para quem pediu. O que foi respondido só neste PC (`so_pc`) não volta num pedido do
+    celular: "mais detalhes" dali contava a memória que a tela do PC tinha acabado de mostrar."""
+    from core import voice_route
+
+    fora = voice_route.is_remote()
+    return [{k: v for k, v in h.items() if k != "so_pc"} for h in history if not (fora and h.get("so_pc"))]
+
+
 pending_deep_search_query: str | None = None
 
 
