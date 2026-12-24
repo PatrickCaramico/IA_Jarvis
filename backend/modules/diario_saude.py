@@ -36,6 +36,7 @@ SUGESTAO_VALE = timedelta(hours=24)  # ignorada por mais que isso, a sugestão s
 SUGESTAO_VENCEU = "Essa sugestão já não vale, senhor. Não anotei nada."
 # Pedido do senhor: nada sai sem aviso. AVISA_DIAS antes; o aviso já junta os do mês, para não voltar todo dia
 AVISA_DIAS, AVISA_JUNTO = 15, 45
+LEMBRA_DIAS = 3  # sem decisão, o aviso some no dia seguinte e volta uma vez só, a esta distância da saída
 
 SIGILO = "(assunto de saúde)"
 
@@ -674,7 +675,7 @@ def texto_dor(x: dict[str, Any]) -> str:
 
 def _prazo_na_tela(e: dict[str, Any], dia: str, prazo: int) -> dict[str, Any]:
     sai = _sai_em(e, dia, prazo)
-    return {"vale_ate": sai.isoformat() if sai else "", "guardado": bool(e.get("guardado"))}
+    return {"vale_ate": sai.isoformat() if sai else "", "guardado": bool(e.get("guardado")), "pode_sair": bool(e.get("pode_sair"))}
 
 
 def _versao(r: dict[str, Any]) -> str:
@@ -702,7 +703,8 @@ def registros(d: Optional[dict[str, Any]] = None) -> list[dict[str, Any]]:
         xs = sorted((por_id[i] for i in c["dores"] if i in por_id), key=lambda x: x["em"])
         if xs:
             out.append({"id": c["id"], "tipo": "consulta", "em": c["em"], "texto": f"Para a consulta: dor ({CORPO[c['grupo']][0]})",
-                        "detalhe": "; ".join(f"{_dia(x['em'])} nível {x['nivel']}" for x in xs), "vale_ate": "", "corrigido": False})
+                        "detalhe": "; ".join(f"{_dia(x['em'])} nível {x['nivel']}" for x in xs), "vale_ate": "", "corrigido": False,
+                        "dores": [x["id"] for x in xs]})
     for r in out:
         r["versao"] = _versao(r)
     return sorted(out, key=lambda r: r["em"], reverse=True)
@@ -713,12 +715,24 @@ def _originais(d: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def a_vencer(d: dict[str, Any]) -> list[str]:
-    """Os que saem sozinhos em breve e o senhor ainda não resolveu. Vazio até um deles entrar em AVISA_DIAS."""
-    orig, hoje = _originais(d), date.today()
-    falta = {r["id"]: (date.fromisoformat(r["vale_ate"]) - hoje).days for r in registros(d) if r["vale_ate"] and not orig[r["id"]].get("pode_sair")}
-    if not any(n <= AVISA_DIAS for n in falta.values()):
-        return []
-    return [i for i, n in falta.items() if n <= AVISA_JUNTO]
+    """Os que saem sozinhos em breve, o senhor ainda não resolveu e é dia de mostrar.
+
+    Aparecem no dia do aviso (AVISA_DIAS antes, já com os do mês) e, sem decisão, mais uma vez a LEMBRA_DIAS da saída."""
+    orig, agora, hoje = _originais(d), date.today(), date.today().isoformat()
+    falta = {r["id"]: (date.fromisoformat(r["vale_ate"]) - agora).days for r in registros(d) if r["vale_ate"] and not r["pode_sair"]}
+    novos = [i for i in falta if not orig[i].get("avisado")]
+    vistos = [i for i in falta if orig[i].get("avisado") and orig[i]["avisado"] < hoje and not orig[i].get("lembrado")]
+    mostra = {i for i in falta if hoje in (orig[i].get("avisado"), orig[i].get("lembrado"))}
+    for grupo, dias in ((novos, AVISA_DIAS), (vistos, LEMBRA_DIAS)):
+        if any(falta[i] <= dias for i in grupo):
+            mostra |= {i for i in grupo if falta[i] <= AVISA_JUNTO}
+    return [i for i in falta if i in mostra]
+
+
+def consultas_junto(d: dict[str, Any], ids: list[str]) -> list[str]:
+    """As anotações para a consulta que somem se estes registros saírem: ela é feita das dores, e sem nenhuma não sobra nada."""
+    saem = set(ids) | {x["id"] for x in d["dores"] if x.get("pode_sair") and not x.get("guardado")}
+    return [r["texto"] for r in registros(d) if r["tipo"] == "consulta" and set(ids) & set(r["dores"]) and set(r["dores"]) <= saem]
 
 
 def _conferir(d: dict[str, Any], versoes: dict[str, str]) -> None:
@@ -729,23 +743,32 @@ def _conferir(d: dict[str, Any], versoes: dict[str, str]) -> None:
 
 
 def prazo(versoes: dict[str, str], acao: str) -> None:
-    """"avisado" (a tela mostrou que vão sair), "guardar" (sem prazo) ou "pode_sair" (na data, sem avisar de novo)."""
+    """"avisado" (a tela mostrou que vão sair), "guardar" (sem prazo), "pode_sair" (na data, sem avisar de novo) ou "desfazer"."""
     with _lock:
         d = ler()
         orig = _originais(d)
-        if acao == "avisado":  # só marca a data do primeiro aviso; o que sumiu nesse meio-tempo não importa
-            novos = [orig[i] for i in versoes if i in orig and not orig[i].get("avisado")]
-            for e in novos:
-                e["avisado"] = date.today().isoformat()
-            if novos:
+        hoje = date.today().isoformat()
+        if acao == "avisado":  # marca o dia do aviso e, depois, o do lembrete; o que sumiu nesse meio-tempo não importa
+            mudou = False
+            for e in (orig[i] for i in versoes if i in orig):
+                chave = "avisado" if not e.get("avisado") else "lembrado"
+                if not e.get(chave) and e.get("avisado") != hoje:
+                    e[chave], mudou = hoje, True
+            if mudou:
                 gravar(d)
             return
         _conferir(d, versoes)
         if set(versoes) - set(orig):
             raise ValueError("A anotação da consulta não tem prazo próprio.")
         for i in versoes:
-            orig[i]["guardado" if acao == "guardar" else "pode_sair"] = True
-            orig[i].setdefault("avisado", date.today().isoformat())
+            for k in ("guardado", "pode_sair"):
+                orig[i].pop(k, None)
+            if acao == "desfazer":  # recomeça do aviso: o prazo vencido enquanto estava guardado não apaga na hora
+                orig[i].pop("avisado", None)
+                orig[i].pop("lembrado", None)
+            else:
+                orig[i]["guardado" if acao == "guardar" else "pode_sair"] = True
+                orig[i].setdefault("avisado", hoje)
         gravar(d)
 
 

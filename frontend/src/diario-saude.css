@@ -47,6 +47,9 @@ html.a11y-reduce-motion .ch-area.is-on { animation: none; }
 .ds-sugestao, .ds-previa { display: grid; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(180, 140, 255, 0.6); background: rgba(124, 77, 255, 0.12); }
 .ds-previa { border-color: rgba(255, 138, 160, 0.7); background: rgba(60, 8, 22, 0.5); }
 .ds-previa ul { margin: 0; padding-left: 18px; max-height: 180px; overflow-y: auto; }
+.ds-sugestao { margin-bottom: 12px; }
+.ds-prazo { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; max-height: 220px; overflow-y: auto; }
+.ds-prazo li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .ds-sugestao p, .ds-previa p { margin: 0; }
 .ds-socorro { display: grid; gap: 10px; padding: 16px; border-radius: 14px; border: 2px solid #ff5d78; background: rgba(70, 6, 22, 0.75); }
 .ds-socorro b { font: 700 1rem "Orbitron", sans-serif; color: #ffd0d8; }

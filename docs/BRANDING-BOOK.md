@@ -1067,7 +1067,8 @@ Cuidado sem consultório. O JARVIS pergunta uma vez por dia, aceita "hoje não" 
   pulsa de leve, só na opacidade, e para com "menos movimento".
 - **Escala de 0 a 10:** ciano 0, verde 1 a 3, amarelo 4 a 6, laranja 7 e 8, vermelho 9 e 10. O número está sempre escrito: a cor nunca é a única pista. Sem nível ainda, lilás.
 - **Emergência:** a única caixa vermelha cheia da interface, com AJUDA AGORA e o botão LIGAR 192.
-- **Nada sai sem aviso:** 15 dias antes de um registro vencer, uma caixa roxa calma diz quantos vão sair, com GUARDAR SEM PRAZO e PODEM SAIR. No máximo uma vez por mês.
+- **Nada sai sem aviso:** 15 dias antes de um registro vencer, uma caixa roxa calma diz quantos vão sair, com GUARDAR SEM PRAZO e PODEM SAIR, para
+  todos ou um por um, e DESFAZER. Junta os do mês. Sem resposta, some no dia seguinte e lembra uma única vez, 3 dias antes da saída. Se a anotação para a consulta for junto, a caixa diz.
 - **Tela Hoje:** o cartão diz "Check-in" ou "1 registro recente", nunca o que é. Com visita, some.
 - No código: `modules/diario_saude.py`, `skills/diario_saude.py`, `routes/diario_saude.py`, `DiarioSaude.jsx`, `CorpoHolo.jsx`, `diario-saude.css`.
 

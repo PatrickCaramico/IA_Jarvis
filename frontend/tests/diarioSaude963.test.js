@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { abreAqui, areas, corDoNivel, doisLados, nomes, podeDoisLados, resumoDor, tocar, versoesDe } from "../src/utils/diarioSaude.js";
+import { abreAqui, areas, botaoPrazo, consultasJunto, corDoNivel, doisLados, nomes, podeDoisLados, resumoDor, tocar, versoesDe } from "../src/utils/diarioSaude.js";
 
 const ler = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const REGIOES = [{ id: "cabeca", nome: "cabeça" }, { id: "joelho_d", nome: "joelho direito" }, { id: "joelho_e", nome: "joelho esquerdo" }];
@@ -64,4 +64,20 @@ test("apagar manda a versão que a prévia mostrou, e a sugestão vai com o núm
 test("o aviso de prazo aparece na janela e na página Memória, e deixa guardar", () => {
   for (const f of ["DiarioSaude.jsx", "settings/SaudeSettings.jsx"]) assert.match(ler(`../src/components/${f}`), /<AvisoPrazo dados/);
   assert.match(ler("../src/components/AvisoPrazo.jsx"), /GUARDAR SEM PRAZO/);
+});
+
+test("apagar a última dor avisa que a anotação da consulta vai junto", () => {
+  const regs = [{ id: "d1", tipo: "dor" }, { id: "d2", tipo: "dor" }, { id: "c1", tipo: "consulta", dores: ["d1", "d2"] }];
+  assert.deepEqual(consultasJunto(regs, ["d1"]), []);
+  assert.deepEqual(consultasJunto(regs, ["d1", "d2"]).map((c) => c.id), ["c1"]);
+  assert.deepEqual(consultasJunto(regs, ["d1", "d2", "c1"]), []);
+  assert.match(ler("../src/components/AvisoPrazo.jsx"), /consulta_junto/);
+});
+
+test("cada registro tem a escolha de prazo dele, e ela se desfaz", () => {
+  assert.equal(botaoPrazo({ tipo: "consulta" }), null);
+  assert.equal(botaoPrazo({ tipo: "dor" })[0], "guardar");
+  assert.equal(botaoPrazo({ tipo: "dor", guardado: true })[0], "desfazer");
+  assert.equal(botaoPrazo({ tipo: "dia", pode_sair: true })[0], "desfazer");
+  assert.match(ler("../src/components/AvisoPrazo.jsx"), /acao: "desfazer"/);
 });

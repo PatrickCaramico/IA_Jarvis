@@ -12,8 +12,8 @@ import asyncio
 import logging
 import re
 import time
-from datetime import datetime
-from typing import Any, Optional
+from datetime import datetime, timedelta
+from typing import Any, Callable, Optional
 
 from core.skills import Permission, SkillContext, SkillResult, service, skill
 from modules import diario_saude as ds
@@ -352,12 +352,14 @@ async def saude_registros(ctx: SkillContext) -> SkillResult:
 # ------------------------------------------------------------------ a pergunta do dia
 TENTA_DE_NOVO_S = 660  # a voz falhou: espera passar o prazo em que a central de atenção trata o mesmo texto como repetido
 ENTREGA_S = 180
-_tentou: dict[str, float] = {}
+_tentou: dict[str, Any] = {}  # em: quando tentei; dito: a fala que ainda não disse se saiu
 
 
-async def _entregar(texto: str, **extra: Any) -> bool:
-    """Pergunta e espera a voz terminar. False = o senhor não ouviu (voz falhou, contexto fechou, central travou)."""
-    from core import watchers
+async def _entregar(texto: str, tarde: Callable[[], Any], **extra: Any) -> bool:
+    """Pergunta e espera a voz terminar. False = o senhor não ouviu (voz falhou, contexto fechou, central travou).
+
+    Passou de ENTREGA_S sem notícia: devolve False, mas tarde() roda se a voz sair depois. Enquanto isso, não pergunto de novo."""
+    from core import runtime, watchers
 
     dito: asyncio.Future = asyncio.get_running_loop().create_future()
     acao = await watchers.deliver_alert("checkin", texto, evento=False, celular=None,
@@ -365,9 +367,22 @@ async def _entregar(texto: str, **extra: Any) -> bool:
     if acao != "falar":
         return False
     try:
-        return bool(await asyncio.wait_for(dito, ENTREGA_S))
+        return bool(await asyncio.wait_for(asyncio.shield(dito), ENTREGA_S))
     except asyncio.TimeoutError:
+        _tentou["dito"] = dito
+        dito.add_done_callback(lambda f: runtime.track(tarde()) if not f.cancelled() and f.result() else None)
         return False
+
+
+async def _perguntei(agora: datetime, o_que: str, hora: str) -> bool:
+    """A pergunta foi ouvida: só agora o dia conta como perguntado. False: ele já tinha respondido pela tela."""
+    if await asyncio.to_thread(ds.hora_de_perguntar, agora, hora) != o_que:
+        return False
+    ouvida = agora + timedelta(seconds=time.monotonic() - _tentou["em"])  # a resposta vale a partir do fim da fala
+    await asyncio.to_thread(ds.marcar_perguntado, ouvida if ouvida.date() == agora.date() else agora, o_que == "pausa")
+    if o_que == "como":
+        await avisar_tela("checkin")
+    return True
 
 
 async def rodada(agora: datetime) -> str:
@@ -379,12 +394,16 @@ async def rodada(agora: datetime) -> str:
     p = prefs.get_all()
     if not p.get("checkin_saude") or not registry.is_enabled("saude_checkin") or ds.com_visita() or session.busy or confirm.pending() or ds.aberto():
         return ""
-    o_que = await asyncio.to_thread(ds.hora_de_perguntar, agora, str(p.get("checkin_saude_hora") or "20:00"))
+    hora = str(p.get("checkin_saude_hora") or "20:00")
+    o_que = await asyncio.to_thread(ds.hora_de_perguntar, agora, hora)
     if not o_que or not await asyncio.to_thread(atencao.pode_oferecer, "checkin") or not await asyncio.to_thread(atencao._presente):  # noqa: SLF001
         return ""  # jogo, foco, gravação, silêncio ou longe do PC: espera, e não vai para resumo nenhum
     if _tentou and time.monotonic() - _tentou["em"] < TENTA_DE_NOVO_S:
         return ""
-    _tentou["em"] = time.monotonic()
+    if _tentou.get("dito") and not _tentou["dito"].done() and _tentou["dia"] == agora.date():
+        return ""  # a pergunta anterior ainda está na fila da voz: se sair, conta
+    _tentou.clear()
+    _tentou.update(em=time.monotonic(), dia=agora.date())
     extra: dict[str, Any] = {}
     fala = ds.PERGUNTA
     if o_que == "pausa":
@@ -393,15 +412,10 @@ async def rodada(agora: datetime) -> str:
     elif p.get("saude_resumo_semanal") and agora.weekday() == 6:
         fala += " O resumo da semana também está na tela."
     # V9.6.3 (revisão do #226): antes marcava ANTES de falar: com a voz fora do ar, o dia se perdia e ainda contava como recusa
-    if not await _entregar(fala, **extra):
+    if not await _entregar(fala, lambda: _perguntei(agora, o_que, hora), **extra):
         log.info("Check-in: a pergunta não foi ouvida; tento de novo ainda nesta janela.")
         return ""
-    if await asyncio.to_thread(ds.hora_de_perguntar, agora, str(p.get("checkin_saude_hora") or "20:00")) != o_que:
-        return ""  # ele abriu e respondeu pela tela enquanto eu falava: a resposta dele fica
-    await asyncio.to_thread(ds.marcar_perguntado, agora, o_que == "pausa")
-    if o_que == "como":
-        await avisar_tela("checkin")
-    return o_que
+    return o_que if await _perguntei(agora, o_que, hora) else ""
 
 
 @service("diario_de_saude")
