@@ -1,13 +1,24 @@
 // Função do Netlify que serve o modo nuvem do JARVIS em /api/cloud/* (lógica em ../nuvem/core.mjs).
 import { getStore } from "@netlify/blobs";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
-import { handle } from "../nuvem/core.mjs";
+import { handle, HttpError } from "../nuvem/core.mjs";
 
 function blobStore() {
   const store = getStore({ name: "jarvis-nuvem", consistency: "strong" });
   return {
     get: (key) => store.get(key, { type: "json" }),
     set: (key, value) => store.setJSON(key, value),
+    // V9.6.3 (mobile): grava só se a chave não mudou desde a leitura; se mudou, refaz sobre o valor novo
+    update: async (key, fn) => {
+      for (let i = 0; i < 8; i += 1) {
+        const atual = await store.getWithMetadata(key, { type: "json" });
+        const novo = fn(atual?.data ?? null);
+        const { modified } = await store.setJSON(key, novo, atual ? { onlyIfMatch: atual.etag } : { onlyIfNew: true });
+        if (modified) return novo;
+        await new Promise((r) => setTimeout(r, 30 + Math.random() * 60 * (i + 1)));
+      }
+      throw new HttpError(503, "A nuvem está ocupada agora. Tente de novo em instantes.");
+    },
   };
 }
 

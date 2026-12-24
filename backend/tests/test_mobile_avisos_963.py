@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from core import runtime
+from core import runtime, safe_io
 from modules import atencao, celular, phone_feed, reminders
 
 ANDROID = Path(__file__).resolve().parents[2] / "mobile" / "android"
@@ -20,6 +20,10 @@ def fila(isolated_data, monkeypatch):
     monkeypatch.setattr(runtime, "_feed_loaded", True)
     yield runtime.NOTIFY_FEED
     runtime.NOTIFY_FEED.clear()
+
+
+def _envelhecer(segundos):
+    safe_io.write_json(celular._PATH, {k: v - segundos for k, v in safe_io.read_json(celular._PATH).items()})  # noqa: SLF001
 
 
 @pytest.mark.parametrize("tipo,categoria", [
@@ -45,7 +49,7 @@ def test_um_aviso_por_episodio(fila):
     assert runtime.notify("system", "PC", "Processador em 97%.", categoria="cpu_high")["id"] == a["id"]
     assert len(fila) == 1
     assert runtime.notify("system", "PC", "Pouco espaço no disco.", categoria="pc")["id"] != a["id"]
-    a["ts"] -= celular.EPISODIO_S + 1
+    _envelhecer(celular.EPISODIO_S + 1)
     assert runtime.notify("system", "PC", "Processador em 96%.", categoria="cpu_high")["id"] != a["id"]
 
 
@@ -56,7 +60,7 @@ def test_lembretes_iguais_sao_dois_avisos(fila):
 def test_seguranca_avisa_de_novo_depois_de_uma_hora(fila):
     a = runtime.notify("security", "Alerta", "Alguém tentou entrar.")
     assert runtime.notify("security", "Alerta", "Alguém tentou entrar.")["id"] == a["id"]
-    a["ts"] -= 3600
+    _envelhecer(3600)
     assert runtime.notify("security", "Alerta", "Alguém tentou entrar.")["id"] != a["id"]
 
 
@@ -67,7 +71,7 @@ def test_agenda_do_celular_so_com_o_que_vem_pela_frente(isolated_data):
     reminders.add_reminder("daqui a um mês", agora + timedelta(days=30))
     itens = celular.agenda(agora)
     assert [i["corpo"] for i in itens] == ["ligar para a clínica"]
-    assert itens[0]["ref"] == f"{perto:%Y-%m-%d %H:%M}|ligar para a clínica" and itens[0]["quando"] == int(perto.timestamp() * 1000)
+    assert itens[0]["ref"] == celular.ref(f"{perto:%Y-%m-%d %H:%M}", "ligar para a clínica") and itens[0]["quando"] == int(perto.timestamp() * 1000)
 
 
 def test_agenda_de_outro_perfil_nao_apaga_a_do_dono(isolated_data, monkeypatch):
@@ -139,7 +143,7 @@ def test_app_sem_servico_sempre_ligado():
 def test_tocar_no_aviso_abre_o_aviso_e_nao_confia_no_endereco():
     assert "jarvis://aviso?id=" in _java("NotifyService.java")
     main_java = _java("MainActivity.java")
-    trecho = main_java[main_java.index('"aviso".equals(uri.getHost())'):][:500]
+    trecho = main_java[main_java.index('"aviso".equals(uri.getHost())'):][:900]
     assert "NotifyService.guardado(this, id)" in trecho and not re.search(r'getQueryParameter\("(?:titulo|corpo|frase)', trecho)
 
 

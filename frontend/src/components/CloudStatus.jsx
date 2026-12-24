@@ -74,7 +74,7 @@ export default function CloudStatus() {
               </ul>
             )}
             {info?.falhas > 0 && (
-              <div className="cst-acoes"><button type="button" onClick={() => cloud("/ops/seen", { method: "POST" }).then(load).catch((err) => setErro(err.message))}>Entendi as falhas</button></div>
+              <div className="cst-acoes"><button type="button" onClick={() => cloud("/ops/seen", { method: "POST", body: { vistas: info.itens.filter((c) => c.estado === "falhou").map((c) => `${c.id}|${c.at}`) } }).then(load).catch((err) => setErro(err.message))}>Entendi as falhas</button></div>
             )}
             <h3>SESSÃO</h3>
             <p>{sessionLine(info?.vence)}</p>

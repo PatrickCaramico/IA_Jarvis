@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { apply, checkToken, describeOp, EMERGENCY_REPLY, HEALTH_DIARY_REPLY, handle, isPcCommand, loadState, makeToken, nextAlarm, parseReply, parseRss, receiveSnapshot, spNow, tick } from "./core.mjs";
+import { apply, checkToken, describeOp, EMERGENCY_REPLY, HEALTH_DIARY_REPLY, handle, isPcCommand, loadState, makeToken, nextAlarm, parseReply, parseRss, receiveSnapshot, refDe, spNow, tick } from "./core.mjs";
 
 function memStore() {
   const data = new Map();
@@ -615,8 +615,10 @@ test("fila cheia vira falha à vista, e comando dado durante a sincronização n
 });
 
 test("a nuvem não manda no PC: resposta fixa, sem IA", async () => {
-  for (const f of ["desliga o pc", "Jarvis, pode bloquear o computador?", "reinicia o notebook agora", "abre o Spotify no PC"]) assert.ok(isPcCommand(f), f);
-  for (const f of ["me lembra de desligar o pc", "qual o melhor notebook", "abre o youtube e pesquisa o preço do notebook", "liga a luz"]) assert.ok(!isPcCommand(f), f);
+  for (const f of ["desliga o pc", "Jarvis, pode bloquear o computador?", "reinicia o notebook agora", "abre o Spotify no PC",
+    "tem como dar uma desligada no pc pra mim?", "consegue travar a tela do computador", "coloca o notebook pra dormir", "no pc abre o spotify", "quero que você tranque o meu computador agora", "aumenta o volume do pc por favor", "dá pra reiniciar o pc lá de casa?"]) assert.ok(isPcCommand(f), f);
+  for (const f of ["me lembra de desligar o pc", "qual o melhor notebook", "abre o youtube e pesquisa o preço do notebook", "liga a luz",
+    "como desligar o pc?", "anota: levar o notebook para arrumar", "qual é a melhor hora para desligar o pc", "o pc está lento hoje", "vou ligar para o técnico do computador amanhã", "liguei para a loja do notebook"]) assert.ok(!isPcCommand(f), f);
   const store = memStore();
   const token = await login(store);
   const r = await call(store, "/chat", { method: "POST", token, body: { message: "desliga o pc" } }, { fetchFn: () => { throw new Error("não pode chamar a IA"); } });
@@ -641,5 +643,69 @@ test("V9.6.3 mobile: a nuvem diz o que é importante e manda a agenda para o cel
   const itens = phoneAgenda({ lembretes: [{ texto: "consulta", data_hora: "2026-12-24 10:00" }, { texto: "passou", data_hora: "2026-12-24 08:00" }], alarmes: [{ hora: "07:00", proximo: "2026-12-25 07:00" }] }, now);
   assert.deepEqual(itens.map((i) => i.corpo), ["consulta", "Hora de levantar, senhor."]);
   assert.equal(itens[0].quando, Date.UTC(2026, 11, 24, 13, 0));
-  assert.equal(itens[0].ref, "2026-12-24 10:00|consulta");
+  assert.equal(itens[0].ref, refDe("2026-12-24 10:00", "consulta"));
+  assert.doesNotMatch(JSON.stringify(itens.map((i) => i.ref)), /consulta/);
+});
+
+/** Como o Netlify: grava só se ninguém gravou no meio. A espera deixa os pedidos se cruzarem. */
+function storeConcorrente() {
+  const base = memStore();
+  const versao = new Map();
+  const espera = () => new Promise((r) => setTimeout(r, Math.random() * 3));
+  return {
+    ...base,
+    get: async (k) => { await espera(); return base.get(k); },
+    update: async (k, fn) => {
+      for (;;) {
+        const v = versao.get(k) || 0;
+        const novo = fn(await base.get(k));
+        await espera();
+        if ((versao.get(k) || 0) === v) { versao.set(k, v + 1); await base.set(k, novo); return novo; }
+      }
+    },
+  };
+}
+
+test("comandos ao mesmo tempo não se apagam na fila, nem durante a sincronização", async () => {
+  const store = storeConcorrente();
+  const token = await login(store);
+  await Promise.all([
+    ...Array.from({ length: 8 }, (_, i) => call(store, "/change", { method: "POST", token, body: { op: "task_add", texto: `item ${i}` } })),
+    receiveSnapshot(store, { ack: 0, snapshot: {} }),
+  ]);
+  const fila = await store.get("ops");
+  assert.equal(fila.items.length, 8);
+  assert.equal(new Set(fila.items.map((o) => o.id)).size, 8);
+});
+
+test("falha que ninguém viu não some, nem com muita coisa nova; \"entendi\" marca só o que estava na tela", async () => {
+  const store = memStore();
+  const token = await login(store);
+  const velha = { id: 1, at: "2026-01-01 10:00", em: "2026-01-01 10:00", texto: "antiga", estado: "falhou" };
+  await store.set("ops_feitas", [velha, ...Array.from({ length: 250 }, (_, i) => ({ id: 10 + i, at: "x", em: "2026-11-13 08:00", texto: "t", estado: "falhou" }))]);
+  await store.set("ops", { seq: 900, items: [{ op: "task_add", texto: "a", id: 900, at: "y" }] });
+  await receiveSnapshot(store, { ack: 900, snapshot: {}, results: [{ id: 900, ok: true }] }, spNow(NOW));
+  const r = await call(store, "/ops", { token });
+  assert.equal(r.data.falhas, 251);
+  assert.ok(r.data.itens.some((i) => i.texto === "antiga"));
+  const visto = await call(store, "/ops/seen", { method: "POST", token, body: { vistas: ["1|2026-01-01 10:00"] } });
+  assert.equal(visto.data.falhas, 250);
+});
+
+test("a nuvem prova o que foi apagado antes da hora, e o mesmo disparo entra uma vez na fila", async () => {
+  const store = memStore();
+  const token = await login(store);
+  await call(store, "/change", { method: "POST", token, body: { op: "reminder_add", texto: "Consulta", data_hora: "2026-11-14 10:00" } });
+  await call(store, "/change", { method: "POST", token, body: { op: "reminder_remove", texto: "Consulta", data_hora: "2026-11-14 10:00" } });
+  const r = await call(store, "/notifications?since=0", { token });
+  assert.deepEqual(r.data.removidos, [refDe("2026-11-14 10:00", "consulta")]);
+  assert.deepEqual(r.data.tipos, ["lembrete", "alarme"]);
+  await store.set("lembretes", [{ id: 1, texto: "agora", data_hora: "2026-11-13 09:00", disparado: false }]);
+  await Promise.all([tick(store, spNow(NOW)), tick(store, spNow(NOW))]);
+  assert.equal((await store.get("avisos")).items.filter((i) => i.ref === refDe("2026-11-13 09:00", "agora")).length, 1);
+});
+
+test("a identidade do lembrete é a mesma que o PC calcula", () => {
+  const casos = JSON.parse(readFileSync(new URL("../../backend/tests/dados/refs_agenda.json", import.meta.url), "utf8"));
+  for (const c of casos) assert.equal(refDe(c.quando, c.texto), c.ref, c.texto);
 });

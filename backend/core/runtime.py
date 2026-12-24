@@ -293,10 +293,10 @@ def notify(kind: str, title: str, body: str, photo: str | None = None, perfil: s
     from modules import celular
 
     corpo = (body or "").strip()
-    chave = celular.episodio(kind, categoria, title, corpo)
-    ja = None if photo else celular.repetido(NOTIFY_FEED, kind, categoria, chave)
-    if ja:
-        return ja
+    chave = celular.episodio(kind, categoria, title, corpo, foto=bool(photo))  # com foto também: no máximo uma por hora
+    if celular.repetido(kind, categoria, chave, ref_do_aviso.get()):
+        return next((n for n in reversed(NOTIFY_FEED) if n.get("chave") == chave), {"id": 0, "kind": kind})
+    title, corpo = celular.texto_para_fora(kind, categoria, title, corpo)
     item = {"id": next(_notify_ids), "ts": time.time(), "kind": kind, "title": title, "body": corpo,
             "nivel": celular.nivel(kind, categoria), "chave": chave}
     if ref_do_aviso.get():

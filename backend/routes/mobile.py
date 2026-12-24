@@ -252,8 +252,7 @@ async def mobile_notifications(request: Request, since: int = -1) -> dict:
     feed = runtime.notifications_since(max(since, 0))
     if since < 0:
         feed = {"items": [], "latest": feed["latest"]}
-    agenda = await asyncio.to_thread(celular.agenda)  # V9.6.3 (mobile): o celular agenda os lembretes nele mesmo
-    return feed if agenda is None else {**feed, "agenda": agenda}
+    return {**feed, **await asyncio.to_thread(celular.para_o_app)}  # V9.6.3 (mobile): o celular agenda os lembretes nele mesmo
 
 
 @router.get("/api/celular/avisos")
@@ -264,11 +263,11 @@ async def avisos_na_central(desde: int = -1) -> dict:
     from modules import access, profiles
 
     if access.familia() == "ligada" or access.effective_state() != access.UNLOCKED or not profiles.is_owner_active():
-        return {"itens": [], "ultimo": desde}
+        return {"itens": [], "ultimo": desde, "dono": False}  # sem "dono" a tela também não abre o aviso tocado
     feed = runtime.notifications_since(max(desde, 0))
     if desde < 0:
-        return {"itens": [], "ultimo": feed["latest"]}
-    return {"itens": feed["items"][-30:], "ultimo": feed["latest"]}
+        return {"itens": [], "ultimo": feed["latest"], "dono": True}
+    return {"itens": feed["items"][-30:], "ultimo": feed["latest"], "dono": True}
 
 
 _INTRUDER_RE = re.compile(r"^tentativa_\d{8}_\d{6}(?:_\d+)?\.jpg$")

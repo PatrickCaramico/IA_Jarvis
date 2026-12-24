@@ -1,3 +1,4 @@
+import { startPolling } from "../utils/polling.js";
 import { useCallback, useEffect, useState } from "react";
 import {
   LEVELS, lastFall, loginMarks, loginNote, loginSummary, processLine, speedLine, speedTrend, stageBars,
@@ -40,9 +41,7 @@ export default function HealthPanel({ api, onSend }) {
   };
 
   useEffect(() => {
-    load();
-    const id = setInterval(load, 60_000);
-    return () => clearInterval(id);
+    return startPolling(load, 60_000);
   }, [load]);
 
   const toggleLogs = async () => {

@@ -10,6 +10,7 @@
 //
 // Este arquivo não depende do Netlify: recebe o armazenamento, as variáveis e o fetch por parâmetro
 // (assim os testes rodam com Node puro, em netlify/nuvem/core.test.mjs).
+import { createHash } from "node:crypto";
 
 import { worldLayer, worldSummary } from "./world.mjs";
 
@@ -131,14 +132,27 @@ export async function checkToken(secret, token, nowMs = Date.now(), geracao = 0)
 
 const tokenEnd = (token) => Number(String(token).split(".")[0]);
 
+/** Muda uma chave sem perder a mudança de outro pedido ao mesmo tempo: grava só se ninguém gravou no meio (update, nuvem.mjs) e,
+ * se gravou, refaz a conta sobre o valor novo. Antes, dois comandos juntos liam a mesma fila e o segundo apagava o primeiro. */
+async function mudar(store, key, fn) {
+  if (store.update) return store.update(key, fn);
+  const novo = fn(await store.get(key));
+  await store.set(key, novo);
+  return novo;
+}
+
+/** Identidade de um disparo, igual à do PC (celular.ref): um resumo, sem o texto do lembrete. */
+export function refDe(quando, texto) {
+  const t = norm(texto).replace(/[^a-z0-9]+/g, " ").trim();
+  return createHash("sha256").update(`${quando}|${t}`).digest("hex").slice(0, 20);
+}
+
 async function sessionGen(store) {
   return Number((await store.get("sessao"))?.geracao) || 0;
 }
 
 async function logoutAll(store, now) {
-  const geracao = (await sessionGen(store)) + 1;
-  await store.set("sessao", { geracao, em: now.stamp });
-  return geracao;
+  return (await mudar(store, "sessao", (s) => ({ geracao: (Number(s?.geracao) || 0) + 1, em: now.stamp }))).geracao;
 }
 
 // --------------------------------------------------------------------------- estado (listas)
@@ -347,11 +361,13 @@ function pruneWater(agua, now) {
 
 // --------------------------------------------------------------------------- operações pendentes para o PC
 async function recordOp(store, op, now) {
-  const log = (await store.get("ops")) || { seq: 0, items: [] };
-  log.seq += 1;
-  log.items.push({ ...op, id: log.seq, at: now.stamp });
-  const fora = log.items.length > 500 ? log.items.splice(0, log.items.length - 500) : [];
-  await store.set("ops", log);
+  let fora = [];
+  await mudar(store, "ops", (v) => {
+    const { seq, items } = v || { seq: 0, items: [] };
+    const fila = [...items, { ...op, id: seq + 1, at: now.stamp }];
+    fora = fila.slice(0, Math.max(0, fila.length - 500));
+    return { seq: seq + 1, items: fila.slice(fora.length) };
+  });
   // V9.6.3 (mobile): antes as mais antigas sumiam caladas quando o PC ficava muito tempo desligado
   if (fora.length) await guardaFeitas(store, fora, () => ({ estado: "falhou", motivo: "O PC ficou tempo demais desligado e a fila encheu." }), now);
 }
@@ -387,38 +403,55 @@ export function describeOp(op) {
   }
 }
 
+const chaveOp = (o) => `${o.id}|${o.at}`;
+const naoVista = (o) => o.estado === "falhou" && !o.visto;
+
 async function guardaFeitas(store, ops, resultado, now) {
-  const antes = (await store.get("ops_feitas")) || [];
-  const chave = (o) => `${o.id}|${o.at}`;
   const novas = ops.map((o) => ({ id: o.id, at: o.at, texto: describeOp(o), em: now.stamp, ...resultado(o) }));
-  const ids = new Set(novas.map(chave));
+  const ids = new Set(novas.map(chaveOp));
   const corte = addDays(now.date, -30);
-  const todas = [...antes.filter((o) => !ids.has(chave(o)) && o.em >= corte), ...novas];
-  // o que falhou e ainda não foi visto não sai para dar lugar ao que deu certo
-  const sobra = todas.length - MAX_FEITAS;
-  let tirar = Math.max(0, sobra);
-  await store.set("ops_feitas", todas.filter((o) => !(tirar > 0 && !(o.estado === "falhou" && !o.visto) && tirar--)).slice(-200));
+  await mudar(store, "ops_feitas", (antes) => {
+    // o que falhou e ninguém viu não sai: nem para dar lugar ao que deu certo, nem por idade, nem por quantidade
+    const todas = [...(antes || []).filter((o) => !ids.has(chaveOp(o)) && (o.em >= corte || naoVista(o))), ...novas];
+    let tirar = Math.max(0, todas.length - MAX_FEITAS);
+    return todas.filter((o) => !(tirar > 0 && !naoVista(o) && tirar--));
+  });
 }
 
 /** Os comandos feitos fora de casa: o que espera o PC, o que falhou e o que ele já executou. */
 async function commandList(store) {
   const pend = ((await store.get("ops")) || { items: [] }).items;
   const feitas = (await store.get("ops_feitas")) || [];
-  const itens = [
-    ...feitas.filter((o) => o.estado === "falhou" && !o.visto).reverse(),
+  const falhas = feitas.filter(naoVista).reverse();
+  const outras = [
     ...pend.map((o) => ({ id: o.id, at: o.at, texto: describeOp(o), estado: "pendente" })).reverse(),
-    ...feitas.filter((o) => o.estado !== "falhou" || o.visto).reverse(),
+    ...feitas.filter((o) => !naoVista(o)).reverse(),
   ].slice(0, 80);
-  return { itens, pendentes: pend.length, falhas: feitas.filter((o) => o.estado === "falhou" && !o.visto).length };
+  return { itens: [...falhas, ...outras], pendentes: pend.length, falhas: falhas.length };
+}
+
+/** O que ainda vai tocar: { ref: "AAAA-MM-DD HH:MM" }. */
+const agendaDe = (state) => Object.fromEntries([
+  ...state.lembretes.filter((r) => !r.disparado && validStamp(r.data_hora)).map((r) => [refDe(r.data_hora, r.texto), r.data_hora]),
+  ...state.alarmes.filter((a) => validStamp(a.proximo)).map((a) => [refDe(a.proximo, `alarme ${a.hora}`), a.proximo]),
+]);
+
+/** O que saiu da agenda antes da hora: é a prova que o celular exige para cancelar algo que já agendou. */
+async function anotarRemovidos(store, antes, depois, now) {
+  const sairam = Object.entries(antes).filter(([ref, quando]) => !depois[ref] && quando > now.stamp);
+  if (!sairam.length) return;
+  await mudar(store, "agenda_removidos", (v) => Object.fromEntries([...Object.entries(v || {}).filter(([, q]) => q > now.stamp), ...sairam].slice(-100)));
 }
 
 /** Muda o estado (e guarda a operação para o PC). */
 export async function change(store, op, now = spNow()) {
   const state = await loadState(store);
+  const antes = agendaDe(state);
   const { keys, result } = apply(state, op, now);
   if (keys.includes("agua")) pruneWater(state.agua, now);
+  await recordOp(store, op, now); // primeiro a fila: é dela que o PC refaz as listas
   await saveState(store, state, keys);
-  await recordOp(store, op, now);
+  await anotarRemovidos(store, antes, agendaDe(state), now);
   return { state, result };
 }
 
@@ -452,6 +485,7 @@ export async function receiveSnapshot(store, { ack = 0, snapshot = {}, results =
   }
   log.items = log.items.filter((o) => o.id > Number(ack || 0));
   const state = await loadState(store);
+  const antes = agendaDe(state);
   const pick = (list, fields) => (Array.isArray(list) ? list.slice(0, MAX_ITEMS).map((i) => Object.fromEntries(fields.filter((f) => i[f] !== undefined).map((f) => [f, i[f]]))) : null);
   const compras = pick(snapshot.compras, ["id", "texto", "comprado", "criado_em"]);
   const tarefas = pick(snapshot.tarefas, ["id", "texto", "concluida", "criada_em", "concluida_em"]);
@@ -482,9 +516,9 @@ export async function receiveSnapshot(store, { ack = 0, snapshot = {}, results =
   }
   pruneWater(state.agua, now);
   await saveState(store, state, Object.keys(EMPTY));
-  // lê de novo: um comando dado no celular enquanto a foto era gravada sumia da fila
-  const fila = (await store.get("ops")) || log;
-  await store.set("ops", { ...fila, items: fila.items.filter((o) => o.id > Number(ack || 0)) });
+  await anotarRemovidos(store, antes, agendaDe(state), now);
+  // sobre a fila de agora: um comando dado no celular enquanto a foto era gravada sumia
+  await mudar(store, "ops", (v) => ({ ...(v || log), items: (v || log).items.filter((o) => o.id > Number(ack || 0)) }));
   if (snapshot.financas && typeof snapshot.financas === "object") { // V7.10: só o resumo financeiro
     const f = snapshot.financas;
     const num = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : 0);
@@ -613,11 +647,11 @@ const PERSONALITY = {
 
 // --------------------------------------------------------------------------- avisos (notificações do celular)
 async function pushNotice(store, notice, now) {
-  const feed = (await store.get("avisos")) || { seq: 0, items: [] };
-  feed.seq += 1;
-  feed.items.push({ id: feed.seq, at: now.stamp, ...notice });
-  if (feed.items.length > MAX_FEED) feed.items = feed.items.slice(-MAX_FEED);
-  await store.set("avisos", feed);
+  await mudar(store, "avisos", (v) => {
+    const { seq, items } = v || { seq: 0, items: [] };
+    if (notice.ref && items.some((i) => i.ref === notice.ref)) return v; // duas consultas ao mesmo tempo: um aviso só
+    return { seq: seq + 1, items: [...items, { id: seq + 1, at: now.stamp, ts: Math.floor(Date.now() / 1000), ...notice }].slice(-MAX_FEED) };
+  });
 }
 
 /** Confere lembretes, alarmes e água vencidos (roda a cada consulta de avisos: não há relógio na nuvem). */
@@ -627,13 +661,13 @@ export async function tick(store, now = spNow()) {
   for (const r of state.lembretes) {
     if (!r.disparado && validStamp(r.data_hora) && r.data_hora <= now.stamp) {
       r.disparado = true;
-      fired.push({ title: "Lembrete do JARVIS", body: r.texto, kind: "reminder", nivel: "importante", ref: `${r.data_hora}|${r.texto}` });
+      fired.push({ title: "Lembrete do JARVIS", body: r.texto, kind: "reminder", nivel: "importante", ref: refDe(r.data_hora, r.texto) });
     }
   }
   const keepAlarms = [];
   for (const a of state.alarmes) {
     if (validStamp(a.proximo) && a.proximo <= now.stamp) {
-      fired.push({ title: `Alarme · ${a.hora}`, body: a.rotulo || "Hora de levantar, senhor.", kind: "alarm", nivel: "importante", ref: `${a.proximo}|alarme ${a.hora}` });
+      fired.push({ title: `Alarme · ${a.hora}`, body: a.rotulo || "Hora de levantar, senhor.", kind: "alarm", nivel: "importante", ref: refDe(a.proximo, `alarme ${a.hora}`) });
       if (a.dias?.length) {
         a.proximo = nextAlarm(a.hora, a.dias, now);
         keepAlarms.push(a);
@@ -665,8 +699,8 @@ export function phoneAgenda(state, now) {
   const ate = `${addDays(now.date, 7)} ${now.time}`;
   const ms = (s) => Date.parse(`${s.replace(" ", "T")}:00-03:00`); // São Paulo não tem mais horário de verão
   return [
-    ...state.lembretes.filter((r) => !r.disparado && validStamp(r.data_hora)).map((r) => ({ stamp: r.data_hora, ref: `${r.data_hora}|${r.texto}`, titulo: "Lembrete do JARVIS", corpo: r.texto })),
-    ...state.alarmes.filter((a) => validStamp(a.proximo)).map((a) => ({ stamp: a.proximo, ref: `${a.proximo}|alarme ${a.hora}`, titulo: `Alarme · ${a.hora}`, corpo: a.rotulo || "Hora de levantar, senhor." })),
+    ...state.lembretes.filter((r) => !r.disparado && validStamp(r.data_hora)).map((r) => ({ stamp: r.data_hora, tipo: "lembrete", ref: refDe(r.data_hora, r.texto), titulo: "Lembrete do JARVIS", corpo: r.texto })),
+    ...state.alarmes.filter((a) => validStamp(a.proximo)).map((a) => ({ stamp: a.proximo, tipo: "alarme", ref: refDe(a.proximo, `alarme ${a.hora}`), titulo: `Alarme · ${a.hora}`, corpo: a.rotulo || "Hora de levantar, senhor." })),
   ].filter((i) => i.stamp > now.stamp && i.stamp <= ate).sort((a, b) => a.stamp.localeCompare(b.stamp)).slice(0, 30)
     .map(({ stamp, ...i }) => ({ ...i, quando: ms(stamp) }));
 }
@@ -1510,9 +1544,28 @@ async function runAction(store, action, now) {
 
 // V9.6.3 (mobile): a nuvem não manda no PC. Resposta fixa, para a IA nunca dizer "desligando" sem ter como desligar
 export const PC_COMMAND_REPLY = "Isso eu só faço ligado direto ao seu PC, senhor. Abra pelo Wi-Fi de casa ou pelo Tailscale; pela nuvem, cuido das listas e da conversa.";
-const PC_COMMAND = /^(?!.*\b(?:pesquis|procur|busc|compr|preco|youtube|video|receita)\w*)(?:(?:ei |ok )?jarvis )?(?:por favor )?(?:(?:pode|poderia|quero que voce) )?(?:deslig|reinici|suspend|hibern|bloque|desbloque|trav|destrav|lig|abr|fech|minimiz|maximiz|aument|diminu|abaix|mut|execut|rod|instal|desinstal)\w*\b.*\b(?:o|no|do|meu|ao|pelo) (?:pc|computador|notebook)(?: por favor| agora| de casa)*$/;
+const PC = "(?:pc|computador|notebook|note|laptop)";
+const PC_VERBO = "(?:deslig|reinici|reset|suspend|hibern|bloque|desbloque|trav|destrav|tran[cq]|destran[cq]|lig|abr|fech|encerr|minimiz|maximiz|aument|diminu|abaix|mut|silenci|execut|rod|instal|desinstal|acord|limp|esvazi)";
+// não é ordem: pergunta sobre como fazer, compra, pesquisa ou lembrete para depois
+const PC_NAO = /^lig\w+ (?:para|pra|pro)\b|\b(?:pesquis|procur|busc|compr|preco|youtube|video|receita|lembr|anot|tarefa|agend)\w*|^(?:como|por ?que|quando|quanto|qual|quais|o que|onde|quem|devo|vale a pena|e (?:bom|ruim|melhor))\b/;
+const PC_ORDEM = [
+  // "desliga o pc", "abre o spotify no computador", "trava a tela do notebook pra mim"
+  new RegExp(`^(?:de )?${PC_VERBO}\\w*\\b.*\\b(?:o|no|do|meu|ao|pelo|la no|esse|este|aquele) ${PC}$`),
+  // "no pc, abre o spotify", "la no computador fecha tudo"
+  new RegExp(`^(?:la )?(?:no|pelo) (?:meu )?${PC} ${PC_VERBO}\\w*\\b`),
+  // "dá uma desligada no pc", "coloca o computador para dormir"
+  new RegExp(`^(?:da|de|faz|faca) (?:uma? )?${PC_VERBO}\\w*\\b.*\\b(?:no|do|meu) ${PC}$`),
+  new RegExp(`^(?:coloca|coloque|bota|bote|poe|ponha|deixa|deixe|manda|mande) .*\\b${PC}\\b.*\\b(?:dormir|descansar|hibernar|desligar|reiniciar|suspender|suspenso|mudo|bloqueado|travado|ligado|desligado)$`),
+  // "o pc, desliga ele"
+  new RegExp(`^(?:o |meu )?${PC} (?:pode )?${PC_VERBO}\\w*(?: ele| isso)?$`),
+];
+const PC_ANTES = /^(?:(?:ei|ok|oi|ola|entao|ai|por favor|jarvis|senhor|agora|ja|voce|vc|da pra|da para|tem como|pode|podia|poderia|consegue|conseguiria|quero que voce|quero|queria|preciso que voce|preciso|gostaria de|eu)\s+)+/;
+const PC_DEPOIS = /(?:\s+(?:por favor|pfv|agora|de casa|ai|la|pra mim|para mim|logo|ja|rapidinho|jarvis|senhor|obrigado|depois|la em casa|em casa))+$/;
+/** Ordem para o computador, também dita do jeito de todo dia ("tem como dar uma desligada no pc pra mim?"). */
 export function isPcCommand(text) {
-  return PC_COMMAND.test(norm(text).replace(/[^\w\s]/g, " ").replace(/\s+/g, " ").trim());
+  const n = norm(text).replace(/[^\w\s]/g, " ").replace(/\s+/g, " ").trim();
+  const frase = n.replace(PC_ANTES, "").replace(PC_DEPOIS, "").replace(/^dar /, "da ").replace(/^(?:colocar|botar|por|deixar|mandar)\b/, "coloca");
+  return !PC_NAO.test(frase) && PC_ORDEM.some((r) => r.test(frase));
 }
 
 export async function chat({ store, env, fetchFn, message, now = spNow(), canMusic = false }) {
@@ -1676,8 +1729,10 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
       return json({ ...(await commandList(store)), sincronizado_em: perfil.atualizado_em || null, agora: now.stamp, vence: tokenEnd(auth) });
     }
     if (path === "/ops/seen" && method === "POST") {
-      const feitas = (await store.get("ops_feitas")) || [];
-      await store.set("ops_feitas", feitas.map((o) => (o.estado === "falhou" ? { ...o, visto: true } : o)));
+      // só as que estavam na tela: a falha que chegou enquanto se lia continua esperando
+      const { vistas } = await body(req).catch(() => ({}));
+      const ids = Array.isArray(vistas) ? new Set(vistas.map(String)) : null;
+      await mudar(store, "ops_feitas", (v) => (v || []).map((o) => (o.estado === "falhou" && (!ids || ids.has(chaveOp(o))) ? { ...o, visto: true } : o)));
       return json(await commandList(store));
     }
 
@@ -1702,7 +1757,10 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
       await tick(store, now);
       const since = Number(url.searchParams.get("since") ?? -1);
       const feed = (await store.get("avisos")) || { seq: 0, items: [] };
-      return json({ latest: feed.seq, items: since < 0 ? [] : feed.items.filter((i) => i.id > since), agenda: phoneAgenda(await loadState(store), now) });
+      const agenda = phoneAgenda(await loadState(store), now);
+      const aqui = new Set(agenda.map((i) => i.ref));
+      const removidos = Object.entries((await store.get("agenda_removidos")) || {}).filter(([ref, q]) => q > now.stamp && !aqui.has(ref)).map(([ref]) => ref);
+      return json({ latest: feed.seq, items: since < 0 ? [] : feed.items.filter((i) => i.id > since), agenda, tipos: ["lembrete", "alarme"], removidos });
     }
     if (path === "/chat" && method === "POST") {
       const { message, pode_musica: canMusic } = await body(req);

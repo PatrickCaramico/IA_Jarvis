@@ -446,7 +446,7 @@ async function route(method, path, query, body) {
     case "GET /api/celular/avisos": { // V9.6.3 (mobile): o resumo do que chegou com o app fechado, também fora de casa
       const desde = Number(query.get("desde") ?? -1);
       const feed = await cloud(`/notifications?since=${desde}`);
-      return ok({ itens: (feed.items || []).slice(-30), ultimo: feed.latest });
+      return ok({ itens: (feed.items || []).slice(-30), ultimo: feed.latest, dono: true }); // o PIN da nuvem é só do dono
     }
     case "GET /api/devices":
       return ok({ items: [] });

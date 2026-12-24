@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import useNow from "../hooks/useNow.js";
-import { wsData } from "../utils/polling.js";
+import { startPolling, wsData } from "../utils/polling.js";
 
 // V6.5.15: tela de espera da Área Limpa no estilo "smart display" (Echo Show / Nest Hub):
 //   em cima, relógio grande com a saudação; à esquerda, o clima de agora e a semana;
@@ -24,8 +24,7 @@ function usePoll(api, path, ms, map = (x) => x, wsType = "") {
   useEffect(() => {
     let alive = true;
     const load = () => api(path).then((d) => alive && setData(map(d))).catch(() => {});
-    load();
-    const t = setInterval(load, ms);
+    const parar = startPolling(load, ms);
     const onWs = (e) => {
       const fresh = wsData(e.detail, wsType);
       if (fresh && alive) setData(map(fresh));
@@ -33,7 +32,7 @@ function usePoll(api, path, ms, map = (x) => x, wsType = "") {
     if (wsType) window.addEventListener("jarvis_ws_event", onWs);
     return () => {
       alive = false;
-      clearInterval(t);
+      parar();
       if (wsType) window.removeEventListener("jarvis_ws_event", onWs);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -78,11 +77,10 @@ function Headlines({ api }) {
         /* sem notícias agora: a faixa some */
       }
     };
-    load();
-    const t = setInterval(load, 15 * 60 * 1000);
+    const parar = startPolling(load, 15 * 60 * 1000);
     return () => {
       alive = false;
-      clearInterval(t);
+      parar();
     };
   }, [api]);
   useEffect(() => {
