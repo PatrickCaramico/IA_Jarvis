@@ -74,11 +74,11 @@ def test_lock_public_info_works_locked(monkeypatch):
     assert data["headline"] == {"title": "Manchete X", "source": "g1", "published": "", "category": "brasil", "more": []}
 
 
-def test_background_button_works_locked():
-    """V5.9.1: botão de fundo do bloqueio: rota pública que só troca o visual."""
+def test_background_button_cycles():
+    """V5.9.1: o fundo da central. V9.6.3: o botão saiu do bloqueio (a rota pede a central liberada)."""
     from modules import prefs
 
-    access.reset_for_tests(access.LOCKED)
+    access.reset_for_tests(access.UNLOCKED)
     prefs.update(background_style="blueprint")
     client = TestClient(main.app)
     assert client.post("/api/background").json() == {"background_style": "space"}

@@ -63,8 +63,7 @@ Se `curl` não responder, o JARVIS provavelmente está desligado: use o `Iniciar
 | Tecla | O que faz |
 | --- | --- |
 | **Espaço** (tela principal) | Liga ou desliga o microfone. Na tela de entrada, confirma a entrada. |
-| **Espaço** (tela de bloqueio) | Inicia o escaneamento facial (no Modo Sentinela: "ESPAÇO = LIBERAR"). |
-| **P** (tela de bloqueio) | Fala **um** pedido sem dizer "Jarvis"; de novo, termina de falar. O microfone fecha em seguida. |
+| **Espaço** (tela de bloqueio) | Começa a ler o rosto. Um **número** já abre o PIN com ele digitado; **Esc** volta (V9.6.3). |
 | **Esc** | Cancela a fala e a resposta em andamento. Se as configurações estiverem abertas, fecha as configurações. |
 | **Setas esquerda e direita** | Trocam de tela quando o painel de telas está aberto. |
 | **Ctrl + F5** | Recarrega o painel sem cache (bom depois de uma atualização). |
@@ -80,8 +79,8 @@ Fale naturalmente; os exemplos abaixo são modelos, não frases exatas.
 | Exemplo | O que faz |
 | --- | --- |
 | "Bom dia" / "Resumo do dia" | Briefing em etapas: abertura (há algo urgente?), clima, agenda, e-mails, notícias (tecnologia, IA, política) e saúde sob demanda, um card por assunto, e uma recomendação do dia no fim. **→** ou PRÓXIMO ▸ pula o assunto; Esc ou ✕ CANCELAR interrompe. |
-| Na tela de bloqueio: "Jarvis, como está o clima?" (V6.5.8) | Responde falando e abre uma mini janela: agora, hoje (máx/mín, chuva, sol) e os próximos dias. Contas, timers e outras perguntas públicas mostram a pergunta e a resposta. |
-| Na tela de bloqueio: "Jarvis, abre o clima" / "abre o mercado" / "mostra a água" / "abre as manchetes" / "mostra os sistemas" (V9.5.1) | Abre a janela grande do cartão na tela, saindo do próprio cartão. No clima, também fala a previsão de agora. Se ele ainda estiver falando a resposta anterior, corta e atende. "Abre o Spotify" continua pedindo o rosto (é abrir o programa no PC). |
+| Na tela de bloqueio: "Jarvis, como está o clima?" (V9.6.3) | Responde falando, com a frase curta no rodapé por alguns segundos. Contas, timers e outras perguntas públicas também. O que é do senhor pede para desbloquear. |
+| Na tela de bloqueio: "Jarvis, abre o clima" (V9.6.3) | Fala a previsão de agora. "Abre o mercado", "mostra a água" e "mostra os sistemas" pedem o rosto ou o PIN: os cartões saíram do bloqueio. |
 | Tela "Reconectando" (JARVIS do PC fora do ar): **⟳ ATUALIZAR E LIGAR** (V9.5.3) | O PC baixa a versão mais nova e liga. Precisa do botão LIGAR instalado (Instalar-Botao-Ligar.bat); o atalho se ajusta sozinho na primeira vez que o JARVIS ligar na 9.5.3. Se o JARVIS cair ao ligar, o PC confere o motivo, instala o que faltar e, havendo versão corrigida, baixa e religa sozinho (registro em `logs\ligar.log` e `logs\backend-erro.log`). |
 | Só o nome: "YouTube", "Netflix", "vai no YouTube", "entra no Netflix" (V6.5.14) | Abre como "abra o YouTube" (o reconhecimento às vezes corta o "abre"). Nomes mal ouvidos ("iutubi", "espotifai", "netflx") também são entendidos. |
 | "Abra o YouTube" / "Abra o Google" (V6.5.8) | Abre numa janela média do navegador, no canto da tela, que dá para arrastar. |
@@ -1015,7 +1014,7 @@ No Modo Desk (e no app do Windows), as habilidades novas também funcionam com b
 
 No bloqueio do robô também ficaram os botões ⟳ ATUALIZAR (com a bolinha de versões novas) e 📘 BRANDING.
 
-**Bloqueio do robô (V8.16):** só o avatar do JARVIS, com as funções do bloqueio clássico (sem a faixa de cartões, que saiu na V9.1.1 para a tela ficar limpa): o microfone (P) e a Sentinela com a legenda do que ele ouviu, as palmas, o painel do Modo Torcedor e o **⚙ GERENCIAR** (canto de cima) com os atalhos de sempre (visitante, nova pessoa, atualizar, Modo Desk, app Windows, branding, otimizar, notas, diagnóstico), o bloqueio clássico, a foto do rosto, o fundo do Modo Torcedor e o papel de parede do robô. A expressão e o anel de luz em volta dele seguem o estado: ouvindo (verde), falando, pensando (reconhecendo o rosto), liberado, não reconhecido e dormindo de madrugada. O Tamagotchi, o jogo das estrelas e as atividades automáticas (da V8.9 à V8.15) saíram: a tela ficou mais leve.
+**Bloqueio do Modo Desk (V9.6.3):** é a mesma tela de bloqueio da central. Depois de entrar, o Modo Desk abre no lugar da tela Hoje, se estiver ligado.
 
 ### Modo Desk e app para Windows (V8.0)
 
@@ -1150,9 +1149,9 @@ Desde a V9.4, a foto de quem tenta entrar vem ligada (Configurações › Bloque
 
 | Diga / faça | O que acontece |
 |---|---|
-| "Deixa o clima sempre aparecer na tela de bloqueio" / "coloca o clima e a água na tela de bloqueio" / "mostra o relógio no bloqueio" | Fixa o widget no bloqueio (relógio, clima, Spotify, água de hoje, próximo jogo). Ele entra com uma animação, e o clima ganha a animação do tempo de agora: sol girando, lua e estrelas, nuvens, chuva, raio, neblina ou neve. Muda na hora, sem recarregar. |
-| "Tira a água da tela de bloqueio" / "não quero o Spotify no bloqueio" | Esconde o widget. |
-| "Coloca meu avatar na tela de bloqueio" / "tira o avatar da tela de bloqueio" (ou Configurações › Bloqueio) | O PC transforma a foto do seu rosto num **holograma** (ciano, com linhas de varredura), salvo em `data/avatar_holo.png`, e ele aparece no centro do bloqueio, no lugar do reator/orbe. Flutua, um feixe passa por ele, acelera ao verificar, fica verde ao reconhecer e treme em vermelho se não reconhecer. É refeito sozinho quando a foto do rosto muda. |
+| "Deixa o clima sempre aparecer na tela de bloqueio" / "mostra o relógio no bloqueio" | Liga o clima (só temperatura e tempo, sem a cidade) ou o relógio. Muda na hora. |
+| "Tira o clima da tela de bloqueio" / "tira o relógio do bloqueio" | Esconde. |
+| Spotify, água, jogo ou avatar no bloqueio | Ele avisa que isso não aparece com a central bloqueada (V9.6.3). A escolha antiga continua guardada. |
 | Configurações › Bloqueio › **Tecla de acesso** | Escolha uma tecla (letra, número ou F1–F12; espaço, Enter, Esc e P não valem). Com ela ligada, a câmera **só começa a verificar o rosto depois dessa tecla**: espaço, clique, palmas e "abrir central" não abrem mais a câmera. Rosto reconhecido entra direto. A tela bloqueada mostra só "⌨ TECLA DE ACESSO", nunca qual é. 6 teclas erradas seguidas = tentativa no relatório (com foto) e a tecla fica 2 minutos sem valer. O PIN continua funcionando. |
 
 **Analisar imagem (V9.4)**

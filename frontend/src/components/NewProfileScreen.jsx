@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BlueprintStamp } from "./LockScreen.jsx";
+import BlueprintStamp from "./BlueprintStamp.jsx";
 
 // V4.5: cadastro de uma pessoa nova neste PC (perfil próprio: rosto, PIN e preferências).
 // Etapas: autorização do dono (PIN, se ele tiver) -> nome + foto (webcam ou arquivo) -> PIN opcional.

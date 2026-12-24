@@ -1,4 +1,4 @@
-"""V8.8.0 (ideia 11): bloqueio do Modo Desk. A rota pública só mostra aparência e CONTAGENS (nada pessoal)."""
+"""V8.8.0: o rosto do Modo Desk só leva aparência e CONTAGENS. V9.6.3: com a tela única de bloqueio, nem isso sai bloqueado."""
 from datetime import datetime, timedelta
 
 from fastapi.testclient import TestClient
@@ -6,10 +6,10 @@ from fastapi.testclient import TestClient
 from modules import access, reminders, tasks
 
 
-def test_lockface_is_public_and_has_no_personal_text():
+def test_lockface_has_no_personal_text_and_is_closed_when_locked():
     import main
 
-    access.reset_for_tests(access.LOCKED)
+    access.reset_for_tests(access.UNLOCKED)
     c = TestClient(main.app)
     tasks.add_task("Ligar para o médico sobre o exame")
     reminders.add_reminder("Consulta secreta", datetime.now() + timedelta(minutes=30))
@@ -20,8 +20,6 @@ def test_lockface_is_public_and_has_no_personal_text():
     assert d["tarefas"] >= 1 and isinstance(d["tarefas"], int)
     body = r.text.lower()
     assert "médico" not in body and "medico" not in body and "secreta" not in body  # só contagens
-    # a regra de acesso: só a lockface é liberada com a tela bloqueada; tarefas, lembretes e a ilha continuam fechados
-    assert access.is_allowed("GET", "/api/desk/lockface", access.LOCKED)
-    for path in ("/api/tasks", "/api/reminders", "/api/desk/island", "/api/desk", "/api/memory"):
+    for path in ("/api/desk/lockface", "/api/tasks", "/api/reminders", "/api/desk/island", "/api/desk", "/api/memory"):
         assert not access.is_allowed("GET", path, access.LOCKED), path
     access.reset_for_tests(access.UNLOCKED)

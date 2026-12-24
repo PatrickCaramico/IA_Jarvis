@@ -223,9 +223,10 @@ def reset_for_tests(state: str = LOCKED) -> None:
 # ------------------------------------------------------------------ política de rotas
 # Rotas liberadas em QUALQUER estado (tela de bloqueio, sentinela e visitante).
 # Tudo o que começa com /api e não está aqui exige acesso liberado (negação por padrão).
+# V9.6.3: a tela de bloqueio mostra só relógio, data, clima e estado. O que só os cartões antigos dela liam (avatar, foto
+# de fundo, água, sistemas, cotações, contagem de tarefas, botões de torcedor, fundo e microfone) deixou de ser público.
 _PUBLIC_EXACT = {
     ("GET", "/api/health"),
-    ("GET", "/api/desk/lockface"),  # V8.8.0: bloqueio do Modo Desk (aparência do robô e só CONTAGENS, nada pessoal)
     ("GET", "/api/system/update/status"),  # V6.7.2: bolinha de atualização no botão ATUALIZAR do bloqueio
     ("POST", "/api/system/optimize"),
     ("POST", "/api/system/power-off"),  # V9.6.2: ⏻ DESLIGAR no bloqueio (a rota aceita só o próprio PC)
@@ -245,8 +246,6 @@ _PUBLIC_EXACT = {
     ("GET", "/api/auth/pin/status"),
     ("GET", "/api/auth/lock-key"),   # V9.4: só diz se a tecla de acesso está ligada (nunca qual é)
     ("POST", "/api/auth/lock-key/check"),  # V9.4: confere a tecla apertada no bloqueio (conta as erradas)
-    ("GET", "/api/lock/avatar"),      # V9.4: avatar holográfico (a rota confere se o senhor ligou)
-    ("GET", "/api/lock/background"),  # V9.6.2: foto de fundo do bloqueio (a rota confere se o senhor escolheu)
     ("POST", "/api/auth/pin"),
     ("POST", "/api/auth/device/unlock"),  # V6.0: entrar com a digital no app (chave do aparelho)
     ("POST", "/api/guest/enter"),
@@ -265,9 +264,6 @@ _PUBLIC_EXACT = {
     ("GET", "/api/weather"),
     ("GET", "/api/timers"),
     ("GET", "/api/fan/match"),
-    ("POST", "/api/fan/toggle"),      # V4.4: botão do Modo Torcedor no bloqueio (só o visual do clube)
-    ("POST", "/api/background"),      # V5.9.1: botão de fundo no bloqueio (só o visual)
-    ("POST", "/api/lock/mic"),        # V6.5.20: microfone do bloqueio lembra se ficou ligado (só esse ajuste)
     ("GET", "/api/audio"),            # V6.5.8: botão de áudio do bloqueio (caixa de som e microfone do PC)
     ("POST", "/api/audio"),
     ("POST", "/api/audio/test"),
@@ -281,10 +277,7 @@ _PUBLIC_EXACT = {
     ("POST", "/api/mobile/pair-pin"),  # parear o app com o PIN do dono (limite de tentativas do PIN)
     ("GET", "/api/profiles/lock-info"),  # V4.5: só se dá para criar perfil e se pede PIN (sem nomes)
     ("POST", "/api/profiles"),        # criar pessoa nova pelo bloqueio (exige o PIN do dono, se houver)
-    ("GET", "/api/water"),            # cartão "água de hoje" da tela de bloqueio
-    ("GET", "/api/lock/status"),      # V5.6.1: cartão de sistemas do bloqueio (sem nada pessoal)
     ("GET", "/api/hud"),              # V9.6.3: HUD da segunda tela (bloqueada: só relógio e clima; modules/hud.py filtra)
-    ("GET", "/api/lock/public-info"),  # V5.8: cotações e manchete do bloqueio (informação pública)
     ("POST", "/api/health/biometrics"),  # recebimento do relógio (Android Sync) não pode quebrar
     ("POST", "/api/system/update"),   # botão ATUALIZAR do bloqueio (a rota aceita só o próprio PC)
     ("GET", "/api/alarms/ringing"),   # V5.1: alarme tocando (sem o rótulo)

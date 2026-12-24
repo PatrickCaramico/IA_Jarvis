@@ -1,16 +1,4 @@
-// V7.12: o texto de estado em cima do orbe da tela de bloqueio (igual ao vídeo).
-export function orbeLabel({ phase, jarvisState, listening }) {
-  if (phase === "scanning") return "ESCANEANDO";
-  if (phase === "verified") return "IDENTIDADE CONFIRMADA";
-  if (phase === "failed") return "ACESSO NEGADO";
-  if (phase === "pin") return "LIBERAÇÃO POR PIN";
-  if (jarvisState === "speaking") return "FALANDO";
-  if (jarvisState === "processing") return "ANALISANDO";
-  if (listening) return "OUVINDO";
-  return "PRONTO";
-}
-
-// as curvas do orbe de linhas (TangleOrb): sempre o mesmo desenho
+// V7.12: as linhas do orbe (TangleOrb.jsx).
 function rng(seed) {
   let s = seed >>> 0;
   return () => {

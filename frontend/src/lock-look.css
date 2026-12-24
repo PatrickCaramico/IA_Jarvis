@@ -1,90 +1,14 @@
-/* ==========================================================================
-   V9.6.2: aparência da tela de bloqueio (Configurações › Bloqueio › APARÊNCIA)
-   O invólucro .lock-look (utils/lockLook.js) leva as escolhas em data-lk-* e a cor em --lk-rgb / --lk-hue.
-   Os seletores começam com "html" para vencer o fundo da planta ([data-bg="blueprint"] .ls-container) e o céu.
-   Nada aqui usa backdrop-filter; animação só em transform/opacity (regra de desempenho da V9.1.2).
-   ========================================================================== */
-.lock-look { display: contents; }
-
-/* ---------- Cor de destaque: gira o ciano original das peças do HUD (o ciano não ganha filtro) */
-html .lock-look:not([data-lk-accent="ciano"]) :is(.ls-orb-wrapper, .ls-header, .snt-clock-wrap, .ls-title, .lk-phrase) {
-  filter: hue-rotate(var(--lk-hue));
-}
-html .lock-look .ls-bracket { border-color: rgba(var(--lk-rgb), 0.7); }
-html .lock-look:not([data-lk-accent="ciano"]) .lc-card { border-color: rgba(var(--lk-rgb), 0.28); }
-html .lock-look:not([data-lk-accent="ciano"]) .lc-label { color: rgba(var(--lk-rgb), 0.85); }
-
-/* ---------- Fundo (fora o "padrao", que segue a central) */
-html .lock-look:not([data-lk-bg="padrao"]) .ls-container::before,
-html .lock-look:not([data-lk-bg="padrao"]) .ls-container::after { display: none; }
-
-html .lock-look[data-lk-bg="grade"] .ls-container {
-  background:
-    radial-gradient(ellipse 75% 60% at 50% 45%, rgba(var(--lk-rgb), 0.14) 0%, rgba(2, 8, 19, 0) 70%),
-    linear-gradient(rgba(var(--lk-rgb), 0.06) 1px, transparent 1px) 0 0 / 48px 48px,
-    linear-gradient(90deg, rgba(var(--lk-rgb), 0.06) 1px, transparent 1px) 0 0 / 48px 48px,
-    #020813;
-}
-html .lock-look[data-lk-bg="liso"] .ls-container {
-  background: radial-gradient(ellipse 70% 55% at 50% 42%, rgba(var(--lk-rgb), 0.08) 0%, transparent 70%), #04070d;
-}
-html .lock-look[data-lk-bg="estrelas"] .ls-container {
-  background:
-    radial-gradient(1.4px 1.4px at 30px 40px, rgba(255, 255, 255, 0.9), transparent 60%) 0 0 / 260px 260px,
-    radial-gradient(1px 1px at 150px 120px, rgba(200, 225, 255, 0.8), transparent 60%) 0 0 / 340px 340px,
-    radial-gradient(1.2px 1.2px at 90px 210px, rgba(255, 255, 255, 0.7), transparent 60%) 0 0 / 410px 410px,
-    radial-gradient(ellipse 60% 45% at 70% 30%, rgba(var(--lk-rgb), 0.12), transparent 70%),
-    radial-gradient(ellipse 50% 40% at 20% 80%, rgba(120, 80, 200, 0.1), transparent 70%),
-    #02040e;
-}
-/* estrelas piscando: uma camada só, animada por opacidade */
-html .lock-look[data-lk-bg="estrelas"] .ls-container::after {
-  display: block; content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; will-change: opacity;
-  background:
-    radial-gradient(1.8px 1.8px at 70px 90px, rgba(255, 255, 255, 0.95), transparent 60%) 0 0 / 380px 380px,
-    radial-gradient(1.5px 1.5px at 250px 30px, rgba(var(--lk-rgb), 0.9), transparent 60%) 0 0 / 470px 470px;
-  animation: lk-twinkle 5s ease-in-out infinite alternate;
-}
-html .lock-look[data-lk-bg="foto"] .ls-container {
-  background:
-    linear-gradient(180deg, rgba(2, 6, 14, 0.55), rgba(2, 6, 14, 0.35) 40%, rgba(2, 6, 14, 0.7)),
-    var(--lk-photo) center / cover no-repeat,
-    #020813;
-}
-@keyframes lk-twinkle { from { opacity: 0.2; } to { opacity: 1; } }
-
-/* ---------- Relógio */
-html .lock-look[data-lk-clock="compacto"] .snt-clock { font-size: clamp(1.6rem, min(4.5vw, 5.5vh), 2.6rem); }
-html .lock-look[data-lk-clock="compacto"] .lc-clock { font-size: 1.15rem; }
-html .lock-look[data-lk-clock="escondido"] .snt-clock-wrap,
-html .lock-look[data-lk-clock="escondido"] .lc-card:has(.lc-clock) { display: none; }
-
-/* ---------- Frase de boas-vindas */
-.lk-phrase {
-  margin: 0; max-width: min(640px, 90vw); text-align: center;
-  font-family: "Rajdhani", "Inter", sans-serif; font-size: clamp(0.95rem, 2.2vh, 1.2rem); letter-spacing: 0.06em;
-  color: rgba(214, 246, 255, 0.82); text-shadow: 0 0 14px rgba(79, 220, 255, 0.35);
-}
-
-/* ---------- Intensidade da animação */
-html .lock-look[data-lk-motion="forte"] .ls-orb-wrapper { filter: hue-rotate(var(--lk-hue)) drop-shadow(0 0 26px rgba(var(--lk-rgb), 0.5)); }
-html .lock-look[data-lk-motion="forte"] .ls-hud-ring { border-color: rgba(var(--lk-rgb), 0.55); animation-duration: 30s; }
-html .lock-look[data-lk-motion="forte"] .ls-bracket { box-shadow: 0 0 12px rgba(var(--lk-rgb), 0.45); }
-html .lock-look[data-lk-motion="leve"] .ls-hud-ring:not(.is-scanning),
-html .lock-look[data-lk-motion="leve"] .ls-container::after { animation-play-state: paused; }
-html .lock-look[data-lk-motion="leve"] .ls-orb-wrapper { opacity: 0.88; }
-
-@media (prefers-reduced-motion: reduce) {
-  html .lock-look .ls-container::after { animation: none; }
-}
-[data-motion="reduce"] .lock-look .ls-container::after { animation: none; }
-
+/* V9.6.2: Configurações › Bloqueio › APARÊNCIA (LockLookSection.jsx): a prévia e as escolhas.
+   V9.6.3: a tela de bloqueio em si está em bloqueio.css. */
 /* ---------- Configurações › Bloqueio › APARÊNCIA: prévia e escolhas */
 .lk-preview {
   position: relative; height: 150px; border-radius: 14px; overflow: hidden; border: 1px solid rgba(var(--lk-rgb), 0.35);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #04070d;
 }
-.lk-preview[data-lk-bg="grade"], .lk-preview[data-lk-bg="padrao"] {
+.lk-preview[data-lk-bg="padrao"] {
+  background: radial-gradient(ellipse 55% 60% at 22% 15%, rgba(34, 211, 238, 0.2), transparent 70%), radial-gradient(ellipse 60% 60% at 82% 88%, rgba(168, 85, 247, 0.24), transparent 70%), #050a16;
+}
+.lk-preview[data-lk-bg="grade"] {
   background:
     linear-gradient(rgba(var(--lk-rgb), 0.08) 1px, transparent 1px) 0 0 / 18px 18px,
     linear-gradient(90deg, rgba(var(--lk-rgb), 0.08) 1px, transparent 1px) 0 0 / 18px 18px, #020813;
@@ -94,9 +18,6 @@ html .lock-look[data-lk-motion="leve"] .ls-orb-wrapper { opacity: 0.88; }
     radial-gradient(1px 1px at 20px 30px, #fff, transparent 60%) 0 0 / 90px 90px,
     radial-gradient(1px 1px at 60px 70px, rgba(200, 225, 255, 0.8), transparent 60%) 0 0 / 130px 130px,
     radial-gradient(ellipse 60% 50% at 70% 30%, rgba(var(--lk-rgb), 0.16), transparent 70%), #02040e;
-}
-.lk-preview[data-lk-bg="foto"] {
-  background: linear-gradient(rgba(2, 6, 14, 0.45), rgba(2, 6, 14, 0.6)), var(--lk-photo, none) center / cover no-repeat, #020813;
 }
 .lk-preview-orb {
   width: 54px; height: 54px; border-radius: 50%;
@@ -109,7 +30,6 @@ html .lock-look[data-lk-motion="leve"] .ls-orb-wrapper { opacity: 0.88; }
 .lk-preview-clock { font-family: "Orbitron", sans-serif; font-size: 1.5rem; color: rgba(230, 250, 255, 0.9); font-variant-numeric: tabular-nums; }
 .lk-preview[data-lk-clock="compacto"] .lk-preview-clock { font-size: 1rem; }
 .lk-preview[data-lk-clock="escondido"] .lk-preview-clock { display: none; }
-.lk-preview-phrase { font-size: 12px; letter-spacing: 0.06em; color: rgba(214, 246, 255, 0.8); max-width: 90%; text-align: center; }
 @keyframes lk-breathe { from { transform: scale(0.94); opacity: 0.85; } to { transform: scale(1.04); opacity: 1; } }
 
 .lk-swatches { display: flex; flex-wrap: wrap; gap: 8px; }

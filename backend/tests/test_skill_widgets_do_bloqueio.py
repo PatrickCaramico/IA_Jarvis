@@ -1,4 +1,4 @@
-"""V9.4: tela de bloqueio por voz (widgets fixos com animação) e o avatar holográfico feito da foto do rosto."""
+"""V9.4: tela de bloqueio por voz (V9.6.3: só clima e relógio) e o avatar holográfico feito da foto do rosto."""
 import asyncio
 
 import cv2
@@ -46,32 +46,37 @@ def test_phrases(real_skills):
 
 
 def test_apply_is_pure():
-    cards, avatar, changed, same = tb.apply(["clock"], False, ["weather", "clock", "avatar"], True)
-    assert cards == ["clock", "weather"] and avatar is True and changed == ["weather", "avatar"] and same == ["clock"]
-    cards, avatar, changed, same = tb.apply(cards, avatar, ["weather", "water"], False)
-    assert cards == ["clock"] and changed == ["weather"] and same == ["water"]
+    cards, clock, changed, same = tb.apply(["water"], "escondido", ["weather", "clock"], True)
+    assert cards == ["water", "weather"] and clock == "grande" and changed == ["weather", "clock"] and same == []
+    cards, clock, changed, same = tb.apply(cards, "compacto", ["weather", "clock"], True)
+    assert clock == "compacto" and changed == [] and same == ["weather", "clock"]  # o estilo escolhido não muda
+    cards, clock, changed, same = tb.apply(cards, clock, ["weather", "clock"], False)
+    assert cards == ["water"] and clock == "escondido" and changed == ["weather", "clock"]
 
 
-def test_show_and_hide_updates_lock_screen_now(real_skills, sent, monkeypatch):
-    prefs.update(lock_cards=["clock"])
+def test_show_and_hide_updates_lock_screen_now(real_skills, sent):
+    prefs.update(lock_cards=["clock"], lock_clock_style="compacto")
     res = asyncio.run(router.try_fast_path("deixa o clima sempre aparecer na tela de bloqueio"))
-    assert res.speech == "Pronto, senhor: o clima fica sempre na tela de bloqueio. O clima entra com a animação do tempo de agora."
+    assert res.speech == "Pronto, senhor: o clima fica na tela de bloqueio."
     assert prefs.get_all()["lock_cards"] == ["clock", "weather"]
-    assert sent[-1] == {"type": "prefs_updated", "lock_cards": ["clock", "weather"], "lock_avatar_enabled": False,
-                        "lock_cards_new": ["weather"]}
+    assert sent[-1] == {"type": "prefs_updated", "lock_cards": ["clock", "weather"], "lock_clock_style": "compacto"}
     again = asyncio.run(router.try_fast_path("coloca o clima na tela de bloqueio"))
     assert again.speech == "O clima já está na tela de bloqueio, senhor."
     off = asyncio.run(router.try_fast_path("tira o clima e o relógio da tela de bloqueio"))
-    assert off.speech == "Pronto, senhor: tirei o clima e o relógio da tela de bloqueio." and prefs.get_all()["lock_cards"] == []
+    assert off.speech == "Pronto, senhor: tirei o clima e o relógio da tela de bloqueio."
+    assert prefs.get_all()["lock_cards"] == ["clock"] and prefs.get_all()["lock_clock_style"] == "escondido"
 
 
-def test_avatar_needs_a_face(real_skills, sent, monkeypatch):
-    monkeypatch.setattr(face, "has_profile", lambda: False)
+def test_o_que_saiu_do_bloqueio_e_dito_com_honestidade(real_skills, sent):
+    """V9.6.3: nada de "pronto" para o que não aparece, e a escolha antiga continua guardada."""
+    prefs.update(lock_cards=["spotify"], lock_avatar_enabled=True)
     res = asyncio.run(router.try_fast_path("coloca meu avatar na tela de bloqueio"))
-    assert not res.ok and "foto do seu rosto" in res.speech and not prefs.get_all()["lock_avatar_enabled"]
-    monkeypatch.setattr(face, "has_profile", lambda: True)
-    res = asyncio.run(router.try_fast_path("coloca meu avatar na tela de bloqueio"))
-    assert res.speech == "Pronto, senhor: o seu avatar fica sempre na tela de bloqueio." and prefs.get_all()["lock_avatar_enabled"]
+    assert not res.ok and "não aparece com a central bloqueada" in res.speech
+    res = asyncio.run(router.try_fast_path("coloca o clima e a água na tela de bloqueio"))
+    assert res.ok and "o clima fica" in res.speech and "A água de hoje não aparece" in res.speech
+    res = asyncio.run(router.try_fast_path("não quero o spotify na tela de bloqueio"))
+    assert res.ok and "não aparece" in res.speech
+    assert prefs.get_all()["lock_cards"] == ["spotify", "weather"] and prefs.get_all()["lock_avatar_enabled"] is True
 
 
 # ------------------------------------------------------------------ o avatar holográfico
@@ -115,8 +120,8 @@ def test_render_and_cache(tmp_path, monkeypatch):
 def test_avatar_route_only_when_enabled(isolated_data, tmp_path, monkeypatch):
     monkeypatch.setattr(face, "PHOTO_PATH", _photo(tmp_path))
     monkeypatch.setattr(holo_avatar, "_face_box", lambda img: None)
-    access.reset_for_tests(access.LOCKED)
-    assert access.is_allowed("GET", "/api/lock/avatar", access.LOCKED)
+    assert not access.is_allowed("GET", "/api/lock/avatar", access.LOCKED)  # V9.6.3: o rosto do dono não aparece bloqueado
+    access.reset_for_tests(access.UNLOCKED)
     client = TestClient(main.app)
     assert client.get("/api/lock/avatar").status_code == 404
     prefs.update(lock_avatar_enabled=True)

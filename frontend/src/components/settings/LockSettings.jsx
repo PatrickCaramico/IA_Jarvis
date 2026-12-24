@@ -3,14 +3,6 @@ import { Note, SaveStatus, Section, SelectRow, Toggle } from "./SettingsControls
 import LockKeySection from "./LockKeySection.jsx";
 import LockLookSection from "./LockLookSection.jsx";
 
-const CARD_LABELS = [
-  ["clock", "Relógio e data"],
-  ["weather", "Clima"],
-  ["spotify", "Tocando agora (Spotify)"],
-  ["fan_match", "Próximo jogo (Modo Torcedor)"],
-  ["water", "Água de hoje"],
-];
-
 const RESULT_TEXT = { ok: "liberado", fail: "falhou", locked_out: "PIN bloqueado", enter: "entrou", exit: "saiu", lock: "bloqueou", pin_reset: "PIN redefinido" };
 const METHOD_TEXT = { face: "rosto", pin: "PIN", clap: "palmas", wake: "pedido por voz", guest: "visitante", auto: "bloqueio", voice: "voz", key: "teclas erradas" };
 
@@ -171,13 +163,12 @@ export default function LockSettings({ api, prefs, onPatch }) {
         <Note>A playlist exige Spotify conectado, conta Premium e um dispositivo ativo; se não der para tocar, o JARVIS ignora e mostra um aviso discreto. Nada toca no modo silencioso.</Note>
       </Section>
 
-      <LockLookSection api={api} prefs={prefs} onPatch={onPatch} />
+      <LockLookSection prefs={prefs} onPatch={onPatch} />
 
-      <Section title="CARTÕES DA TELA DE BLOQUEIO">
-        {CARD_LABELS.map(([key, label]) => (
-          <Toggle key={key} label={label} checked={(prefs.lock_cards || []).includes(key)} onChange={(v) => toggleCard(key, v)} />
-        ))}
-        <Note>Nenhum cartão mostra agenda, tarefas, e-mails ou outros dados pessoais.</Note>
+      <Section title="O QUE APARECE BLOQUEADO">
+        <Toggle label="Clima geral" hint="Temperatura e tempo de agora, sem o nome da cidade." checked={(prefs.lock_cards || []).includes("weather")}
+          onChange={(v) => toggleCard("weather", v)} />
+        <Note>Bloqueada, a tela mostra só relógio, data, clima e o estado do Jarvis. Música, jogo, água, timer e avatar aparecem depois de entrar.</Note>
       </Section>
 
       <Section title="BLOQUEIO POR AUSÊNCIA">
@@ -196,15 +187,6 @@ export default function LockSettings({ api, prefs, onPatch }) {
         />
       </Section>
 
-      <Section title="ENTRADA">
-        <Toggle
-          label="Entrar sozinho após reconhecer o rosto"
-          hint="Depois do acesso autorizado, entra na central em cerca de 1,5 segundo."
-          checked={prefs.clap_auto_enter}
-          onChange={(v) => onPatch({ clap_auto_enter: v })}
-        />
-      </Section>
-
       <Section title="MODO VISITANTE">
         <Toggle
           label='Mostrar o botão "Modo visitante"'
@@ -216,19 +198,18 @@ export default function LockSettings({ api, prefs, onPatch }) {
 
       <Section title="MODO SENTINELA">
         <Toggle
-          label="Tela de bloqueio em modo Sentinela"
-          hint="Só o orbe e um aviso. Pedido falado responde hora, data, clima e afins; para mostrar algo, pede o escaneamento facial."
+          label="Modo Sentinela"
+          hint="Pedido falado com a central bloqueada: responde hora, data, clima e afins; para mostrar algo, pede o escaneamento facial."
           checked={prefs.sentinel_enabled}
           onChange={(v) => onPatch({ sentinel_enabled: v })}
         />
-        <Toggle label="Mostrar relógio e data" checked={prefs.sentinel_show_clock !== false} onChange={(v) => onPatch({ sentinel_show_clock: v })} />
-        <Toggle label="Modo noturno (22h às 7h)" hint="Orbe mais escuro e voz mais baixa com a central bloqueada." checked={prefs.sentinel_night_dim !== false}
+        <Toggle label="Modo noturno (22h às 7h)" hint="Tela mais escura e voz mais baixa com a central bloqueada." checked={prefs.sentinel_night_dim !== false}
           onChange={(v) => onPatch({ sentinel_night_dim: v })} />
         <Note>O microfone (espera pelo “Jarvis”, botão e teste) fica na aba Microfone.</Note>
       </Section>
 
       {/* V9.4: tecla de acesso (tecla + rosto) e avatar holográfico */}
-      <LockKeySection api={api} prefs={prefs} onPatch={onPatch} />
+      <LockKeySection api={api} />
 
       {/* V9.3: vigia da câmera, pendrive e otimização do dia (tudo local) */}
       <Section title="VIGIA DA CÂMERA E SEGURANÇA">

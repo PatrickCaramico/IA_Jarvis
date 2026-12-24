@@ -169,7 +169,7 @@ PUBLIC_KEYS = {
     "voice_listener_enabled",  # V6.3: o ouvido offline lê sem a chave (nada pessoal)
     "audio_output_device", "voice_input_device",  # V6.5.8: botão de áudio do bloqueio
     "lock_mic_on",  # V6.5.20
-    "lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_phrase", "lock_motion",  # V9.6.2
+    "lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_motion",  # V9.6.2 (a frase é texto do senhor: V9.6.3, não sai bloqueado)
     "modo_fa",  # V9.6.2: só o resumo (public_view tira cinema, sala, assento e checklist)
     "mic_push_to_talk",  # V8.11: o ouvido offline lê sem a chave
     "mic_mode", "wake_sensitivity", "wake_pause_meeting", "wake_pause_game", "wake_pause_recording",  # V9.6.2

@@ -1,13 +1,8 @@
-"""Tela de bloqueio por voz (V9.4): widgets fixos com animação e o avatar holográfico.
+"""Tela de bloqueio por voz (V9.4): mostrar ou tirar o clima e o relógio.
 
-Antes: os cartões do bloqueio (relógio, clima, Spotify, água, próximo jogo) só mudavam em Configurações > Bloqueio,
-e o clima era um número parado. Agora:
-  - "deixa o clima sempre aparecer na tela de bloqueio" fixa o widget (vale para relógio, clima, Spotify, água e
-    próximo jogo, um ou vários na mesma frase). O clima ganha a animação do tempo de agora (sol girando, nuvens,
-    chuva, raio, noite estrelada) e todo widget novo entra com uma animação;
-  - "tira a água da tela de bloqueio" esconde;
-  - "coloca meu avatar na tela de bloqueio" liga o avatar holográfico feito da foto do rosto (modules/holo_avatar.py).
-A tela bloqueada muda na hora (prefs_updated). Nada pessoal entra no bloqueio: só o que já era público.
+V9.6.3: bloqueada, a tela mostra só relógio, data, clima geral e o estado do JARVIS. Spotify, água, próximo jogo e avatar
+não aparecem mais nela; pedir por voz recebe essa explicação, em vez de um "pronto" que não muda nada. O que o senhor
+tinha escolhido continua guardado.
 """
 from __future__ import annotations
 
@@ -28,6 +23,7 @@ _WIDGETS = [
 ]
 NAMES = {"weather": "o clima", "clock": "o relógio", "spotify": "o Spotify", "water": "a água de hoje",
          "fan_match": "o próximo jogo", "avatar": "o seu avatar"}
+NA_TELA = ("weather", "clock")  # o que ainda pode aparecer com a central bloqueada
 
 _PLACE = re.compile(r"\b(?:na|no|da|do|pra|para a|para o)\s+(?:tela\s+(?:de\s+)?bloqueio|tela\s+bloqueada|bloqueio)\b")
 _ADD = re.compile(r"\b(?:deixa|deixe|coloca|coloque|poe|ponha|bota|mostra|mostre|fixa|fixe|adiciona|adicione|quero|"
@@ -59,23 +55,22 @@ def _parse(norm: str, _original: str) -> Optional[dict]:
     return {"widgets": keys, "acao": acao}
 
 
-def apply(current: list[str], avatar: bool, widgets: list[str], show: bool) -> tuple[list[str], bool, list[str], list[str]]:
-    """Parte pura: (cartões novos, avatar, o que mudou, o que já estava assim)."""
+def apply(current: list[str], clock: str, widgets: list[str], show: bool) -> tuple[list[str], str, list[str], list[str]]:
+    """Parte pura: (cartões novos, estilo do relógio, o que mudou, o que já estava assim). Os cartões antigos ficam como estão."""
     cards, changed, same = list(current), [], []
     for key in widgets:
-        if key == "avatar":
-            (same if avatar == show else changed).append(key)
-            avatar = show
-            continue
-        if show and key not in cards:
-            cards.append(key)
-            changed.append(key)
-        elif not show and key in cards:
-            cards.remove(key)
-            changed.append(key)
-        else:
+        tem = clock != "escondido" if key == "clock" else key in cards
+        if tem == show:
             same.append(key)
-    return cards, avatar, changed, same
+            continue
+        changed.append(key)
+        if key == "clock":
+            clock = "grande" if show else "escondido"
+        elif show:
+            cards.append(key)
+        else:
+            cards.remove(key)
+    return cards, clock, changed, same
 
 
 def _names(keys: list[str]) -> str:
@@ -87,8 +82,8 @@ def _names(keys: list[str]) -> str:
 @skill(
     name="widgets_do_bloqueio",
     title="mudar a tela de bloqueio",
-    description=("Mostra ou tira widgets da tela de bloqueio (relógio, clima com animação, Spotify, água de hoje, "
-                 "próximo jogo) e liga ou desliga o avatar holográfico feito da foto do rosto do usuário."),
+    description=("Mostra ou tira o clima e o relógio da tela de bloqueio. Spotify, água, próximo jogo e avatar não "
+                 "aparecem com a central bloqueada."),
     permission=Permission.ACTION,
     timeout=10,
     parse=_parse,
@@ -96,35 +91,31 @@ def _names(keys: list[str]) -> str:
         "widgets": {"type": "array", "items": {"type": "string", "enum": [k for k, _ in _WIDGETS]}},
         "acao": {"type": "string", "enum": ["mostrar", "tirar"]},
     }},
-    examples=["deixa o clima sempre aparecer na tela de bloqueio", "tira a água da tela de bloqueio",
-              "coloca meu avatar na tela de bloqueio"],
+    examples=["deixa o clima sempre aparecer na tela de bloqueio", "tira o clima da tela de bloqueio",
+              "tira o relógio da tela de bloqueio"],
 )
 async def widgets_do_bloqueio(ctx: SkillContext, widgets: list, acao: str) -> SkillResult:
-    from modules import face, prefs
+    from modules import prefs
 
     show = acao == "mostrar"
-    p = await asyncio.to_thread(prefs.get_all)
     want = list(dict.fromkeys(widgets))
-    if show and "avatar" in want and not face.has_profile():
-        return SkillResult(ok=False, speech="Para o avatar, preciso da foto do seu rosto cadastrada, senhor. "
-                                            "Ela fica em Configurações, Bloqueio.")
-    cards, avatar, changed, same = apply(list(p.get("lock_cards") or []), bool(p.get("lock_avatar_enabled")), want, show)
+    fora = [k for k in want if k not in NA_TELA]
+    valem = [k for k in want if k in NA_TELA]
+    nao = f"{_names(fora).capitalize()} não aparece{'m' if len(fora) > 1 else ''} com a central bloqueada, senhor." if fora else ""
+    if not valem:
+        return SkillResult(ok=not show, speech=nao + (" Lá ficam só o relógio, o clima e o meu estado." if show else ""))
+    p = await asyncio.to_thread(prefs.get_all)
+    cards, clock, changed, same = apply(list(p.get("lock_cards") or []), str(p.get("lock_clock_style") or "grande"), valem, show)
     if changed:
-        await asyncio.to_thread(prefs.update, lock_cards=cards, lock_avatar_enabled=avatar)
-        await ctx.broadcast({"type": "prefs_updated", "lock_cards": cards, "lock_avatar_enabled": avatar,
-                             "lock_cards_new": [k for k in changed if show]})
+        await asyncio.to_thread(prefs.update, lock_cards=cards, lock_clock_style=clock)
+        await ctx.broadcast({"type": "prefs_updated", "lock_cards": cards, "lock_clock_style": clock})
     if not changed:
         where = "já está" if len(same) == 1 else "já estão"
         if not show:
             where = "já não aparece" if len(same) == 1 else "já não aparecem"
-        return SkillResult(speech=f"{_names(same).capitalize()} {where} na tela de bloqueio, senhor.")
-    if show:
-        extra = " O clima entra com a animação do tempo de agora." if "weather" in changed else ""
-        if "fan_match" in changed and not p.get("fan_mode_enabled"):
-            extra += " O próximo jogo aparece quando o Modo Torcedor estiver ligado."
-        speech = f"Pronto, senhor: {_names(changed)} fica sempre na tela de bloqueio.{extra}"
-        if len(changed) > 1:
-            speech = speech.replace(" fica ", " ficam ")
+        speech = f"{_names(same).capitalize()} {where} na tela de bloqueio, senhor."
+    elif show:
+        speech = f"Pronto, senhor: {_names(changed)} {'ficam' if len(changed) > 1 else 'fica'} na tela de bloqueio."
     else:
         speech = f"Pronto, senhor: tirei {_names(changed)} da tela de bloqueio."
-    return SkillResult(speech=speech)
+    return SkillResult(speech=f"{speech} {nao}".strip())

@@ -113,26 +113,6 @@
 [data-mode="fan"] .lc-card { background: var(--fan-glass, rgba(4, 101, 56, 0.15)); border-color: var(--fan-glass-border, rgba(52, 211, 153, 0.28)); backdrop-filter: blur(14px); }
 
 /* ---------- PIN ---------- */
-.pp-root { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 8px; }
-.pp-title { font-family: "Orbitron", sans-serif; font-size: 0.65rem; letter-spacing: 0.22em; color: #4fdcff; }
-.pp-dots { display: flex; gap: 10px; min-height: 16px; }
-.pp-dots span { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(79, 220, 255, 0.7); }
-.pp-dots span.on { background: #4fdcff; box-shadow: 0 0 8px #4fdcff; }
-.pp-msg { font-family: "Rajdhani", sans-serif; font-size: 0.95rem; color: rgba(201, 246, 255, 0.8); text-align: center; }
-.pp-msg.is-error { color: #fca5a5; }
-.pp-grid { display: grid; grid-template-columns: repeat(3, 64px); gap: 10px; }
-.pp-grid button {
-  height: 52px; border-radius: 12px; cursor: pointer;
-  border: 1px solid rgba(79, 220, 255, 0.4); background: rgba(2, 8, 19, 0.65); color: #e6faff;
-  font-family: "Orbitron", sans-serif; font-size: 1.05rem;
-  transition: background 120ms ease, transform 120ms ease;
-}
-.pp-grid button:hover:not(:disabled) { background: rgba(31, 194, 245, 0.2); }
-.pp-grid button:active:not(:disabled) { transform: scale(0.95); }
-.pp-grid button:disabled { opacity: 0.4; cursor: not-allowed; }
-.pp-grid .pp-ok { border-color: #5eead4; color: #5eead4; font-size: 0.8rem; }
-.pp-cancel { background: none; border: none; color: rgba(201, 246, 255, 0.6); text-decoration: underline; cursor: pointer; font-family: "Rajdhani", sans-serif; }
-.pp-forgot { color: #fcd34d; } /* V5.1: "Esqueci o PIN" em âmbar (olhe aqui) */
 
 /* ---------- Modo Sentinela ---------- */
 .ls-sentinel { gap: 14px; padding-bottom: 64px; }

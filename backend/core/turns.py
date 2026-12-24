@@ -110,7 +110,6 @@ async def handle_restricted_turn(message: str) -> dict:
             "text": reply,
             "question": pergunta,
             "card": result.get("card"),  # V6.5.8: mini janela da resposta
-            "open": result.get("open"),  # V9.5.1: cartão do bloqueio que abre na tela
             "requires_unlock": result["requires_unlock"],
             "access": state,
         }
@@ -133,7 +132,6 @@ async def handle_restricted_turn(message: str) -> dict:
         "requires_unlock": result["requires_unlock"],
         "action": result.get("action"),
         "card": result.get("card"),
-        "open": result.get("open"),
     }
 
 

@@ -1,47 +1,42 @@
 import { useEffect, useState } from "react";
-import PinPad from "./PinPad.jsx";
-import DeskLock from "./DeskLock.jsx";
+import LockScreen from "./LockScreen.jsx";
 import { cloud, cloudToken, renewCloudToken, setCloudToken } from "../utils/cloudApi.js";
+import { digitoAbrePin } from "../utils/bloqueio.js";
 import { applyAccessibility, applyBackground, applyTheme } from "../utils/theme.js";
 
 // V6.6.5: porta de entrada do MODO NUVEM. Pede o PIN da nuvem (V9.6.3: de novo só depois de 30 dias sem usar)
 // e entrega as configurações da central (onReady). Depois disso, a central de sempre abre por cima do
 // adaptador da nuvem (utils/cloudShim.js): mesmo layout do app e do site.
 
-/** V8.10.0: o bloqueio do robô está ligado neste aparelho? (padrão: sim; no modo nuvem ele entra pelo PIN da nuvem) */
-export function wantsDeskLock(storage = typeof localStorage !== "undefined" ? localStorage : null) {
-  try {
-    return storage?.getItem("jarvis.deskLock") !== "0";
-  } catch {
-    return false;
-  }
-}
-
 function CloudLogin({ status, onLogged, onBack }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [desk] = useState(() => wantsDeskLock());
+  const [erro, setErro] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
-  useEffect(() => { // ESPAÇO abre o PIN, igual ao bloqueio do PC
-    if (!desk || pinOpen) return undefined;
+  const [digito, setDigito] = useState("");
+  useEffect(() => { // espaço ou um número abrem o PIN, igual ao bloqueio do PC
+    if (pinOpen || (status && !status.configured)) return undefined;
     const onKey = (e) => {
-      if (e.code === "Space" && !e.repeat) {
-        e.preventDefault();
-        setPinOpen(true);
-      }
+      const d = digitoAbrePin(e, { phase: "ready", hasPin: true, keyGate: false });
+      if (!d && (e.code !== "Space" || e.repeat || e.target?.tagName === "BUTTON")) return;
+      e.preventDefault();
+      setDigito(d);
+      setPinOpen(true);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [desk, pinOpen]);
+  }, [pinOpen, status]);
   const submit = async (pin) => {
     setBusy(true);
     setMessage("");
+    setErro(false);
     try {
       const { token } = await cloud("/login", { method: "POST", body: { pin } });
       setCloudToken(token);
       onLogged();
     } catch (err) {
       setMessage(err.message);
+      setErro(err.status === 401);
     } finally {
       setBusy(false);
     }
@@ -61,24 +56,13 @@ function CloudLogin({ status, onLogged, onBack }) {
       </div>
     );
   }
-  if (desk) { // V8.10.0: na web, o bloqueio do Modo Desk (robô, fundos, mini-jogo) também aparece; entra pelo PIN da nuvem
-    const narrow = typeof window !== "undefined" && window.innerWidth <= 600;
-    return (
-      <DeskLock api={null} phase={message ? "failed" : "ready"} name={status?.nome || ""} message={message}
-        mainLabel="ENTRAR COM O PIN" onMain={() => setPinOpen(true)} phone={narrow}
-        hint={message ? "" : "Acesso pela nuvem: toque em ENTRAR COM O PIN."}
-        pinBlock={pinOpen ? (
-          <PinPad title="PIN DA NUVEM" cancelLabel="VOLTAR" busy={busy} message={message} onSubmit={submit}
-            onCancel={() => { setPinOpen(false); setMessage(""); }} />
-        ) : null} />
-    );
-  }
+  // V9.6.3: a mesma tela de bloqueio do PC, sempre com o PIN da nuvem (antes, o bloqueio do robô ou um cartão à parte)
   return (
-    <div className="cm-login">
-      <p className="cm-login-hint">O notebook não está respondendo. Entre com o PIN do modo nuvem para usar o JARVIS daqui.</p>
-      <PinPad title="PIN DA NUVEM" cancelLabel="" busy={busy} message={message} onSubmit={submit} onCancel={() => onBack?.()} />
-      {onBack && <button type="button" className="cm-chip" onClick={onBack}>VOLTAR</button>}
-    </div>
+    <LockScreen prefs={{ ...(status?.prefs || {}), lock_cards: [] }} phase={pinOpen ? "pin" : "ready"} hasPin phoneApp silent
+      message="O notebook não está respondendo. Entre com o PIN da nuvem." onPin={() => { setDigito(""); setPinOpen(true); }}
+      pin={{ title: "PIN da nuvem", busy, message, erro: erro ? "incorreto" : "", initial: digito, onSubmit: submit,
+        onCancel: () => { setPinOpen(false); setMessage(""); setErro(false); } }}
+      extra={onBack ? <button type="button" className="bl-btn is-quieto" onClick={onBack}>Voltar</button> : null} />
   );
 }
 
