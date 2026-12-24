@@ -145,20 +145,6 @@ test("V8.4.0: modo leve: automático só liga no notebook na bateria", async () 
   assert.equal(liteFrom("auto", { charging: false }), true);
 });
 
-test("V8.4.0: voz pela Groq: volume e quando parar de gravar", async () => {
-  const src = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/utils/voiceRecord.js", import.meta.url), "utf8"));
-  const rmsLevel = new Function("bytes", src.match(/export function rmsLevel\(bytes\) \{([\s\S]*?)\n\}/)[1]);
-  assert.equal(rmsLevel(new Uint8Array([128, 128, 128])), 0);
-  assert.ok(rmsLevel(new Uint8Array([0, 255, 0, 255])) > 0.9);
-  const body = src.match(/export function recordStep\(\{ now, start, lastLoud, spoke, maxMs = 15000, silenceMs = 1300, waitMs = 6000 \}\) \{([\s\S]*?)\n\}/)[1];
-  const step = (o) => new Function("o", `const { now, start, lastLoud, spoke, maxMs = 15000, silenceMs = 1300, waitMs = 6000 } = o;${body}`)(o);
-  assert.equal(step({ now: 1000, start: 0, lastLoud: 0, spoke: false }), "seguir");
-  assert.equal(step({ now: 7000, start: 0, lastLoud: 0, spoke: false }), "nada"); // não falou nada
-  assert.equal(step({ now: 3000, start: 0, lastLoud: 2500, spoke: true }), "seguir"); // pausa curta
-  assert.equal(step({ now: 4000, start: 0, lastLoud: 2500, spoke: true }), "fim"); // falou e calou
-  assert.equal(step({ now: 15000, start: 0, lastLoud: 14900, spoke: true }), "fim"); // tempo máximo
-});
-
 test("V8.4.0: brincadeiras: nada antes de 1min30, sorteio depois e cochilo com muito tempo parado", async () => {
   const src = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/components/RoboAvatar.jsx", import.meta.url), "utf8"));
   const consts = src.match(/export const FUN_AFTER_MS[\s\S]*?export const ANTICS = \[[^\]]*\];/)[0].replace(/export /g, "");
@@ -170,15 +156,6 @@ test("V8.4.0: brincadeiras: nada antes de 1min30, sorteio depois e cochilo com m
   assert.equal(pick(7 * 60_000, 0.5) === "dormindo", false);
   assert.equal(pick(9 * 60_000, 0.1), "dormindo");
   assert.ok(src.includes('case "bocejo"') && src.includes("ra-noblink") && src.includes('case "comendo"') && src.includes("ra-alive"));
-});
-
-test("V8.4.0: voz: o limite de fala se ajusta ao ruído do ambiente", async () => {
-  const src = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/utils/voiceRecord.js", import.meta.url), "utf8"));
-  const min = Number(src.match(/const MIN_SPEECH_LEVEL = ([\d.]+);/)[1]);
-  const th = new Function("floor", "MIN_SPEECH_LEVEL", src.match(/export function speechThreshold\(floor\) \{([\s\S]*?)\n\}/)[1]);
-  assert.equal(th(0, min), min); // sala silenciosa: um microfone baixinho (0,02) já conta
-  assert.ok(0.02 > th(0, min));
-  assert.ok(Math.abs(th(0.03, min) - 0.09) < 1e-9); // sala barulhenta: precisa falar mais alto que o ruído
 });
 
 test("V8.6.0: cutucadas: surpreso, bravo e, na 5ª, o modo Pac-Man", async () => {
@@ -198,14 +175,6 @@ test("V8.6.2: pílula: cutucar o avatar não abre o painel e avisa quando o app 
   assert.ok(src.includes('className={`il-face${mood ? " is-poked" : ""}`} data-il-click'));
   assert.ok(src.includes("e.stopPropagation(); poke();"));
   assert.ok(src.includes("if (!startPacman())") && src.includes("feche o app pelo ⏻"));
-});
-
-test("V8.7.1: no app do Windows não há escuta pelo navegador (o som subia e descia com o microfone abrindo e fechando)", async () => {
-  const src = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8"));
-  assert.ok(src.includes("const BROWSER_EARS = !IS_JARVIS_APP && !IS_DESKTOP_APP;"));
-  assert.ok(src.includes("enabled: BROWSER_EARS && screen === \"main\""));
-  assert.ok(src.includes("enabled: BROWSER_EARS && sentinelOn"));
-  assert.ok(src.includes("Boolean(appPrefs.clap_wake_enabled) && !IS_DESKTOP_APP"));
 });
 
 test("V8.8.0: bloqueio do Desk: falas do balão só com contagens e as peças no lugar", async () => {
@@ -271,7 +240,7 @@ test("V8.10.0: varredura do PC lento, bloqueio do robô em todas as versões e f
   assert.ok(panel.includes("✓ SIM, PODE") && panel.includes('api("/api/pc/fix"'), "corrige só depois do sim");
   const app = read("../src/App.jsx");
   assert.ok(app.includes("deskLock={deskLockOn /*") && !app.includes("deskLock={deskMode && deskLockOn}"));
-  assert.ok(app.includes('busyRef.current = msg.state !== "idle" && msg.state !== "speaking";'));
+  assert.ok(app.includes('busyRef.current = msg.state !== "idle" && msg.state !== "speaking" && msg.state !== "listening";'));
   assert.ok(app.includes("if (scanFromCards(msg.cards)) openPcScan(scanFromCards(msg.cards));"));
   const island = read("../src/components/IslandApp.jsx");
   assert.ok(island.includes("const scan = scanFromCards(r?.cards);"));

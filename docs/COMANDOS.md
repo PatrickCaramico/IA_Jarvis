@@ -16,14 +16,14 @@
 | **Ficar sempre ligado (V8.11)** | O **guardião** (liga junto com o JARVIS) confere a cada 10 s: se o JARVIS cair sozinho, liga de novo em ~45 s (no máximo 4 vezes por hora). Não interfere em atualizações nem no `Parar-JARVIS.bat`. Registro em `logs\guardiao.log`. |
 | **Ligar e desligar o PC (V9.6.2, padrão)** | Ao entrar no Windows, o app abre **já na tela de bloqueio** (a janela grande, além da ilha), a central fica bloqueada de verdade (sem briefing) e, quando a central responde, o JARVIS diz uma frase curta: "Sistema ligado, senhor. Tudo pronto." (varia; se foi a reserva que ligou, avisa também). Ao **desligar ou reiniciar**, ele diz "Sistema desligando, senhor." ("Encerrando a sessão, senhor." ao sair da conta), com o áudio já pronto e no máximo uns 4 s, sem nunca impedir o desligamento; o guardião não religa o JARVIS nessa hora. Religadas comuns (guardião, atualização, Iniciar manual, botão LIGAR do site) não falam nada. Configurações › **Inicialização** › "Ao entrar no Windows, abrir: **O app na tela de bloqueio**" e "**Avisar por voz ao ligar e ao desligar**". |
 | **Atualizar ao abrir (V8.11)** | Ao abrir a central no PC (pelo site ou aqui), se tiver versão nova o JARVIS atualiza na hora, com a barra de progresso, e já abre na versão nova. Desligar: Configurações › Inicialização › "Atualizar ao abrir a central". Se a atualização falhar, ele não tenta de novo pelos próximos 15 min. |
-| **Palavra "Jarvis" (V9.6.2, novo padrão)** | O microfone só "acorda" quando o senhor chama: o ouvido do PC escuta só a palavra "Jarvis", localmente (Vosk; nada vai para a internet e nada é gravado). "Jarvis" ou "Jarvis, tá aí?" → "Às ordens, senhor." e o microfone abre para o pedido (fecha sozinho após 8 s de silêncio); "Jarvis, que horas são?" executa direto. Vale com a central aberta ou **bloqueada** (só o que é público; pedido pessoal pergunta "Quer que eu confira seu rosto?"). Modos em Configurações › Bloqueio › Modo Sentinela › **🎙 Microfone** (só quando chamar "Jarvis" / só no 🎙 / sempre), com sensibilidade, "não acionar em reunião, jogo ou gravação" e **Testar: diga "Jarvis"**. Teste no CMD: `backend\venv\Scripts\python.exe scripts\voice_listener.py --test --palavra`. |
-| **Microfone só no botão (V8.11)** | Nada fica ouvindo sozinho: o microfone abre no 🎙 (ou na tecla do app do Windows) e fecha ao terminar a frase; no bloqueio, o botão do microfone vale para um pedido (desliga sozinho em 20 s). A escuta contínua ("Jarvis, …"), as palmas, o ouvido offline e o Ouvinte de Palmas **fecham o microfone**. Motivo: com o microfone aberto o tempo todo, o Windows trata o PC como "em chamada" e a música no fone Bluetooth fica abafada/distorcida. Para voltar a ouvir sempre: Configurações › Bloqueio › Modo Sentinela › desligue "Microfone só quando eu apertar o botão", ou diga "pode ficar me ouvindo o tempo todo" (e "microfone só no botão" para voltar). | V9.6.2: deixou de ser o padrão (quem não escolheu nada passa para a palavra "Jarvis"; quem tinha "sempre" continua). |
+| **Microfone como a Alexa (V9.6.3)** | **Começa desligado** a cada vez que o PC liga, com o ícone de microfone do Windows apagado. São dois modos: **desligado** (fala só pelo 🎙, pelo espaço, pela tecla do app ou pelo **P** no bloqueio: abre, ouve um pedido e fecha) e **espera pelo “Jarvis”**, que reconhece só o nome, aqui no PC. O que se fala antes do nome não é gravado, transcrito, enviado nem registrado. Chamou: bipe curto, a tela mostra **Ouvindo**, ele atende e volta a esperar; ninguém falou em 8 s, fecha calado. Liga e desliga no indicador do topo, em Configurações › **Microfone** ou com "Jarvis, desliga o microfone". O antigo "sempre ligado" saiu. |
+| **Indicador do microfone (V9.6.3)** | Sempre à vista na central, no bloqueio, no HUD do segundo monitor, no app e na ilha, com palavra e cor: **Microfone desligado** (cinza), **Esperando “Jarvis”** (ciano), **Ouvindo** (verde), **Espera pausada** (âmbar: jogo, reunião ou gravação, se o senhor marcou) e **Erro no microfone** (vermelho, com o motivo). Vem do que o ouvido está fazendo, não da preferência. |
+| **Teste do “Jarvis” (V9.6.3)** | Configurações › Microfone › **Testar o meu “Jarvis”**: a tela pede o nome três vezes e duas frases parecidas, mostra o que reconheceu e sugere a sensibilidade. Nada do teste é guardado nem vira pedido. |
 | **Desligar o JARVIS** | ⏻ DESLIGAR no ⚙ GERENCIAR da tela de bloqueio ou no CONTROLES da central (seção CENTRAL), com dois cliques (o 1º vira "CONFIRMAR?"); só aparece no próprio PC. Ou o ⏻ da ilha ou do Modo Desk (V9.6.2: desliga tudo — guardião, backend, servidor da central e ouvido offline — e fecha o app; antes só fechava o app e o ouvido seguia bipando) ou duplo clique em `Parar-JARVIS.bat` (o mesmo). Para ligar de novo: `Iniciar-JARVIS.bat` ou o atalho do JARVIS. |
 | **Reiniciar** | `Parar-JARVIS.bat`, esperar 3 segundos, depois `Iniciar-JARVIS.bat`. |
 | **Ver o erro quando não abre** | Parar primeiro; depois duplo clique em `Diagnostico-Backend.bat`. Ele roda o backend com a janela visível e mostra o erro. |
 | **Usar no celular (V5)** | Baixe o APK da [Release mais recente](https://github.com/PatrickCaramico/IA_Jarvis/releases/latest) ou inicie o JARVIS em modo de rede. No bloqueio do PC, toque em **CELULAR** e escaneie o QR; toque em **ABRIR O JARVIS** e digite o PIN principal. PC e celular precisam estar na mesma Wi-Fi. Para ficar só no PC: `set JARVIS_LOCAL=1` antes de rodar. |
 
-| **Palmas com o JARVIS fechado** | `Iniciar-Palmas.bat` (ou `Instalar-Palmas-no-Windows.bat` para abrir junto com o Windows). Para parar: `Parar-Palmas.bat`. |
 | **Ver status e logs** | `Status-JARVIS.bat` e `Ver-Logs.bat`. |
 | **Fazer backup dos seus dados** | `Backup-Dados.bat` (copia a pasta `data`). |
 | **Levar só os ajustes para outro PC** | Configurações > Geral > **Exportar ajustes** (gera um JSON); no outro PC, **Importar ajustes**. |
@@ -64,8 +64,7 @@ Se `curl` não responder, o JARVIS provavelmente está desligado: use o `Iniciar
 | --- | --- |
 | **Espaço** (tela principal) | Liga ou desliga o microfone. Na tela de entrada, confirma a entrada. |
 | **Espaço** (tela de bloqueio) | Inicia o escaneamento facial (no Modo Sentinela: "ESPAÇO = LIBERAR"). |
-| **P** (tela de bloqueio) | Liga ou desliga o microfone (escuta do Sentinela e palmas). O bloqueio sempre começa com o microfone silenciado. |
-| **2 palmas** | Na tela de bloqueio, inicia o escaneamento; na central, reverifica o rosto (se ligado em Configurações > Palmas). |
+| **P** (tela de bloqueio) | Fala **um** pedido sem dizer "Jarvis"; de novo, termina de falar. O microfone fecha em seguida. |
 | **Esc** | Cancela a fala e a resposta em andamento. Se as configurações estiverem abertas, fecha as configurações. |
 | **Setas esquerda e direita** | Trocam de tela quando o painel de telas está aberto. |
 | **Ctrl + F5** | Recarrega o painel sem cache (bom depois de uma atualização). |
@@ -439,7 +438,7 @@ cifrada que só abre neste PC, no seu usuário do Windows.
 - **Tentativa de verdade:** a foto vai para o celular uma vez por hora; as outras da mesma hora se juntam. Nada é falado no PC. Na volta, uma
   frase só ("Enquanto o senhor esteve fora, houve 2 tentativas...") e o relatório abre uma vez por novidade.
 - **Rosto em dúvida** (quase sempre o senhor de lado) fica no relatório, mas não conta como tentativa de outra pessoa.
-- **Reconhecimento ao abrir a página** espera alguém mexer no PC. Depois de uma falha, voz e palmas esperam 20 s, 40 s, 80 s, até 15 min. O
+- **Reconhecimento ao abrir a página** espera alguém mexer no PC. Depois de uma falha, a voz espera 20 s, 40 s, 80 s, até 15 min. O
   botão, a tecla de acesso e o PIN valem sempre.
 - **Central travada:** só o crítico e o que tem hora marcada falam. O resto fica guardado e aparece quando o senhor entra.
 - **Mesmo tipo de aviso:** fala no máximo uma vez por hora (Configurações › Bloqueio › Repetir o mesmo tipo de aviso). Crítico, com hora marcada e
@@ -451,7 +450,7 @@ cifrada que só abre neste PC, no seu usuário do Windows.
 - **Revisão (V9.6.3):** o limite de um aviso por hora vale também no celular e no "me avisa quando" (o mesmo aviso com outro número conta como o mesmo).
   O bloqueio por outra pessoa sozinha no PC tem a própria hora: uma tentativa comum não o cala.
 - **Resumo que esperou:** entrou no meio do jogo, da gravação, do foco ou com visita? Ele sai quando aquilo acaba, e só conta como dito se a voz saiu.
-- **Palmas ou voz sem ninguém na câmera:** nada é falado, e a espera é de 20 s, sem crescer. Acabada a espera, mexer no PC liga a câmera de novo.
+- **Voz sem ninguém na câmera:** nada é falado, e a espera é de 20 s, sem crescer. Acabada a espera, mexer no PC liga a câmera de novo.
 - **O vigia olha menos** com o dono à vista, ou com a central travada e a cadeira vazia (até 5 em 5 minutos). Rosto estranho volta ao ritmo normal.
 - **Senha errada sem rosto na câmera** fica no relatório, sem contar como tentativa, sem foto e sem aviso no celular.
 - O limiar do rosto, o PIN, os perfis e a visita não mudaram.
@@ -761,7 +760,7 @@ ouvindo a palavra de ativação mesmo bloqueado.
 | "Jarvis, minhas tarefas" (ou outro pedido pessoal) | Pede liberação: abre a câmera e, se reconhecer você, entra e executa o pedido. |
 | Pela palavra "Jarvis" (ouvido do PC, V9.6.2): "Jarvis, minhas tarefas" | "Preciso que o senhor desbloqueie primeiro. Quer que eu confira seu rosto?" → "sim": "Olhe para a câmera, senhor.", confere o rosto e, se for o senhor, executa o pedido; "não": "Tudo bem, senhor. Fico aguardando." (a pergunta vale 1 minuto). "Jarvis, desbloqueia" escaneia direto. |
 | "Jarvis" com música tocando (V9.6.2) | O ouvido acha a palavra também no meio da música (antes só numa pausa). Ao ouvir, **baixa a música para 20%** (só os programas que estão tocando), responde e ouve o pedido; a música volta quando o JARVIS termina de responder, ou após 8 s sem pedido. Se o senhor mexer no volume no meio, o JARVIS não desfaz. Música no **fone** não faz o JARVIS exigir mais certeza do "Jarvis" (o microfone não a ouve); na caixa de som, exige um pouco mais. |
-| "Jarvis, para de ouvir" / "só me ouça quando eu chamar Jarvis" | Volta para o microfone só no 🎙 (vale bloqueado) / liga a palavra de ativação. Skills `parar_de_ouvir` e `modo_microfone`. |
+| "Jarvis, desliga o microfone" / "para de ouvir" / "liga o microfone" (escrito) / "como está o microfone?" | Fecha o microfone (vale bloqueado; só volta pelo botão, pela tecla ou por um pedido escrito) / liga a espera pelo nome / diz o estado e se está pesado. Skills `parar_de_ouvir`, `modo_microfone` e `estado_microfone`. |
 | "Jarvis, bloquear" / "Bloquear a central" / "Modo sentinela" | Bloqueia a central do JARVIS. |
 | "Bloqueia a tela" | Bloqueia o **Windows** (diferente de bloquear a central). |
 
@@ -1264,7 +1263,7 @@ O texto do livro é só conteúdo: o que estiver escrito nele não vira ordem pa
 Playlists feitas pelo próprio Spotify (Daily Mix, Descobertas da Semana) não abrem a lista de faixas para apps de fora: a janela avisa e a fila continua aparecendo.
 
 **Cartão "sobre você" na câmera e conexão do Spotify (V9.6.2, 06/12)** — ao abrir a câmera ("abre a câmera", a
-verificação facial do bloqueio ou a reverificação por palmas), se o rosto for o do dono, aparece ao lado do rosto um
+verificação facial do bloqueio), se o rosto for o do dono, aparece ao lado do rosto um
 cartão com nome, saudação, próximo compromisso, tarefas, água, missões e XP, clima, próximo jogo e o Spotify. Só o
 dono (comparação 1:1 no PC); outra pessoa não vê nada e não é identificada; nada é gravado; o botão 👤 da câmera
 desliga. Rota: `POST /api/webcam/me` (central liberada). Spotify: renova o token sozinho (serviço `spotify_conexao`),
@@ -1616,7 +1615,7 @@ Para desligar uma skill inteira: na aba ⚡ HABILIDADES, ou `POST /api/skills/<n
 | Programas e sites que o JARVIS abre | `data/atalhos.json` |
 | Respostas rápidas (perguntas simples) | `data/respostas.json` |
 | Nome da IA, tema de cores, widgets, personalidade | Painel de configurações, ou `data/jarvis_settings.json` |
-| Palmas, bloqueio, PIN, Modo Sentinela, visitante, hidratação | Painel de configurações (abas Palmas, Bloqueio e Hidratação) |
+| Microfone, bloqueio, PIN, Modo Sentinela, visitante, hidratação | Painel de configurações (abas Microfone, Bloqueio e Hidratação) |
 | Gatilhos, protocolos, sugestões pela rotina, leitura de tela, notificações | Painel de configurações (aba Automação) |
 | Sua foto e nome do perfil | Menu de perfil no painel |
 

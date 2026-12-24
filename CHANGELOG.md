@@ -17,6 +17,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 **📱 App do celular**
 - Quando o PC muda de endereço na Wi-Fi de casa, o app procura o JARVIS sozinho e guarda o endereço novo. Antes ele passava a achar que o JARVIS estava desligado. Os avisos do celular também procuram o PC.
 
+**🎙 Microfone como a Alexa**
+- Começa desligado. Fala pelo 🎙, pelo espaço, pela tecla do app ou pelo P no bloqueio, ou ligue a espera: ele só reconhece "Jarvis", no próprio PC, e escuta depois do chamado.
+- Indicador em todas as telas: desligado, esperando, ouvindo, pausado ou com erro (e o motivo).
+- O 🎙 passou a transcrever no próprio PC. Antes o áudio ia para a Groq (app do Windows) ou para o Google (navegador).
+- Teste guiado em Configurações › Microfone, e frases parecidas ("já basta", "jardins") quase não abrem mais o comando.
+- Saíram o modo "sempre ligado", a conversa contínua e as palmas, que mantinham o microfone aberto.
+
 **🧪 Testes**
 - O teste de tempo do chat não depende mais do relógio (falhava no CI quando a máquina estava ocupada).
 

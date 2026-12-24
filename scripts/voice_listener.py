@@ -1,39 +1,28 @@
-"""Ouvido offline do JARVIS (V6.3): "Jarvis, que horas são?" com o navegador FECHADO.
+"""Ouvido do JARVIS: o único que abre o microfone do PC. Tudo é reconhecido aqui, com o Vosk (modelo pt-BR pequeno em
+%USERPROFILE%\\.jarvis-voice): nenhum áudio sai do PC nem é gravado em disco.
 
-Roda em segundo plano (o Iniciar-JARVIS.bat abre com pythonw.exe quando o modelo existe).
-Reconhecimento 100% local com o Vosk (modelo pt-BR pequeno em %USERPROFILE%\\.jarvis-voice);
-nada de áudio sai do PC e nada é gravado em disco.
+V9.6.3 ("como uma Alexa"). O microfone fica em um de três jeitos:
+    - FECHADO (padrão): o dispositivo não está aberto e o ícone do Windows some. Só abre para um pedido pelo 🎙, pelo
+      espaço ou pela tecla do app (`_falar`), e fecha em seguida;
+    - ESPERA (`_listen_wake`): só a gramática pequena ouve, e ela só conhece o nome. O áudio fica em memória por poucos
+      segundos e é jogado fora. No silêncio nem ela trabalha (`Porteiro`);
+    - OUVINDO: depois do "Jarvis", o modelo completo transcreve a partir do nome. O que foi dito ANTES não é transcrito.
+      "Jarvis, que horas são?" vira o pedido na hora; "Jarvis" sozinho dá um bipe e espera 8 s. Ninguém falou: fecha calado.
 
-Como funciona:
-    1. dois reconhecedores ouvem o mesmo áudio: um só com a gramática ["jarvis", "jarbas"]
-       (acorda), outro com o modelo completo e o horário de cada palavra (o pedido);
-    2. quando a frase tem a palavra de ativação, o pedido é o que foi dito DEPOIS dela
-       ("jarvis que horas são" -> "que horas são"); se não disse nada depois, bipa e
-       ouve a próxima frase como pedido (até 8 s);
-    3. o pedido vai para http://127.0.0.1:8000/api/chat e a resposta sai pela caixa do PC.
+O antigo "sempre ouvindo" saiu: ele transcrevia toda a conversa para achar o nome no texto.
 
-V9.6.2 (palavra de ativação, modo "palavra" do microfone — o novo padrão):
-    - só a gramática pequena roda o tempo todo ("jarvis", "ei jarvis", "jarvis tá aí"...): gasta pouca CPU;
-    - ao ouvir "Jarvis" com confiança (sensibilidade nas Configurações), o modelo completo transcreve SÓ aquela
-      frase: "Jarvis, que horas são?" vira o pedido na hora; "Jarvis" ou "Jarvis, tá aí?" faz o JARVIS responder
-      ("Às ordens, senhor.") e abre o microfone para o pedido, que fecha sozinho após 8 s de silêncio;
-    - V9.6.3: "Jarvis" no meio da fala dele cala na hora e abre o microfone ("Jarvis... não, o outro");
-    - vale com a central aberta ou bloqueada (o microfone do navegador fica fechado nesse modo);
-    - pausa em reunião, jogo ou gravação quando o senhor liga isso; "Jarvis, para de ouvir" volta ao botão.
-
-Fica quieto quando:
-    - a central está aberta numa aba do PC (o reconhecimento da página já atende);
-    - o JARVIS está falando (não ouve a própria voz);
-    - a preferência "voice_listener_enabled" está desligada.
+    - "Jarvis" no meio da fala dele cala na hora e abre o microfone ("Jarvis... não, o outro");
+    - em reunião, jogo ou gravação (se o senhor ligou a pausa) o microfone é fechado de verdade;
+    - o que ele está fazendo, o motivo de um erro e o peso no processador vão para o JARVIS (`Estado`), que mostra na tela.
 
 Uso (na pasta do projeto):
-    python scripts/voice_listener.py --test      # mostra o que ouviu, não envia nada
+    python scripts/voice_listener.py --test      # mostra o que ouviu e a confiança, não envia nada
     python scripts/voice_listener.py             # modo normal
-    python scripts/voice_listener.py --test --palavra   # V9.6.2: testa a palavra "Jarvis" (mostra a confiança)
 """
 from __future__ import annotations
 
 import argparse
+import array
 import json
 import logging
 import os
@@ -45,6 +34,7 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
@@ -56,7 +46,6 @@ BACKEND = "http://127.0.0.1:8000"
 MODEL_DIR = Path(os.environ.get("USERPROFILE", str(Path.home()))) / ".jarvis-voice" / "vosk-model-small-pt-0.3"
 SAMPLE_RATE = 16000
 WAKE_WORDS = ("jarvis", "jarbas")
-FOLLOW_UP_SECONDS = 8.0
 STATE_EVERY_SECONDS = 2.0
 # V8.11: "Jarvis, para" corta a fala/resposta na hora, mesmo com o ouvido "fechado" porque o JARVIS fala.
 # Só frases inteiras desta lista (gramática fechada do Vosk): a voz do próprio JARVIS não dispara à toa.
@@ -66,7 +55,7 @@ STOP_PHRASES = (
 )
 SEND_TIMEOUT_S = 120
 # V9.6.2: modo "palavra". Frases da gramática pequena (o resto vira [unk]); a confiança mínima vem do backend.
-MIC_MODES = ("botao", "palavra", "sempre")
+MIC_MODES = ("botao", "palavra")
 # O modelo pequeno pt-BR não tem "jarvis" no vocabulário (o Vosk ignora a palavra): é como "jarbas" que ele ouve o
 # nome. "jarvis" fica na lista para um modelo maior que tenha a palavra.
 WAKE_PHRASES = ("jarvis", "jarbas", "ei jarbas", "jarbas ta ai", "jarbas voce esta ai", "jarbas voce ta ai")
@@ -75,6 +64,9 @@ WAKE_MIN_CONF = 0.7
 UTTERANCE_MAX_SECONDS = 12.0  # frase mais longa que isso (música, TV) é descartada sem transcrever
 PHRASE_MAX_SECONDS = 10.0  # depois do "Jarvis", a frase do pedido não passa disso
 _PRESENCE_WORDS = {"ta", "ai", "voce", "esta"}
+FALAR_SILENCIO_S = 8.0  # apertou para falar e não falou: fecha
+FALAR_MAX_S = 30.0
+SEM_SOM_S = 3.0  # o microfone aberto manda som 4x por segundo; parou por 3 s = desconectado
 
 log = logging.getLogger("jarvis.ouvido")
 
@@ -90,15 +82,6 @@ def _para_o_log(command: str) -> str:
 def _norm(word: str) -> str:
     word = unicodedata.normalize("NFKD", word.lower())
     return "".join(c for c in word if not unicodedata.combining(c))
-
-
-def wake_end(grammar_words: list[dict]) -> Optional[float]:
-    """Fim (em segundos) da última palavra de ativação reconhecida pela gramática, ou None."""
-    end = None
-    for w in grammar_words or []:
-        if _norm(str(w.get("word", ""))) in WAKE_WORDS:
-            end = float(w.get("end", 0.0))
-    return end
 
 
 def command_after(full_words: list[dict], wake_at: float) -> str:
@@ -161,27 +144,107 @@ def grammar_presence(grammar_words: list[dict]) -> bool:
     return bool(tail) and all(t in _PRESENCE_WORDS for t in tail)
 
 
+# V9.6.3: a gramática só conhece o nome, então "já basta", "jarra" e "já vai" também viram "jarbas", com certeza alta (medido
+# com voz sintética: 26 de 36 frases parecidas abriam o comando). O modelo completo conhece essas palavras e desmente. O
+# nome de verdade ele não conhece: ouve "árvores", "já vi" ou nada.
+_PARECIDAS = {"basta", "bastou", "bastar", "gastou", "jardim", "jardins", "jarra", "jarras", "jarro"}
+_RESTO_DO_NOME = {"vi", "vis", "visto", "se", "diz", "bis", "vez", "vezes", "ves", "is", "ja"}
+
+
+def parecida(full_words: list[dict], wake_at: float) -> bool:
+    """O que soou como "Jarvis" era outra palavra?"""
+    trecho = [_norm(str(w.get("word", ""))) for w in full_words or []
+              if float(w.get("start", 0.0)) < wake_at + 0.05 and float(w.get("conf", 1.0)) >= 0.4]
+    if any(p in _PARECIDAS for p in trecho):
+        return True
+    return any(a == "ja" and b not in _RESTO_DO_NOME for a, b in zip(trecho, trecho[1:]))
+
+
+def so_do_nome(pcm: bytes, at: float, words: list[dict]) -> tuple[bytes, float]:
+    """V9.6.3: joga fora o áudio de antes do "Jarvis" (a conversa que vinha antes nunca é transcrita). Devolve o áudio a
+    partir do nome e o fim do nome dentro dele."""
+    comeco = next((float(w.get("start", 0.0)) for w in words if float(w.get("end", 0.0)) == at), 0.0)
+    corte = int(max(0.0, comeco - 0.1) * SAMPLE_RATE) * 2
+    return pcm[corte:], at - corte / 2 / SAMPLE_RATE
+
+
 def split_request(full_words: list[dict], wake_at: float) -> str:
     """V9.6.2: o pedido que veio junto com o "Jarvis" ("Jarvis, que horas são?" -> "que horas são"); vazio = só chamou."""
     return strip_presence(command_after(full_words, wake_at))
 
 
-def mic_mode(wake_state: Optional[dict], prefs: Optional[dict], last: str = "botao") -> str:
-    """V9.6.2: o modo do microfone. Backend novo diz em /api/voice/wake/state; backend antigo só tem o
-    mic_push_to_talk (botão ou sempre). Sem resposta: o último conhecido (começa no botão: microfone fechado)."""
+def mic_mode(wake_state: Optional[dict], last: str = "botao") -> str:
+    """O modo do microfone, como o JARVIS diz. Sem resposta: o último conhecido (começa fechado)."""
     if isinstance(wake_state, dict) and wake_state.get("mode") in MIC_MODES:
         return wake_state["mode"]
-    if isinstance(prefs, dict):
-        return "botao" if push_to_talk(prefs, last != "sempre") else "sempre"
     return last
 
 
-def should_listen_wake(health: Optional[dict], enabled: bool, wake_state: Optional[dict]) -> bool:
-    """V9.6.2: no modo "palavra" o ouvido escuta mesmo com a central aberta (o microfone do navegador fica fechado),
-    mas não enquanto o JARVIS fala e nem em reunião/jogo/gravação (quando o senhor liga a pausa)."""
-    if not enabled or not health or health.get("status") not in ("ok", "online") or health.get("speaking"):
+def should_listen_wake(health: Optional[dict], wake_state: Optional[dict]) -> bool:
+    """Vale ouvir o nome agora? Não enquanto o JARVIS fala, nem em reunião/jogo/gravação (se o senhor ligou a pausa)."""
+    if not health or health.get("status") not in ("ok", "online") or health.get("speaking"):
         return False
     return not (isinstance(wake_state, dict) and wake_state.get("paused"))
+
+
+class Porteiro:
+    """V9.6.3: só acorda o reconhecedor quando há som. No silêncio da casa o Vosk trabalhava à toa, o dia todo.
+
+    Compara o volume com o mais baixo dos últimos 30 s. O limiar tem teto: em lugar barulhento, na dúvida, passa tudo (o
+    porteiro economiza processador, não decide o que é "Jarvis"). Guarda o 1,5 s anterior para o "J" não ser cortado."""
+
+    PISO, TETO, SOLTA_S = 40.0, 250.0, 1.25
+    FOLGA = 6  # pedaços (1,5 s): o Vosk precisa de um pouco de fundo antes da fala para acertar
+
+    def __init__(self, bloco_s: float = 0.25) -> None:
+        self.bloco_s = bloco_s
+        self.volumes: list[float] = []
+        self.antes: list[bytes] = []
+        self.resta = 0.0
+        self.pulado = 0.0  # segundos de silêncio que o reconhecedor não ouviu
+        self.aberto = False
+
+    def passa(self, chunk: bytes) -> tuple[list[bytes], float]:
+        """(pedaços para o reconhecedor, segundos pulados antes deles)."""
+        v = volume(chunk)
+        self.volumes = [*self.volumes[-119:], v]
+        limiar = min(self.TETO, max(self.PISO, min(self.volumes) * 1.6))
+        if v >= limiar:
+            self.resta = self.SOLTA_S
+        else:
+            self.resta -= self.bloco_s
+        if self.resta <= 0:
+            self.aberto = False
+            self.antes.append(chunk)
+            if len(self.antes) > self.FOLGA:
+                self.antes.pop(0)
+                self.pulado += self.bloco_s
+            return [], 0.0
+        if self.aberto:
+            return [chunk], 0.0
+        prontos, pulado = [*self.antes, chunk], self.pulado
+        self.aberto, self.antes, self.pulado = True, [], 0.0
+        return prontos, pulado
+
+
+def volume(chunk: bytes) -> float:
+    """Volume médio (0 a 32767) de um pedaço de 16 bits."""
+    a = array.array("h", chunk[:len(chunk) // 2 * 2])[::4]  # 1 em 4 amostras basta para medir
+    return (sum(x * x for x in a) / len(a)) ** 0.5 if a else 0.0
+
+
+class Mudo:
+    """V9.6.3: o microfone está aberto, mas só chega zero? Desde que abriu: 20 s bastam. Se já teve som, espera 5 min
+    (microfone com corte de ruído manda zero quando a sala está quieta)."""
+
+    def __init__(self, now: float) -> None:
+        self.desde, self.teve = now, False
+
+    def ouviu(self, chunk: bytes, now: float) -> bool:
+        if any(chunk):
+            self.desde, self.teve = now, True
+            return False
+        return now - self.desde >= (300 if self.teve else 20)
 
 
 class WakeWindow:
@@ -264,9 +327,10 @@ class WakeSpotter:
             self.buf += preroll
             self.rec.AcceptWaveform(bytes(preroll))  # fim de frase aqui é raro e não importa: a decisão vem depois
 
-    def restart(self) -> None:
-        """Recomeça do ponto atual, sem sobreposição (o áudio de agora em diante é outra coisa)."""
-        self.reset(self.start + self.elapsed)
+    def restart(self, pulado: float = 0.0) -> None:
+        """Recomeça do ponto atual, sem sobreposição. `pulado`: silêncio que não veio para cá (conta no relógio, senão
+        dois "Jarvis" fracos separados por minutos pareceriam seguidos)."""
+        self.reset(self.start + self.elapsed + pulado)
 
     @property
     def elapsed(self) -> float:
@@ -319,30 +383,11 @@ class WakeSpotter:
         return {"at": at, "conf": conf, "words": fresh, "pcm": pcm}
 
 
-def should_listen(health: Optional[dict], status: Optional[dict], enabled: bool) -> bool:
-    """O ouvido só atende com o backend no ar, a preferência ligada, o JARVIS calado
-    e NENHUMA aba da central aberta no PC (celulares não contam)."""
-    if not enabled or not health or health.get("status") not in ("ok", "online"):
+def can_barge_in(health: Optional[dict]) -> bool:
+    """V8.11: o JARVIS está falando ou pensando? Aí só valem o nome e o "Jarvis, para"."""
+    if not health or health.get("status") not in ("ok", "online"):
         return False
-    if health.get("speaking"):
-        return False
-    if status is not None:
-        pc_tabs = int(status.get("devices", 0)) - int(status.get("phones", 0))
-        if pc_tabs > 0:
-            return False
-    return True
-
-
-def can_barge_in(health: Optional[dict], status: Optional[dict], enabled: bool) -> bool:
-    """V8.11: vale ouvir só o "Jarvis, para"? Quando o JARVIS está falando ou pensando (o ouvido normal fica
-    fechado para não ouvir a própria voz), com a preferência ligada e nenhuma aba da central aberta no PC."""
-    if not enabled or not health or health.get("status") not in ("ok", "online"):
-        return False
-    if not (health.get("speaking") or health.get("busy")):
-        return False
-    if status is not None and int(status.get("devices", 0)) - int(status.get("phones", 0)) > 0:
-        return False
-    return True
+    return bool(health.get("speaking") or health.get("busy"))
 
 
 def is_stop_phrase(text: str) -> bool:
@@ -383,23 +428,30 @@ class DeviceChanged(Exception):
 
 
 class MicReleased(Exception):
-    """V8.11: o usuário escolheu "microfone só no botão": fecha o microfone (não só ignora o áudio)."""
+    """O microfone tem que fechar agora (espera desligada, pausa ou pedido pelo botão): sai do `with` do dispositivo."""
 
 
-def push_to_talk(prefs: Optional[dict], last: bool = True) -> bool:
-    """V8.11: "microfone só no botão" está ligado? Sem resposta do JARVIS, vale o último valor conhecido
-    (começa como ligado: na dúvida, o microfone fica fechado e a música do senhor não é atrapalhada)."""
-    if not isinstance(prefs, dict):
-        return last
-    data = prefs.get("prefs", prefs)
-    value = data.get("mic_push_to_talk") if isinstance(data, dict) else None
-    return bool(value) if isinstance(value, bool) else last
+class MicErro(Exception):
+    """O microfone não abriu ou parou. `motivo` é um dos MOTIVOS de backend/modules/microfone.py."""
+
+    def __init__(self, motivo: str) -> None:
+        super().__init__(motivo)
+        self.motivo = motivo
+
+
+def motivo_do_erro(exc: Exception, devices: list[dict]) -> str:
+    """O que dá para afirmar de uma falha ao abrir. Na dúvida, "nao_sei"."""
+    if not any(int(d.get("max_input_channels", 0)) > 0 for d in devices):
+        return "desconectado"
+    if -9985 in getattr(exc, "args", ()):  # paDeviceUnavailable: o Windows diz que está em uso
+        return "ocupado"
+    return "nao_sei"
 
 
 # ------------------------------------------------------------------ backend
-def _get(path: str) -> Optional[dict]:
+def _get(path: str, timeout: float = 3) -> Optional[dict]:
     try:
-        with urllib.request.urlopen(BACKEND + path, timeout=3) as resp:
+        with urllib.request.urlopen(BACKEND + path, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except Exception:  # noqa: BLE001 - backend fora do ar: o ouvido só espera
         return None
@@ -435,10 +487,10 @@ def send_command(text: str) -> bool:
     return False
 
 
-def notify_wake(heard: str, conf: Optional[float] = None, cortou: bool = False) -> bool:
-    """V9.6.2: ouviu só "Jarvis": o backend responde ("Às ordens, senhor.") e mostra que está ouvindo.
+def notify_wake(presenca: bool, conf: Optional[float] = None, cortou: bool = False) -> bool:
+    """Ouviu só "Jarvis": as telas mostram "Ouvindo". `presenca`: disse "tá aí?" (ele responde). O texto não vai.
     cortou (V9.6.3): o "Jarvis" calou a fala dele: só escuta, sem responder por cima."""
-    return 200 <= _post("/api/voice/wake", {"heard": heard[:120], "conf": conf, "cortou": cortou}, 5) < 300
+    return 200 <= _post("/api/voice/wake", {"presenca": presenca, "conf": conf, "cortou": cortou}, 5) < 300
 
 
 class Pedido(str):
@@ -589,22 +641,17 @@ def guardian_alive() -> bool:
 
 
 class Gate:
-    """Consulta o backend a cada 2 s (não a cada quadro de áudio).
-
-    V8.11: as consultas rodam numa thread própria (`start()`); o laço do áudio só lê o último estado.
-    Antes eram até 3 pedidos HTTP de 3 s cada DENTRO do laço do áudio: com o backend lento, o microfone
-    ficava até 9 s sem ser lido.
-    """
+    """Consulta o JARVIS a cada 2 s numa thread própria (V8.11); o laço do áudio só lê o último estado."""
 
     def __init__(self) -> None:
         self.at = 0.0
-        self.open = False
-        self.barge_in = False  # V8.11: só o "Jarvis, para" vale agora
         self.busy = False  # V8.11: o JARVIS está respondendo outro pedido
-        self.push_to_talk = True  # V8.11: "microfone só no botão" (fecha o microfone)
-        self.mode = "botao"  # V9.6.2: "botao" | "palavra" | "sempre" (começa fechado)
-        self.wake_open = False  # V9.6.2: no modo "palavra", vale escutar a palavra agora?
+        self.mode = "botao"  # "botao" | "palavra" (começa fechado)
+        self.wake_open = False  # vale escutar a palavra agora?
         self.wake_barge_in = False
+        self.pausa = ""  # V9.6.3: reunião, jogo ou gravação: o microfone fecha
+        self.teste = False  # V9.6.3: teste guiado: só conta se ouviu o nome, nada vira pedido
+        self.discreto = False  # V9.6.3: Modo Gamer: sem bipe
         self.min_conf = WAKE_MIN_CONF
         self.base_conf = WAKE_MIN_CONF
         self.silence = WAKE_SILENCE_SECONDS
@@ -613,6 +660,10 @@ class Gate:
         self.seen_up = False
         self.down_since: Optional[float] = None
         self.last_revive = 0.0
+
+    def fora(self) -> bool:
+        """O JARVIS saiu do ar há mais de 10 s: sem ninguém para atender, o microfone não fica aberto."""
+        return self.down_since is not None and time.monotonic() - self.down_since > 10
 
     def start(self) -> "Gate":
         self._stopped = threading.Event()
@@ -637,11 +688,11 @@ class Gate:
         """Reconsulta já (o JARVIS vai começar a responder)."""
         self.at = 0.0
 
-    def check(self) -> bool:
-        """Último estado conhecido, sem esperar a rede (o laço do áudio nunca bloqueia aqui)."""
-        return self.open
+    def poll_ja(self) -> None:
+        self.at = 0.0
+        self.poll()
 
-    def poll(self) -> bool:
+    def poll(self) -> None:
         now = time.monotonic()
         if now - self.at >= STATE_EVERY_SECONDS:
             self.at = now
@@ -658,15 +709,13 @@ class Gate:
                         revive_backend()
                     except Exception as exc:  # noqa: BLE001
                         log.warning("Não consegui religar o JARVIS: %s", exc)
-            status = _get("/api/lock/status") if health else None
             prefs = _get("/api/prefs") if health else None
             wake = _get("/api/voice/wake/state") if health else None  # V9.6.2
-            self.mode = mic_mode(wake, prefs, self.mode)
-            self.push_to_talk = self.mode == "botao"
-            enabled = True
+            self.mode = mic_mode(wake, self.mode)
             if isinstance(prefs, dict):
                 data = prefs.get("prefs", prefs)
-                enabled = bool(data.get("voice_listener_enabled", True))
+                if data.get("voice_listener_enabled") is False:
+                    self.mode = "botao"
                 self.device = str(data.get("voice_input_device") or "")
             if isinstance(wake, dict):
                 self.min_conf = float(wake.get("min_conf") or WAKE_MIN_CONF)
@@ -674,56 +723,279 @@ class Gate:
                 self.base_conf = float(wake.get("base_conf") or self.min_conf)
                 self.silence = float(wake.get("silence_s") or WAKE_SILENCE_SECONDS)
                 self.media = bool(wake.get("media"))
-            self.open = should_listen(health, status, enabled)
-            self.barge_in = (not self.open) and can_barge_in(health, status, enabled)
-            # V9.6.2: modo "palavra": a central aberta no PC não fecha o ouvido (o navegador não está ouvindo)
-            self.wake_open = should_listen_wake(health, enabled, wake)
-            self.wake_barge_in = (not self.wake_open) and can_barge_in(health, None, enabled) \
-                and not (isinstance(wake, dict) and wake.get("paused"))
+                self.pausa = str(wake.get("reason") or "pausa") if wake.get("paused") else ""
+                self.teste, self.discreto = bool(wake.get("test")), bool(wake.get("discreto"))
+            self.wake_open = should_listen_wake(health, wake)
+            self.wake_barge_in = (not self.wake_open) and can_barge_in(health) and not self.pausa
             self.busy = bool(health and health.get("busy"))
-        return self.open
 
 
-def run(test: bool, palavra: bool = False) -> int:
+class Estado:
+    """V9.6.3: conta ao JARVIS o que o microfone está fazendo (na hora em que muda e a cada 10 s, com o peso no
+    processador). Só estado e motivo: nunca o que foi ouvido."""
+
+    def __init__(self) -> None:
+        self.atual = ("fechado", "")
+        self.nome = ""
+        self._mudou = threading.Event()
+
+    def start(self) -> "Estado":
+        threading.Thread(target=self._loop, name="ouvido-relato", daemon=True).start()
+        return self
+
+    def diz(self, estado: str, motivo: str = "") -> None:
+        if (estado, motivo) != self.atual:
+            self.atual = (estado, motivo)
+            self._mudou.set()
+
+    def _loop(self) -> None:
+        cpu, relogio, peso = time.process_time(), time.monotonic(), None
+        while True:
+            self._mudou.wait(10)
+            self._mudou.clear()
+            agora = time.monotonic()
+            if agora - relogio >= 5:  # janela curta demais daria um número sem sentido
+                peso = round((time.process_time() - cpu) / (agora - relogio) * 100, 1)
+                cpu, relogio = time.process_time(), agora
+            estado, motivo = self.atual
+            _post("/api/voice/mic/ouvido", {"estado": estado, "motivo": motivo, "cpu": peso, "nome": self.nome}, 3)
+            peso = None
+
+
+class Ordens:
+    """V9.6.3: espera as ordens do JARVIS numa consulta longa: o botão de falar abre o microfone na hora, e desligar fecha
+    na hora. Sem isso, seria preciso perguntar várias vezes por segundo."""
+
+    def __init__(self, gate: Gate) -> None:
+        self.gate = gate
+        self.n = 0
+        self.fala = ""  # pedido pelo botão esperando o microfone
+        self.parar = ""  # "parar" (entrega o que ouviu) | "descartar"
+        self.chegou = threading.Event()
+
+    def start(self) -> "Ordens":
+        threading.Thread(target=self._loop, name="ouvido-ordens", daemon=True).start()
+        return self
+
+    def _loop(self) -> None:
+        while True:
+            try:
+                r = _get(f"/api/voice/mic/ordem?depois={self.n}", timeout=25)
+                if r is None:
+                    time.sleep(1.0)
+                else:
+                    self.recebe(r)
+            except Exception:  # noqa: BLE001
+                log.exception("Falha ao receber uma ordem do JARVIS")
+                time.sleep(1.0)
+
+    def recebe(self, r: dict) -> None:
+        self.n = int(r.get("n") or 0)
+        tipo, fala = r.get("tipo"), str(r.get("id") or "")
+        if tipo == "falar" and fala:
+            self.fala, self.parar = fala, ""
+        elif tipo in ("parar", "descartar") and fala == self.fala:
+            self.parar = tipo
+        elif tipo == "modo":
+            self.gate.poll_ja()
+        if tipo:
+            self.chegou.set()
+
+    def espera(self, segundos: float) -> None:
+        self.chegou.wait(segundos)
+        self.chegou.clear()
+
+
+_MODELO = None
+
+
+def _modelo():
+    """O modelo é carregado uma vez só: reabrir o microfone não relê 50 MB do disco."""
+    global _MODELO
+    if _MODELO is None:
+        from vosk import Model, SetLogLevel
+
+        SetLogLevel(-1)
+        _MODELO = Model(str(MODEL_DIR))
+    return _MODELO
+
+
+def _aparelhos(sd, reler: bool = False) -> list[dict]:
+    """Os aparelhos de som. O PortAudio guarda a lista de quando começou: sem reler, um microfone ligado de novo no USB
+    nunca mais era achado."""
+    if reler and hasattr(sd, "_terminate"):
+        sd._terminate()  # noqa: SLF001 - não há função pública para isso
+        sd._initialize()  # noqa: SLF001
+    return list(sd.query_devices())
+
+
+@contextmanager
+def microfone_aberto(sd, chosen: str, audio: "queue.Queue[bytes]"):
+    """Abre o microfone escolhido. Fora deste bloco ele está fechado. MicErro diz por que não abriu."""
+    def on_audio(indata, frames, t, status):  # noqa: ARG001
+        try:
+            audio.put_nowait(bytes(indata))
+        except queue.Full:
+            pass
+
+    while not audio.empty():  # sobra de outra vez não vira pedido
+        audio.get_nowait()
+    try:
+        devices = _aparelhos(sd)
+        index = match_input(chosen, devices) if chosen else None
+        if chosen and index is None:
+            devices = _aparelhos(sd, reler=True)
+            index = match_input(chosen, devices)
+            if index is None:  # antes caía calado em outro microfone
+                raise MicErro("escolhido" if motivo_do_erro(Exception(), devices) != "desconectado" else "desconectado")
+        try:
+            stream = sd.RawInputStream(samplerate=SAMPLE_RATE, blocksize=4000, dtype="int16", channels=1,
+                                       callback=on_audio, device=index)
+        except Exception:  # noqa: BLE001 - a lista podia estar velha: relê e tenta mais uma vez
+            devices = _aparelhos(sd, reler=True)
+            index = match_input(chosen, devices) if chosen else None
+            stream = sd.RawInputStream(samplerate=SAMPLE_RATE, blocksize=4000, dtype="int16", channels=1,
+                                       callback=on_audio, device=index)
+        stream.__enter__()
+    except MicErro:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Não consegui abrir o microfone: %s", exc)
+        raise MicErro(motivo_do_erro(exc, devices if "devices" in locals() else [])) from exc
+    try:
+        yield
+    finally:
+        stream.__exit__(None, None, None)
+
+
+def _pedaco(audio) -> bytes:
+    try:
+        return audio.get(timeout=SEM_SOM_S)
+    except queue.Empty:
+        raise MicErro("sem_audio") from None
+
+
+def _evento(fala: str, tipo: str, texto: str = "", conf: Optional[float] = None) -> None:
+    _post("/api/voice/mic/evento", {"id": fala, "tipo": tipo, "texto": texto, "conf": conf}, 3)
+
+
+def _falar(sd, new_full, gate, ordens, estado, audio) -> None:
+    """V9.6.3: um pedido pelo botão ou pela tecla, com a espera ligada ou não. O texto volta para a tela que pediu."""
+    fala = ordens.fala
+    try:
+        with microfone_aberto(sd, gate.device or "", audio):
+            estado.diz("ouvindo")
+            _evento(fala, "ouvindo")
+            rec, inicio, ultimo, visto = new_full(), time.monotonic(), time.monotonic(), ""
+            while True:
+                chunk = _pedaco(audio)
+                now = time.monotonic()
+                if ordens.fala != fala or ordens.parar == "descartar":
+                    return
+                acabou = rec.AcceptWaveform(chunk)
+                if acabou or ordens.parar or now - inicio > FALAR_MAX_S:
+                    res = json.loads(rec.Result() if acabou else rec.FinalResult())
+                    texto = strip_wake(res.get("text", ""))
+                    if texto:
+                        log.info("Pedido pelo botão: %s", _para_o_log(texto))
+                        _evento(fala, "texto", texto, pedido(texto, res.get("result", []), False, False).voz["conf"])
+                        return
+                    if not acabou:
+                        return
+                else:
+                    parcial = json.loads(rec.PartialResult()).get("partial", "")
+                    if parcial and parcial != visto:
+                        visto, ultimo = parcial, now
+                        _evento(fala, "parcial", parcial)
+                if now - ultimo > FALAR_SILENCIO_S:
+                    return
+    except MicErro as exc:
+        _evento(fala, "erro", exc.motivo)
+        raise
+    finally:
+        if ordens.fala == fala:
+            ordens.fala, ordens.parar = "", ""
+        _evento(fala, "fim")  # depois de um erro o JARVIS já fechou a fala e ignora este
+
+
+def strip_wake(texto: str) -> str:
+    """"Jarvis, que horas são" pelo botão: o nome não é parte do pedido."""
+    palavras = texto.split()
+    while palavras and _norm(palavras[0]) in WAKE_WORDS:
+        palavras.pop(0)
+    return " ".join(palavras).strip()
+
+
+def run(test: bool) -> int:
     try:
         import sounddevice as sd
-        from vosk import KaldiRecognizer, Model, SetLogLevel
+        from vosk import KaldiRecognizer
     except ImportError:
         log.error("Faltam pacotes: pip install -r scripts/requirements-ouvido.txt")
         return 2
     if not MODEL_DIR.exists():
         log.error("Modelo não encontrado em %s", MODEL_DIR)
         return 2
-
-    SetLogLevel(-1)
-    model = Model(str(MODEL_DIR))
-
-    def new_recognizers():
-        wake = KaldiRecognizer(model, SAMPLE_RATE, json.dumps(list(WAKE_WORDS) + ["[unk]"]))
-        wake.SetWords(True)
-        full = KaldiRecognizer(model, SAMPLE_RATE)
-        full.SetWords(True)
-        return wake, full
+    model = _modelo()
 
     def new_stop_recognizer():
         return KaldiRecognizer(model, SAMPLE_RATE, json.dumps(list(STOP_PHRASES) + ["[unk]"]))
 
+    def new_full():
+        rec = KaldiRecognizer(model, SAMPLE_RATE)
+        rec.SetWords(True)
+        return rec
+
     audio: "queue.Queue[bytes]" = queue.Queue(maxsize=200)
-    gate = Gate()
-    gate.poll()  # o primeiro estado antes de abrir o microfone (microfone escolhido)
+    gate, estado = Gate(), Estado()
+    ordens = Ordens(gate)
+    gate.poll()  # o primeiro estado antes de abrir o microfone (modo e microfone escolhido)
+    if test:
+        _listen_wake(True, sd, model, gate, _sender(), new_stop_recognizer, audio, estado, ordens)
+        return 0
     gate.start()
-    sender = _sender()
-    if not test and gate.mode == "botao":  # V8.11: microfone fechado até o modo mudar (sem abrir o dispositivo)
-        log.info("Microfone só no botão: o ouvido fica com o microfone FECHADO.")
-        while gate.mode == "botao":
-            time.sleep(2)
-        log.info("Modo do microfone: %s; abrindo o microfone.", gate.mode)
-    try:
-        if palavra or (not test and gate.mode == "palavra"):  # V9.6.2
-            return _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio)
-        return _listen(test, sd, model, gate, sender, new_recognizers, new_stop_recognizer, audio)
-    finally:
-        gate.stop()  # a thread de estado deste microfone não sobra ao reabrir o ouvido
+    estado.start()
+    ordens.start()
+    laco(gate, estado, ordens,
+         falar=lambda: _falar(sd, new_full, gate, ordens, estado, audio),
+         esperar=lambda: _listen_wake(False, sd, model, gate, _sender(), new_stop_recognizer, audio, estado, ordens))
+    return 0
+
+
+def laco(gate, estado, ordens, falar, esperar) -> None:
+    """Quem decide se o microfone abre. Fora de `falar` e `esperar` ele está fechado."""
+    espera_erro, volta_em = 0.0, 0.0
+    while True:
+        comecou = time.monotonic()
+        try:
+            if ordens.fala:
+                falar()
+            elif gate.mode != "palavra" or gate.fora():
+                espera_erro, volta_em = 0.0, 0.0
+                estado.diz("fechado")
+                ordens.espera(1.0)
+            elif gate.pausa:
+                estado.diz("pausado", gate.pausa)
+                ordens.espera(1.0)
+            elif comecou < volta_em:  # deu erro há pouco: não insiste sem parar, mas o botão continua valendo
+                ordens.espera(min(1.0, volta_em - comecou))
+            else:
+                esperar()
+        except (DeviceChanged, MicReleased):
+            espera_erro = 0.0
+        except MicErro as exc:
+            espera_erro = next_backoff(espera_erro, time.monotonic() - comecou)
+            volta_em = time.monotonic() + espera_erro
+            if estado.atual != ("erro", exc.motivo):  # uma linha por problema, não uma por tentativa
+                log.warning("Microfone com erro (%s); tento de novo sozinho.", exc.motivo)
+            estado.diz("erro", exc.motivo)
+        except KeyboardInterrupt:
+            raise
+        except Exception:  # noqa: BLE001
+            log.exception("O ouvido tropeçou; o microfone foi fechado")
+            espera_erro = next_backoff(espera_erro, time.monotonic() - comecou)
+            volta_em = time.monotonic() + espera_erro
+            estado.diz("erro", "nao_sei")
 
 
 _SENDER: Optional[CommandSender] = None
@@ -737,101 +1009,8 @@ def _sender() -> CommandSender:
     return _SENDER
 
 
-def _listen(test, sd, model, gate, sender, new_recognizers, new_stop_recognizer, audio) -> int:  # noqa: ARG001
-    wake_rec, full_rec = new_recognizers()
-    stop_rec = new_stop_recognizer()
-    last_stop = 0.0
-    awaiting_until = 0.0  # disse só "Jarvis": a próxima frase é o pedido
-    pending_wake: Optional[float] = None  # a gramática fechou a frase antes do reconhecedor completo
-
-    def on_audio(indata, frames, t, status):  # noqa: ARG001
-        try:
-            audio.put_nowait(bytes(indata))
-        except queue.Full:
-            pass
-
-    chosen = gate.device or ""
-    index = match_input(chosen, list(sd.query_devices())) if chosen else None
-    log.info("Ouvido offline ligado (modelo %s, microfone %s).", MODEL_DIR.name, chosen or "padrão do Windows")
-    with sd.RawInputStream(samplerate=SAMPLE_RATE, blocksize=4000, dtype="int16", channels=1, callback=on_audio,
-                           device=index):
-        was_open = None
-        closed = False
-        while True:
-            chunk = audio.get()
-            is_open = test or gate.check()
-            if gate.device is not None and gate.device != chosen:
-                raise DeviceChanged
-            if not test and gate.mode != "sempre":
-                raise MicReleased  # sai do "with": o microfone é fechado de verdade (V9.6.2: ou troca de modo)
-            if is_open != was_open:
-                log.info("Ouvindo." if is_open else "Em espera (central aberta, JARVIS falando ou desligado).")
-                was_open = is_open
-            if not is_open:
-                closed = True
-                awaiting_until, pending_wake = 0.0, None
-                # V8.11: JARVIS falando/pensando: só a gramática do "Jarvis, para" escuta
-                if gate.barge_in and stop_rec.AcceptWaveform(chunk):
-                    heard_stop = json.loads(stop_rec.Result()).get("text", "")
-                    if is_stop_phrase(heard_stop) and time.monotonic() - last_stop > 2.0:
-                        last_stop = time.monotonic()
-                        log.info("Interrupção por voz: %s", heard_stop)
-                        if test:
-                            print(f"PARAR: {heard_stop}")
-                        else:
-                            threading.Thread(target=cancel_current, name="ouvido-parar", daemon=True).start()
-                            gate.refresh_soon()
-                continue
-            if closed:
-                # descarta o que ficou pela metade enquanto estava fechado (mesma base de tempo nos dois)
-                wake_rec, full_rec = new_recognizers()
-                stop_rec = new_stop_recognizer()
-                closed = False
-            # os dois recebem o mesmo áudio desde a criação: os horários das palavras são comparáveis
-            if wake_rec.AcceptWaveform(chunk):
-                at = wake_end(json.loads(wake_rec.Result()).get("result", []))
-                if at is not None:
-                    pending_wake = at
-            if not full_rec.AcceptWaveform(chunk):
-                continue
-            full = json.loads(full_rec.Result())
-            at = pending_wake
-            if at is None:
-                at = wake_end(json.loads(wake_rec.FinalResult()).get("result", []))
-            pending_wake = None
-            full_words = full.get("result", [])
-            heard = full.get("text", "")
-            if not heard:
-                continue
-            if at is not None:
-                command = command_after(full_words, at)
-            elif time.monotonic() < awaiting_until:
-                command = clean_command(heard)
-            else:
-                if test:
-                    print(f"(ignorado) {heard}")
-                continue
-            if not command:
-                beep()
-                awaiting_until = time.monotonic() + FOLLOW_UP_SECONDS
-                log.info("Ativação ouvida; aguardando o pedido.")
-                continue
-            awaiting_until = 0.0
-            log.info("Pedido: %s", _para_o_log(command))
-            if test:
-                print(f"PEDIDO: {command}")
-                continue
-            if gate.busy and is_stop_phrase(f"jarvis {command}"):  # V8.11: "Jarvis, para" com ele pensando
-                threading.Thread(target=cancel_current, name="ouvido-parar", daemon=True).start()
-                gate.refresh_soon()
-                continue
-            beep()
-            sender.submit(command)  # V8.11: em outra thread; o microfone continua sendo lido
-            gate.refresh_soon()  # reconsulta já (o JARVIS vai falar a resposta)
-
-
-def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> int:
-    """V9.6.2: modo "palavra". Só a gramática pequena escuta; o modelo completo trabalha só depois do "Jarvis"."""
+def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio, estado, ordens) -> int:
+    """A espera. Só a gramática pequena escuta; o modelo completo trabalha só depois do "Jarvis"."""
     from vosk import KaldiRecognizer
 
     grammar = json.dumps(list(WAKE_PHRASES) + ["[unk]"])
@@ -856,11 +1035,9 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
     closed = False
     aberto_ate = 0.0  # V9.6.3: acabou de cortar a fala: escuta já, sem esperar a próxima consulta do estado
 
-    def on_audio(indata, frames, t, status):  # noqa: ARG001
-        try:
-            audio.put_nowait(bytes(indata))
-        except queue.Full:
-            pass
+    def bipe() -> None:
+        if not gate.discreto:  # V9.6.3: no Modo Gamer o sinal é só na tela
+            beep()
 
     def deliver(command: str, words: list[dict], nome: bool, cortou: bool = False) -> None:
         log.info("Pedido: %s", _para_o_log(command))
@@ -871,7 +1048,7 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
             _in_thread(cancel_current)
             gate.refresh_soon()
             return
-        beep()
+        bipe()
         sender.submit(pedido(command, words, nome, gate.media))
         gate.refresh_soon()
 
@@ -880,6 +1057,14 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
         nonlocal phrase, window, full_rec, wake_rec, window_wake
         at, conf, presence, cortou = phrase["at"], phrase["conf"], phrase["presence"], phrase["cortou"]
         phrase = None
+        if parecida(res.get("result", []), at):  # não era o nome: fecha calado, sem bipe nem aviso
+            log.info("Parecia \"Jarvis\", mas não era (confiança %.2f).", conf)
+            if not test and gate.media:
+                _in_thread(notify_wake_end, "engano")
+            return
+        if gate.teste:  # teste guiado: conta que ouviu o nome; o texto é jogado fora
+            _in_thread(notify_wake, False, round(conf, 2), False)
+            return
         command = "" if presence else split_request(res.get("result", []), at)
         log.info("\"Jarvis\" ouvido (confiança %.2f): %s", conf, _para_o_log(res.get("text", "")))
         if test:
@@ -889,27 +1074,30 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
             if not test and gate.media:  # V9.6.2: devolve a música baixada no "Jarvis" quando a resposta terminar
                 _in_thread(notify_wake_end, "pedido")
             return
-        beep()
+        bipe()
         window, full_rec, wake_rec, window_wake = WakeWindow(now, gate.silence), new_full(), new_wake(), None
         if not test:
-            _in_thread(notify_wake, res.get("text", "") or "jarvis", round(conf, 2), *([True] if cortou else []))
+            _in_thread(notify_wake, presence or bool(command_after(res.get("result", []), at)), round(conf, 2), cortou)
             gate.refresh_soon()
 
     chosen = gate.device or ""
-    index = match_input(chosen, list(sd.query_devices())) if chosen else None
+    estado.nome = chosen
+    porteiro, mudo = Porteiro(), Mudo(time.monotonic())
     log.info("Palavra de ativação ligada (só \"Jarvis\", local; microfone %s).", chosen or "padrão do Windows")
-    with sd.RawInputStream(samplerate=SAMPLE_RATE, blocksize=4000, dtype="int16", channels=1, callback=on_audio,
-                           device=index):
+    with microfone_aberto(sd, chosen, audio):
         while True:
-            chunk = audio.get()
+            estado.diz("ouvindo") if phrase is not None or window is not None else None
+            chunk = _pedaco(audio)
             if gate.device is not None and gate.device != chosen:
                 raise DeviceChanged
-            if not test and gate.mode != "palavra":
+            if not test and (gate.mode != "palavra" or gate.pausa or gate.fora() or ordens.fala):
                 if window is not None:
                     _in_thread(notify_wake_end, "modo")
-                raise MicReleased
+                raise MicReleased  # sai do "with": o microfone é fechado de verdade
             now = time.monotonic()
             falando = not (test or gate.wake_open or now < aberto_ate)
+            if phrase is None and window is None:
+                estado.diz(*(("erro", "mudo") if mudo.ouviu(chunk, now) else ("espera", "")))
             if falando:
                 if not closed:
                     spotter.restart()
@@ -973,7 +1161,12 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
                     spotter.restart()
                 continue
 
-            hit = spotter.feed(chunk, gate.min_conf, gate.base_conf if gate.base_conf < gate.min_conf else None)
+            prontos, pulado = porteiro.passa(chunk)
+            if pulado:
+                spotter.restart(pulado)
+            hit = None
+            for pronto in prontos:
+                hit = spotter.feed(pronto, gate.min_conf, gate.base_conf if gate.base_conf < gate.min_conf else None) or hit
             if spotter.near:  # V9.6.2: "Jarvis" quase aceito (com música): fica no log para afinar a sensibilidade
                 log.info("\"Jarvis\" fraco com som na caixa (confiança %s, mínimo %.2f); repetindo em até %.0f s, vale.",
                          spotter.near, gate.min_conf, spotter.again_s)
@@ -986,9 +1179,10 @@ def _listen_wake(test, sd, model, gate, sender, new_stop_recognizer, audio) -> i
                     spotter.weak = []
                 continue
             pcm, at, conf, words = hit["pcm"], hit["at"], hit["conf"], hit["words"]
+            pcm, at = so_do_nome(pcm, at, words)
             # V9.6.3 (interromper falando): "Jarvis" no meio da fala cala na hora e o resto da frase é o pedido. Antes só
             # "Jarvis, para" funcionava enquanto ele falava. Vale também se a fala começou depois da última consulta.
-            corte = {} if test else interrupt_speech()
+            corte = {} if test or gate.teste else interrupt_speech()
             if corte.get("eco") or (falando and not corte):
                 continue  # a própria voz dele disse "Jarvis" (ou não deu para saber): nada é ouvido como pedido
             if corte.get("cortou"):
@@ -1020,7 +1214,6 @@ def setup_logging(to_console: bool) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Ouvido offline do JARVIS")
     parser.add_argument("--test", action="store_true", help="mostra o que ouviu, não envia nada")
-    parser.add_argument("--palavra", action="store_true", help="V9.6.2: com --test, testa só a palavra \"Jarvis\"")
     args = parser.parse_args()
     setup_logging(to_console=args.test)
     if not args.test:
@@ -1028,25 +1221,10 @@ def main() -> int:
             PID_PATH.write_text(str(os.getpid()), encoding="ascii")
         except OSError:
             pass
-    wait = 0.0
-    while True:
-        started = time.monotonic()
-        try:
-            return run(args.test, args.palavra)
-        except KeyboardInterrupt:
-            return 0
-        except DeviceChanged:
-            log.info("Microfone trocado; reabrindo o ouvido.")
-            wait = 0.0
-            continue
-        except MicReleased:
-            log.info("Modo do microfone mudou: microfone fechado e reaberto no modo novo.")
-            wait = 0.0
-            continue
-        except Exception as exc:  # noqa: BLE001 - microfone sumiu etc.: tenta de novo (2 s, 4 s ... até 30 s)
-            wait = next_backoff(wait, time.monotonic() - started)
-            log.warning("Ouvido parou (%s); tentando de novo em %.0f s.", exc, wait)
-            time.sleep(wait)
+    try:
+        return run(args.test)
+    except KeyboardInterrupt:
+        return 0
 
 
 if __name__ == "__main__":

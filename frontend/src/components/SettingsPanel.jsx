@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import ClapSettings from "./settings/ClapSettings.jsx";
+import MicModeSection from "./settings/MicModeSection.jsx"; // V9.6.3: aba Microfone (no lugar da Palmas)
 import LockSettings from "./settings/LockSettings.jsx";
 import SecuritySettings from "./settings/SecuritySettings.jsx";
 import WaterSettings from "./settings/WaterSettings.jsx";
@@ -27,7 +27,7 @@ const SETTINGS_TABS = [
   ["camera", "Câmera", "📷"],
   ["atalhos", "Atalhos", "⚡"],
   ["sites", "Meus Sites", "🌐"],
-  ["palmas", "Palmas", "👏"],
+  ["microfone", "Microfone", "🎙"],
   ["bloqueio", "Bloqueio", "🔒"],
   ["seguranca", "Segurança", "🛡️"],
   ["agua", "Hidratação", "💧"],
@@ -56,14 +56,14 @@ const THEME_PREVIEWS = {
   red: "bg-[#ef4444] shadow-[0_0_8px_#ef4444]",
 };
 
-export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicrophone }) {
+export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicrophone, initialTab = "geral" }) {
   useEscape(onClose); // V9.6.3: o Esc não fechava as configurações
   const [prefs, setPrefs] = useState(null);
   const [aiName, setAiName] = useState("");
   const [theme, setTheme] = useState("blue");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [tab, setTab] = useState("geral"); // "geral" | "multimidia" | "camera" | "atalhos" | "sites"
+  const [tab, setTab] = useState(initialTab); // "geral" | "multimidia" | "camera" | "atalhos" | "sites"
   const [shortcuts, setShortcuts] = useState({});
   const [sites, setSites] = useState([]);
   const [newName, setNewName] = useState("");
@@ -262,7 +262,7 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
         {patchStatus && (
           <div className="mb-2 text-[11px] font-['Orbitron'] text-emerald-300" role="status">{patchStatus}</div>
         )}
-        {tab === "palmas" && prefs && <ClapSettings prefs={prefs} onPatch={patchPrefs} />}
+        {tab === "microfone" && prefs && <MicModeSection api={api} prefs={prefs} onPatch={patchPrefs} />}
         {tab === "bloqueio" && prefs && <LockSettings api={api} prefs={prefs} onPatch={patchPrefs} />}
         {tab === "seguranca" && <SecuritySettings api={api} />}
         {tab === "agua" && prefs && <WaterSettings api={api} prefs={prefs} onPatch={patchPrefs} />}

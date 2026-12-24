@@ -20,7 +20,7 @@ test("abre sozinho só com novidade; todo tipo tem ícone", () => {
 test("mexer no PC volta a ligar a câmera, mas só depois da espera", () => {
   assert.equal(rearmDelay({ skipped: true, message: "" }, "auto"), 0); // ninguém no PC: o primeiro movimento
   assert.equal(rearmDelay({ skipped: true, message: "Não reconheci há pouco", retry_in: 12.2 }, "auto"), 12700);
-  assert.equal(rearmDelay({ verified: false, retry_in: 20 }, "clap"), 20500);
+  assert.equal(rearmDelay({ verified: false, retry_in: 20 }, "wake"), 20500);
   assert.equal(rearmDelay({ verified: false, retry_in: 20 }, "button"), -1); // clique é pedido claro: ele decide de novo
   assert.equal(rearmDelay({ verified: true, retry_in: 0 }, "auto"), -1);
   assert.equal(rearmDelay({ verified: false }, "auto"), -1); // PC com versão anterior

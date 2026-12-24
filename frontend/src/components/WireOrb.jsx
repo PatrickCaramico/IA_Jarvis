@@ -55,7 +55,7 @@ const NODES = [20, 118, 205, 292].map((deg) => {
 
 // Estados do Branding Book 4.2: idle (repouso), listening, processing, speaking.
 // flash: "success" | "error" | null (verde ou vermelho por um instante).
-const STATE_TEXT = { idle: "EM ESPERA", listening: "OUVINDO", processing: "ANALISANDO", speaking: "FALANDO" };
+const STATE_TEXT = { idle: "PRONTO", listening: "OUVINDO", processing: "ANALISANDO", speaking: "FALANDO" };
 
 export default function WireOrb({ state = "idle", flash = null, wires: count = WIRES }) {
   const wires = useMemo(() => buildWires(count), [count]);

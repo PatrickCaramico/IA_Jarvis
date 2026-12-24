@@ -7,7 +7,7 @@ export function orbeLabel({ phase, jarvisState, listening }) {
   if (jarvisState === "speaking") return "FALANDO";
   if (jarvisState === "processing") return "ANALISANDO";
   if (listening) return "OUVINDO";
-  return "EM ESPERA";
+  return "PRONTO";
 }
 
 // as curvas do orbe de linhas (TangleOrb): sempre o mesmo desenho

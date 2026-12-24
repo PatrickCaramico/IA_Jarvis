@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "../utils/api.js";
+import { ouvirNoPc, pararNoPc } from "../utils/pcMic.js";
 
 // Reconhecimento de voz nativo do navegador (Chrome/Edge).
 const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
@@ -24,20 +26,6 @@ const ERROR_TEXT = {
 // (a conferência atrasava o início e as primeiras palavras, como "abre o", se perdiam).
 let micChecked = false;
 
-// V6.6.1: o Chrome só aceita UMA escuta de voz por página. O ouvido contínuo ("Jarvis, ...") fica ligado
-// na central; antes de o botão do microfone abrir a dele, pede que o ouvido solte o microfone e espera um
-// instante. Sem isso, as duas escutas se derrubavam e o botão dava erro ou não ouvia nada.
-export const MIC_CLAIM = "jarvis-mic-claim";
-export const MIC_RELEASE = "jarvis-mic-release";
-const CLAIM_WAIT_MS = 300;
-function micEvent(name) {
-  try {
-    window.dispatchEvent(new CustomEvent(name));
-  } catch {
-    /* sem eventos: segue */
-  }
-}
-
 const SILENCE_TIMEOUT_MS = 2200; // Tempo de silêncio após falar para enviar automaticamente
 // V7.2: quando o reconhecimento já FECHOU a frase (sem pedaço em andamento), basta ~1 s de silêncio:
 // antes eram sempre 2,2 s, o que deixava o JARVIS com cara de lento logo depois de você parar de falar
@@ -54,13 +42,16 @@ function microphoneError(error) {
   return "Não foi possível acessar o microfone. Verifique as permissões do navegador e tente novamente.";
 }
 
-export default function useSpeechRecognition({ onFinal, onError, deviceId, langRef }) {
+// V9.6.3: `noPc` = esta tela está no próprio PC: quem ouve é o ouvido dele (o áudio não sai do PC, e não há reserva pelo
+// navegador). O reconhecimento do Chrome ou do Android fica só para outro aparelho (celular, tablet).
+export default function useSpeechRecognition({ onFinal, onError, deviceId, langRef, noPc = false }) {
   const recRef = useRef(null);
   const canceledRef = useRef(false);
   const onFinalRef = useRef(onFinal);
   const onErrorRef = useRef(onError);
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
+  const [opening, setOpening] = useState(false); // pediu e o microfone do PC ainda não abriu: não diz "Ouvindo"
 
   const silenceTimerRef = useRef(null);
   const maxWaitTimerRef = useRef(null);
@@ -107,7 +98,39 @@ export default function useSpeechRecognition({ onFinal, onError, deviceId, langR
     window.JarvisApp.listen();
   }, []);
 
+  const pcRef = useRef(null); // o pedido em andamento no ouvido do PC
+  const startPc = useCallback(async () => {
+    if (pcRef.current) return;
+    if (langRef?.current?.startsWith("en")) {
+      onErrorRef.current?.("Aqui no PC eu só entendo português pelo microfone. Responda em inglês escrevendo.");
+      return;
+    }
+    const controle = { id: "", cancelado: false };
+    pcRef.current = controle;
+    setOpening(true);
+    const { texto, conf } = await ouvirNoPc({
+      api,
+      controle,
+      avisar: (tipo, t) => {
+        if (pcRef.current !== controle) return;
+        if (tipo === "ouvindo") {
+          setOpening(false);
+          setListening(true);
+          window.dispatchEvent(new CustomEvent("jarvis-mic-ready"));
+        } else if (tipo === "parcial") setInterim(t);
+        else if (tipo === "erro") onErrorRef.current?.(t);
+      },
+    });
+    if (pcRef.current !== controle) return; // cancelado: outra fala pode já ter começado
+    pcRef.current = null;
+    setOpening(false);
+    setListening(false);
+    setInterim("");
+    if (texto) onFinalRef.current?.(texto, { nome: false, conf, som: false });
+  }, [langRef]);
+
   const start = useCallback(async () => {
+    if (noPc) { startPc(); return; }
     if (nativeSpeech()) { startNative(); return; }
     if (!SR || recRef.current || startingRef.current) return;
     if (!window.isSecureContext) {
@@ -134,14 +157,6 @@ export default function useSpeechRecognition({ onFinal, onError, deviceId, langR
     canceledRef.current = false;
     textBufferRef.current = "";
     clearTimers();
-
-    micEvent(MIC_CLAIM);
-    await new Promise((resolve) => setTimeout(resolve, CLAIM_WAIT_MS));
-    if (canceledRef.current) {
-      startingRef.current = false;
-      micEvent(MIC_RELEASE);
-      return;
-    }
 
     const rec = new SR();
     rec.lang = langRef?.current || "pt-BR"; // V9.6.3: "en-US" só na resposta do desafio de inglês
@@ -212,7 +227,6 @@ export default function useSpeechRecognition({ onFinal, onError, deviceId, langR
       retryRef.current = 0;
       setListening(false);
       setInterim("");
-      micEvent(MIC_RELEASE);
       const text = textBufferRef.current.trim();
       if (text && !canceledRef.current) {
         onFinalRef.current?.(text);
@@ -227,16 +241,16 @@ export default function useSpeechRecognition({ onFinal, onError, deviceId, langR
       recRef.current = null;
       retryRef.current = 0;
       setListening(false);
-      micEvent(MIC_RELEASE);
       onErrorRef.current?.(microphoneError(error));
     } finally {
       startingRef.current = false;
     }
-  }, [deviceId, startNative, langRef]);
+  }, [deviceId, startNative, startPc, noPc, langRef]);
   startRef.current = start;
 
   const stop = useCallback(() => {
     clearTimers();
+    if (pcRef.current) { pararNoPc(api, pcRef.current); return; }
     if (nativeRef.current) { window.JarvisApp?.stopListen?.(false); return; }
     recRef.current?.stop();
   }, []);
@@ -244,15 +258,25 @@ export default function useSpeechRecognition({ onFinal, onError, deviceId, langR
   const cancel = useCallback(() => {
     canceledRef.current = true;
     clearTimers();
+    if (pcRef.current) {
+      pararNoPc(api, pcRef.current, true);
+      pcRef.current = null;
+      setOpening(false);
+      setListening(false);
+      setInterim("");
+      return;
+    }
     if (nativeRef.current) { window.JarvisApp?.stopListen?.(true); return; }
     recRef.current?.abort?.();
   }, []);
 
   useEffect(() => () => {
     clearTimers();
+    if (pcRef.current) pararNoPc(api, pcRef.current, true);
+    pcRef.current = null;
     recRef.current?.abort?.();
     nativeRef.current?.off();
   }, []);
 
-  return { listening, interim, start, stop, cancel, supported: Boolean(SR) || nativeSpeech() };
+  return { listening, opening, interim, start, stop, cancel, supported: noPc || Boolean(SR) || nativeSpeech() };
 }

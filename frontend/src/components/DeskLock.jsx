@@ -8,6 +8,7 @@ import { startPacman, usePoke } from "../utils/poke.js";
 import { deskBubble, deskFace, haloTone } from "../utils/deskLockState.js";
 import DeskLockBg, { BG_EVENT, LOCK_BGS, readBg, saveBg } from "./DeskLockBg.jsx";
 import "../desk.css";
+import MicTalk from "./MicTalk.jsx";
 
 // V8.8.0 (ideia 11): BLOQUEIO DO MODO DESK, com o robô JARVIS no centro. O DESBLOQUEIO é o mesmo de sempre
 // (rosto ou PIN): esta tela só recebe os botões prontos do LockScreen.
@@ -45,7 +46,7 @@ export function bubbleLines(face, weather, now = new Date()) {
 
 export default function DeskLock({ api, phase, name, message, photoUrl, scan, pinBlock, mainLabel, onMain, mainVisible = true,
   failedActions = null, phoneButtons = null, jarvisState = "idle", onClassic = null, hint = "", stateHint = "", phone = false,
-  listening = false, caption = "", fanPanelNode = null, mic = null, clapNode = null, clapPulse = 0,
+  listening = false, caption = "", fanPanelNode = null, mic = null,
   stampNode = null, hubActions = null, styleToggle = null, onChangePhoto = null,
   onUpdate = null, updateCount = 0, updateNote = "", updateProgress = null }) {
   const now = useNow(true);
@@ -132,7 +133,7 @@ export default function DeskLock({ api, phase, name, message, photoUrl, scan, pi
           {showFace ? (
             <div className="dkl-face"><FaceCircle scan={scan} phase={phase} photoUrl={photoUrl} /></div>
           ) : (
-            <div className={`dkl-avatar${clapPulse ? " is-clap" : ""}`} key={`clap-${clapPulse}`}>
+            <div className="dkl-avatar">
               <i className="dkl-halo" aria-hidden="true" />
               <button type="button" className={`dkl-robot${mood ? " is-poked" : ""}`} onClick={clickRobot} aria-label={`${face?.nome || "JARVIS"}: clique para interagir`}>
                 <RoboAvatar avatar={expr ? { ...(face?.avatar || {}), expressao: expr } : face?.avatar} tema={face?.tema}
@@ -160,15 +161,9 @@ export default function DeskLock({ api, phase, name, message, photoUrl, scan, pi
         {updateNote && <p className="dkl-update-note" role="status">{updateNote}</p>}
       </footer>
 
-      {(mic || clapNode) && (
+      {mic && (
         <div className="dkl-side">
-          {mic && (
-            <button type="button" className={`lo-mic ${mic.muted ? "" : "on"}`} onClick={(e) => { e.stopPropagation(); mic.onToggle(); }} aria-pressed={!mic.muted}
-              title={mic.muted ? "Ligar o microfone (palmas e escuta)" : "Silenciar o microfone"}>
-              <i /> {mic.muted ? "MIC SILENCIADO" : "MIC LIGADO"} <kbd>P</kbd>
-            </button>
-          )}
-          {clapNode}
+          <MicTalk mic={mic} className="lo-mic" />
         </div>
       )}
 

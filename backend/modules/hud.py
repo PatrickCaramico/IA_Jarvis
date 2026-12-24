@@ -275,6 +275,9 @@ def montar() -> dict[str, Any]:
 async def para_tela() -> dict[str, Any]:
     dados = await asyncio.to_thread(montar)
     pedir_dados(set(dados.pop("fontes", [])))
+    from modules import microfone
+
+    dados["microfone"] = microfone.situacao()  # V9.6.3: o indicador fica sempre à vista, em qualquer contexto
     return dados
 
 

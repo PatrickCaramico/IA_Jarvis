@@ -18,10 +18,8 @@ import AlarmOverlay from "./components/AlarmOverlay.jsx";
 import ProfileWelcome from "./components/ProfileWelcome.jsx";
 import WaterWidget from "./components/WaterWidget.jsx";
 import useSpeechRecognition from "./hooks/useSpeechRecognition.js";
-import useClapDetector from "./hooks/useClapDetector.js";
-import useSentinelListener from "./hooks/useSentinelListener.js";
 import { setPrefs as setPrefsStore } from "./utils/prefsStore.js";
-import { effectiveWakeWords, stripWake } from "./utils/wakeWords.js";
+import { effectiveWakeWords, matchUnlock, stripWake } from "./utils/wakeWords.js";
 import { buildDailySummary, shouldSpeakSummary } from "./utils/lockSummary.js";
 import { statusSentence } from "./utils/waterMath.js";
 import { subscribeNow } from "./hooks/useNow.js";
@@ -31,7 +29,7 @@ import { API_URL, BACKEND_ON_THIS_PC, api, clientId, getJarvisToken, hasMemoryTo
 import { REFAZER_EVENTO, shouldShowWelcome } from "./utils/primeiroUso.js";
 import { enqueueHere, stopSpeech } from "./utils/speakHere.js";
 import { applyAccessibility, applyBackground, applyFanMode, applyTheme } from "./utils/theme.js";
-import { IS_DESKTOP_APP, IS_JARVIS_APP } from "./utils/device.js";
+import { IS_JARVIS_APP } from "./utils/device.js";
 import { canDrag } from "./utils/touchDrag.js";
 import { CLOUD_AVAILABLE, cloudRequested, isPhone, setCloudToken } from "./utils/cloudApi.js";
 import { installCloudShim } from "./utils/cloudShim.js";
@@ -86,6 +84,7 @@ import ReactorStudio from "./components/ReactorStudio.jsx";
 import { applyScanStage } from "./utils/faceScanStage.js";
 import { recheckCloseMs } from "./utils/webcamMe.js"; // V9.6.2
 import { wakeListeningUntil } from "./utils/micMode.js"; // V9.6.2: "Jarvis" ouvido pelo ouvido do PC
+import MicStatus from "./components/MicStatus.jsx"; // V9.6.3
 import { canReloadCentral, watchNewBuild } from "./utils/newBuild.js"; // V9.6.2: central pega a versão nova sozinha
 import { nextCheckIn, opensInDesk, shouldLeaveDesk } from "./utils/deskToCentral.js"; // V9.6.2: Desk da abertura vira central
 
@@ -130,7 +129,7 @@ const BioScanModal = lazyComponent(() => import("./components/BioScanModal.jsx")
 const DeepSearchModal = lazyComponent(() => import("./components/DeepSearchModal.jsx"));
 const SearchModePromptModal = lazyComponent(() => import("./components/SearchModePromptModal.jsx"));
 
-const STATE_LABEL = { idle: "Em espera", processing: "Processando", speaking: "Falando", listening: "Ouvindo" }; // V9.6.2: "Jarvis" ouvido pelo ouvido do PC
+const STATE_LABEL = { idle: "Pronto", processing: "Processando", speaking: "Falando", listening: "Ouvindo" }; // V9.6.2: "Jarvis" ouvido pelo ouvido do PC
 // V8.13.1: aviso "Bloqueando em N s" antes do bloqueio por ausência (antes 30 s; mexer o mouse ainda cancela)
 const RELOCK_WARNING_S = 10;
 
@@ -273,7 +272,6 @@ export default function App() {
   const [hasPhoto, setHasPhoto] = useState(false);
   const [faceScan, setFaceScan] = useState({ status: "idle" }); // idle | scanning | verified | failed
   const [recheckOpen, setRecheckOpen] = useState(false);
-  const [clapPulse, setClapPulse] = useState(0);
   const [hasPin, setHasPin] = useState(false);
   const [pinState, setPinState] = useState({ busy: false, message: "", lockedUntil: null });
   const [failCount, setFailCount] = useState(0);
@@ -293,22 +291,8 @@ export default function App() {
   }, [userText, response, error, chatPoke]);
   const closeBrowserChoice = useCallback(() => setBrowserChoice(null), []);
   const [sentinelUnlock, setSentinelUnlock] = useState(false);
-  // V4.2.2: na tela de bloqueio o microfone (escuta do Sentinela e palmas) começa SILENCIADO;
-  // liga com clique no botão do microfone ou com a tecla P.
-  const [sentinelMuted, setSentinelMuted] = useState(true);
-  // V6.5.20: ligar/desligar o microfone do bloqueio e lembrar a escolha no PC
-  const toggleLockMicRef = useRef(() => {});
-  toggleLockMicRef.current = () => {
-    setSentinelMuted((muted) => {
-      const on = muted; // estava silenciado -> liga
-      // V8.11: com "microfone só no botão" o toque vale para um pedido: não fica lembrado como "sempre ligado"
-      if (appPrefsRef.current?.mic_push_to_talk === false) {
-        api("/api/lock/mic", { method: "POST", body: JSON.stringify({ on }) }).catch(() => {});
-      }
-      return !muted;
-    });
-  };
-  const [sentinelCooldown, setSentinelCooldown] = useState(false);
+  // V9.6.3: o que o microfone do PC está fazendo de verdade (GET /api/voice/mic e o aviso "microfone")
+  const [mic, setMic] = useState(null);
   const [pendingRequest, setPendingRequest] = useState(null);
   const [pendingToRun, setPendingToRun] = useState(null);
   // V4.5: "repetir o briefing ou pular?" na segunda entrada do dia ({ command } | null)
@@ -588,6 +572,7 @@ export default function App() {
       }
       window.dispatchEvent(new CustomEvent("jarvis-desk-go", { detail: "conversa" }));
       setTimeout(() => document.querySelector(".dk-input input")?.focus(), 150);
+      toggleMicRef.current(); // V9.6.3: a tecla global já abre o microfone, com a espera ligada ou não
     };
     window.addEventListener("jarvis-desktop-talk", talk);
     return () => window.removeEventListener("jarvis-desktop-talk", talk);
@@ -655,12 +640,6 @@ export default function App() {
   const lockPhaseRef = useRef(lockPhase);
   lockPhaseRef.current = lockPhase;
   const appPrefsRef = useRef(appPrefs);
-  // V8.11: MICROFONE SÓ NO BOTÃO (padrão). Microfone aberto o tempo todo faz o Windows tratar o PC como "em chamada":
-  // fone Bluetooth vira modo chamada (música abafada/distorcida) e os outros sons abaixam. Com isto ligado, nada fica
-  // ouvindo sozinho: só o 🎙 (que fecha ao terminar a frase) e, no bloqueio, o botão do microfone para UM pedido.
-  const pushToTalk = appPrefs.mic_push_to_talk !== false;
-  const pushToTalkRef = useRef(pushToTalk);
-  pushToTalkRef.current = pushToTalk;
   appPrefsRef.current = appPrefs;
   const responseCardsRef = useRef(responseCards);
   responseCardsRef.current = responseCards;
@@ -669,7 +648,6 @@ export default function App() {
   const wakeHandledRef = useRef(false);
   const micLangRef = useRef(""); // V9.6.3: "en-US" enquanto o desafio de inglês espera a resposta
   const englishTimerRef = useRef(null);
-  const lastVoiceRef = useRef(false); // o último pedido veio por voz? (conversa contínua)
   // Verificação rápida ao abrir: rosto reconhecido entra sozinho na central (sem clicar em ENTRAR)
   const quickEnterRef = useRef(false);
   const [autoArmed, setAutoArmed] = useState(false); // V9.6.3: a página abriu com o PC parado; espera alguém mexer
@@ -876,13 +854,17 @@ export default function App() {
       case "wake_word": // V9.6.2: antes ninguém tratava; o Modo Desk ficava parado como se não tivesse ouvido
         setWakeUntil(wakeListeningUntil(msg) || 0);
         break;
+      case "microfone": // V9.6.3: espera, ouvindo, desligado ou com erro, como o ouvido do PC contou
+        setMic((m) => ({ ...m, ...msg }));
+        if (msg.estado !== "ouvindo") setWakeUntil(0);
+        break;
       case "state":
-        setJarvisState(msg.state);
+        setJarvisState(msg.state === "listening" ? "idle" : msg.state); // V9.6.3: "ouvindo" vem do microfone, não daqui
         setMarketStage((s) => reduceMarket(s, msg)); // V9.6.2: no modo "auto" o palco fecha quando a fala acaba
         if (msg.state === "idle") setStream(EMPTY_STREAM);
         if (msg.state !== "processing") setDoing(""); // V9.1.2
         // V8.10.0: falando a resposta não é "ocupado": um pedido novo corta a fala e é atendido (antes era ignorado)
-        busyRef.current = msg.state !== "idle" && msg.state !== "speaking";
+        busyRef.current = msg.state !== "idle" && msg.state !== "speaking" && msg.state !== "listening";
         // Cancelado no meio do briefing: os cards já falados ficam na fileira
         if (msg.state === "idle") {
           setBriefing((b) => (b && b.phase === "running"
@@ -955,7 +937,6 @@ export default function App() {
       case "ingles": // V9.6.3: o microfone ouve em inglês só a resposta do desafio, e volta sozinho ao português
         clearTimeout(englishTimerRef.current);
         micLangRef.current = msg.aberto ? "en-US" : "";
-        if (msg.aberto && msg.ouvido && screenRef.current === "main" && !document.hidden) lastVoiceRef.current = true;
         if (msg.aberto) englishTimerRef.current = setTimeout(() => { micLangRef.current = ""; }, (msg.segundos || 180) * 1000);
         break;
       case "reminder_due": // V9.5.6: lembrete venceu: aviso que fica na tela até OK/ADIAR, com sinal
@@ -1124,8 +1105,6 @@ export default function App() {
         if (Array.isArray(msg.cards)) setResponseCards(msg.cards); // V9.6.3: a sugestão de rotina traz a prévia
         break;
       case "prefs_updated":
-        // V8.11: "microfone só no botão" mudou por voz: a central troca na hora
-        if (typeof msg.mic_push_to_talk === "boolean") setAppPrefs((p) => ({ ...p, mic_push_to_talk: msg.mic_push_to_talk }));
         // V9.6.2: "só me ouça quando eu chamar Jarvis" / "Jarvis, para de ouvir"
         if (typeof msg.mic_mode === "string") setAppPrefs((p) => ({ ...p, mic_mode: msg.mic_mode }));
         // V9.4: "deixa o clima sempre na tela de bloqueio" / "coloca meu avatar": o bloqueio muda na hora, com animação
@@ -1181,10 +1160,10 @@ export default function App() {
   useEffect(() => () => clearTimeout(autoArmTimerRef.current), []);
 
   // ---- Verificação facial ----
-  // mode "login": tela de bloqueio. mode "recheck": reverificação por palma com a central aberta (seção 16).
-  // trigger: "button" | "clap" | "wake" (só para o registro de tentativas).
+  // mode "login": tela de bloqueio. mode "recheck": reverificação com a central aberta (seção 16).
+  // trigger: "button" | "auto" | "wake" | "key" (só para o registro de tentativas).
   const verify = useCallback(async ({ mode = "login", trigger = "button", key = "" } = {}) => {
-    // V9.4: com a tecla de acesso ligada, palmas, voz, clique e a verificação rápida ao abrir não ligam a câmera
+    // V9.4: com a tecla de acesso ligada, voz, clique e a verificação rápida ao abrir não ligam a câmera
     if (mode === "login" && lockKeyRef.current && trigger !== "key") {
       setScreen("lock");
       setLockPhase((ph) => (ph === "scanning" || ph === "verified" ? ph : "ready"));
@@ -1201,7 +1180,7 @@ export default function App() {
         const data = await api("/api/auth/verify", { method: "POST", body });
         setFaceScan((prev) => ({ ...prev, status: data.verified ? "verified" : "failed", phase: data.verified ? "verified" : "failed" }));
       } catch (err) {
-        if (err.status === 409) { // ocupado: palmas são ignoradas sem erro na tela
+        if (err.status === 409) { // ocupado: ignora sem erro na tela
           setRecheckOpen(false);
           setFaceScan({ status: "idle" });
           return;
@@ -1276,17 +1255,9 @@ export default function App() {
     .catch(() => {}), []);
 
   // ---- Ao abrir/atualizar a página (F5): carrega o perfil e verifica ----
-  // ?wake=clap (Ouvinte de Palmas, seção 15): vai para a tela de bloqueio e inicia o escaneamento UMA vez.
   const boot = useCallback(async () => {
     setBootError("");
-    const params = new URLSearchParams(window.location.search);
-    const wake = params.get("wake") === "clap";
     const afterUpdate = consumeUpdateReload(); // V9.4.5: consome a marca logo no começo (vale uma abertura só)
-    if (wake) {
-      params.delete("wake");
-      const clean = params.toString() ? `?${params.toString()}` : "";
-      window.history.replaceState({}, "", `${window.location.pathname}${clean}${window.location.hash}`);
-    }
     try {
       const profile = await api("/api/profile", { timeout: 10_000 });
       // V8.12.3: guarda se este PC está no "sempre ligado" (a tela de reconectar mostra quando ele cair)
@@ -1299,7 +1270,7 @@ export default function App() {
       if (profile.access) setAccessInfo(profile.access);
       // V5.2: já entrou aqui há pouco e o JARVIS do PC continua liberado (F5, nova aba, site):
       // reabre direto na central, sem bloqueio nem verificação de novo. O backend é quem decide.
-      if (profile.has_photo && !wake && canResumeSession(profile.access)) {
+      if (profile.has_photo && canResumeSession(profile.access)) {
         wakeHandledRef.current = true;
         loadPinStatus();
         enterMainRef.current(undefined, { resume: true });
@@ -1318,12 +1289,12 @@ export default function App() {
         // Verificação rápida: ao abrir (pelo site ou no PC), já lê o rosto uma vez.
         // É você: entra direto na sua central. Não é: a tela oferece criar um perfil novo.
         // No app do celular a câmera seria a do PC, então lá continua pelo PIN.
-        // V9.4.5: recarregou por atualização: o bloqueio fica pronto, sem ligar a câmera sozinho (palmas ainda escaneiam)
-        if (afterUpdate && !wake) wakeHandledRef.current = true;
+        // V9.4.5: recarregou por atualização: o bloqueio fica pronto, sem ligar a câmera sozinho
+        if (afterUpdate) wakeHandledRef.current = true;
         if (!wakeHandledRef.current && !REMOTE_SCREEN) {
           wakeHandledRef.current = true;
           quickEnterRef.current = true;
-          verify({ trigger: wake ? "wake" : "auto" }); // V9.6.3: "auto" só liga a câmera com alguém mexendo no PC
+          verify({ trigger: "auto" }); // V9.6.3: "auto" só liga a câmera com alguém mexendo no PC
         }
       }
       else setScreen("enroll");
@@ -1845,7 +1816,7 @@ export default function App() {
     else if (lockPhase === "failed") verify();
   }, [lockPhase, verify, autoEntering, hasPin, loadPinStatus, enterMain, microphoneId]);
 
-  // Entrar sozinho (clap_auto_enter) ou com pedido pendente do Sentinela: ~1,5 s após o acesso autorizado
+  // Entrar sozinho (clap_auto_enter: o nome ficou do tempo das palmas) ou com pedido pendente do Sentinela: ~1,5 s após o acesso autorizado
   useEffect(() => {
     if (screen !== "lock" || lockPhase !== "verified") return undefined;
     const pending = pendingRequestRef.current;
@@ -1962,11 +1933,11 @@ export default function App() {
     setScreen("lock");
   }, []);
 
-  const guestSend = useCallback(async (text) => {
+  const guestSend = useCallback(async (text, voz) => {
     if (!text?.trim()) return;
     setGuestReply("...");
     try {
-      const data = await api("/api/chat", { method: "POST", body: JSON.stringify({ message: text }) });
+      const data = await api("/api/chat", { method: "POST", body: JSON.stringify({ message: text, voz }) });
       setGuestReply(data.response || "");
     } catch (err) {
       setGuestReply(err.message);
@@ -1997,9 +1968,10 @@ export default function App() {
   }, []);
 
   // ---- Enviar mensagem (digitada ou falada) ----
-  const send = useCallback(async (text, endpoint = "/api/chat") => {
+  // V9.6.3: `voz` = como o microfone ouviu; um "sim" mal ouvido não confirma nada (core/confirm.py)
+  const send = useCallback(async (text, endpoint = "/api/chat", voz) => {
     if (busyRef.current) { // V9.0: pensando em outro pedido: espera a vez na fila (antes era ignorado)
-      pendingRef.current = enqueue(pendingRef.current, { text, endpoint });
+      pendingRef.current = enqueue(pendingRef.current, { text, endpoint, voz });
       setQueued(pendingRef.current.map((p) => p.text));
       return;
     }
@@ -2449,7 +2421,7 @@ export default function App() {
     const mySeq = ++sendSeqRef.current;
 
     try {
-      const data = await api(endpoint, { method: "POST", body: JSON.stringify({ message: text }) });
+      const data = await api(endpoint, { method: "POST", body: JSON.stringify({ message: text, voz }) });
       if (data.status === "canceled") {
         // você cancelou: descarta a resposta. V8.11.1: e solta a tela; antes ela podia ficar em "PROCESSANDO"
         // para sempre quando o "processando" do PC chegava depois do cancelar (sem nenhum "em espera" depois).
@@ -2588,10 +2560,12 @@ export default function App() {
   }, []);
 
   // ---- Microfone (barra de espaço liga/desliga) ----
-  const { listening, interim, start, stop, cancel: cancelMic, supported } = useSpeechRecognition({
-    onFinal: (text) => {
-      lastVoiceRef.current = true; // pedido de voz: a conversa contínua vale para a resposta dele
-      return screenRef.current === "guest" ? guestSend(text) : send(text);
+  const lockVoiceRef = useRef(null); // o que fazer com o pedido falado no bloqueio
+  const { listening, opening, interim, start, stop, cancel: cancelMic, supported } = useSpeechRecognition({
+    noPc: BACKEND_ON_THIS_PC && !IS_JARVIS_APP,
+    onFinal: (text, voz) => {
+      if (screenRef.current === "lock") return lockVoiceRef.current?.(text, voz);
+      return screenRef.current === "guest" ? guestSend(text, voz) : send(text, undefined, voz);
     },
     onError: setError,
     deviceId: microphoneId,
@@ -2663,10 +2637,14 @@ export default function App() {
       stop();
       return;
     }
+    if (opening) { // ainda abrindo: o segundo toque desiste
+      cancelMic();
+      return;
+    }
     if (busyRef.current) return;
     setError("");
     start();
-  }, [supported, listening, start, stop]);
+  }, [supported, listening, opening, start, stop, cancelMic]);
 
   // ---- Cancelar: corta a voz, descarta a resposta e para de ouvir ----
   const handleCancel = useCallback(async () => {
@@ -2737,7 +2715,7 @@ export default function App() {
       logs: () => setShowLogReport(true),
       security: () => setSecurity({ initial: null, at: Date.now() }),
       qr: () => setShowNetworkQr(true),
-      microphone: () => setShowMicrophoneSelect(true),
+      microphone: () => (BACKEND_ON_THIS_PC && !IS_JARVIS_APP ? setShowSettings("microfone") : setShowMicrophoneSelect(true)), // V9.6.3: neste PC, a aba Microfone
       monitors: () => setShowMonitorPanel(true),
       zen: () => setZenMode((z) => !z),
       mic: () => toggleMic(),
@@ -2863,12 +2841,12 @@ export default function App() {
         if (screen === "main") handleCancel();
         return;
       }
-      // V4.2.2: P liga/desliga o microfone da tela de bloqueio (escuta e palmas)
+      // V9.6.3: P abre o microfone para UM pedido no bloqueio (antes deixava uma escuta contínua ligada)
       if (screen === "lock" && e.code === "KeyP" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
         const typing = ["INPUT", "TEXTAREA"].includes(e.target?.tagName);
         if (!typing) {
           e.preventDefault();
-          toggleLockMicRef.current();
+          toggleMic();
         }
         return;
       }
@@ -2972,83 +2950,26 @@ export default function App() {
     };
   }, []);
 
-  // V4.2.2: ao voltar para a tela de bloqueio, o microfone recomeçava sempre silenciado.
-  // V6.5.20: agora lembra a última escolha (P ou clique): ligado fica ligado nos próximos bloqueios.
+  // V9.6.3: estado do microfone ao abrir e ao reconectar (depois disso, o aviso "microfone" mantém em dia)
   useEffect(() => {
-    // V8.11: com "microfone só no botão", o bloqueio sempre começa com o microfone desligado
-    if (screen === "lock") setSentinelMuted(appPrefsRef.current?.mic_push_to_talk !== false || !appPrefsRef.current?.lock_mic_on);
-  }, [screen]);
-  useEffect(() => {
-    if (screenRef.current === "lock" && appPrefs.lock_mic_on !== undefined) {
-      setSentinelMuted(appPrefs.mic_push_to_talk !== false || !appPrefs.lock_mic_on);
-    }
-  }, [appPrefs.lock_mic_on, appPrefs.mic_push_to_talk]);
-  // V8.11: só no botão: o microfone do bloqueio ligado por um toque desliga sozinho em 20 s sem pedido
-  useEffect(() => {
-    if (!pushToTalk || screen !== "lock" || sentinelMuted) return undefined;
-    const t = setTimeout(() => setSentinelMuted(true), 20_000);
-    return () => clearTimeout(t);
-  }, [pushToTalk, screen, sentinelMuted]);
-
-  // ================= Seção 14/16: palmas =================
-  // V6.5.21: falar perto do microfone ("Jarvis, ...") era confundido com duas palmas e entrava na central
-  // no meio do pedido. Agora a palma espera um instante: se apareceu fala junto, é fala, não palma.
-  const lastSpeechAtRef = useRef(0);
-  const handleDoubleClap = useCallback(() => {
-    const at = Date.now();
-    setTimeout(() => {
-      if (lastSpeechAtRef.current > at - 1500) return; // houve fala: ignora a "palma"
-      handleRealClap();
-    }, 900);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const handleRealClapRef = useRef(() => {});
-  const handleRealClap = () => handleRealClapRef.current();
-  handleRealClapRef.current = () => {
-    if (!appPrefsRef.current.silent_mode) soundManager.playChime();
-    setClapPulse((n) => n + 1);
-    if (screenRef.current === "lock") {
-      if (lockPhaseRef.current === "ready" || lockPhaseRef.current === "failed") verify({ trigger: "clap" });
-    } else if (screenRef.current === "main") {
-      if (busyRef.current) return; // ocupado: ignora sem erro
-      verify({ mode: "recheck", trigger: "clap" });
-    }
-  };
-
-  // V8.7.1: no app do Windows, nada de escuta pelo navegador (palmas e "Jarvis, …"): o ouvido do PC já atende e o 🎙
-  // usa a Groq. Antes, a janela escondida do app abria e fechava o microfone sem parar; a cada vez o Windows
-  // abaixava os outros sons ("comunicação") e depois devolvia: o som ficava aumentando e diminuindo.
-  const BROWSER_EARS = !IS_JARVIS_APP && !IS_DESKTOP_APP;
-  const clapOn = Boolean(appPrefs.clap_wake_enabled) && !IS_DESKTOP_APP && !pushToTalk;
-  const lockClap = clapOn && screen === "lock" && (lockPhase === "ready" || lockPhase === "failed") && !showMicrophoneSelect
-    && !sentinelMuted; // V4.2.2: palmas também esperam o microfone ser ligado (P)
-  const mainClap = clapOn && appPrefs.clap_scope !== "lock" && screen === "main"
-    && !showSettings && !showBioScan && !deviceTest; // BioScan/Teste usam a câmera pelo navegador
-  const clapPaused = jarvisState !== "idle" || listening || faceScan.status === "scanning" || recheckOpen;
-  const clap = useClapDetector({
-    enabled: lockClap || mainClap,
-    paused: clapPaused,
-    deviceId: microphoneId,
-    sensitivity: appPrefs.clap_sensitivity ?? 5,
-    onDoubleClap: handleDoubleClap,
-  });
+    if (!connected) return undefined;
+    let vivo = true;
+    api("/api/voice/mic", { timeout: 8000 }).then((m) => vivo && setMic(m)).catch(() => vivo && setMic(null));
+    return () => { vivo = false; };
+  }, [connected]);
 
   // ================= Modo Sentinela =================
   const wakeWords = useMemo(
     () => effectiveWakeWords(appPrefs.sentinel_wake_words, aiName),
     [appPrefs.sentinel_wake_words, aiName],
   );
-  // V6.6.1: os pedidos de voz no bloqueio ("Jarvis, como está o clima?") valem sempre que o microfone do
-  // bloqueio está ligado; antes só com o Modo Sentinela ativado nas configurações (vinha desligado).
-  const sentinelOn = screen === "lock";
   const unlockTimerRef = useRef(null);
 
-  const askSentinel = useCallback(async (text) => {
+  const askSentinel = useCallback(async (text, voz) => {
     if (!text) return;
-    if (pushToTalkRef.current) setSentinelMuted(true); // V8.11: um pedido por toque no microfone do bloqueio
     setSentinelReply(text);
     try {
-      const data = await api("/api/chat", { method: "POST", body: JSON.stringify({ message: text }) });
+      const data = await api("/api/chat", { method: "POST", body: JSON.stringify({ message: text, voz }) });
       setSentinelReply(data.response || "");
       if (data.action === "unlock_only") {
         // Pedido só de liberar (digitado ou sem o reconhecimento local): escaneia sem pedido pendente
@@ -3088,63 +3009,10 @@ export default function App() {
     verify({ trigger: "wake" });
   }, [verify]);
 
-  // Como a Alexa: com a central aberta, "Jarvis, ..." funciona sem tocar no microfone.
-  // Pausa enquanto o JARVIS pensa ou fala (não escuta a própria voz) e enquanto o microfone manual está ligado.
-  const central = useSentinelListener({
-    enabled: BROWSER_EARS && screen === "main" && appPrefs.hands_free_enabled !== false && !pushToTalk,
-    paused: jarvisState !== "idle" || listening,
-    wakeWords,
-    onWake: () => soundManager.playListening(),
-    onCommand: (_rest, original) => {
-      const text = stripWake(original, wakeWords);
-      if (!text) return;
-      lastVoiceRef.current = true;
-      send(text);
-    },
-  });
-
-  const startMicRef = useRef(null);
-  startMicRef.current = start;
-
-  // Conversa contínua: terminou de responder um pedido de voz -> fica 8 s ouvindo a próxima pergunta
-  const prevStateRef = useRef(jarvisState);
-  useEffect(() => {
-    const was = prevStateRef.current;
-    prevStateRef.current = jarvisState;
-    if (jarvisState !== "idle" || was === "idle") return;
-    if (micLangRef.current && screen === "main" && !IS_JARVIS_APP && !pushToTalkRef.current && appPrefs.hands_free_enabled !== false
-      && !document.hidden && lastVoiceRef.current) {
-      lastVoiceRef.current = false;
-      startMicRef.current?.(); // o ouvido contínuo é em português: a resposta do desafio usa o microfone em inglês
-      return;
-    }
-    if (!lastVoiceRef.current) return;
-    lastVoiceRef.current = false;
-    if (screen === "main" && appPrefs.follow_up_enabled !== false && appPrefs.hands_free_enabled !== false && !IS_JARVIS_APP
-      && !pushToTalkRef.current) {
-      central.keepAwake();
-      soundManager.playListening();
-    }
-  }, [jarvisState, screen, appPrefs.follow_up_enabled, appPrefs.hands_free_enabled, central]);
-
-  const sentinel = useSentinelListener({
-    enabled: BROWSER_EARS && sentinelOn && (lockPhase === "ready" || lockPhase === "failed") && !sentinelMuted && !sentinelCooldown,
-    paused: jarvisState !== "idle" || faceScan.status === "scanning",
-    wakeWords,
-    onCommand: askSentinel,
-    onWake: askSentinel,
-    onUnlock: unlockByVoice,
-  });
-
-  // V6.5.21: qualquer fala ouvida (bloqueio ou central) marca a hora, para as palmas não confundirem
-  useEffect(() => {
-    if (sentinel.interim || central.interim) lastSpeechAtRef.current = Date.now();
-  }, [sentinel.interim, central.interim]);
-  useEffect(() => {
-    const heard = () => { lastSpeechAtRef.current = Date.now(); };
-    window.addEventListener("jarvis-heard", heard);
-    return () => window.removeEventListener("jarvis-heard", heard);
-  }, []);
+  lockVoiceRef.current = (dito, voz) => {
+    if (lockPhaseRef.current !== "ready" && lockPhaseRef.current !== "failed") return undefined;
+    return matchUnlock(dito, wakeWords) ? unlockByVoice() : askSentinel(stripWake(dito, wakeWords), voz);
+  };
 
   // Rosto não reconhecido no Sentinela: nega, descarta o pedido e volta a dormir
   useEffect(() => {
@@ -3156,15 +3024,6 @@ export default function App() {
     }, 4000);
     return () => clearTimeout(t);
   }, [screen, lockPhase, appPrefs.sentinel_enabled]);
-
-  // Alerta de rosto desconhecido (Sentinela): 3 falhas seguidas pausam a escuta por 3 minutos
-  useEffect(() => {
-    if (!appPrefs.sentinel_enabled || failCount < 3 || failCount % 3 !== 0) return undefined;
-    setSentinelCooldown(true);
-    setSentinelReply("Escuta pausada por 3 minutos após 3 tentativas não reconhecidas.");
-    const t = setTimeout(() => setSentinelCooldown(false), 3 * 60_000);
-    return () => clearTimeout(t);
-  }, [failCount, appPrefs.sentinel_enabled]);
 
   // Legenda da Sentinela some sozinha
   useEffect(() => {
@@ -3309,6 +3168,8 @@ export default function App() {
   const [shareItem, setShareItem] = useState(null); // { text, subject } vindo do "Compartilhar -> JARVIS"
   const [bioOffer, setBioOffer] = useState(false);
   const queuedAppCmd = useRef(null); // { listen } | { say } esperando entrar na central
+  // "Jarvis" ouvido (ou outra tela falando): só com o microfone aberto de verdade
+  const heardAwake = !listening && jarvisState === "idle" && connected && (mic?.estado === "ouvindo" || (wakeUntil > 0 && mic?.estado !== "desligado"));
   const sendRef = useRef(send);
   sendRef.current = send;
   // V9.0: voltou a "em espera": manda o próximo da fila
@@ -3318,7 +3179,7 @@ export default function App() {
       if (!canDrain(jarvisState, busyRef.current, pendingRef.current)) return;
       const next = pendingRef.current.shift();
       setQueued(pendingRef.current.map((p) => p.text));
-      sendRef.current(next.text, next.endpoint);
+      sendRef.current(next.text, next.endpoint, next.voz);
     }, 250);
     return () => clearTimeout(t);
   }, [jarvisState, queued]);
@@ -3613,8 +3474,8 @@ export default function App() {
             setScreen("enroll");
           }}
           liveScan={faceScan.mode === "recheck" ? null : faceScan}
-          mic={!IS_JARVIS_APP ? { muted: sentinelMuted, onToggle: () => toggleLockMicRef.current() } : null}
-          clap={clapOn ? { enabled: true, status: clap.status, level: clap.level, needsGesture: clap.needsGesture, pulse: clapPulse, autoEntering } : { enabled: false, autoEntering }}
+          mic={!IS_JARVIS_APP ? { listening, opening, onToggle: toggleMic, status: <MicStatus mic={mic} connected={connected} listening={listening} remoto={REMOTE_SCREEN} /> } : null}
+          autoEntering={autoEntering}
           cards={{ list: appPrefs.lock_cards || [], api, fanModeEnabled, fanRefresh }}
           avatarUrl={appPrefs.lock_avatar_enabled ? `${API_URL}/api/lock/avatar?v=${photoVersion}${photoToken}` : null}
           freshCards={freshLockCards}
@@ -3695,13 +3556,9 @@ export default function App() {
             enabled: true,
             state: sentinelUnlock || (pendingRequest && lockPhase !== "verified") ? "unlock"
               : jarvisState === "speaking" ? "speaking"
-                : sentinel.interim ? "listening"
-                  : sentinel.phase === "awake" ? "awake" : "sleeping",
+                : listening || heardAwake ? "listening" : "sleeping",
             caption: sentinelReply,
-            interim: sentinel.interim,
-            micStatus: sentinelMuted ? "off" : sentinel.status,
-            muted: sentinelMuted,
-            onToggleMute: () => toggleLockMicRef.current(),
+            interim: listening ? interim : "",
             showClock: appPrefs.sentinel_show_clock !== false,
             nightDim: appPrefs.sentinel_night_dim !== false,
             wakeLabel: (aiName || "Jarvis").replace(/\./g, "").replace(/^\w/, (c) => c.toUpperCase()).replace(/\B\w+/, (w) => w.toLowerCase()),
@@ -3752,7 +3609,6 @@ export default function App() {
   }
 
   const busy = jarvisState !== "idle";
-  const heardAwake = central.phase === "awake" && jarvisState === "idle"; // "Jarvis" ouvido: esperando o pedido
   const openGodsEye = () => {
     setGodsEyeOpen(true);
     soundManager.playSuccess();
@@ -3865,8 +3721,11 @@ export default function App() {
           aiName={aiName === "J.A.R.V.I.S." ? "JARVIS" : aiName}
           userName={name}
           jarvisState={jarvisState}
-          listening={listening || (wakeUntil > 0 && (jarvisState === "idle" || jarvisState === "listening"))}
-          interim={listening ? interim : wakeUntil > 0 ? "Pode falar, senhor…" : interim}
+          mic={mic}
+          connected={connected}
+          opening={opening}
+          listening={listening || heardAwake}
+          interim={heardAwake ? "Pode falar, senhor…" : interim}
           userText={userText}
           response={response}
           responseCards={responseCards}
@@ -4215,7 +4074,8 @@ export default function App() {
           api={api}
           onClose={() => setShowSettings(false)}
           onPrefsChange={handlePrefsChange}
-          onOpenMicrophone={() => setShowMicrophoneSelect(true)}
+          initialTab={typeof showSettings === "string" ? showSettings : undefined}
+          onOpenMicrophone={BACKEND_ON_THIS_PC && !IS_JARVIS_APP ? null : () => setShowMicrophoneSelect(true)}
         />
       )}
 
@@ -4265,6 +4125,9 @@ export default function App() {
         modoFa={appPrefs.modo_fa}
         gamerOn={Boolean(appPrefs.modo_gamer?.ativo)}
         heardAwake={heardAwake}
+        mic={mic}
+        micOpening={opening}
+        remoto={REMOTE_SCREEN}
         silent={Boolean(appPrefs.silent_mode)}
         onModoFaPatch={(patch) => {
           // V9.6.2: checklist e ✕ do relógio da missão. Muda na hora e salva; se falhar, volta.

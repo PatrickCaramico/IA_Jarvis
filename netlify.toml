@@ -60,7 +60,7 @@
     # V7.2: SAMEORIGIN (antes DENY) para o 📘 Branding Book abrir dentro da central; outros sites continuam sem poder
     X-Frame-Options = "SAMEORIGIN"
     Referrer-Policy = "strict-origin-when-cross-origin"
-    # Microfone (voz, palmas, Sentinela); V7.2: câmera do celular ("abre a câmera e analisa", também fora de casa)
+    # Microfone (voz); V7.2: câmera do celular ("abre a câmera e analisa", também fora de casa)
     # e localização ("ONDE ESTOU" no mapa de trânsito do Olho de Deus, inclusive dentro do mapa do Waze)
     Permissions-Policy = "camera=(self), microphone=(self), geolocation=(self \"https://embed.waze.com\")"
 

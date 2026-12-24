@@ -14,17 +14,13 @@ Levantamento feito no código em 12/11/2026. O JARVIS tem duas partes:
 | Lembrete de água, gatilhos, Modo Torcedor (gols, início de jogo) | `core/watchers.py` | Falam pela caixa do PC. |
 | Avisos no celular (lembretes, água, alarmes, jogo) | `/api/mobile/notifications` + app | O app consulta o PC mesmo com a central fechada. |
 | App do celular inteiro | app Android | O celular **é** a tela: conversa, voz no celular, lista de compras, briefing. |
-| Ligar o JARVIS com 2 palmas | `scripts/clap_launcher.py` (Instalar-Palmas-no-Windows.bat) | Ouve o microfone pelo Windows e abre a central. |
 | Voz (falar) | `modules/tts.py` | A voz sai do backend, não do navegador. |
-| **"Jarvis, …" pelo microfone do PC (V6.3)** | `scripts/voice_listener.py` | Ouvido offline com Vosk: acorda com "Jarvis", manda o pedido ao chat e responde pela caixa. Fica quieto com a central aberta numa aba do PC. |
+| **"Jarvis, …" e o 🎙 no PC (V9.6.3)** | `scripts/voice_listener.py` | Ouvido offline com Vosk, com ou sem a central aberta. Espera só o nome (se o senhor ligar) ou abre pelo botão; o áudio nunca sai do PC. |
 
 ## Depende da aba aberta no PC
 
 | Recurso | Por quê |
 | --- | --- |
-| **"Jarvis, …" (palavra de ativação) e a conversa por voz no PC** | Usa o reconhecimento de voz do **Chrome** (Web Speech API, `useSpeechRecognition.js` / `useSentinelListener.js`). Só funciona com a aba aberta, e o áudio passa pelo serviço do Google. |
-| Modo Sentinela (escuta na tela de bloqueio) | Mesmo motivo: reconhecimento do Chrome. |
-| Palmas dentro da página | `useClapDetector.js` usa o microfone da aba (as palmas do Windows, acima, não dependem). |
 | Briefing ao entrar, saudação, telas e cartões | São disparados ao entrar na central (a entrada é a tela). Por voz no celular, o briefing roda igual. |
 | Verificação do rosto | A câmera é do backend, mas quem pede a verificação é a tela de bloqueio. |
 
@@ -51,7 +47,7 @@ enquanto escuta (o detector só "acorda" o reconhecimento completo depois do "Ja
 > **Feito na V6.3:** o ouvido foi feito como `scripts/voice_listener.py` (processo separado, como as palmas),
 > ligado pelo `Iniciar-JARVIS.bat` quando o modelo está em `%USERPROFILE%\.jarvis-voice\vosk-model-small-pt-0.3`.
 > Pacotes: `pip install -r scripts/requirements-ouvido.txt`. Teste: `python scripts/voice_listener.py --test`.
-> Desligar: Configurações › Mídia & Foco › "Ouvir Jarvis com o navegador fechado".
+> Desligar: Configurações › Microfone.
 > V6.5.19: o ouvido também vigia o JARVIS: se o backend cair sozinho, ele liga de novo em cerca de 1 minuto.
 
 **Resumo (antes da V6.3):** com a aba fechada, o JARVIS continua **avisando e falando** (alarmes, lembretes, água,

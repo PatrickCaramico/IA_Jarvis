@@ -185,7 +185,7 @@ Regras gerais para todos: comandos por voz em português, confirmação antes de
 ## Sugestões extras da Muse
 - **Central de avisos inteligente:** um único lugar que decide o que interrompe, o que espera e o que vira resumo — base para todos os itens sem virar spam.
 - **Modo visita/família:** HUD simplificado e comandos básicos para outras pessoas usarem sem acessar dados pessoais.
-- **Acessibilidade:** letras grandes, alto contraste, comandos por gestos/palmas (já há base) e leitura de tela.
+- **Acessibilidade:** letras grandes, alto contraste, comandos por gestos e leitura de tela.
 - **Exportar/importar tudo:** backup completo e portátil das listas, memórias e configurações, para nunca ficar refém de um PC só.
 
 ---
@@ -223,5 +223,5 @@ conforme o `CLAUDE.md`):
 | 24. Leitura assistida | leitor de PDF por voz e resumo pela IA |
 | Central de avisos inteligente | avisos guardados com a central travada, "me avisa quando…" (`skills/me_avisa.py`) |
 | Modo visita/família | visitante no bloqueio (`lock_guest_enabled`) |
-| Acessibilidade | escala de texto, alto contraste, menos animação, palmas |
+| Acessibilidade | escala de texto, alto contraste, menos animação |
 | Exportar/importar tudo | `/api/prefs/export` e `/api/prefs/import` (só as preferências, ainda não as listas e memórias) |

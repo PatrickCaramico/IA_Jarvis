@@ -1,102 +1,89 @@
-"""Skill do microfone (V8.11): "microfone só no botão" ou "pode ficar me ouvindo".
+"""Skill do microfone: ligar a espera pelo nome ("me espera chamar") e desligar o microfone ("desliga o microfone").
 
-V9.6.2: e o modo do meio, "só quando eu chamar Jarvis" (palavra de ativação; ver modules/palavra_jarvis.py),
-mais o "Jarvis, para de ouvir" (volta ao botão; vale com a central bloqueada).
-
-Microfone só no botão (padrão): nada fica ouvindo sozinho. O microfone abre quando o senhor toca no 🎙 (ou na tecla
-do app do Windows) e fecha ao terminar a frase. Assim o Windows não trata o PC como "em chamada": a música no fone
-Bluetooth não fica abafada/distorcida e os outros sons não abaixam.
-Ouvindo sempre: "Jarvis, ..." sem tocar em nada (central, bloqueio, palmas e ouvido offline).
+V9.6.3: são só dois modos. Fechado (padrão): nada ouve; o microfone abre no 🎙, no espaço ou na tecla do app, para um
+pedido. Espera: só o nome "Jarvis" é reconhecido, no próprio PC. O antigo "sempre ouvindo" saiu: transcrevia a conversa
+antes do chamado. Desligado, só volta por botão, tecla ou pedido por outro canal: com ele fechado, a voz não chega.
 """
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 from core.skills import Permission, SkillContext, SkillResult, skill
+from modules import microfone
 
-_PUSH = re.compile(r"\b(?:microfone|mic)\s+(?:so|somente|apenas)\s+(?:no|quando\s+eu\s+apertar\s+o|pelo)\s+botao\b"
-                   r"|\b(?:para|pare|parar)\s+de\s+(?:me\s+)?(?:ouvir|escutar)\s+(?:o\s+tempo\s+todo|toda\s+hora|sempre)\b"
-                   r"|\b(?:desliga|desligue|desativa|desative)\s+(?:a\s+)?escuta\s+continua\b")
-_ALWAYS = re.compile(r"\b(?:pode\s+)?(?:fica|ficar|fique)\s+(?:me\s+)?(?:ouvindo|escutando)\s+(?:o\s+tempo\s+todo|sempre|toda\s+hora)\b"
-                     r"|\b(?:liga|ligue|ativa|ative)\s+(?:a\s+)?escuta\s+continua\b"
-                     r"|\b(?:microfone|mic)\s+sempre\s+(?:ligado|ativo|ouvindo)\b")
-
-
-# V9.6.2: palavra de ativação ("só quando eu chamar Jarvis")
-_WAKE = re.compile(r"\b(?:(?:so|somente|apenas)\s+(?:me\s+)?(?:ou[cv]a|escuta|escute|ouve|ouvir|escutar|responda|responde)"
+_MIC = r"(?:o\s+)?(?:seu\s+|meu\s+)?(?:microfone|mic)"
+_DESLIGA = re.compile(rf"^(?:jarvis\s+)?(?:por\s+favor\s+)?(?:(?:desliga|desligue|desligar|desativa|desative|fecha|feche)\s+{_MIC}"
+                      r"|(?:para|pare|parar)\s+de\s+(?:me\s+)?(?:ouvir|escutar)(?:\s+(?:por\s+enquanto|agora|o\s+tempo\s+todo|toda\s+hora|sempre))?"
+                      r"|(?:desliga|desligue|desativa|desative)\s+(?:a\s+)?(?:escuta(?:\s+continua)?|espera|palavra\s+(?:de\s+)?ativacao)"
+                      r"|(?:microfone|mic)\s+(?:so|somente|apenas)\s+(?:no|pelo|quando\s+eu\s+apertar\s+o)\s+botao)(?:\s+por\s+favor)?$")
+_LIGA = re.compile(rf"^(?:jarvis\s+)?(?:por\s+favor\s+)?(?:(?:liga|ligue|ligar|ativa|ative|abre|abra)\s+(?:{_MIC}|(?:a\s+)?(?:escuta(?:\s+continua)?|espera|palavra\s+(?:de\s+)?ativacao))"
+                   r"|(?:pode\s+)?(?:me\s+)?(?:espera|espere|esperar)\s+(?:eu\s+)?(?:te\s+)?chamar"
+                   r"|(?:pode\s+)?(?:fica|ficar|fique)\s+(?:me\s+)?(?:ouvindo|escutando)(?:\s+(?:o\s+tempo\s+todo|sempre|toda\s+hora))?"
+                   r"|(?:microfone|mic)\s+sempre\s+(?:ligado|ativo|ouvindo))(?:\s+por\s+favor)?$"
+                   r"|\b(?:(?:so|somente|apenas)\s+(?:me\s+)?(?:ou[cv]a|escuta|escute|ouve|ouvir|escutar|responda|responde)"
                    r"|(?:microfone|mic|me\s+ou[cv]a|me\s+escuta|me\s+escute|ouve|ouvir|escuta|escutar)\s+(?:so|somente|apenas))\s+"
-                   r"quando\s+eu\s+(?:chamar|falar|disser)(?:\s+(?:o\s+)?(?:seu\s+nome|jarvis))?\b"
-                   r"|\b(?:liga|ligue|ativa|ative)\s+(?:a\s+)?palavra\s+(?:de\s+)?ativacao\b")
-# "Jarvis, para de ouvir": volta para o microfone só no botão (frase inteira; vale também com a central bloqueada)
-_STOP_LISTENING = re.compile(r"^(?:jarvis\s+)?(?:para|pare|parar)\s+de\s+(?:me\s+)?(?:ouvir|escutar)(?:\s+por\s+enquanto)?$"
-                             r"|^(?:jarvis\s+)?(?:desliga|desligue|desativa|desative)\s+(?:a\s+)?palavra\s+(?:de\s+)?ativacao$")
+                   r"quando\s+eu\s+(?:chamar|falar|disser)(?:\s+(?:o\s+)?(?:seu\s+nome|jarvis))?\b")
 
-SPEECH = {
-    "botao": ("Certo, senhor: o microfone só abre quando o senhor tocar no botão. Nada fica ouvindo sozinho, então a "
-              "música não é mais atrapalhada."),
-    "palavra": ("Certo, senhor: só respondo quando o senhor chamar Jarvis. A escuta é local e nada é gravado. Para "
-                "desligar, diga: Jarvis, para de ouvir."),
-    "sempre": ("Certo, senhor: volto a ouvir o tempo todo; é só dizer Jarvis. Se a música no fone ficar abafada, diga: "
-               "microfone só no botão."),
-}
-
-
-def _parse(norm: str, _original: str) -> Optional[dict]:
-    if _WAKE.search(norm):
-        return {"modo": "palavra"}
-    if _PUSH.search(norm):
-        return {"so_no_botao": True}
-    if _ALWAYS.search(norm):
-        return {"so_no_botao": False}
-    return None
-
-
-async def _apply(ctx: SkillContext, modo: str) -> SkillResult:
-    import asyncio
-
-    from modules import palavra_jarvis, prefs
-
-    patch = palavra_jarvis.sync_patch({"mic_mode": modo})
-    await asyncio.to_thread(prefs.update, patch)
-    await ctx.broadcast({"type": "prefs_updated", "mic_push_to_talk": patch["mic_push_to_talk"], "mic_mode": modo})
-    return SkillResult(speech=SPEECH[modo])
+DESLIGADO = "Microfone desligado, senhor. Para voltar, use o botão, a tecla ou me escreva."
+LIGADO = "Certo, senhor. Espero o senhor dizer Jarvis; antes disso, nada é gravado nem transcrito."
 
 
 @skill(
     name="modo_microfone",
-    title="mudar o modo do microfone",
-    description=("Escolhe o modo do microfone: só no botão (não atrapalha música nem chamadas), só quando o usuário "
-                 "chamar 'Jarvis' (palavra de ativação, escuta local) ou ouvindo o tempo todo."),
+    title="ligar a espera pelo nome",
+    description="Liga a espera: o microfone do PC fica aberto só para reconhecer o nome 'Jarvis', localmente. Use só quando o usuário pedir.",
     permission=Permission.ACTION,
-    timeout=5,
-    parse=_parse,
-    params={"type": "object", "properties": {"so_no_botao": {"type": "boolean"},
-                                             "modo": {"type": "string", "enum": ["botao", "palavra", "sempre"]}}},
-    examples=["microfone só no botão", "só me ouça quando eu chamar Jarvis", "pode ficar me ouvindo o tempo todo"],
+    timeout=8,
+    parse=lambda norm, _o: {} if _LIGA.search(norm) else None,
+    params={"type": "object", "properties": {}},
+    examples=["liga o microfone", "me espera chamar", "só me ouça quando eu chamar Jarvis"],
 )
-async def modo_microfone(ctx: SkillContext, so_no_botao: Optional[bool] = None, modo: str = "") -> SkillResult:
-    if modo not in SPEECH:
-        if so_no_botao is None:
-            return SkillResult(speech="Qual modo, senhor: só no botão, só quando me chamar, ou o tempo todo?")
-        modo = "botao" if so_no_botao else "sempre"
-    return await _apply(ctx, modo)
-
-
-def _parse_stop(norm: str, _original: str) -> Optional[dict]:
-    return {} if _STOP_LISTENING.match(norm) else None
+async def modo_microfone(ctx: SkillContext) -> SkillResult:
+    s = await microfone.mudar_modo("palavra")
+    if not s["ouvido"]:  # não diz que está ouvindo se ninguém está
+        return SkillResult(speech=f"Liguei a espera, senhor, mas ainda não ouço: {s['motivo']}. {s['acao']}")
+    return SkillResult(speech=LIGADO)
 
 
 @skill(
     name="parar_de_ouvir",
-    title="parar de ouvir",
-    description="Para de ouvir a palavra 'Jarvis': o microfone volta a abrir só no botão.",
+    title="desligar o microfone",
+    description="Desliga o microfone do JARVIS: ele fecha e só abre de novo pelo botão, pela tecla ou a pedido escrito.",
     permission=Permission.ACTION,
-    timeout=5,
-    parse=_parse_stop,
+    timeout=8,
+    parse=lambda norm, _o: {} if _DESLIGA.match(norm) else None,
     params={"type": "object", "properties": {}},
     public=True,  # nada pessoal e só FECHA o microfone: vale com a central bloqueada
-    examples=["Jarvis, para de ouvir"],
+    examples=["Jarvis, desliga o microfone", "Jarvis, para de ouvir"],
 )
 async def parar_de_ouvir(ctx: SkillContext) -> SkillResult:
-    return await _apply(ctx, "botao")
+    await microfone.mudar_modo("botao")
+    return SkillResult(speech=DESLIGADO)
+
+
+@skill(
+    name="estado_microfone",
+    title="dizer como está o microfone",
+    description="Diz se o microfone do JARVIS está desligado, esperando o nome, ouvindo ou com erro, e quanto pesa no PC.",
+    permission=Permission.READ,
+    timeout=5,
+    triggers=[r"^(?:jarvis\s+)?(?:o\s+)?(?:seu\s+)?microfone\s+(?:esta|ta)\s+(?:desligado|aberto|ativo|ouvindo)$",
+              r"^(?:jarvis\s+)?como\s+(?:esta|ta)\s+o\s+(?:seu\s+)?microfone$"],
+    params={"type": "object", "properties": {}},
+    examples=["como está o microfone?", "o microfone está desligado?"],
+)
+def estado_microfone(ctx: SkillContext) -> SkillResult:
+    from modules import microfone
+
+    return SkillResult(speech=frase(microfone.situacao()))
+
+
+def frase(s: dict) -> str:
+    base = {"desligado": "O microfone está desligado, senhor. Ele só abre pelo botão ou pela tecla.",
+            "espera": "O microfone está em espera, senhor: só reconheço o meu nome.",
+            "ouvindo": "Estou ouvindo o senhor agora.",
+            "pausado": f"A espera está pausada {s['motivo']}, senhor.",
+            "erro": f"O microfone está com erro, senhor: {s['motivo']}. {s['acao']}"}[s["estado"]]
+    if s["estado"] in ("espera", "pausado") and s["peso"] is not None:
+        base += " Está pesado para o PC." if s["pesado"] else " Está leve para o PC."
+    return base.strip()

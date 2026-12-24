@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../utils/api.js";
 import { startPolling } from "../utils/polling.js";
 import { OFFLINE_MS, POLL_MS, clock, elapsed, eventWhen, heldText, left, matchLine, split } from "../utils/hudAmbiente.js";
+import MicStatus from "./MicStatus.jsx";
 import "../hud-ambiente.css";
 
 // V9.6.3: HUD do segundo monitor. Tela ambiente: relógio grande, um assunto por vez e nada piscando.
@@ -91,6 +92,7 @@ export default function HudAmbiente({ onAbrirAbas, saindo = false }) {
       </div>
       {main && <Principal b={main} at={at} now={now} />}
       {rest.length > 0 && <footer className="hudx-row">{rest.map((b) => <Pequeno key={b.tipo} b={b} now={now} />)}</footer>}
+      {data && <MicStatus className="hudx-mic" mic={data.microfone} connected={Boolean(vivo)} /> /* V9.6.3: sempre à vista, com palavra e cor */}
       <nav className="hudx-nav">
         <button type="button" onClick={onAbrirAbas}>ABAS</button>
         <button

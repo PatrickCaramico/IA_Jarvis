@@ -17,6 +17,7 @@ import BriefingStage, { VoiceHints } from "./BriefingStage.jsx";
 import RemindersStrip from "./RemindersStrip.jsx";
 import { OrbTelemetry, StateHint } from "./HudCenter.jsx";
 import { micCaption, stateView } from "../utils/hudCenter.js";
+import MicStatus from "./MicStatus.jsx";
 import HojeStage, { EstadoPill } from "./HojeStage.jsx"; // V9.6.3: tela Hoje
 import { CONTROL_ITEMS, controlKey, quickPanel } from "../utils/controls.js";
 import { wasStreamed } from "../utils/streamState.js";
@@ -1052,6 +1053,9 @@ export default function HudLayout({
   onModoFaPatch = null,
   gamerOn = false, // V9.6.3: Modo Gamer
   heardAwake = false, // "Jarvis" ouvido, esperando o pedido
+  mic = null, // V9.6.3: o que o microfone do PC está fazendo (/api/voice/mic)
+  micOpening = false,
+  remoto = false, // tela de outro aparelho: o microfone mostrado é o do PC
   silent = false, // modo silencioso
   onRemoveCountdown,
 }) {
@@ -1168,7 +1172,7 @@ export default function HudLayout({
     return () => window.removeEventListener(PREF_EVENT, onPref);
   }, []);
   const talking = jarvisState === "speaking";
-  const micOk = services.microphone === true;
+  const micOk = remoto || mic?.estado !== "erro"; // V9.6.3: desligado também fala pelo botão; só o erro manda digitar
   const estado = stateView({ state: jarvisState, listening, heardAwake, connected, gamer: gamerOn, silent });
   const atualizar = async () => { // V8.12.1: confere e atualiza no PC; no site, recarrega
     if (!onCheckUpdate) {
@@ -1283,6 +1287,7 @@ export default function HudLayout({
             <i aria-hidden="true" />
             <b>{estado.label}</b>
           </span>
+          <MicStatus mic={mic} connected={connected} listening={listening && !remoto} remoto={remoto} />
           <span className="hl-clockbox">
             <time className="hl-clock">{clock}</time>
             <small>{todayLabel}</small>
@@ -1337,7 +1342,7 @@ export default function HudLayout({
             ◀ RECOLHER
           </button>
         </div>
-        <Panel id="telemetria-voz" title="TELEMETRIA · VOZ" tag={listening ? "AO VIVO" : talking ? "FALANDO" : "EM ESPERA"} onMoveToSecondary={handleMoveToSecondary}>
+        <Panel id="telemetria-voz" title="TELEMETRIA · VOZ" tag={listening ? "AO VIVO" : talking ? "FALANDO" : "PRONTO"} onMoveToSecondary={handleMoveToSecondary}>
           <div className="flex flex-col gap-2">
             <div className="hl-spectrum" aria-label="Visualizador de atividade vocal">
               {bars.map((h, i) => (
@@ -1580,7 +1585,7 @@ export default function HudLayout({
             <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
           </svg>
         </button>
-          <small className="hc-mic-cap" aria-hidden="true">{micCaption({ listening, state: jarvisState })}</small>
+          <small className="hc-mic-cap" aria-hidden="true">{micCaption({ listening, opening: micOpening, state: jarvisState })}</small>
         </span>
         <span className="hl-muted">NUVEM · IA {services.ai === true ? "ONLINE" : "OFFLINE"}</span>
         {/* V6.5.5: no celular, o CONTROLES (que fica no topo do PC) mora aqui no rodapé */}

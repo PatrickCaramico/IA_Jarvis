@@ -261,6 +261,7 @@ def test_nao_vale_sempre_e_o_sim_digitado_tambem(oferta, pela_voz):
     confirm.offer("skill", {"name": "apagar", "args": {}})
     _dita("Apago 12 arquivos, senhor?", cortada=True)
     palavra_jarvis.ORIGIN.set("")  # digitado na central: o senhor leu a pergunta
+    palavra_jarvis.VOZ.set(None)
     assert asyncio.run(confirm.answer("sim")) == "feito"
     palavra_jarvis.ORIGIN.set("ouvido")
 

@@ -1,10 +1,10 @@
 """V9.4: TECLA DE ACESSO da tela de bloqueio.
 
-Antes: a barra de espaço, um clique, duas palmas ou "abrir central" já ligavam a câmera, e o rosto reconhecido
+Antes: a barra de espaço, um clique ou "abrir central" já ligavam a câmera, e o rosto reconhecido
 abria a central. Qualquer pessoa podia começar a verificação (e, com o senhor passando atrás, ela abria).
 
 Agora, com a tecla de acesso ligada (Configurações > Bloqueio), a verificação do rosto só começa quando a tecla
-escolhida é apertada no teclado do PC. São dois passos: saber a tecla e ter o rosto. Espaço, clique, palmas e voz
+escolhida é apertada no teclado do PC. São dois passos: saber a tecla e ter o rosto. Espaço, clique e voz
 não abrem mais a câmera; o PIN continua como reserva. Quem aperta outras teclas várias vezes vira uma "tentativa"
 no relatório de segurança (com a foto, se a câmera vir alguém que não é de casa).
 

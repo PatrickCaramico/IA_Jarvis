@@ -15,7 +15,7 @@ flowchart LR
         CAM["Webcam"]
         MIC["Microfone"]
         SPK["Alto-falante"]
-        CLAP["Ouvinte de Palmas<br/>scripts/clap_launcher.py"]
+        CLAP["Ouvido (Vosk, local)<br/>scripts/voice_listener.py"]
     end
     subgraph NET["Serviços externos"]
         LLM["IA: Gemini / OpenAI / Claude"]
@@ -25,12 +25,12 @@ flowchart LR
         RSS["Google News (RSS)"]
         OAUTH["Google Agenda / Spotify"]
     end
-    MIC -->|voz e palmas| UI
+    MIC -->|espera pelo nome ou botão| CLAP
     UI <-->|HTTP /api + WebSocket /ws| API
     API --> DATA
     API --> CAM
     API --> SPK
-    CLAP -->|abre o painel| UI
+    CLAP -->|só o texto do pedido| API
     API --> LLM
     API --> TTS
     API --> WX
@@ -113,9 +113,9 @@ stateDiagram-v2
 | Pasta / arquivo | Papel |
 | --- | --- |
 | `main.jsx` | Entrada: abre o `App` ou a tela secundária (`/display`). |
-| `App.jsx` | Telas (boot, cadastro, bloqueio, central), conversa, microfone, palmas e Sentinela. |
+| `App.jsx` | Telas (boot, cadastro, bloqueio, central), conversa, microfone e Sentinela. |
 | `components/` | Widgets e telas (HUD, tela de bloqueio, água, configurações...). |
-| `hooks/` | `useJarvisSocket` (WebSocket), `useClapDetector`, `useSentinelListener`, `useSpeechRecognition`, `useSearchIndicator`, `usePolling`, `useNow`. |
+| `hooks/` | `useJarvisSocket` (WebSocket), `useSpeechRecognition`, `useSearchIndicator`, `usePolling`, `useNow`. |
 | `utils/api.js` | Endereço do backend, token e chamadas JSON. |
 | `utils/polling.js` | Buscas periódicas que param com a aba oculta. |
 | `utils/clock.js` | Relógio central (um timer para todos os relógios). |

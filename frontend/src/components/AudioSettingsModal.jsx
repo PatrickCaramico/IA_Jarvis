@@ -6,7 +6,7 @@ import { BACKEND_ON_THIS_PC, setVoiceHere, voiceHere } from "../utils/api.js";
 // - Onde o JARVIS fala (no celular/outro aparelho: aqui ou no PC)
 // - Caixa de som do PC (onde a voz toca) com "testar"
 // - Microfone do PC (o ouvido offline, que atende "Jarvis" com o navegador fechado)
-// - Microfone desta tela (palmas e escuta pelo navegador)
+// - Microfone desta tela (o 🎙 deste aparelho)
 function Option({ checked, onChange, children, name }) {
   return (
     <label className={`au-opt${checked ? " is-on" : ""}`}>
@@ -116,7 +116,7 @@ export default function AudioSettingsModal({ api, onClose, onMicChange }) {
         </div>
 
         <div className="au-sec">
-          <h3>MICROFONE DO PC <small>ouvido offline: "Jarvis" com o navegador fechado</small></h3>
+          <h3>MICROFONE DO PC <small>usado na espera pelo “Jarvis” e no 🎙</small></h3>
           {pc && (
             <>
               <Option name="au-in" checked={!pc.input} onChange={() => choosePc({ input: "" }, "Microfone: padrão do Windows")}>
@@ -130,9 +130,9 @@ export default function AudioSettingsModal({ api, onClose, onMicChange }) {
           {pc?.error && <p className="au-muted">Não consegui falar com o PC agora.</p>}
         </div>
 
-        {typeof navigator !== "undefined" && navigator.mediaDevices?.enumerateDevices && (
+        {!BACKEND_ON_THIS_PC && typeof navigator !== "undefined" && navigator.mediaDevices?.enumerateDevices && (
           <div className="au-sec">
-            <h3>MICROFONE DESTA TELA <small>palmas e escuta pelo navegador</small></h3>
+            <h3>MICROFONE DESTA TELA <small>o 🎙 deste aparelho</small></h3>
             {browserMics === null ? (
               <button type="button" className="au-load" onClick={loadBrowserMics}>Mostrar os microfones</button>
             ) : browserMics.length === 0 ? (

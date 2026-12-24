@@ -34,7 +34,7 @@ seu próprio PC, com seus dados protegidos atrás do seu rosto.
 | **Atualizar sem baixar (V6.5.2)** | ATUALIZAR APP resolve tudo dentro do app: com APK novo no PC, baixa e instala sozinho (barra 0–100%); sem APK novo, diz "App em dia (x). Carregando a central mais nova…" e recarrega a tela. Nunca manda baixar pelo navegador. |
 | **Ritmo do dia (V6.5)** | Três briefings no mesmo formato de cards: "bom dia" (manhã), "boa tarde" (RESUMO DA TARDE: o que falta do dia, tarefas, clima, água, e-mails e notícias; ícone ◐) e "boa noite" (fechamento). A entrada na central escolhe pela hora. Ritmo (V6.5.3): o card de cada assunto entra junto com a fala dele, sem pausa, no PC e no celular; o próximo card só entra quando a fala anterior termina. Notícias: botão NOTÍCIAS no rodapé abre a janela com os temas em pílulas e busca livre; manchetes novas viram aviso no celular (📰 tema), nunca fala no PC, e silêncio das 22h às 7h. |
 | **Consciência do ambiente (V6.4)** | No app, avisa ao abrir que está nos dados móveis e quando a rede muda ("Mudança de rede, senhor. Agora o senhor está no Wi-Fi."): aviso no topo, centralizado, e voz no celular. No Wi-Fi de sempre, silêncio. |
-| **Prontidão** | Responde rápido, acorda por palma ou pela palavra de ativação (Modo Sentinela; desde a V6.3 também com o navegador fechado, pelo ouvido offline do PC, que bipa ao ouvir "Jarvis") |
+| **Prontidão** | Responde rápido, acorda pela palavra de ativação (Modo Sentinela; desde a V6.3 também com o navegador fechado, pelo ouvido offline do PC, que bipa ao ouvir "Jarvis") |
 | **Precisão** | Dados com fonte e horário; diz quando não sabe |
 | **Cuidado** | Lembretes de água e pausas no ritmo certo, sem insistir |
 | **Lealdade** | Trabalha para um dono só; os dados ficam no PC dele |
@@ -74,7 +74,7 @@ nos módulos do backend.
 | Item | Nome aprovado |
 | --- | --- |
 | Assistente | JARVIS (o nome da IA pode ser trocado em Configurações) |
-| Módulo de escuta contínua | **Modo Sentinela** (mantido; as siglas propostas não foram adotadas) |
+| Módulo da tela de bloqueio | **Modo Sentinela** (mantido; as siglas propostas não foram adotadas) |
 | Versão exibida na central | `v6.5.21` (sem referências a marcas de terceiros, como "Stark") |
 | Lista de sites abertos por voz | **Meus Sites** (Configurações > Meus Sites) |
 | Resumo da manhã | **Briefing** (disparado por "bom dia") |
@@ -237,7 +237,7 @@ Sons sintetizados na hora (sem arquivos), curtos e suaves, que acompanham o orbe
 | Alerta | Dois toques ásperos (já existia) | 0,24 s | Sim |
 
 Regras: volume geral de 0 a 100 (padrão 60); modos Todos, Só o que importa e Desligado; das 22h às
-7h só os importantes, com metade do volume; o modo silencioso cala tudo. Desbloqueio, palmas e água
+7h só os importantes, com metade do volume; o modo silencioso cala tudo. Desbloqueio e água
 mantêm os sons que já tinham.
 
 **No código:** `frontend/src/utils/soundEffects.js` (`soundPolicy` testada em
@@ -540,13 +540,8 @@ sobe de baixo (cantos de 22 px, pegador no topo), com a lista embaixo do player.
 
 ### Como a Alexa: voz, pesquisa, alarmes e atualização (V5.1)
 
-**"Jarvis" com a central aberta.** Além da tela de bloqueio, a central também escuta a palavra de
-ativação: "Jarvis, que horas são?" funciona sem tocar no microfone. Ao ouvir só "Jarvis", toca o som de
-"ouvindo" e o orbe passa ao estado **OUVINDO** (ciano, brilho alto) por 8 s, à espera do pedido. Enquanto o
-JARVIS pensa ou fala, a escuta pausa (ele não ouve a própria voz). **Conversa contínua:** depois de
-responder a um pedido de voz, o som de "ouvindo" toca de novo e o orbe fica em OUVINDO por 8 s para a
-próxima pergunta, sem repetir "Jarvis". As duas coisas têm chave em Configurações > Bloqueio ("Ouvir
-“Jarvis” com a central aberta" e "Conversa contínua").
+**"Jarvis" com a central aberta.** Funciona igual ao bloqueio: ver "Microfone como a Alexa" (V9.6.3). A escuta pelo
+navegador e a conversa contínua saíram, porque deixavam o microfone aberto sem o senhor chamar.
 
 **Pesquisa automática.** Modo de pesquisa padrão "Automático, como a Alexa": pergunta factual ("quem
 ganhou o jogo ontem?") é respondida na hora pela IA com busca no Google, sem abrir o navegador e sem a
@@ -636,7 +631,7 @@ O "Em que posso ajudar?" da entrada saiu (falava junto). Pedir "bom dia" por voz
 celular) contam como UMA entrada: só a primeira fala, a outra entra em silêncio. E o Iniciar-JARVIS.bat não
 abre outra aba se a central já estava aberta (ela reconecta sozinha).
 
-**Central sempre pelo site (V5.4).** O `Iniciar-JARVIS.bat` e as palmas abrem a central no endereço do site
+**Central sempre pelo site (V5.4).** O `Iniciar-JARVIS.bat` abre a central no endereço do site
 (projeto-jarvis-ia.netlify.app/app/), o mesmo em qualquer aparelho; o endereço local (127.0.0.1:5173) fica
 só para o modo de desenvolvimento.
 
@@ -936,7 +931,7 @@ e `backend/modules/tools.py` (Meus Sites).
 
 ### Cartão "sobre você" na câmera e conexão do Spotify (V9.6.2, 06/12)
 
-Quando a câmera abre (verificação facial no bloqueio, reverificação por palmas ou a câmera da central) e o rosto é o
+Quando a câmera abre (verificação facial no bloqueio ou a câmera da central) e o rosto é o
 do **dono**, um cartão holográfico aparece ao lado do rosto. Vidro *pintado* (`--g-tint-strong` → `--g-tint`, aresta
 `--g-edge`, sombra `--g-shadow`; sem `backdrop-filter`, porque fica sobre um vídeo que muda a cada quadro), ligado ao
 rosto por um traço ciano de 18 px. No alto: o selo **◉ IDENTIFICADO · DONO** (9 px, ciano), o nome em maiúsculas
@@ -1060,7 +1055,23 @@ sozinho (V6.7.3) guardava frases soltas, sem categoria nem origem, e nada na tel
 - **No código:** `backend/modules/perfil_vivo.py`, `skills/perfil.py`, `skills/memoria_proativa.py`,
   `routes/perfil.py`, `frontend/src/components/settings/PerfilSettings.jsx`, `utils/perfilVivo.js`.
 
-### Palavra de ativação "Jarvis" (V9.6.2, 08/12)
+### Microfone como a Alexa (V9.6.3, 23/12)
+
+Ele só escuta depois do chamado, e a tela nunca mente sobre isso. Antes, com a espera ligada ou desligada, várias telas
+podiam abrir o microfone, e o ícone dizia pouco.
+
+- **Dois modos:** *desligado* (padrão a cada vez que o PC liga) e *espera pelo "Jarvis"*. O "sempre ligado" e as palmas saíram.
+- **Indicador (`MicStatus`):** pílula com ponto, palavra e o botão Ligar espera/Desligar. Cinza `#94A3B8` Microfone desligado ·
+  ciano `#67E8F9` Esperando "Jarvis" · verde `#4ADE80` Ouvindo · âmbar `#FBBF24` Espera pausada · rosa `#FB7185` Erro no microfone.
+  Sempre palavra e cor, nunca só ícone. Lugares: topo da central, bloqueio (os três estilos), HUD, app do Windows e ilha.
+- **"Ouvindo" só depois que o microfone abriu.** Enquanto abre, o botão diz ABRINDO…. Parado, o rótulo do orbe é
+  **Pronto**: "Em espera" agora é só do microfone.
+- **Chamado falso:** fecha calado, sem bipe de erro nem frase.
+- **Aba Configurações › Microfone:** modo, pausas, sensibilidade, teste guiado (verde reconheceu, âmbar errou) e "O que sai do PC".
+- **Voz:** "Microfone desligado, senhor." Curto, sem explicar tecnologia. Problema (ocupado, sem permissão, desconectado): um aviso só.
+- **No código:** `modules/microfone.py`, `routes/microfone.py`, `scripts/voice_listener.py`, `components/MicStatus.jsx`, `utils/micMode.js`.
+
+### Palavra de ativação "Jarvis" (V9.6.2, 08/12; os modos e a tela mudaram na V9.6.3, acima)
 
 O microfone "acorda" quando o senhor chama, como a Alexa, e responde antes mesmo de desbloquear. Antes, o padrão era
 "microfone só no botão": com a central bloqueada e sem tocar em nada, ninguém ouvia.

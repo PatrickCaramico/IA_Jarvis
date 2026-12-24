@@ -117,6 +117,7 @@ def marcar_cortada(texto: str) -> None:
 
 CONF_SIM = 0.7
 NAO_OUVI = "Não ouvi bem, então não confirmei nada, senhor. Chame meu nome e diga sim na mesma frase."
+NAO_OUVI_BOTAO = "Não ouvi bem, então não confirmei nada, senhor. Fale de novo ou toque na resposta."
 SEM_PERGUNTA = "Não sei a qual pergunta esse sim responde, então não confirmei nada, senhor. Faça o pedido de novo, por favor."
 
 
@@ -125,7 +126,12 @@ def _duvida(action: dict) -> Optional[str]:
     botões (o senhor leu a pergunta) não muda nada."""
     from modules import modo_gamer, palavra_jarvis, prefs
 
+    voz = palavra_jarvis.VOZ.get() or {}
     if not palavra_jarvis.from_voice():
+        # V9.6.3: falou pelo 🎙 ou pela tecla: a pergunta está na tela, mas um "sim" mal ouvido também não vale
+        if voz and float(voz.get("conf") or 0.0) < CONF_SIM:
+            action["expires"] = time.time() + TTL_S
+            return f"{NAO_OUVI_BOTAO} {action.get('pergunta') or ''}".strip()
         return None
     # V9.6.3: no Modo Gamer o jogo cobre a tela: a pergunta só conta se foi falada, ou se a central estava na frente
     # (antes, um "sim" no meio da partida confirmava algo que o senhor não tinha ouvido nem lido)
@@ -142,7 +148,6 @@ def _duvida(action: dict) -> Optional[str]:
             action.pop("outra", None)
         inicio = "O senhor me interrompeu antes do fim, então não confirmei nada." if cortada else "Só para ter certeza, senhor."
         return f"{inicio} {action['pergunta']}"
-    voz = palavra_jarvis.VOZ.get() or {}
     # sem a confiança (ou zero) ninguém sabe se foi "sim": antes a falta dela valia como certeza
     if float(voz.get("conf") or 0.0) < CONF_SIM or (voz.get("som") and not voz.get("nome")):
         action["expires"] = time.time() + TTL_S

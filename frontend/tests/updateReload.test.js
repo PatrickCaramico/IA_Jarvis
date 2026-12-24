@@ -23,7 +23,7 @@ test("todo recarregamento por atualização deixa a marca e o boot respeita", ()
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
   assert.doesNotMatch(app, /window\.location\.reload\(\), (900|1500|700)\)/);
   assert.match(app, /const afterUpdate = consumeUpdateReload\(\)/);
-  assert.match(app, /if \(afterUpdate && !wake\) wakeHandledRef\.current = true;/);
+  assert.match(app, /if \(afterUpdate\) wakeHandledRef\.current = true;/);
   const nb = readFileSync(new URL("../src/utils/newBuild.js", import.meta.url), "utf8");
   assert.match(nb, /reloadAfterUpdate\(\)/);
 });

@@ -85,7 +85,7 @@ então nada é marcado como lido.
 
 ## Ajustes que não ficam no `.env`
 
-Nome da IA, tema, widgets, personalidade, palmas, bloqueio (PIN, cartões, ausência, visitante,
+Nome da IA, tema, widgets, personalidade, microfone, bloqueio (PIN, cartões, ausência, visitante,
 Modo Sentinela) e hidratação ficam em **Configurações** no painel e são salvos em
 `data/jarvis_settings.json`.
 

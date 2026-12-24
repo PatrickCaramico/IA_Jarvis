@@ -4,7 +4,8 @@ Quem escuta é o ouvido offline (`scripts/voice_listener.py`), 100% local com o 
 uma gramática minúscula ("jarvis", "ei jarvis", "jarvis tá aí"...), que gasta pouca CPU, não manda áudio para lugar
 nenhum e não grava nada. Este módulo é o lado do backend:
 
-- `mode()`: o modo do microfone — "botao" (só no 🎙), "palavra" (só quando chamar "Jarvis") ou "sempre";
+- `mode()`: o modo do microfone: "botao" (fechado; abre só no 🎙) ou "palavra" (espera o nome). V9.6.3: saiu o "sempre", que
+  transcrevia tudo antes do chamado e, pelo navegador, mandava o áudio para fora do PC;
 - `state()`: o que o ouvido consulta a cada 2 s (modo, sensibilidade, pausa em reunião/jogo/gravação, som tocando);
 - `on_wake()`: ouviu só "Jarvis" (ou "Jarvis, tá aí?"): responde curto e mostra no orbe/ilha que está ouvindo;
 - a oferta do rosto: com a central bloqueada, pedido pessoal vindo da voz ouve "Preciso que o senhor desbloqueie
@@ -12,7 +13,7 @@ nenhum e não grava nada. Este módulo é o lado do backend:
 
 Por que "palavra" é o novo padrão: é o que o senhor pediu ("ligar o microfone só quando eu falar Jarvis"), responde
 antes de desbloquear e não abre a escuta completa (o reconhecimento pesado só roda depois da palavra). O "sempre" do
-navegador e das palmas continua desligado nesse modo (eles seguem `mic_push_to_talk`).
+navegador saiu na V9.6.3: no PC só o ouvido abre o microfone.
 """
 from __future__ import annotations
 
@@ -32,8 +33,8 @@ from modules import prefs
 
 log = logging.getLogger("jarvis.palavra")
 
-MODES = ("botao", "palavra", "sempre")
-DEFAULT_MODE = "palavra"
+MODES = ("botao", "palavra")
+DEFAULT_MODE = "botao"  # V9.6.3: começa fechado (o senhor escolheu); a espera liga por botão ou pedido
 SENSITIVITY = {"baixa": 0.85, "media": 0.7, "alta": 0.55}  # confiança mínima do Vosk na palavra "Jarvis"
 # Com música ou vídeo na CAIXA, exige mais certeza (a voz da caixa não aciona à toa). V9.6.2: 0,1 -> 0,2. O detector
 # novo do ouvido acha mais "Jarvis" no meio do som; medido com fala contínua na caixa, 0,8 dava 23 alarmes falsos em
@@ -41,7 +42,6 @@ SENSITIVITY = {"baixa": 0.85, "media": 0.7, "alta": 0.55}  # confiança mínima 
 MEDIA_EXTRA_CONF = 0.2
 SILENCE_S = 8.0  # sem ninguém falar depois do "Jarvis", o microfone fecha sozinho
 GREETINGS = ("Às ordens, senhor.", "Estou aqui, senhor.", "Pois não, senhor?", "Sim, senhor?")
-TEST_SECONDS = 12.0
 FACE_OFFER_TTL_S = 60.0
 
 FAMILY_PERSONAL_REPLY = "Isso é pessoal, e pela voz não sei quem fala. Quer que eu confira seu rosto?"  # V9.6.3
@@ -56,7 +56,7 @@ ORIGIN: contextvars.ContextVar[str] = contextvars.ContextVar("palavra_origin", d
 VOZ: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar("palavra_voz", default=None)
 
 _last_greeting = ""
-_test: dict[str, Any] = {"until": 0.0, "heard": False, "conf": None, "text": ""}
+_test: dict[str, Any] = {"pedido": 0.0, "desde": None, "resultados": []}
 _face_offer: dict[str, Any] = {"message": None, "expires": 0.0}
 _pause_cache: dict[str, Any] = {"at": 0.0, "value": (None, False)}
 PAUSE_CACHE_S = 4.0
@@ -64,27 +64,32 @@ PAUSE_CACHE_S = 4.0
 
 # ------------------------------------------------------------------ modo e preferências
 def mode(data: Optional[dict] = None) -> str:
-    """O modo do microfone. Sem escolha salva, segue o antigo `mic_push_to_talk`: quem tinha "sempre" continua com
-    "sempre" (o navegador já ouvia; dois ouvidos juntos responderiam duas vezes) e o resto ganha a palavra "Jarvis"."""
+    """O modo do microfone. Sem escolha salva: fechado. Quem tinha "sempre" fica com a espera pelo nome (V9.6.3)."""
     data = data if data is not None else prefs.get_all()
     chosen = data.get("mic_mode")
     if chosen in MODES:
         return chosen
-    return "sempre" if data.get("mic_push_to_talk") is False else DEFAULT_MODE
+    return "palavra" if chosen == "sempre" else DEFAULT_MODE
 
 
 def sync_patch(patch: dict) -> dict:
-    """Mantém `mic_mode` e o antigo `mic_push_to_talk` (lido pela central, palmas e ouvido) combinando."""
+    """Uma escolha antiga ("sempre", ou `mic_push_to_talk` desligado) vira a espera pelo nome. O `mic_push_to_talk` fica
+    sempre ligado: nada no navegador ouve sozinho."""
+    if patch.get("mic_mode") == "sempre":
+        patch["mic_mode"] = "palavra"
     if patch.get("mic_mode") in MODES:
-        patch["mic_push_to_talk"] = patch["mic_mode"] != "sempre"
+        patch["mic_push_to_talk"] = True
+        if patch["mic_mode"] == "palavra":
+            patch["voice_listener_enabled"] = True  # o interruptor antigo saiu da tela: desligado, a espera nunca abriria
     elif "mic_mode" not in patch and isinstance(patch.get("mic_push_to_talk"), bool):
-        patch["mic_mode"] = "botao" if patch["mic_push_to_talk"] else "sempre"
+        patch["mic_mode"] = "botao" if patch["mic_push_to_talk"] else "palavra"
+        patch["mic_push_to_talk"] = True
     return patch
 
 
 def validate(patch: dict) -> Optional[str]:
-    if "mic_mode" in patch and patch["mic_mode"] not in (*MODES, ""):  # "" = nunca escolheu (vem no exportado)
-        return "mic_mode inválido. Use 'botao', 'palavra' ou 'sempre'."
+    if "mic_mode" in patch and patch["mic_mode"] not in (*MODES, "", "sempre"):  # "" = nunca escolheu; "sempre" = arquivo antigo (vira "palavra")
+        return "mic_mode inválido. Use 'botao' ou 'palavra'."
     if "wake_sensitivity" in patch and patch["wake_sensitivity"] not in SENSITIVITY:
         return "wake_sensitivity inválido. Use 'baixa', 'media' ou 'alta'."
     for key in ("wake_pause_meeting", "wake_pause_game", "wake_pause_recording"):
@@ -439,7 +444,7 @@ async def state() -> dict:
     current = mode(data)
     sensitivity = data.get("wake_sensitivity") if data.get("wake_sensitivity") in SENSITIVITY else "media"
     return {
-        "mode": "palavra" if testing and current == "botao" else current,
+        "mode": "palavra" if testing else current,
         "saved_mode": current,
         "sensitivity": sensitivity,
         "min_conf": min_conf(sensitivity, media),
@@ -449,6 +454,7 @@ async def state() -> dict:
         "reason": reason or "",
         "silence_s": SILENCE_S,
         "test": testing,
+        "discreto": _discreto(),  # V9.6.3: no Modo Gamer o sinal de "ouvi" é só na tela, sem bipe no jogo
     }
 
 
@@ -460,18 +466,22 @@ def pick_greeting() -> str:
     return _last_greeting
 
 
-async def on_wake(heard: str = "", conf: Optional[float] = None, test: bool = False, cortou: bool = False) -> dict:
-    """Ouviu "Jarvis" sem pedido: responde na hora e mostra que está ouvindo (orbe, ilha e bloqueio)."""
+def _discreto() -> bool:
+    from modules import modo_gamer
+
+    return modo_gamer.ligado()
+
+
+async def on_wake(presenca: bool = False, conf: Optional[float] = None, cortou: bool = False) -> dict:
+    """Ouviu "Jarvis" sem pedido: mostra que está ouvindo (o bipe é do ouvido).
+
+    V9.6.3: não responde mais "Às ordens": a TV dizendo "Jarvis" fazia ele falar para a sala vazia. Só "Jarvis, tá aí?"
+    (`presenca`) tem resposta. O que foi dito antes do nome não chega aqui nem é transcrito."""
     from core import runtime, session, speech
 
-    if test or test_active():
-        _test.update(heard=True, conf=conf, text=(heard or "")[:80])
-        _test["until"] = 0.0
-        reply = "Ouvi o senhor perfeitamente."
-        await runtime.manager.broadcast({"type": "wake_test", "ok": True, "conf": conf})
-        runtime.track(speech.speak(reply, release_busy=False))
-        return {"status": "ok", "speech": reply, "test": True}
-    reply = pick_greeting()
+    if test_active():
+        ouviu_no_teste(conf)
+        return {"status": "ok", "speech": "", "test": True}
     # V9.6.2: com música tocando, ela baixa já (o senhor ouve a resposta e o pedido chega limpo ao microfone)
     ducked = await duck() or bool(_duck["active"])  # o ouvido pode já ter baixado (/api/voice/wake/duck)
     await runtime.manager.broadcast({"type": "wake_word", "phase": "listening", "silence_s": SILENCE_S,
@@ -482,6 +492,11 @@ async def on_wake(heard: str = "", conf: Optional[float] = None, test: bool = Fa
     if session.busy and not speech.only_speaking():
         # pensando em outro pedido: não corta nada, só mostra que ouviu
         return {"status": "busy", "speech": ""}
+
+    if not presenca:
+        await runtime.manager.broadcast({"type": "state", "state": "listening"})
+        return {"status": "ok", "speech": ""}
+    reply = pick_greeting()
 
     async def greet() -> None:
         await speech.speak(reply, release_busy=False, idle_after=False)
@@ -506,17 +521,81 @@ async def on_end(reason: str = "silencio") -> dict:
     return {"status": "ok"}
 
 
+# V9.6.3: teste guiado. O nome três vezes e duas frases parecidas; o ouvido só diz "ouvi o nome" e a certeza. Nenhum áudio
+# nem texto é guardado, nada é transcrito e nada vira pedido enquanto o teste roda.
+ROTEIRO = (("Jarvis", True), ("Jarvis", True), ("Jarvis", True), ("já basta", False), ("jardins", False))
+PASSO_S = 5.0
+PREPARO_S = 12.0  # o microfone estava fechado: tempo para o ouvido abrir
+NIVEIS = ("baixa", "media", "alta")
+
+
 def start_test(now: Optional[float] = None) -> dict:
-    _test.update(until=(now or time.monotonic()) + TEST_SECONDS, heard=False, conf=None, text="")
-    return test_status()
+    from modules import microfone
+
+    now = now or time.monotonic()
+    _test.update(pedido=now, desde=None, resultados=[{"frase": f, "nome": n, "ouvi": False, "conf": None} for f, n in ROTEIRO])
+    microfone.reconferir()
+    return test_status(now)
+
+
+def _andar(now: float) -> Optional[int]:
+    """O passo de agora (None = preparando ou acabou). O relógio só anda depois de o microfone abrir de verdade."""
+    from modules import microfone
+
+    if not _test["pedido"]:
+        return None
+    if _test["desde"] is None:
+        if microfone._vivo(now) and microfone._ouvido["estado"] == "espera":
+            _test["desde"] = now
+        else:
+            return None
+    passo = int((now - _test["desde"]) // PASSO_S)
+    return passo if passo < len(ROTEIRO) else None
 
 
 def test_active(now: Optional[float] = None) -> bool:
-    return (now or time.monotonic()) < float(_test["until"])
+    now = now or time.monotonic()
+    if not _test["pedido"]:
+        return False
+    if _andar(now) is not None:
+        return True
+    return _test["desde"] is None and now - _test["pedido"] < PREPARO_S
 
 
-def test_status() -> dict:
-    return {"active": test_active(), "heard": bool(_test["heard"]), "conf": _test["conf"], "text": _test["text"]}
+def ouviu_no_teste(conf: Optional[float], now: Optional[float] = None) -> None:
+    passo = _andar(now or time.monotonic())
+    if passo is not None:
+        _test["resultados"][passo].update(ouvi=True, conf=conf)
+
+
+def sugerir(resultados: list[dict], atual: str) -> tuple[str, str]:
+    """(sensibilidade sugerida, frase curta)."""
+    perdeu = sum(1 for r in resultados if r["nome"] and not r["ouvi"])
+    enganou = sum(1 for r in resultados if not r["nome"] and r["ouvi"])
+    i = NIVEIS.index(atual)
+    if perdeu and enganou:
+        return atual, "Perdi o nome e também me confundi. Aproxime o microfone e teste de novo."
+    if perdeu:
+        return (NIVEIS[i + 1], "Perdi o nome. Vale subir a sensibilidade.") if i < 2 else (atual, "Perdi o nome mesmo na sensibilidade alta. Aproxime o microfone.")
+    if enganou:
+        return (NIVEIS[i - 1], "Uma frase parecida me acionou. Vale baixar a sensibilidade.") if i else (atual, "Uma frase parecida me acionou mesmo na sensibilidade baixa.")
+    return atual, "Reconheci o nome e ignorei as frases parecidas. Está bom assim."
+
+
+def test_status(now: Optional[float] = None) -> dict:
+    from modules import microfone
+
+    now = now or time.monotonic()
+    ativo, passo = test_active(now), _andar(now)
+    base = {"ativo": ativo, "passo": passo, "resultados": [dict(r) for r in _test["resultados"]], "sugestao": "", "texto": "", "erro": ""}
+    if ativo or not _test["pedido"]:
+        return base
+    if _test["desde"] is None:
+        s = microfone.situacao("palavra", now)
+        return {**base, "erro": f"Não consegui testar: {s['motivo'] or 'o microfone não abriu a tempo'}. {s['acao']}".strip()}
+    atual = prefs.get_all().get("wake_sensitivity")
+    sugestao, texto = sugerir(_test["resultados"], atual if atual in SENSITIVITY else "media")
+    return {**base, "sugestao": sugestao, "texto": texto}
 
 
 # ------------------------------------------------------------------ bloqueio: a oferta do rosto

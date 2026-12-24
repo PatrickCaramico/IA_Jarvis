@@ -7,7 +7,7 @@ import pytest
 
 from core import confirm, runtime, session, speech
 from core.skills import registry, router
-from modules import atencao, ingles, tts, voice_groq
+from modules import atencao, ingles, tts
 from services import llm_orchestrator as llm
 from skills import treinador_ingles as ti
 
@@ -248,18 +248,3 @@ def test_so_a_frase_em_ingles_muda_de_voz():
     assert tts.voz_do_texto(partes[1])[0] == tts.VOZ_INGLES and tts.voz_do_texto(partes[0]) == tts.voice_params()
 
 
-def test_transcricao_em_ingles_so_na_resposta(monkeypatch):
-    pedidos = []
-
-    class Falso:
-        def __init__(self):
-            self.audio = self.transcriptions = self
-
-        def create(self, **k):
-            pedidos.append(k["language"])
-            return type("R", (), {"text": "ok"})()
-
-    monkeypatch.setattr(voice_groq, "available", lambda: True)
-    for idioma in ("en", "pt"):
-        voice_groq.transcribe(b"x" * 2000, client_factory=Falso, idioma=idioma)
-    assert pedidos == ["en", "pt"]

@@ -11,12 +11,6 @@ def w(word, start, end):
     return {"word": word, "start": start, "end": end}
 
 
-def test_wake_end_finds_jarbas():
-    assert vl.wake_end([w("jarbas", 0.1, 0.6)]) == 0.6
-    assert vl.wake_end([w("[unk]", 0.1, 0.6)]) is None
-    assert vl.wake_end([]) is None
-
-
 def test_command_after_cuts_wake_word_garbage():
     # o modelo completo ouve "jarvis" como "já visto"
     full = [w("já", 0.1, 0.3), w("visto", 0.3, 0.6), w("que", 0.7, 0.8), w("horas", 0.8, 1.0), w("são", 1.0, 1.2)]
@@ -34,16 +28,6 @@ def test_command_after_strips_leftovers_in_overlap():
     assert vl.command_after(full, 0.4) == "se chover"
     assert vl.clean_command("jarvis que horas são") == "que horas são"
     assert vl.clean_command("já visto") == ""
-
-
-def test_should_listen_gates():
-    ok = {"status": "ok", "speaking": False}  # o que /api/health devolve de verdade
-    assert vl.should_listen(ok, {"devices": 0, "phones": 0}, True)
-    assert vl.should_listen(ok, {"devices": 1, "phones": 1}, True)  # só o celular: ouve
-    assert not vl.should_listen(ok, {"devices": 2, "phones": 1}, True)  # aba no PC: a página atende
-    assert not vl.should_listen({"status": "online", "speaking": True}, None, True)
-    assert not vl.should_listen(ok, None, False)
-    assert not vl.should_listen(None, None, True)
 
 
 def test_match_input_prefers_mme_and_truncated_names():
@@ -69,12 +53,9 @@ def test_watchdog_revives_only_after_real_outage():
 # ------------------------------------------------------------------ V8.11
 def test_barge_in_only_while_jarvis_talks_or_thinks():
     ok = {"status": "ok"}
-    assert not vl.can_barge_in({**ok, "speaking": False, "busy": False}, None, True)
-    assert vl.can_barge_in({**ok, "speaking": True}, None, True)
-    assert vl.can_barge_in({**ok, "busy": True}, {"devices": 1, "phones": 1}, True)
-    assert not vl.can_barge_in({**ok, "speaking": True}, None, False)  # ouvido desligado
-    assert not vl.can_barge_in({**ok, "speaking": True}, {"devices": 2, "phones": 1}, True)  # central aberta no PC
-    assert not vl.can_barge_in(None, None, True)
+    assert not vl.can_barge_in({**ok, "speaking": False, "busy": False})
+    assert vl.can_barge_in({**ok, "speaking": True}) and vl.can_barge_in({**ok, "busy": True})
+    assert not vl.can_barge_in(None)
 
 
 def test_stop_phrases_are_exact():
@@ -115,12 +96,3 @@ def test_send_command_beeps_on_busy(monkeypatch):
     monkeypatch.setattr(vl, "beep_error", lambda: beeps.append(1))
     assert vl.send_command("oi") is False
     assert beeps == [1]
-
-
-def test_gate_check_never_touches_the_network(monkeypatch):
-    calls = []
-    monkeypatch.setattr(vl, "_get", lambda path: calls.append(path))
-    gate = vl.Gate()
-    gate.open = True
-    assert gate.check() is True
-    assert calls == []

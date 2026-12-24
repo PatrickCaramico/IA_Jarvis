@@ -7,7 +7,6 @@ import LockCards from "./LockCards.jsx";
 import ProgressBar from "./ProgressBar.jsx";
 import PinPad from "./PinPad.jsx";
 import { soundManager } from "../utils/soundEffects.js";
-import { CLAP_STATUS_TEXT } from "../hooks/useClapDetector.js";
 import useNow from "../hooks/useNow.js";
 import { APP_VERSION } from "../utils/version.js";
 import FanLockPanel from "./FanLockPanel.jsx";
@@ -18,28 +17,12 @@ import HoloAvatar from "./HoloAvatar.jsx";
 import PowerOffButton from "./PowerOffButton.jsx";
 import { ModoFaMini } from "./ModoFaClock.jsx";
 import RuneRing from "./RuneRing.jsx";
+import MicTalk from "./MicTalk.jsx";
 import { BACKEND_ON_THIS_PC } from "../utils/api.js";
 
 // Tela inicial biométrica do J.A.R.V.I.S.
 // phase: "ready" | "scanning" | "verified" | "failed" | "pin"
 // Dois layouts: clássico (padrão, igual ao anterior quando tudo está desligado) e Sentinela.
-
-function ClapIndicator({ clap }) {
-  if (!clap?.enabled || clap.status === "off") return null;
-  const listening = clap.status === "listening";
-  const bars = [0.15, 0.3, 0.5, 0.7, 0.9];
-  const lvl = Math.min(1, (clap.level || 0) * 6);
-  return (
-    <div className={`ls-clap ${clap.pulse ? "is-pulse" : ""}`} key={clap.pulse} role="status" aria-live="polite">
-      <span className="ls-clap-bars" aria-hidden="true">
-        {bars.map((b) => <span key={b} className={listening && lvl >= b ? "on" : ""} />)}
-      </span>
-      <span>
-        {clap.needsGesture ? "Clique uma vez na tela para ativar as palmas" : listening ? "OUVINDO PALMAS" : CLAP_STATUS_TEXT[clap.status] || ""}
-      </span>
-    </div>
-  );
-}
 
 // V4.4: botão do Modo Torcedor no bloqueio (ao lado do carimbo). fan: { enabled, busy, onToggle }
 function FanToggle({ fan }) {
@@ -162,7 +145,7 @@ export default function LockScreen({
   onContinue,
   onChangePhoto,
   liveScan = null,
-  clap = null,
+  autoEntering = false, // rosto reconhecido: a central abre sozinha
   cards = null,
   hasPin = false,
   failCount = 0,
@@ -171,7 +154,7 @@ export default function LockScreen({
   guestEnabled = false,
   onGuest,
   sentinel = null,
-  mic = null, // V4.2.2: { muted, onToggle } — microfone da tela de bloqueio (escuta e palmas)
+  mic = null, // V9.6.3: { listening, opening, onToggle, status } — fala UM pedido (tecla P) e o indicador do microfone
   introSound = "default",
   silent = false,
   fanToggle = null, // V4.4: { enabled, busy, onToggle } — botão do Modo Torcedor ao lado do carimbo
@@ -205,7 +188,7 @@ export default function LockScreen({
   const newCheck = Boolean(lastFrame) || scanning || (phase === "verified" && Boolean(photoUrl));
   const sentinelOn = Boolean(sentinel?.enabled);
   const now = useClock(sentinelOn && sentinel?.showClock);
-  useLockSleep(phase, sentinelOn && (sentinel?.state === "awake" || sentinel?.state === "listening"));
+  useLockSleep(phase, sentinelOn && (sentinel?.state === "listening"));
   // V9.4: avatar holográfico (se a imagem não vier, volta para o reator/orbe)
   const [avatarBroken, setAvatarBroken] = useState(false);
   useEffect(() => setAvatarBroken(false), [avatarUrl]);
@@ -241,7 +224,6 @@ export default function LockScreen({
     onContinue();
   };
 
-  const clapHint = clap?.enabled && clap.status === "listening";
   const showPinButton = hasPin && phase === "failed";
   // V4.4: no Modo Torcedor o painel do jogo ocupa a coluna da esquerda e substitui o cartão "próximo jogo"
   const fanPanel = Boolean(cards?.fanModeEnabled && cards?.api);
@@ -422,12 +404,9 @@ export default function LockScreen({
   // Só a aparência muda: o desbloqueio (rosto ou PIN) é o mesmo das outras telas.
   // V8.8.1: também no celular (lá não tem a câmera do PC: entra pela digital ou pelo PIN, como no bloqueio do app).
   if (deskLock) {
-    const autoEntering = Boolean(clap?.autoEntering || sentinel?.autoEntering);
-    // V8.16: as mesmas funções do bloqueio clássico (estilo Orbe): Sentinela ouvindo, legenda, microfone, palmas,
+    // V8.16: as mesmas funções do bloqueio clássico (estilo Orbe): Sentinela ouvindo, legenda, microfone,
     // cartões, painel do Torcedor e o GERENCIAR com os atalhos. Só a aparência é a do robô.
-    const st = sentinel?.state || "sleeping";
-    const listening = sentinelOn ? st === "awake" || st === "listening" : false;
-    const wake = sentinel?.wakeLabel || "Jarvis";
+    const listening = Boolean(mic?.listening) || sentinel?.state === "listening";
     const deskHint = phoneEntry
       ? (phase === "failed" && message ? message : phoneHint)
       : phase === "verified"
@@ -436,9 +415,7 @@ export default function LockScreen({
           ? "Digite o PIN"
           : keyGate
             ? keyHint
-            : sentinelOn && sentinel.micStatus === "listening" && !sentinel.muted
-            ? `Diga "abrir central" ou "${wake}, …"`
-            : clapHint ? "Aperte espaço, toque no botão ou bata palmas 2x" : "Aperte espaço ou toque no botão para entrar";
+            : listening ? 'Diga "abrir central" ou faça um pedido' : "Aperte espaço ou toque no botão para entrar";
     const failedActions = phase === "failed" && !phoneApp ? (
       <div className="lo-quick">
         {showPinButton && <button type="button" className={`ls-chip ${failCount >= 2 ? "is-strong" : ""}`} onClick={onUsePin}>⌨ USAR PIN</button>}
@@ -466,9 +443,7 @@ export default function LockScreen({
         listening={listening}
         caption={sentinelOn && phase !== "scanning" ? sentinel.interim || sentinel.caption || "" : ""}
         fanPanelNode={fanPanel && phase !== "scanning" && phase !== "pin" ? <FanLockPanel api={cards.api} refreshKey={cards.fanRefresh} /> : null}
-        mic={mic || (sentinelOn && !phoneApp ? { muted: sentinel.muted, onToggle: () => sentinel.onToggleMute?.() } : null)}
-        clapNode={<ClapIndicator clap={clap} />}
-        clapPulse={clap?.pulse || 0}
+        mic={mic}
         stampNode={<BlueprintStamp sheet={sentinelOn ? "SENTINELA" : "BLOQUEIO"} fan={fanToggle} bg={bgToggle} audio={audioToggle} />}
         hubActions={secondaryActions}
         styleToggle={styleToggle}
@@ -484,10 +459,7 @@ export default function LockScreen({
 
   // ---------------------------------------------------------------- V7.12: estilo ORBE (padrão)
   if (lockStyle === "orbe") {
-    const st = sentinel?.state || "sleeping";
-    const listening = sentinelOn ? st === "awake" || st === "listening" : false;
-    const wake = sentinel?.wakeLabel || "Jarvis";
-    const autoEntering = Boolean(clap?.autoEntering || sentinel?.autoEntering);
+    const listening = Boolean(mic?.listening) || sentinel?.state === "listening";
     const orbeHint = phoneEntry
       ? (phase === "failed" && message ? message : phoneHint)
       : phase === "scanning"
@@ -500,9 +472,7 @@ export default function LockScreen({
               ? "Digite o PIN"
               : keyGate
                 ? keyHint
-                : sentinelOn && sentinel.micStatus === "listening" && !sentinel.muted
-                  ? `Diga "abrir central" ou "${wake}, …"`
-                  : clapHint ? "Toque, aperte espaço ou bata palmas 2x" : "Toque no orbe ou aperte espaço";
+                : listening ? 'Diga "abrir central" ou faça um pedido' : "Toque no orbe ou aperte espaço";
     const failedActions = phase === "failed" && !phoneApp ? (
       <div className="lo-quick">
         {showPinButton && <button type="button" className={`ls-chip ${failCount >= 2 ? "is-strong" : ""}`} onClick={onUsePin}>⌨ USAR PIN</button>}
@@ -515,7 +485,7 @@ export default function LockScreen({
         name={name}
         photoUrl={photoUrl}
         message={phase === "failed" ? message : ""}
-        jarvisState={sentinelOn && (st === "awake" || st === "listening") && jarvisState !== "speaking" ? "idle" : jarvisState}
+        jarvisState={listening && jarvisState !== "speaking" ? "idle" : jarvisState}
         hint={orbeHint}
         caption={sentinelOn && phase !== "scanning" ? sentinel.interim || sentinel.caption || "" : ""}
         listening={listening}
@@ -534,8 +504,7 @@ export default function LockScreen({
         cards={cards}
         cardsList={sentinelOn && sentinel.showClock ? cardsList.filter((c) => c !== "clock") : cardsList}
         fanPanelNode={fanPanel && phase !== "scanning" && phase !== "pin" ? <FanLockPanel api={cards.api} refreshKey={cards.fanRefresh} /> : null}
-        mic={mic || (sentinelOn && !phoneApp ? { muted: sentinel.muted, onToggle: () => sentinel.onToggleMute?.() } : null)}
-        clapNode={<ClapIndicator clap={clap} />}
+        mic={mic}
         stampNode={<BlueprintStamp sheet={sentinelOn ? "SENTINELA" : "BLOQUEIO"} fan={fanToggle} bg={bgToggle} audio={audioToggle} />}
         phoneApp={phoneApp}
         onChangePhoto={onChangePhoto}
@@ -559,27 +528,20 @@ export default function LockScreen({
             ? "LIBERAÇÃO POR PIN"
             : st === "unlock"
               ? "CENTRAL BLOQUEADA · ESCANEAMENTO NECESSÁRIO"
-              : st === "awake" || st === "listening"
+              : st === "listening"
                 ? "ESTOU OUVINDO"
                 : "MODO BLOQUEIO";
-    const wake = sentinel.wakeLabel || "Jarvis";
     const caption = sentinel.caption || "";
     const sub = phoneEntry
       ? (phase === "failed" && message ? message : phoneHint)
       : phase === "verified"
-      ? (sentinel.autoEntering ? "Abrindo a central..." : phoneApp ? "Toque em ENTRAR" : "Pressione espaço para entrar")
+      ? (autoEntering ? "Abrindo a central..." : phoneApp ? "Toque em ENTRAR" : "Pressione espaço para entrar")
       : phase === "failed"
         ? (message || "Rosto não reconhecido.")
-        : sentinel.micStatus === "listening"
-          ? `Diga "abrir central" ou "${wake}, …"`
-          : sentinel.micStatus === "blocked"
-            ? "Microfone bloqueado: libere no cadeado do navegador"
-            : sentinel.micStatus === "insecure"
-              ? "Escuta indisponível nesta conexão (use localhost)"
-              : sentinel.muted
-                ? "Escuta silenciada"
-                : "Clique ou pressione espaço para armar a sentinela";
-    const orbSentinelState = scanning ? "processing" : st === "awake" || st === "listening" || jarvisState === "speaking" ? "speaking" : orbState;
+        : st === "listening"
+          ? 'Diga "abrir central" ou faça um pedido'
+          : phoneApp ? "Toque para liberar" : "Pressione espaço para liberar ou P para falar";
+    const orbSentinelState = scanning ? "processing" : st === "listening" || jarvisState === "speaking" ? "speaking" : orbState;
 
     return (
       <div role="main" tabIndex={0} className={`ls-container ls-sentinel snt-${st} ${night ? "is-night" : ""}`}>
@@ -601,7 +563,7 @@ export default function LockScreen({
         <ModoFaMini st={modoFa} />
 
         {pinBlock || (
-          <div className={`ls-orb-wrapper snt-orb ${clap?.pulse ? "is-clap-pulse" : ""}`} key={`orb-${clap?.pulse || 0}`}>
+          <div className="ls-orb-wrapper snt-orb">
             <div className={`ls-hud-ring${scanning ? " is-scanning" : ""}`} />
             <RuneRing active={Boolean(modoFa?.ativo) && !modoFa?.assistido} /* V9.6.2: selo de runas do tema Doomsday */ />
             <div className={newCheck ? "ls-reactor-hidden" : undefined}>
@@ -637,19 +599,10 @@ export default function LockScreen({
             fanModeEnabled={cards?.fanModeEnabled} allRight={fanPanel} fresh={freshCards} />
         )}
 
-        {/* V9.5.0: barra única embaixo: microfone, palmas, "espaço = liberar" e o ⚙ GERENCIAR (o "alterar foto" foi para ele) */}
+        {/* V9.5.0: barra única embaixo: microfone, "espaço = liberar" e o ⚙ GERENCIAR (o "alterar foto" foi para ele) */}
         {!phoneApp && (
           <div className="snt-footer lk-dock">
-            <button
-              type="button"
-              className={`snt-mic ${sentinel.micStatus === "listening" && !sentinel.muted ? "on" : ""}`}
-              onClick={(e) => { e.stopPropagation(); sentinel.onToggleMute?.(); }}
-              title={sentinel.muted ? "Reativar a escuta" : "Silenciar a escuta (privacidade)"}
-            >
-              <span className="dot" /> {sentinel.muted ? "MIC SILENCIADO" : sentinel.micStatus === "listening" ? "MIC ATIVO" : "MIC INATIVO"}
-              <span className="ls-key-badge">P</span>
-            </button>
-            <ClapIndicator clap={clap} />
+            {mic && <MicTalk mic={mic} className="ls-mic-toggle" />}
             {phase === "ready" && !keyGate && <span className="snt-key">ESPAÇO = LIBERAR</span>}
             {phase !== "scanning" && phase !== "pin" && manageMenu}
           </div>
@@ -665,7 +618,7 @@ export default function LockScreen({
   // ---------------------------------------------------------------- Clássico
   const title =
     phase === "ready"
-      ? "JARVIS EM ESPERA"
+      ? "JARVIS PRONTO"
       : phase === "scanning"
       ? "ESCANEANDO BIOMETRIA FACIAL"
       : phase === "verified"
@@ -679,11 +632,11 @@ export default function LockScreen({
     : keyGate
       ? keyHint
     : phase === "ready"
-      ? clapHint ? "Pressione espaço, clique ou bata palmas 2x para ativar" : "Pressione a barra de espaço ou clique para ativar"
+      ? "Pressione a barra de espaço ou clique para ativar"
       : phase === "verified"
-      ? (clap?.autoEntering ? "Entrando na central de comando..." : "Pressione espaço para entrar na central de comando")
+      ? (autoEntering ? "Entrando na central de comando..." : "Pressione espaço para entrar na central de comando")
       : phase === "failed"
-      ? clapHint ? "Pressione espaço ou bata palmas 2x para tentar de novo" : "Pressione espaço para tentar novo escaneamento"
+      ? "Pressione espaço para tentar novo escaneamento"
       : phase === "pin"
       ? "Digite o PIN no teclado ou na tela"
       : "Centralize seu rosto na câmera do sensor";
@@ -718,7 +671,7 @@ export default function LockScreen({
 
       {/* Orbe Arc Reactor Central com HUD de mira (ou o teclado do PIN) */}
       {pinBlock || (
-        <div className={`ls-orb-wrapper ${clap?.pulse ? "is-clap-pulse" : ""}`} key={`orb-${clap?.pulse || 0}`}>
+        <div className="ls-orb-wrapper">
           <div className={`ls-hud-ring${scanning ? " is-scanning" : ""}`} />
           <RuneRing active={Boolean(modoFa?.ativo) && !modoFa?.assistido} /* V9.6.2: selo de runas do tema Doomsday */ />
           <div className={newCheck ? "ls-reactor-hidden" : undefined}>
@@ -740,7 +693,7 @@ export default function LockScreen({
       </div>
 
       {/* Ações / Botão Principal */}
-      {phase !== "scanning" && phase !== "pin" && !(phase === "verified" && clap?.autoEntering) && (
+      {phase !== "scanning" && phase !== "pin" && !(phase === "verified" && autoEntering) && (
         <div className="ls-actions">
           {keyBadge}
           {!keyGate && <button
@@ -764,21 +717,11 @@ export default function LockScreen({
         <LockCards api={cards?.api} cards={cardsList} fanModeEnabled={cards?.fanModeEnabled} allRight={fanPanel} fresh={freshCards} />
       )}
 
-      <ClapIndicator clap={clap} />
       {/* V9.5.0: os atalhos (antes 10 botões embaixo do reator) ficam no ⚙ GERENCIAR */}
       {(mic || (phase !== "scanning" && phase !== "pin")) && (
         <div className="lk-dock lk-dock-classic">
           {mic && (
-            <button
-              type="button"
-              className={`ls-mic-toggle ${mic.muted ? "" : "on"}`}
-              onClick={(e) => { e.stopPropagation(); mic.onToggle(); }}
-              title={mic.muted ? "Ligar o microfone (palmas e escuta)" : "Silenciar o microfone"}
-              aria-pressed={!mic.muted}
-            >
-              <span className="dot" /> {mic.muted ? "MIC SILENCIADO · aperte P para ligar" : "MIC LIGADO"}
-              <span className="ls-key-badge">P</span>
-            </button>
+            <MicTalk mic={mic} className="ls-mic-toggle" />
           )}
           {phase !== "scanning" && phase !== "pin" && manageMenu}
         </div>

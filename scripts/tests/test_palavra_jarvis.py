@@ -1,4 +1,5 @@
 """V9.6.2: detector da palavra "Jarvis" no ouvido offline (texto e áudio falsos, sem microfone nem Vosk)."""
+import contextlib
 import sys
 import types
 from pathlib import Path
@@ -35,21 +36,19 @@ def test_phrase_with_and_without_request():
     assert vl.strip_presence("tá chovendo aí fora") == "tá chovendo aí fora"
 
 
-def test_mic_mode_from_backend_or_old_pref():
-    assert vl.mic_mode({"mode": "palavra"}, None) == "palavra"
-    assert vl.mic_mode(None, {"prefs": {"mic_push_to_talk": False}}) == "sempre"  # backend antigo
-    assert vl.mic_mode(None, {"prefs": {"mic_push_to_talk": True}}) == "botao"
-    assert vl.mic_mode(None, None, last="palavra") == "palavra"  # JARVIS fora do ar: o último
-    assert vl.mic_mode(None, None) == "botao"  # nunca soube: microfone fechado
+def test_mic_mode_from_backend():
+    assert vl.mic_mode({"mode": "palavra"}) == "palavra"
+    assert vl.mic_mode({"mode": "sempre"}) == "botao"  # V9.6.3: o "sempre" não existe mais
+    assert vl.mic_mode(None, last="palavra") == "palavra"  # JARVIS fora do ar: o último
+    assert vl.mic_mode(None) == "botao"  # nunca soube: microfone fechado
 
 
 def test_should_listen_wake():
     ok = {"status": "ok", "speaking": False}
-    assert vl.should_listen_wake(ok, True, {"mode": "palavra", "paused": False})
-    assert not vl.should_listen_wake({"status": "ok", "speaking": True}, True, None)  # não ouve a própria voz
-    assert not vl.should_listen_wake(ok, True, {"paused": True})  # reunião, jogo ou gravação
-    assert not vl.should_listen_wake(ok, False, None)
-    assert not vl.should_listen_wake(None, True, None)
+    assert vl.should_listen_wake(ok, {"mode": "palavra", "paused": False})
+    assert not vl.should_listen_wake({"status": "ok", "speaking": True}, None)  # não ouve a própria voz
+    assert not vl.should_listen_wake(ok, {"paused": True})  # reunião, jogo ou gravação
+    assert not vl.should_listen_wake(None, None)
 
 
 def test_silence_deadline_waits_for_the_greeting():
@@ -139,16 +138,17 @@ def _run_wake(monkeypatch, script, chunks=6, gate_attrs=None):
     sd = types.SimpleNamespace(RawInputStream=FakeStream, query_devices=lambda: [])
     audio = queue.Queue()
     for _ in range(chunks):
-        audio.put(b"\x00\x01" * 10)
+        audio.put(b"\x00\x10" * 10)
 
     real_get = audio.get
 
-    def get():
+    def get(timeout=None):
         if audio.empty():
             raise Stop
         return real_get()
 
     audio.get = get
+    monkeypatch.setattr(vl, "microfone_aberto", lambda *a: contextlib.nullcontext())
     gate = vl.Gate()
     gate.mode, gate.wake_open, gate.device = "palavra", True, ""
     for k, v in (gate_attrs or {}).items():
@@ -157,11 +157,11 @@ def _run_wake(monkeypatch, script, chunks=6, gate_attrs=None):
         monkeypatch.setattr(vl, "interrupt_speech", lambda: {"cortou": False, "eco": False})
     sent, woke = [], []
     sender = types.SimpleNamespace(submit=sent.append)
-    monkeypatch.setattr(vl, "notify_wake", lambda heard, conf=None, *cortou: woke.append((heard, conf, *cortou)))
+    monkeypatch.setattr(vl, "notify_wake", lambda presenca, conf=None, cortou=False: woke.append((presenca, conf, cortou)))
     monkeypatch.setattr(vl, "_in_thread", lambda fn, *args: fn(*args))
     monkeypatch.setattr(vl, "beep", lambda: None)
     try:
-        vl._listen_wake(False, sd, None, gate, sender, lambda: FakeRec(None, 16000, "stop"), audio)
+        vl._listen_wake(False, sd, None, gate, sender, lambda: FakeRec(None, 16000, "stop"), audio, vl.Estado(), types.SimpleNamespace(fala=""))
     except Stop:
         pass
     return sent, woke
@@ -179,7 +179,7 @@ def test_loop_jarvis_alone_greets_then_takes_the_request(monkeypatch):
               "full": [[w("jarvis", 0.1, 0.6)],  # a frase do "Jarvis" acabou sem pedido
                        [w("que", 0.2, 0.4), w("horas", 0.4, 0.7), w("são", 0.7, 0.9)]]}
     sent, woke = _run_wake(monkeypatch, script)
-    assert woke and woke[0][1] == 0.9  # o backend responde "Às ordens, senhor."
+    assert woke == [(False, 0.9, False)]  # V9.6.3: só o estado; o que foi ouvido não vai
     assert sent == ["que horas são"]  # a próxima frase é o pedido
 
 
@@ -223,7 +223,7 @@ def test_jarvis_corta_a_fala_e_leva_o_pedido(monkeypatch):
 def test_jarvis_sozinho_corta_e_abre_o_microfone_sem_cumprimentar(monkeypatch):
     monkeypatch.setattr(vl, "interrupt_speech", lambda: {"cortou": True, "eco": False})
     _, woke = _run_wake(monkeypatch, {"wake": [_w("jarbas", 0.0)], "full": [[_w("jarbas", 0.0)]]}, chunks=9, gate_attrs=FALANDO)
-    assert woke == [("jarbas", 0.95, True)]  # o backend só escuta, sem "Às ordens"
+    assert woke == [(False, 0.95, True)]  # o backend só escuta, sem "Às ordens"
 
 
 def test_a_voz_dele_dizendo_jarvis_nao_vira_pedido(monkeypatch):

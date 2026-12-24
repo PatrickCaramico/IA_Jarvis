@@ -229,7 +229,7 @@ async def island() -> dict:
     from datetime import datetime
 
     from core import runtime
-    from modules import modo_gamer
+    from modules import microfone, modo_gamer
 
     st = runtime.ISLAND
     gamer = modo_gamer.ligado()  # V9.6.3: a ilha fica recolhida e não mostra resposta por cima do jogo
@@ -238,7 +238,7 @@ async def island() -> dict:
     return {"estado": runtime.island_state(), "resposta": st.get("resposta", "") if fresh else "",
             "hora": datetime.now().strftime("%H:%M"), "avatar": cfg["avatar"], "cor": cfg["cor"], "gamer": gamer,
             "ilha": {**cfg["ilha"], "ocultar": True} if gamer else cfg["ilha"], "tema": cfg.get("tema"),
-            "desempenho": cfg["desempenho"]}
+            "desempenho": cfg["desempenho"], "microfone": microfone.situacao()}
 
 
 # --------------------------------------------------------------------------- V8.1: missões e ofensiva
@@ -302,37 +302,6 @@ async def _broadcast_missions() -> None:
         pass
 
 
-# --------------------------------------------------------------------------- V8.4.0: voz pela Groq (ilha e app)
-@router.post("/api/voice/transcribe")
-async def voice_transcribe(request: Request) -> dict:
-    """O 🎙 da ilha e do app do Windows manda o áudio gravado (corpo cru, audio/webm); volta o texto.
-
-    Só para este PC (o app e a ilha rodam aqui); o áudio não é guardado."""
-    from core import runtime
-    from modules import ingles, voice_groq
-
-    if not runtime.is_local_conn(request):
-        raise HTTPException(status_code=403, detail="A voz pela Groq é só para o app deste PC.")
-    try:  # recusa antes de ler um corpo grande demais
-        size = int(request.headers.get("content-length") or 0)
-    except ValueError:
-        size = 0
-    if size > voice_groq.MAX_BYTES:
-        raise HTTPException(status_code=413, detail="Áudio grande demais. Fale um pedido mais curto.")
-    data = await request.body()
-    try:
-        texto = await asyncio.to_thread(voice_groq.transcribe, data, request.headers.get("content-type", "audio/webm"),
-                                        idioma="en" if ingles.aberto() else "pt")
-    except voice_groq.VoiceError as exc:
-        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
-    return {"texto": texto}
-
-
-@router.get("/api/voice/groq")
-async def voice_groq_status() -> dict:
-    from modules import voice_groq
-
-    return {"disponivel": voice_groq.available()}
 
 
 # --------------------------------------------------------------------------- V8.8.0: bloqueio do Modo Desk

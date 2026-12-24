@@ -1,7 +1,7 @@
 """Treinador de inglês de 2 minutos (V9.6.3): uma frase, uma resposta, uma correção e pronto.
 
 - "Desafio de inglês": ele diz uma frase útil (jogo, filme, compras, rotina ou uma que o senhor perguntou) e o senhor responde
-  em inglês, falando (o microfone da central ouve em inglês só essa resposta) ou digitando.
+  em inglês, digitando. Falando, só no celular: o ouvido do PC (V9.6.3, tudo local) entende apenas português.
 - Corrige UM ponto, com um exemplo. Fora do desafio, nunca corrige.
 - "Como falo isso em inglês: ...": traduz, e a frase entra nos próximos desafios (menos a que tiver dado pessoal).
 - "Desafio de inglês todo dia às 19h": oferece nesse horário, só com o senhor livre. "Hoje não" adia sem cobrança.
@@ -96,7 +96,7 @@ async def ingles_desafio(ctx: SkillContext) -> SkillResult:
     a = await asyncio.to_thread(ingles.abrir)
     await _avisar_tela(ctx, True)
     return SkillResult(speech=f"Como se diz em inglês: {a['pt'].rstrip('.')}{'' if a['pt'][-1] in '?!' else '.'}",
-                       cards=[_cartao([("COMO SE DIZ", a["pt"])], "responda falando ou digitando")])
+                       cards=[_cartao([("COMO SE DIZ", a["pt"])], "responda digitando; no celular, também falando")])
 
 
 def _parse_resposta(norm: str, original: str) -> Optional[dict]:

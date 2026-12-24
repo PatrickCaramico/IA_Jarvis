@@ -6,9 +6,10 @@ import { APP_VERSION } from "../utils/version.js";
 import "../lock-orbe.css";
 import { orbeLabel } from "../utils/lockOrbe.js";
 import WebcamMeCard from "./WebcamMeCard.jsx"; // V9.6.2
+import MicTalk from "./MicTalk.jsx";
 
 // V7.12: tela de bloqueio estilo ORBE (igual ao vídeo do Patrick): grade azul, o orbe de linhas entrelaçadas no
-// centro, o estado em cima (EM ESPERA, OUVINDO, FALANDO…), o rosto aparece DENTRO do orbe durante a identificação
+// centro, o estado em cima (PRONTO, OUVINDO, FALANDO…), o rosto aparece DENTRO do orbe durante a identificação
 // e os cartões passam numa faixa. Todas as funções do bloqueio continuam: ficam no ⚙ GERENCIAR HUB.
 
 // V7.13.1: também usado no bloqueio CLÁSSICO (o Patrick gostou da verificação nova, não do layout)
@@ -37,7 +38,7 @@ export function FaceCircle({ scan, phase, photoUrl }) {
 export default function LockOrbe({
   phase, name, photoUrl, message, jarvisState, hint, caption, listening, liveScan, pinBlock,
   mainLabel, onMain, mainVisible = true, phoneButtons = null, failedActions = null, hubActions, cards, cardsList, fanPanelNode = null,
-  mic = null, clapNode = null, stampNode = null, phoneApp = false, onChangePhoto, styleToggle,
+  mic = null, stampNode = null, phoneApp = false, onChangePhoto, styleToggle,
   avatarNode = null, freshCards = [], // V9.4: avatar holográfico no lugar do orbe; widgets recém-fixados
   keyGate = false, // V9.4: tecla de acesso ligada: o "ESPAÇO" some da dica
   meCard = null, // V9.6.2: cartão "sobre você" depois que a câmera reconheceu o dono
@@ -108,13 +109,7 @@ export default function LockOrbe({
       </div>
 
       <div className="lo-side">
-        {mic && (
-          <button type="button" className={`lo-mic ${mic.muted ? "" : "on"}`} onClick={(e) => { e.stopPropagation(); mic.onToggle(); }} aria-pressed={!mic.muted}
-            title={mic.muted ? "Ligar o microfone (palmas e escuta)" : "Silenciar o microfone"}>
-            <i /> {mic.muted ? "MIC SILENCIADO" : "MIC LIGADO"} <kbd>P</kbd>
-          </button>
-        )}
-        {clapNode}
+        {mic && <MicTalk mic={mic} className="lo-mic" />}
       </div>
 
       {hub && (

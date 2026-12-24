@@ -61,9 +61,8 @@ export function daySummary({ agenda = [], tasksPending = 0, habits = null } = {}
 
 // Microfone: o chip rápido do Início (o mesmo modo das Configurações → Voz).
 export const MIC_CHIP = {
-  palavra: { icon: "👂", label: "Ouvindo só “Jarvis”", short: "“Jarvis”" },
-  botao: { icon: "🎙", label: "Microfone só no botão", short: "Botão" },
-  sempre: { icon: "🔴", label: "Microfone sempre ligado", short: "Sempre" },
+  botao: { icon: "🎙", label: "Só no botão ou na tecla", short: "Botão" },
+  palavra: { icon: "👂", label: "Espera o senhor dizer “Jarvis”", short: "“Jarvis”" },
 };
 
 export function micChip(prefs) {
