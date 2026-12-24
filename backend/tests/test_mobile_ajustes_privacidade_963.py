@@ -76,12 +76,12 @@ def test_o_celular_nao_liga_a_camera_da_casa_nem_le_os_avisos_do_windows(celular
     assert r.status_code == 403 and r.json()["code"] == "so_no_pc"
 
 
-def test_o_celular_nao_liga_habilidade_do_pc_nem_escolhe_o_microfone(celular):  # noqa: F811
+def test_o_celular_nao_liga_habilidade_do_pc_nem_escolhe_o_microfone(real_skills, celular):  # noqa: F811
     assert celular.post("/api/skills/modo_microfone/toggle", json={"enabled": False}).status_code == 403
     assert celular.post("/api/audio", json={"input": "x"}).status_code == 403
 
 
-def test_historico_no_celular_sem_as_frases_privadas(celular, monkeypatch):  # noqa: F811
+def test_historico_no_celular_sem_as_frases_privadas(real_skills, celular, monkeypatch):  # noqa: F811
     from modules import acoes
 
     linhas = [{"id": "a", "skill": "memoria_sobre", "frase": "o que você sabe da viagem", "titulo": "lembrar"},
