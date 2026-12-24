@@ -19,6 +19,13 @@ class Janela:
             self.quando_mover()
 
 
+class Grande(Janela):
+    def show(self):
+        pass
+
+    restore = hide = show
+
+
 @pytest.fixture
 def ponte(monkeypatch):
     d = _desktop()
@@ -112,11 +119,12 @@ def test_reabrir_avisa_a_copia_nova(monkeypatch):
     assert d.relaunch(bloqueio=True) and abriu[1][-2:] == [d.REABRINDO, "--bloqueio"]
 
 
-@pytest.mark.parametrize("args,janela_aberta,volta", [(["--bloqueio"], True, True), (["--bloqueio"], False, False), ([], True, False)])
-def test_atualizacao_reabre_no_bloqueio_so_se_a_janela_ainda_estava_la(monkeypatch, args, janela_aberta, volta):
+@pytest.mark.parametrize("args,janela_aberta,minimizada,volta", [(["--bloqueio"], True, False, True), (["--bloqueio"], False, False, False),
+                                                                 (["--bloqueio"], True, True, False), ([], True, False, False)])
+def test_atualizacao_reabre_no_bloqueio_so_se_a_janela_ainda_estava_la(monkeypatch, args, janela_aberta, minimizada, volta):
     d, pediu = _desktop(), []
     b = d.Bridge()
-    b._main_shown = janela_aberta
+    b._main_shown, b._main_min = janela_aberta, minimizada
     digitais = iter(["antes", "depois"])
     monkeypatch.setattr(d, "source_fingerprint", lambda: next(digitais))
     monkeypatch.setattr(d, "should_relaunch", lambda *a, **k: True)
@@ -153,12 +161,6 @@ def test_marca_que_muda_enquanto_a_pagina_responde_termina_na_ultima(ponte):
 
 
 def test_janela_grande_parada_escondida_ou_minimizada_mesmo_recarregando(ponte):
-    class Grande(Janela):
-        def show(self):
-            pass
-
-        restore = hide = show
-
     ponte._main = Grande()
     ponte.show_main()
     ponte._main_mark(True)  # minimizou
@@ -168,3 +170,72 @@ def test_janela_grande_parada_escondida_ou_minimizada_mesmo_recarregando(ponte):
     ponte._main_mark(False)  # o Windows avisa "restaurada", mas ela está escondida
     ponte.show_main()
     assert ponte._main.marcas == ["remove", "add", "add", "remove", "add", "add", "remove"]
+
+
+# ------------------------------------------------------------------ revisão do #243
+def test_janela_mostrada_pelo_atalho_minimizada_e_restaurada(ponte):
+    """O atalho mostra a janela por fora: o pywebview não avisa, e a página ficava parada à vista."""
+    windows = {"v": (False, False)}
+    ponte._main = Grande()
+    ponte._main_mark()  # nasce escondida
+    for visto, marca in [((True, False), "remove"), ((True, True), "add"), ((True, False), "remove"), ((False, False), "add")]:
+        windows["v"] = visto
+        ponte._conferir_janela(lambda: windows["v"])
+        ponte._conferir_janela(lambda: windows["v"])  # já sabe: não fala com a página de novo
+        assert ponte._main.marcas[-1] == marca and ponte._main_shown == visto[0]
+        assert not visto[0] or ponte._main_min == visto[1]
+    assert ponte._main.marcas == ["add", "remove", "add", "remove", "add"]
+
+
+def test_leitura_no_meio_de_um_mostrar_daqui_nao_atrapalha(ponte):
+    ponte._main = Grande()
+    leituras = iter([(False, False), (True, False)])  # leu antes do show(), conferiu depois
+    ponte._main_shown = True
+    ponte._conferir_janela(lambda: next(leituras))
+    ponte._conferir_janela(lambda: None)  # sem janela ou fora do Windows
+    assert ponte._main_shown and ponte._main.marcas == []
+
+
+@pytest.mark.skipif(__import__("sys").platform != "win32", reason="só no Windows")
+def test_sem_janela_neste_processo_nao_inventa():
+    assert _desktop().estado_da_janela() is None
+
+
+def test_falha_que_nao_passa_vai_uma_vez_para_o_log(ponte, caplog):
+    caplog.set_level("INFO")
+    certa = ponte._island.evaluate_js
+    ponte._island.evaluate_js = lambda js: 1 / 0
+    ponte.island_conceal()
+    for _ in range(50):
+        ponte._reconciliar()
+    assert sum("não consegui marcar" in r.getMessage() for r in caplog.records) == 1
+    ponte._island.evaluate_js = certa
+    ponte._reconciliar()
+    ponte._island.evaluate_js = lambda js: 1 / 0
+    ponte._mark(ponte._island, False)  # outra falha, depois de ter dado certo: conta
+    assert sum("não consegui marcar" in r.getMessage() for r in caplog.records) == 2
+
+
+def test_saindo_ninguem_mais_fala_com_as_janelas(ponte, monkeypatch):
+    d = _desktop()
+    conferiu = []
+    ponte._conferir_janela = lambda: conferiu.append(1)
+    ponte._marcas["ilha"] = (True, False)
+    monkeypatch.setattr(d.time, "sleep", lambda s: setattr(ponte, "_quitting", True))  # o ⏻ chega durante o sono
+    d.vigiar_marcas(ponte)
+    ponte._reconciliar()
+    assert conferiu == [] and ponte._island.marcas == []
+
+
+def test_conferencia_que_falha_sempre_nao_enche_o_log(ponte, monkeypatch, caplog):
+    d, voltas = _desktop(), []
+    caplog.set_level("INFO")
+
+    def dorme(s):
+        voltas.append(s)
+        ponte._quitting = len(voltas) > 40
+
+    ponte._conferir_janela = lambda: 1 / 0
+    monkeypatch.setattr(d.time, "sleep", dorme)
+    d.vigiar_marcas(ponte)
+    assert sum("conferir as janelas falhou" in r.getMessage() for r in caplog.records) == 1

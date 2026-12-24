@@ -333,7 +333,9 @@ async def ver_peso(ativo: bool) -> list[dict]:
     if m is None:
         return [sem_uso("peso", "Peso do JARVIS", "ainda não medi"), *aviso]
     if m.get("degradado"):
-        return [item("peso", "Peso do JARVIS", NAO_SEI, "não consegui medir agora"), item("peso_pc", "Processador do PC", OK, f"processador em {m['pc']:.0f}%"), *aviso]
+        total = item("peso_pc", "Processador do PC", NAO_SEI, "não consegui medir agora") if m["pc"] is None else \
+            item("peso_pc", "Processador do PC", OK, f"processador em {m['pc']:.0f}%")
+        return [item("peso", "Peso do JARVIS", NAO_SEI, "não consegui medir agora"), total, *aviso]
     partes = sorted(m["partes"].items(), key=lambda x: -x[1])[:3]
     texto = f"{consumo.pct(m['jarvis'])} do processador"
     if partes:
