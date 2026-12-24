@@ -41,6 +41,15 @@ export function stateHint({ state = "idle", listening = false, interim = "", ela
   };
 }
 
+/** V9.6.3: o estado em uma palavra, igual em todo lugar. */
+export function stateView({ state = "idle", listening = false, connected = true } = {}) {
+  if (!connected) return { id: "desconectado", label: "Sem conexão" };
+  if (listening) return { id: "ouvindo", label: "Ouvindo" };
+  if (state === "processing") return { id: "pensando", label: "Pensando" };
+  if (state === "speaking") return { id: "falando", label: "Falando" };
+  return { id: "espera", label: "Em espera" };
+}
+
 /** Legenda embaixo do botão do microfone. */
 export function micCaption({ listening = false, state = "idle" } = {}) {
   if (listening) return "OUVINDO · TOQUE P/ ENVIAR";

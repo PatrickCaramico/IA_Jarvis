@@ -19,7 +19,7 @@ test("o JARVIS abre sempre na central, mesmo com ?desk=1 ou o Desk lembrado", ()
 });
 
 test("menu da central tem o botão MODO FÃ que liga e desliga por voz", () => {
-  const hud = src("components/HudLayout.jsx");
+  const hud = src("components/HudLayout.jsx") + src("utils/controls.js"); // V9.6.3: a lista saiu do HudLayout
   assert.match(hud, /id: "modofa"/);
   assert.match(hud, /modoFaOn \? "desliga o modo fã" : "liga o modo fã"/);
   assert.match(hud, /modoFaOn=\{Boolean\(modoFa\?\.ativo\) && !modoFa\?\.assistido\}/);

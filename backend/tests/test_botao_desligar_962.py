@@ -91,6 +91,6 @@ def test_stop_all_roda_o_parar_solto(monkeypatch, tmp_path):
 
 def test_botoes_na_tela():
     lock = (ROOT / "frontend" / "src" / "components" / "LockScreen.jsx").read_text(encoding="utf-8")
-    hud = (ROOT / "frontend" / "src" / "components" / "HudLayout.jsx").read_text(encoding="utf-8")
+    hud = (ROOT / "frontend" / "src" / "utils" / "controls.js").read_text(encoding="utf-8")  # V9.6.3: a lista saiu do HudLayout
     assert "<PowerOffButton" in lock and "BACKEND_ON_THIS_PC" in lock
     assert '{ id: "power", icon: "⏻", label: "DESLIGAR"' in hud

@@ -295,6 +295,7 @@ _PUBLIC_PREFIX = (
 )
 # Extras do modo visitante: controles de música.
 _GUEST_EXTRA = {
+    ("GET", "/api/hoje"),  # V9.6.3: tela Hoje (em visita, a rota devolve só clima e lista da casa)
     ("GET", "/api/integrations/spotify/status"),
     ("GET", "/api/integrations/spotify/now-playing"),
     ("POST", "/api/integrations/spotify/control"),

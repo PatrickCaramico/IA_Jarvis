@@ -387,6 +387,17 @@ Para o canal. O JARVIS não publica nada.
 | "Títulos para o vídeo da tier list" (`estudio_titulos`) | A IA sugere 5 títulos, a descrição e as tags; copia tudo (ação: troca a área de transferência). O canal é só entretenimento de games: nada sobre vida profissional, carreira, tecnologia, desenvolvimento ou suporte técnico. |
 | "Checklist de publicação" (`estudio_checklist`) | Miniatura, título, descrição, capítulos, tags, legenda, tela final e comentário fixado. |
 
+### Tela Hoje e menu por intenção (V9.6.3, `modules/hoje.py` e `frontend/src/utils/menu.js`)
+
+- **A central abre na tela Hoje** (no PC): o reator, o estado escrito (Em espera, Ouvindo, Pensando, Falando ou Sem conexão) e de 3 a 5 cartões,
+  nesta ordem: o que já venceu, o foco ou timer em andamento, o próximo compromisso, a pendência mais urgente, os lembretes de hoje e o clima.
+- **Clique num cartão** para ver o detalhe; "Ver tudo" faz a pergunta por você. Os atalhos embaixo mudam com o modo (estúdio, partida, foco, silêncio).
+- **▦ PAINEL**, no topo, abre o painel completo de antes; **◷ HOJE** volta. A conversa abre na aba da direita ou em "Escrever".
+- **☰ Menu:** sete grupos (Hoje, Pendências, Memória, Casa e família, Jogo e canal, Mundo, Configurações) e uma busca. Tudo o que havia no menu
+  antigo, no CONTROLES e no Ctrl+K está nele. O CONTROLES e o Ctrl+K continuam.
+- **Privacidade:** quem filtra é o PC. Em visita só sai o clima; no Modo Família, o clima e a lista da casa.
+- **Animação:** só as três barras do estado se mexem. "Reduzir animações" e o modo econômico param tudo. No celular a tela não mudou.
+
 ### Segurança sem repetir (V9.6.3, `skills/seguranca/` e `modules/espera_rosto.py`)
 
 - **Quem só passa não gera nada.** Com a central travada, o vigia só liga a câmera se alguém mexer no teclado ou no mouse. Com visita ou no Modo

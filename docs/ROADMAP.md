@@ -193,7 +193,7 @@ Regras gerais para todos: comandos por voz em português, confirmação antes de
 ## Atualização pelo uso real (23/12/2026)
 
 Em PRs separados, nesta ordem: 1) Modo Gamer silencioso com preset de janelas (**feito**, `modules/modo_gamer.py`, `skills/modo_gamer/`);
-2) segurança sem repetir aviso nem tentar reconhecer quem só passa (**feito**, `skills/seguranca/`, `modules/espera_rosto.py`); 3) tela Hoje, menu por intenção e estado legível;
+2) segurança sem repetir aviso nem tentar reconhecer quem só passa (**feito**, `skills/seguranca/`, `modules/espera_rosto.py`); 3) tela Hoje, menu por intenção e estado legível (**feito**, `modules/hoje.py`, `utils/menu.js`);
 4) "enquanto eu estava fora" e briefing sem repetição; 5) páginas de Memória e Fontes de dados.
 
 **Ideia futura, só com pedido dele:** E.D.I.T.H., uma IA de sugestões só no celular, companheira leve do Jarvis do PC, e modos Fã novos

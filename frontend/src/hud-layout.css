@@ -240,7 +240,8 @@
   background: linear-gradient(90deg, transparent, rgba(79, 220, 255, 0.85), transparent);
   pointer-events: none;
 }
-.hl-top-center { justify-self: center; }
+.hl-top-center { justify-self: center; display: flex; align-items: center; gap: 8px; }
+.hl-top-center > .hl-btn { white-space: nowrap; }
 .hl-top-right { justify-self: end; min-width: 0; }
 .hl-brand { justify-self: start; gap: 10px; min-width: 0; }
 
