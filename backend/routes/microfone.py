@@ -1,6 +1,7 @@
 """V9.6.3: rotas do microfone do PC (estado, falar sem chamar e a conversa com o ouvido). Só o estado sai deste PC."""
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -50,7 +51,10 @@ async def relato(req: Relato) -> dict:
         raise HTTPException(status_code=422, detail="estado inválido")
     microfone.relatar(req.estado, req.motivo, req.cpu, req.nome)
     await microfone.avisar_telas()
-    return {"status": "ok"}
+    from modules import prefs
+
+    # V9.6.3: o microfone escolhido vai só para o ouvido; o nome do aparelho saiu das preferências públicas
+    return {"status": "ok", "aparelho": (await asyncio.to_thread(prefs.get_all)).get("voice_input_device") or ""}
 
 
 @router.get("/api/voice/mic/ordem", dependencies=[Depends(so_neste_pc)])

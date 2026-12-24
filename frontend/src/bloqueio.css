@@ -46,10 +46,10 @@
 .is-reconhecido .bl-arco, .is-erro .bl-arco { border-color: rgb(var(--bl)); animation: none; }
 .bl-root[data-lk-motion="forte"] .bl-halo { inset: -32%; }
 .is-parada .bl-nucleo > *, html.is-app-hidden .bl-nucleo > *, html.is-eco .bl-root:not(.is-reconhecendo) .bl-nucleo > * { animation-play-state: paused; }
-.bl-root[data-lk-motion="leve"] :is(.bl-nucleo > *, .bl-tecla), html.is-leve .bl-nucleo > *, [data-motion="reduce"] .bl-nucleo > * { animation: none !important; }
+.bl-root[data-lk-motion="leve"] :is(.bl-nucleo > *, .bl-tecla), html.is-leve :is(.bl-nucleo > *, .bl-tecla), [data-motion="reduce"] :is(.bl-nucleo > *, .bl-tecla) { animation: none !important; }
 @keyframes bl-gira { to { transform: rotate(360deg); } }
 @keyframes bl-respira { from { opacity: 0.55; transform: scale(0.96); } to { opacity: 1; transform: scale(1.03); } }
-@media (prefers-reduced-motion: reduce) { .bl-nucleo > * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .bl-nucleo > *, .bl-tecla { animation: none !important; } }
 
 .bl-estado { text-align: center; }
 .bl-estado h1 { margin: 0; font-size: clamp(1.35rem, 3.4vh, 1.9rem); font-weight: 700; letter-spacing: 0.1em; color: rgb(var(--bl)); }

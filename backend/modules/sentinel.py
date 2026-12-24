@@ -118,16 +118,22 @@ def _musica_sem_nome(reply: str) -> str:
     return "Não consegui falar com o Spotify agora, senhor."
 
 
+def _cidade_dita(nome: str, norm: str) -> bool:
+    """A cidade foi dita inteira e como lugar ("em Lima", "do Pará"). Antes valia um pedaço: "clima" liberava Lima e "para amanhã", Pará."""
+    dito = _norm(nome)
+    return bool(dito and re.search(rf"(?<!\w)(?:em|n[oa]s?|d[eoa]s?)\s+{re.escape(dito)}(?!\w)", norm))
+
+
 def _clima_sem_cidade(reply: str, norm: str) -> str:
     """V9.6.3: a cidade configurada diz onde a pessoa mora; só a cidade dita no próprio pedido é repetida."""
     m = re.match(r"(?:Em|Amanhã em) (.+?)(?:, agora|, o tempo|: previsão)", reply)
     if m:
-        if _norm(m.group(1).split(",")[0]) in norm:
+        if _cidade_dita(m.group(1).split(",")[0], norm):
             return reply
         resto = reply[m.end(1):].lstrip(",: ")
         return f"Amanhã: {resto}" if reply.startswith("Amanhã") else resto[:1].upper() + resto[1:]
     m = re.match(r"Não encontrei a cidade (.+)\.$", reply)
-    return "Não consegui consultar o clima agora." if m and _norm(m.group(1)) not in norm else reply
+    return "Não consegui consultar o clima agora." if m and not _cidade_dita(m.group(1), norm) else reply
 
 
 async def classify_and_answer(message: str, state: str, wake_words: Optional[list[str]] = None) -> dict[str, Any]:

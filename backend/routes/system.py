@@ -89,6 +89,17 @@ class UpdateRequest(BaseModel):
     confirm: bool = False
 
 
+def _so_da_central(request: Request, confirmado: bool, recusa: str, confirme: str) -> None:
+    """Atualizar e desligar valem com a central bloqueada: só no próprio PC, da tela do JARVIS, em JSON e com confirmação."""
+    if not runtime.is_local_conn(request):  # V6.3: nem pelo túnel
+        raise HTTPException(status_code=403, detail=recusa)
+    origin = request.headers.get("origin")
+    if origin and origin not in settings.CORS_ORIGINS:
+        raise HTTPException(status_code=403, detail="Origem não autorizada.")
+    if "application/json" not in request.headers.get("content-type", "") or not confirmado:
+        raise HTTPException(status_code=400, detail=confirme)
+
+
 @router.get("/api/system/update/progress")
 async def system_update_progress() -> dict:
     """V8.1.7: em que etapa está a atualização (a tela mostra os passos de verdade)."""
@@ -152,10 +163,11 @@ class AlwaysOnRequest(BaseModel):
 
 
 @router.post("/api/system/power-off")
-async def power_off(request: Request) -> dict:
-    """V9.6.2: botão ⏻ DESLIGAR (bloqueio e central): para todos os serviços. Só pelo próprio PC."""
-    if not runtime.is_local_conn(request):
-        raise HTTPException(status_code=403, detail="Desligar o JARVIS só pode ser feito no próprio PC.")
+async def power_off(request: Request, req: Optional[UpdateRequest] = None) -> dict:
+    """V9.6.2: botão ⏻ DESLIGAR (bloqueio e central): para todos os serviços. Só pelo próprio PC.
+
+    V9.6.3: com as mesmas travas do ATUALIZAR. Antes, um site aberto no navegador do PC conseguia mandar desligar."""
+    _so_da_central(request, bool(req and req.confirm), "Desligar o JARVIS só pode ser feito no próprio PC.", "Confirme o desligamento.")
     from modules import desligar_tudo
 
     if os.name != "nt" or not desligar_tudo.STOP_BAT.exists():
@@ -199,14 +211,7 @@ async def system_update(req: UpdateRequest, request: Request) -> dict:
 
     Só no próprio PC e só pela central: pedido de outra máquina, de outro site ou sem JSON é recusado.
     """
-    if not runtime.is_local_conn(request):  # V6.3: nem pelo túnel
-        raise HTTPException(status_code=403, detail="A atualização só pode ser pedida no próprio PC.")
-    origin = request.headers.get("origin")
-    if origin and origin not in settings.CORS_ORIGINS:
-        raise HTTPException(status_code=403, detail="Origem não autorizada.")
-    if "application/json" not in request.headers.get("content-type", "") or not req.confirm:
-        raise HTTPException(status_code=400, detail="Confirme a atualização.")
-
+    _so_da_central(request, req.confirm, "A atualização só pode ser pedida no próprio PC.", "Confirme a atualização.")
     return await perform_update(announce=True)
 
 

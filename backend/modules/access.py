@@ -235,7 +235,6 @@ _PUBLIC_EXACT = {
     ("GET", "/api/security/claim"),
     ("GET", "/api/security/pending"),  # V7.6: só a tela do próprio PC (a rota confere)
   # V7.4: 🩺 DIAGNÓSTICO na tela de bloqueio (só status, nada pessoal)  # V7.2: ⚡ OTIMIZAR na tela de bloqueio (só limpa sobras de áudio)
-    ("GET", "/api/integrations/spotify/track"),  # V4.2.2: a rota confere se o cartão está ligado no bloqueio
     ("GET", "/api/presence"),
     ("GET", "/api/profile"),          # devolve só has_photo quando restrito (sem nome)
     ("GET", "/api/prefs"),            # devolve só as chaves públicas quando restrito
@@ -290,6 +289,7 @@ _GUEST_EXTRA = {
     ("GET", "/api/hoje"),  # V9.6.3: tela Hoje (em visita, a rota devolve só clima e lista da casa)
     ("GET", "/api/integrations/spotify/status"),
     ("GET", "/api/integrations/spotify/now-playing"),
+    ("GET", "/api/integrations/spotify/track"),  # V9.6.3: bloqueada, saiu (dizia a música); a visita controla a música e vê o nome
     ("POST", "/api/integrations/spotify/control"),
 }
 # Exceção: a primeira foto, num PC sem rosto nem PIN. V9.6.3: antes valia também para trocar a foto de quem não tinha PIN,

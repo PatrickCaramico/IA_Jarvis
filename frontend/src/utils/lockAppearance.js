@@ -3,11 +3,11 @@
 // temas prontos. Partes puras, testadas em tests/lockAppearance962.test.js; o CSS fica em lock-look.css.
 
 // rgb = a cor do destaque no fundo e no núcleo quando está BLOQUEADO (os outros estados têm cor própria).
-// V9.6.3: vermelho e verde são as cores de erro e de RECONHECIDO; neles o núcleo bloqueado usa o tom vizinho (`nucleo`).
+// V9.6.3: a cor de um estado (erro, RECONHECIDO, leitura, PIN) não pode ser a do bloqueado; nesses destaques o núcleo usa o tom vizinho (`nucleo`).
 export const ACCENTS = {
-  ciano: { label: "Ciano", rgb: "79, 220, 255" },
-  azul: { label: "Azul", rgb: "96, 140, 255" },
-  roxo: { label: "Roxo", rgb: "176, 122, 255" },
+  ciano: { label: "Ciano", rgb: "79, 220, 255", nucleo: "103, 232, 249" },
+  azul: { label: "Azul", rgb: "96, 140, 255", nucleo: "50, 110, 255" },
+  roxo: { label: "Roxo", rgb: "176, 122, 255", nucleo: "139, 92, 246" },
   vermelho: { label: "Vermelho", rgb: "255, 86, 86", nucleo: "255, 140, 66" },
   dourado: { label: "Dourado", rgb: "255, 196, 70" },
   verde: { label: "Verde", rgb: "74, 222, 128", nucleo: "200, 235, 90" },

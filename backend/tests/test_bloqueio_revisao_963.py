@@ -70,6 +70,48 @@ def test_time_e_aparelhos_de_som_ficam_fechados(client, metodo, rota):
     assert r.status_code == 403 and set(r.json()) == {"detail", "code"}
 
 
+def test_preferencias_bloqueadas_nao_dizem_o_time_nem_os_aparelhos(client):
+    prefs.update({"fan_mode_enabled": True, "fan_team": "corinthians", "audio_output_device": "Caixa da Ana", "voice_input_device": "Fone da Ana"})
+    r = client.get("/api/prefs")
+    assert r.status_code == 200 and r.json()["fan_mode_enabled"] is True
+    assert not {"fan_team", "fan_team_info", "audio_output_device", "voice_input_device"} & set(r.json())
+    assert "corinthians" not in r.text.lower() and "Ana" not in r.text
+    access.reset_for_tests(access.UNLOCKED)
+    assert client.get("/api/prefs").json()["voice_input_device"] == "Fone da Ana"
+
+
+def test_o_aviso_ao_vivo_bloqueado_nao_diz_o_time(client):
+    evento = {"type": "prefs_updated", "fan_mode_enabled": True, "fan_team": "corinthians", "notice": "Hoje tem Corinthians"}
+    access.reset_for_tests(access.LOCKED)
+    assert prefs.evento_publico(evento) == {"type": "prefs_updated", "fan_mode_enabled": True}
+    assert prefs.evento_publico({"type": "alarm"}) == {"type": "alarm"}
+    access.reset_for_tests(access.UNLOCKED)
+    assert prefs.evento_publico(evento) == evento
+
+
+def test_o_ouvido_deste_pc_continua_sabendo_o_microfone(client, monkeypatch):
+    from core import runtime
+
+    prefs.update({"voice_input_device": "Fone da Ana"})
+    monkeypatch.setattr(runtime, "is_local_conn", lambda *_a: True)
+    assert client.post("/api/voice/mic/ouvido", json={"estado": "fechado"}).json()["aparelho"] == "Fone da Ana"
+    monkeypatch.setattr(runtime, "is_local_conn", lambda *_a: False)
+    r = client.post("/api/voice/mic/ouvido", json={"estado": "fechado"})
+    assert r.status_code == 403 and "Ana" not in r.text
+
+
+def test_a_musica_bloqueada_nao_sai_nem_com_o_cartao_antigo(client, monkeypatch):
+    prefs.update({"lock_cards": ["clock", "weather", "spotify"]})
+    monkeypatch.setattr(spotify, "configured", lambda: True)
+    monkeypatch.setattr(spotify, "connected", lambda: True)
+    monkeypatch.setattr(spotify, "now_playing", lambda: {"state": "playing", "title": "Musica Privada", "artist": "Artista Privado"})
+    monkeypatch.setattr("routes.integrations._TRACK_CACHE", {"at": 0.0, "data": None})
+    r = client.get("/api/integrations/spotify/track")
+    assert r.status_code == 403 and "Privad" not in r.text
+    access.reset_for_tests(access.GUEST)  # a visita, que o dono liberou, controla a música e vê o nome
+    assert client.get("/api/integrations/spotify/track").json()["title"] == "Musica Privada"
+
+
 # ------------------------------------------------------------------ ⚙ Mais (item 3)
 def test_diagnostico_bloqueado_so_da_a_situacao(client, monkeypatch):
     async def run():
@@ -118,11 +160,18 @@ def test_desligar_e_atualizar_so_no_proprio_pc(client, monkeypatch, rota, corpo)
     assert client.post(rota, json=corpo).status_code == 403
 
 
-def test_atualizar_pede_confirmacao(client, monkeypatch):
+@pytest.mark.parametrize("rota", ["/api/system/update", "/api/system/power-off"])
+def test_desligar_e_atualizar_pedem_confirmacao_e_a_tela_do_jarvis(client, monkeypatch, rota):
     from core import runtime
+    from modules import desligar_tudo, self_update
 
     monkeypatch.setattr(runtime, "is_local_conn", lambda *_a: True)
-    assert client.post("/api/system/update", json={}).status_code == 400
+    monkeypatch.setattr(desligar_tudo, "stop_all", lambda: pytest.fail("não era para desligar"))
+    monkeypatch.setattr(self_update, "pull", lambda: pytest.fail("não era para atualizar"))
+    assert client.post(rota, json={}).status_code == 400
+    assert client.post(rota, json={"confirm": True}, headers={"Origin": "https://site.exemplo"}).status_code == 403
+    assert client.post(rota, content='{"confirm": true}', headers={"content-type": "text/plain"}).status_code in (400, 422)
+    assert client.post(rota).status_code in (400, 422)
 
 
 # ------------------------------------------------------------------ pedidos falados (item 5)
@@ -194,6 +243,19 @@ def test_o_clima_falado_nao_diz_a_cidade_de_casa(client, monkeypatch, frase):
 def test_a_cidade_dita_no_pedido_pode_ser_repetida(client, monkeypatch):
     monkeypatch.setattr(tools, "_fetch_weather", lambda _c: CLIMA)
     assert "Guarulhos" in asyncio.run(sentinel.classify_and_answer("clima em guarulhos", "locked"))["reply"]
+
+
+@pytest.mark.parametrize("cidade,frase,sai", [
+    ("Lima", "como esta o clima", False),            # "clima" termina em "lima"
+    ("Lima", "clima em lima", True),
+    ("Pará", "previsao do tempo para amanha", False),  # "para" é preposição
+    ("Pará", "como esta o tempo no para", True),
+])
+def test_pedaco_de_palavra_nao_libera_a_cidade(cidade, frase, sai):
+    fala = sentinel._clima_sem_cidade(f"Em {cidade}, agora faz 21 graus.", frase)
+    assert (cidade in fala) is sai and "21 graus" in fala
+    erro = sentinel._clima_sem_cidade(f"Não encontrei a cidade {cidade}.", frase)
+    assert (cidade in erro) is sai
 
 
 # ------------------------------------------------------------------ preferência antiga do relógio (item 9)

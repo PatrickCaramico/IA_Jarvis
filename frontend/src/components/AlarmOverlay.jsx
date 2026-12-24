@@ -2,13 +2,16 @@
 // PARAR desliga; SONECA adia 9 minutos. Por voz: "Jarvis, parar" ou "soneca".
 // Com a central bloqueada, o backend não manda o rótulo (pode ser pessoal).
 import { useEffect, useRef } from "react";
+import usePrendeFoco from "../hooks/usePrendeFoco.js";
 
 export default function AlarmOverlay({ alarm, onStop, onSnooze }) {
   const stopRef = useRef(null);
+  const cardRef = usePrendeFoco(Boolean(alarm));
   useEffect(() => {
     if (!alarm) return undefined;
     stopRef.current?.focus();
     const onKey = (e) => {
+      if (e.key === "Enter" && e.target.closest?.(".alarm-snooze")) return; // com o foco na SONECA, o ENTER é dela
       if (e.key === "Escape" || e.key === "Enter") onStop();
       if (e.key.toLowerCase() === "s") onSnooze();
     };
@@ -18,7 +21,7 @@ export default function AlarmOverlay({ alarm, onStop, onSnooze }) {
 
   if (!alarm) return null;
   return (
-    <div className="alarm-back" role="alertdialog" aria-modal="true" aria-labelledby="alarm-title" aria-describedby="alarm-hint">
+    <div className="alarm-back" ref={cardRef} role="alertdialog" aria-modal="true" aria-labelledby="alarm-title" aria-describedby="alarm-hint">
       <div className="alarm-card">
         <div className="alarm-rings" aria-hidden="true"><i /><i /><i /></div>
         <div className="alarm-eyebrow" id="alarm-title">⏰ ALARME</div>

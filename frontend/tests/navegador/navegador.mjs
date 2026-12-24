@@ -32,9 +32,10 @@ const RELOGIO = `(() => {
 
 const TECLA = { Enter: ["Enter", 13, "\r"], Escape: ["Escape", 27], Tab: ["Tab", 9], Backspace: ["Backspace", 8], " ": ["Space", 32, " "] };
 
-export async function abrirNavegador() {
+export async function abrirNavegador(exe = programa()) {
+  if (!exe) throw new Error("Não achei o Edge nem o Chrome neste computador: os testes da tela de bloqueio precisam de um dos dois.");
   const perfil = mkdtempSync(path.join(tmpdir(), "jarvis-teste-"));
-  const proc = spawn(programa(), ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${perfil}`, "--no-first-run", "--no-default-browser-check",
+  const proc = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${perfil}`, "--no-first-run", "--no-default-browser-check",
     "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", // sem internet: a página espera as fontes do Google antes de desenhar
     "--disable-extensions", "--disable-sync", "--mute-audio", "--no-sandbox", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
     "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
@@ -65,7 +66,7 @@ export async function abrirNavegador() {
     ws.send(JSON.stringify({ id: n, method, params, sessionId }));
   });
 
-  async function pagina(url, { largura = 1280, altura = 800, zoom = 1, app = false } = {}) {
+  async function pagina(url, { largura = 1280, altura = 800, zoom = 1, app = false, semMovimento = false } = {}) {
     const { browserContextId } = await manda("Target.createBrowserContext");
     const { targetId } = await manda("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await manda("Target.attachToTarget", { targetId, flatten: true });
@@ -106,6 +107,8 @@ export async function abrirNavegador() {
       fechar: () => manda("Target.disposeBrowserContext", { browserContextId }),
     };
     await p.tamanho(largura, altura, zoom);
+    // o Windows do CI vem com "reduzir movimento" ligado: sem fixar, a animação normal nunca começava lá
+    await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: semMovimento ? "reduce" : "no-preference" }] });
     if (app) await cdp("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/130 JarvisApp/9.6" }); // o app do celular
     await cdp("Page.addScriptToEvaluateOnNewDocument", { source: RELOGIO });
     await cdp("Page.navigate", { url });

@@ -138,7 +138,8 @@ export default function IslandApp() {
     const buscar = () => api("/api/desk/island").then((d) => alive && setSt(d)).catch(() => alive && setSt((s) => s && { ...s, offline: true }));
     const escondida = () => document.documentElement.classList.contains("is-app-hidden"); // V9.6.3: no topo, ninguém vê a música
     const tick = comEspera(buscar, ESCONDIDA_MS, escondida); // V9.6.3: escondida, metade das vezes
-    const music = () => !escondida() && api("/api/integrations/spotify/track").then((d) => alive && setTrack(d || null)).catch(() => {});
+    const music = () => !escondida() && api("/api/integrations/spotify/track").then((d) => alive && setTrack(d || null))
+      .catch((e) => alive && e.status === 403 && setTrack(null)); // V9.6.3: bloqueou: o nome da música sai da ilha
     tick();
     music();
     const a = setInterval(tick, lite ? 3500 : 1200);

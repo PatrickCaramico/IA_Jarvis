@@ -10,8 +10,8 @@ export const ESTADOS = {
   erro: { palavra: "NÃO RECONHECIDO", cor: "251, 113, 133" },
 };
 
-const PIN_ERRO = { incorreto: "PIN INCORRETO", bloqueado: "PIN BLOQUEADO", rede: "SEM RESPOSTA", falhou: "NÃO DEU CERTO", digital: "DIGITAL RECUSADA" };
-const FALHA = { semrosto: "NÃO VI SEU ROSTO", camera: "SEM CÂMERA", rosto: ESTADOS.erro.palavra, rede: "SEM RESPOSTA", digital: "DIGITAL RECUSADA" };
+const PIN_ERRO = { incorreto: "PIN INCORRETO", bloqueado: "PIN BLOQUEADO", rede: "SEM RESPOSTA", falhou: "NÃO DEU CERTO", digital: "DIGITAL RECUSADA", aberta: "NÃO BLOQUEOU" };
+const FALHA = { semrosto: "NÃO VI SEU ROSTO", camera: "SEM CÂMERA", rosto: ESTADOS.erro.palavra, rede: "SEM RESPOSTA", digital: "DIGITAL RECUSADA", aberta: "NÃO BLOQUEOU" };
 
 /** O estado do núcleo. `motivo`: "rosto" (não bateu), "semrosto", "camera", "rede", "digital" ou "" (outro erro). */
 export function estadoDoNucleo({ phase = "ready", motivo = "", pinErro = "" } = {}) {
@@ -71,7 +71,7 @@ export function depoisDoRosto(data, { trigger = "button", hasPin = false, semRos
 
 /** A verificação nem chegou a responder. Falha da câmera (5xx) oferece o PIN na hora e nunca tenta de novo sozinha. */
 export function depoisDoErro(err, { trigger = "button", hasPin = false } = {}) {
-  const status = Number(err?.status) || 0;
+  const status = semResposta(err) ? 0 : Number(err.status);
   if (status >= 500) {
     if (trigger === "auto") return { phase: "ready", message: hasPin ? "A câmera não abriu. Entre com o PIN." : "A câmera não abriu.", motivo: "" };
     return hasPin
@@ -79,13 +79,19 @@ export function depoisDoErro(err, { trigger = "button", hasPin = false } = {}) {
       : { phase: "failed", message: "A câmera não abriu. Veja se outro programa está com ela.", motivo: "camera" };
   }
   if (!status) return { phase: "failed", message: SEM_RESPOSTA, motivo: "rede" };
-  return { phase: "failed", message: err?.message || "Tente de novo.", motivo: "" };
+  return { phase: "failed", message: semTecnico(err.message), motivo: "" };
 }
 
+/** Nem chegou ao PC: sem rede, prazo vencido, ou quem respondeu foi o caminho até ele (408, 502 a 504, 520 a 530 do túnel). */
+const semResposta = (err) => {
+  const s = Number(err?.status) || 0;
+  return !s || s === 408 || (s >= 502 && s <= 504) || (s >= 520 && s <= 530);
+};
+const semTecnico = (texto) => (texto && !/^Erro \d|https?:|[<>{}]|backend|error|fetch/i.test(texto) ? texto : "Tente de novo.");
 const SEM_RESPOSTA = "O PC não respondeu. Tente de novo.";
 /** O PIN ou a digital não chegaram a uma resposta: a palavra de erro e o próximo passo (antes ficava "DIGITE O PIN" e um texto técnico). */
 export function erroDaEntrada(err) {
-  return err?.status ? { erro: "falhou", message: err.message || "Tente de novo." } : { erro: "rede", message: SEM_RESPOSTA };
+  return semResposta(err) || err.status >= 500 ? { erro: "rede", message: SEM_RESPOSTA } : { erro: "falhou", message: semTecnico(err.message) };
 }
 
 /** Teclado físico com o PIN aberto: o que a tecla faz. "" = não é do PIN (há uma janela por cima, ou a pessoa está num campo). */

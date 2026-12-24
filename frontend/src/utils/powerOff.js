@@ -22,7 +22,7 @@ export async function powerOffEverything(callApi, app = globalThis.window?.pyweb
     app.shutdown_all();
     return "app";
   }
-  await callApi("/api/system/power-off", { method: "POST", timeout: 8000 });
+  await callApi("/api/system/power-off", { method: "POST", body: JSON.stringify({ confirm: true }), timeout: 8000 });
   return "backend";
 }
 

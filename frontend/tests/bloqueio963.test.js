@@ -132,7 +132,7 @@ test("PIN: digitar um número já abre com ele; com a tecla de acesso, campo de 
   assert.equal(mexeuChamaRosto(t("7"), { ...pronto, hasPin: false }), true);
   assert.equal(mexeuChamaRosto({ type: "pointermove" }, pronto), true);
   assert.equal(mexeuChamaRosto({ type: "pointermove" }, { ...pronto, phase: "pin" }), false);
-  assert.match(app, /r\.phase !== "verified" && lockPhaseRef\.current === "pin"/); // o rosto que falha não fecha o PIN aberto
+  assert.match(app, /r\.phase !== "verified" && \(jaEntrou \|\| lockPhaseRef\.current === "pin"\)/); // o rosto que falha não fecha o PIN aberto
 });
 
 test("privacidade: nada pessoal chega ao desenho, mesmo com tudo salvo nas preferências", () => {
@@ -187,7 +187,7 @@ test("parada: a animação para depois de uns segundos; leve nem começa; o rel�
   const src = ler("../src/components/LockScreen.jsx");
   assert.doesNotMatch(src, /setInterval|requestAnimationFrame|useNow/);
   assert.match(src, /30 \* 60_000\)/); // clima: de 30 em 30 min
-  assert.match(css, /html\.is-leve \.bl-nucleo > \*/); // modo leve do PC
+  assert.match(css, /html\.is-leve :is\(\.bl-nucleo > \*, \.bl-tecla\)/); // modo leve do PC
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /backdrop-filter|filter:/);
   for (const [, quadros] of css.matchAll(/@keyframes [\w-]+ \{(.*)\}/g)) assert.doesNotMatch(quadros, /(?:width|height|left|top|box-shadow|background)\s*:/);
 });
@@ -200,14 +200,14 @@ test("estado do Jarvis e tempo da legenda", () => {
   assert.equal(tempoDaLegenda("São 19 graus."), 8000);
 });
 
-test("cores: nenhum destaque deixa BLOQUEADO parecido com erro ou RECONHECIDO", () => {
+test("cores: cada estado longe dos outros, e nenhum destaque parecido com um estado", () => {
   const cor = (t) => t.split(",").map(Number);
   const longe = (a, b) => Math.hypot(...cor(a).map((v, i) => v - cor(b)[i]));
-  const fixas = Object.values(ESTADOS).map((e) => e.cor);
-  const erro = ESTADOS.erro.cor;
-  const ok = ESTADOS.reconhecido.cor;
-  for (const [nome, a] of Object.entries(ACCENTS)) for (const f of [erro, ok]) assert.ok(longe(a.nucleo || a.rgb, f) > 60, `${nome} e ${f}`);
-  assert.equal(new Set(fixas).size, fixas.length, "cada estado tem a sua cor");
+  const estados = Object.entries(ESTADOS);
+  for (const [i, [x, a]] of estados.entries()) for (const [y, b] of estados.slice(i + 1)) assert.ok(longe(a.cor, b.cor) > 60, `${x} e ${y}`);
+  for (const [nome, a] of Object.entries(ACCENTS)) {
+    for (const [e, { cor: c }] of estados) if (e !== "bloqueado") assert.ok(longe(a.nucleo || a.rgb, c) > 60, `destaque ${nome} e ${e}`);
+  }
 });
 
 test("PIN: de quem é cada tecla", () => {
@@ -221,5 +221,9 @@ test("PIN: de quem é cada tecla", () => {
 
 test("entrada: sem resposta do PC e recusa têm palavras diferentes", () => {
   assert.equal(erroDaEntrada(new TypeError("Failed to fetch")).erro, "rede");
-  assert.deepEqual(erroDaEntrada({ status: 500, message: "Não deu." }), { erro: "falhou", message: "Não deu." });
+  assert.deepEqual(erroDaEntrada({ status: 409, message: "O JARVIS está ocupado." }), { erro: "falhou", message: "O JARVIS está ocupado." });
+  for (const status of [408, 500, 502, 503, 504, 522, 530]) assert.equal(erroDaEntrada({ status, message: "Bad Gateway" }).erro, "rede", String(status));
+  for (const t of ["Erro 404", "<html>x</html>", "Internal error"]) assert.equal(erroDaEntrada({ status: 404, message: t }).message, "Tente de novo.");
+  assert.equal(depoisDoErro({ status: 502, message: "Erro 502" }, { hasPin: true }).motivo, "rede"); // caminho fora do ar não é câmera
+  assert.equal(depoisDoErro({ status: 500 }, { hasPin: true }).motivo, "camera");
 });

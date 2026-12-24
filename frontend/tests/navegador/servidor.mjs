@@ -1,13 +1,23 @@
 // V9.6.3: um PC de mentira para abrir o App de verdade nos testes: rotas do bloqueio, avisos ao vivo e nada mais.
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, existsSync, statSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 
 const TIPOS = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".json": "application/json" };
 export const PIN = "4826";
 const NOVO = () => ({ face: "vazio", demoraRosto: 300, temPin: true, tentativas: 0, travado: null, aberta: false, semRede: false, tocando: false,
-  prefs: {}, pedidos: [] });
+  demoraPin: 0, demoraDigital: 0, semAlarme: false, naoBloqueia: 0, portaoFora: false, // portaoFora: quem responde é o caminho até o PC (502)
+  prefs: {}, pedidos: [], desconhecidas: new Set() });
+
+/** O arquivo pedido, sempre dentro da pasta. Página que não existe cai no index.html; caminho que sai da pasta, em nada. */
+export function arquivoDe(pasta, pathname) {
+  const raiz = path.resolve(pasta);
+  let pedido;
+  try { pedido = path.resolve(raiz, `.${path.posix.join("/", decodeURIComponent(pathname).replaceAll("\\", "/"))}`); } catch { return null; }
+  if (pedido !== raiz && !pedido.startsWith(raiz + path.sep)) return null;
+  return existsSync(pedido) && statSync(pedido).isFile() ? pedido : path.join(raiz, "index.html");
+}
 
 export async function abrirServidor(pasta) {
   const pc = { ...NOVO(), zerar(mais = {}) { Object.assign(pc, NOVO(), mais); } };
@@ -24,20 +34,31 @@ export async function abrirServidor(pasta) {
       return [200, { verified: face === "ok", saw_face: face !== "vazio", name: face === "ok" ? "Teste" : "", message: "", retry_in: 600, access: acesso() }];
     },
     "/api/auth/pin/status": () => [200, { has_pin: pc.temPin, locked_until: pc.travado }],
-    "/api/auth/pin": (corpo) => {
+    "/api/auth/pin": async (corpo) => {
       if (pc.semRede) return null;
+      if (pc.portaoFora) return [502, "<html>Bad Gateway: upstream error</html>"];
+      await new Promise((r) => setTimeout(r, pc.demoraPin));
       pc.tentativas += 1;
       if (corpo.pin === PIN && !pc.travado) { abrir(); return [200, { verified: true, name: "Teste", message: "" }]; }
       if (pc.tentativas >= 5) pc.travado = Date.now() / 1000 + 300;
       return [200, { verified: false, message: "PIN incorreto.", locked_until: pc.travado }];
     },
-    "/api/auth/device/unlock": () => (pc.semRede ? null : [200, { verified: false, message: "Digital não aceita." }]),
+    "/api/auth/device/unlock": async () => {
+      await new Promise((r) => setTimeout(r, pc.demoraDigital));
+      return pc.semRede ? null : [200, { verified: false, message: "Digital não aceita." }];
+    },
     "/api/profile": () => [200, { has_photo: true, name: pc.aberta ? "Teste" : "", access: acesso() }],
     "/api/access": () => [200, acesso()],
-    "/api/access/lock": () => { pc.aberta = false; return [200, acesso()]; },
+    "/api/access/lock": () => {
+      if (pc.naoBloqueia > 0) { pc.naoBloqueia -= 1; return null; }
+      pc.aberta = false;
+      return [200, acesso()];
+    },
     "/api/prefs": () => [200, { ai_name: "JARVIS", lock_cards: ["weather"], background_style: "blueprint", briefing_curto: true, lock_phrase: "FRASE PRIVADA", ...pc.prefs }],
     "/api/weather": () => [200, { temperature: 21, description: "nublado", place: "CIDADE PRIVADA" }],
-    "/api/alarms/ringing": () => [200, pc.tocando ? { ringing: true, hora: "07:00", rotulo: "ROTULO PRIVADO", snooze_minutes: 9 } : { ringing: false }],
+    "/api/alarms/stop": () => [200, {}],
+    "/api/alarms/snooze": () => [200, {}],
+    "/api/alarms/ringing": () => pc.semAlarme ? null : [200, pc.tocando ? { ringing: true, hora: "07:00", rotulo: "ROTULO PRIVADO", snooze_minutes: 9 } : { ringing: false }],
     "/api/audio": () => [200, { outputs: [], inputs: [], output: "", input: "" }],
     "/api/auth/lock-key": () => [200, { enabled: false }],
     "/api/health": () => [200, { status: "ok", boot_id: "1", services: {} }],
@@ -50,14 +71,15 @@ export async function abrirServidor(pasta) {
     req.on("end", async () => {
       if (pathname.startsWith("/api")) {
         pc.pedidos.push(`${req.method} ${pathname}`);
-        const r = rotas[pathname] ? await rotas[pathname](corpo ? JSON.parse(corpo) : {}) : [200, {}];
+        if (!rotas[pathname]) pc.desconhecidas.add(pathname);
+        const r = rotas[pathname] ? await rotas[pathname](corpo ? JSON.parse(corpo) : {}) : [404, { detail: "Rota que o PC de mentira não conhece." }];
         if (!r) { req.socket.destroy(); return; } // o PC sumiu no meio do pedido
         res.writeHead(r[0], { "content-type": "application/json" });
         res.end(JSON.stringify(r[1]));
         return;
       }
-      let arquivo = path.join(pasta, pathname);
-      if (pathname === "/" || !existsSync(arquivo)) arquivo = path.join(pasta, "index.html");
+      const arquivo = arquivoDe(pasta, pathname);
+      if (!arquivo) { res.writeHead(404).end(); return; }
       res.writeHead(200, { "content-type": TIPOS[path.extname(arquivo)] || "application/octet-stream" });
       createReadStream(arquivo).pipe(res);
     });

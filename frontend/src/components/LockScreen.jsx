@@ -113,6 +113,7 @@ function Mais({ children, aviso = 0 }) {
     ref.current?.querySelector(".bl-menu button")?.focus();
     const fora = (e) => { if (!ref.current?.contains(e.target)) setAberto(false); };
     const tecla = (e) => {
+      if (document.querySelector('[aria-modal="true"]')) return; // alarme ou Diagnóstico por cima: as teclas são da janela
       if (e.key === "Tab") { // o foco fica no menu: do último volta ao primeiro
         const botoes = [...ref.current.querySelectorAll("button:not(:disabled)")];
         const i = botoes.indexOf(document.activeElement);
@@ -123,7 +124,7 @@ function Mais({ children, aviso = 0 }) {
       if (e.key !== "Escape") return;
       e.stopPropagation();
       setAberto(false);
-      ref.current?.querySelector("button")?.focus();
+      ref.current?.querySelector(".bl-abre")?.focus();
     };
     document.addEventListener("pointerdown", fora, true);
     window.addEventListener("keydown", tecla, true);
@@ -134,7 +135,7 @@ function Mais({ children, aviso = 0 }) {
   }, [aberto]);
   return (
     <div className="bl-mais" ref={ref}>
-      <button type="button" className="bl-btn is-quieto" aria-expanded={aberto} aria-haspopup="true" onClick={() => setAberto((v) => !v)}>
+      <button type="button" className="bl-btn is-quieto bl-abre" aria-expanded={aberto} aria-haspopup="true" onClick={() => setAberto((v) => !v)}>
         ⚙ Mais{aviso > 0 && <b className="bl-conta" aria-label={`${aviso} ${aviso === 1 ? "atualização disponível" : "atualizações disponíveis"}`}>{aviso}</b>}
       </button>
       {aberto && <div className="bl-menu" role="group" aria-label="Mais opções">{children}</div>}
@@ -181,7 +182,10 @@ export default function LockScreen({
     const veio = faseAntes.current === "pin" || (faseAntes.current === "scanning" && cancelouRef.current);
     faseAntes.current = phase;
     if (phase === "scanning") cancelouRef.current = false;
-    else if (veio && (phase === "ready" || phase === "failed")) acoesRef.current?.querySelector("button")?.focus();
+    else if (veio && (phase === "ready" || phase === "failed")) {
+      const solto = !document.activeElement || document.activeElement === document.body; // quem já está em outro lugar (alarme, ⚙ Mais) fica lá
+      if (solto) (acoesRef.current?.querySelector(".is-forte") || acoesRef.current?.querySelector("button"))?.focus();
+    }
   }, [phase]);
   useEffect(() => {
     if (phase !== "scanning" || !onCancelScan) return undefined;

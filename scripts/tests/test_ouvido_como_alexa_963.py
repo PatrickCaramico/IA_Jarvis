@@ -213,3 +213,17 @@ def test_o_relato_nao_leva_texto(monkeypatch):
     monkeypatch.setattr(vl, "_post", lambda path, corpo, t: enviados.append(corpo) or 200)
     vl.notify_wake(False, 0.9)
     assert enviados == [{"presenca": False, "conf": 0.9, "cortou": False}]
+
+
+def test_bloqueada_o_microfone_escolhido_vem_da_resposta_do_relato(monkeypatch):
+    g = _gate(device="Fone")
+    monkeypatch.setattr(vl, "_get", lambda rota, timeout=3: {"status": "ok"} if rota == "/api/health" else {"voice_listener_enabled": True})
+    g.at = -1000
+    g.poll()
+    assert g.device == "Fone"  # as preferências públicas não dizem: fica o que já sabia
+    monkeypatch.setattr(vl, "_post_json", lambda *_a: (200, {"status": "ok", "aparelho": "Mesa"}))
+    vl.Estado(g).relata("espera", "", None)
+    assert g.device == "Mesa"
+    monkeypatch.setattr(vl, "_post_json", lambda *_a: (0, {}))
+    vl.Estado(g).relata("espera", "", None)
+    assert g.device == "Mesa"  # sem resposta, não troca de microfone

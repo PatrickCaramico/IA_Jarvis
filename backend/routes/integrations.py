@@ -273,14 +273,7 @@ _TRACK_CACHE: dict = {"at": 0.0, "data": None}
 
 @router.get("/api/integrations/spotify/track")
 async def spotify_track() -> dict:
-    """Faixa atual em partes para o cartão "Tocando agora" (bloqueado: só com o cartão Spotify ligado).
-
-    V4.2.2. Com a central bloqueada, a rota confere o cartão em Configurações > Bloqueio.
-    """
-    from modules import access, prefs
-
-    if access.is_restricted() and "spotify" not in (prefs.get_all().get("lock_cards") or []):
-        raise HTTPException(status_code=403, detail={"code": "locked", "message": "Cartão do Spotify desligado no bloqueio."})
+    """Faixa atual em partes para o cartão "Tocando agora". V9.6.3: bloqueada, não responde (modules/access.py)."""
     if not spotify.configured() or not spotify.connected():
         return {"state": "off"}
     now = time.monotonic()
