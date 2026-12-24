@@ -152,6 +152,8 @@ export default function IslandApp() {
   useEffect(() => { if (panel) pyApi().island_layout?.(panel); }, [panel]);
   const autohide = st?.ilha?.ocultar; // V8.7.0: escondida no topo (desce quando o mouse chega lá)
   useEffect(() => { if (typeof autohide === "boolean") pyApi().island_autohide?.(autohide); }, [autohide]);
+  const gamer = Boolean(st?.gamer); // V9.6.3: Modo Gamer: recolhida, e o mouse no topo da tela não a chama
+  useEffect(() => { pyApi().island_gamer?.(gamer); }, [gamer, st === null]);
   const posRef = useRef(null);
   const pos = st?.ilha?.posicao;
   useEffect(() => {

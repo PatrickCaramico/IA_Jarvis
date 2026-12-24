@@ -20,7 +20,7 @@ from modules import (
     water,
     alarms,
 )
-from modules import access, acoes, lock_log, rede, rota_ia, sentinel
+from modules import access, acoes, lock_log, modo_gamer, rede, rota_ia, sentinel
 from services.llm_orchestrator import (
     generate_jarvis_response,
     get_quota_cooldown,
@@ -168,6 +168,9 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             return {"status": "ok", "response": alarm_reply, "cards": [], "source": "alarm"}
     if access.is_restricted():
         return await handle_restricted_turn(message)
+    em_voz = False
+    if modo_gamer.ligado():  # V9.6.3: calado, a não ser que o senhor peça "... em voz alta"
+        message, em_voz = modo_gamer.separar_voz(message)
     event_log.add("command", message)
     # V8.10.0: ainda falando a resposta anterior: corta e atende. V9.0: só se ninguém está na fila (quem chegou
     # antes ouve a resposta e é atendido primeiro).
@@ -183,6 +186,8 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     session.busy = True
     session.doing = ""
     turn = session.turn_id
+    if em_voz:
+        modo_gamer.pedir_voz(turn)
     name = face.get_name()
     pendencia = confirm.pending()
     detalhar = False  # V9.6.3: pediu detalhe: a voz fala a resposta inteira

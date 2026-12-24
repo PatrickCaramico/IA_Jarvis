@@ -16,6 +16,7 @@ import SitesSettings from "./settings/SitesSettings.jsx";
 import JarvisScreenSettings from "./settings/JarvisScreenSettings.jsx"; // V9.6.2: tela do JARVIS
 import PerfilSettings from "./settings/PerfilSettings.jsx"; // V9.6.2: "O que eu sei de você" (perfil vivo)
 import ModoFaSettings from "./settings/ModoFaSettings.jsx"; // V9.6.2: Modo Fã
+import ModoGamerSettings from "./settings/ModoGamerSettings.jsx"; // V9.6.3
 
 // V9.1: seções do menu lateral das configurações: [chave, rótulo, ícone]
 const SETTINGS_TABS = [
@@ -33,6 +34,7 @@ const SETTINGS_TABS = [
   ["perfil", "O que sei de você", "🧠"], // V9.6.2: perfil vivo
   ["torcedor", "Torcedor", "⚽"],
   ["modofa", "Modo Fã", "🎬"], // V9.6.2
+  ["gamer", "Modo Gamer", "🎮"], // V9.6.3
   ["acessibilidade", "Acessível", "♿"],
 ];
 
@@ -271,6 +273,16 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
         {tab === "perfil" && <PerfilSettings api={api} />}
         {tab === "acessibilidade" && prefs && <AccessibilitySettings prefs={prefs} onPatch={patchPrefs} />}
         {tab === "modofa" && prefs && <ModoFaSettings prefs={prefs} onPatch={patchPrefs} />}
+        {tab === "gamer" && prefs && <ModoGamerSettings prefs={prefs} onPatch={patchPrefs} onCommand={async (message) => {
+          try {
+            await api("/api/chat", { method: "POST", body: JSON.stringify({ message }) });
+            const updated = await api("/api/prefs");
+            setPrefs(updated);
+            onPrefsChange(updated);
+          } catch (err) {
+            setPatchStatus(`Erro: ${err.message}`);
+          }
+        }} />}
 
         {/* Aba Geral */}
         {tab === "geral" && (

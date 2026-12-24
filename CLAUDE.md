@@ -48,6 +48,8 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
 - `modules/atencao.py` (V9.6.3): central de atenção. Todo aviso automático sai por `watchers.deliver_alert(tipo, texto)`
   (ou `speech.announce(texto, tipo)`), nunca por `broadcast({"type": "alert"})` próprio (há teste). Tipo novo entra em
   `CATEGORIAS` com urgência, validade e as palavras da voz.
+- `modules/modo_gamer.py` (V9.6.3): com o Modo Gamer ligado, `atencao.contexto()` é "gamer" e nada fala nem aparece no PC. Evento novo que
+  apareça sozinho na tela entra em `SEGURA`; a notificação do Windows (`notificar`) leva só o nome da categoria.
 - `core/confirm.py`: ações que esperam "sim" (`offer(kind, data)` / `answer(norm)`).
 - `modules/access.py` + `modules/sentinel.py`: bloqueio real; rotas não listadas como públicas exigem a central liberada.
 - Inicialização (V8.11): `modules/autostart.py` (atalho na Inicialização do Windows → `scripts/ligar_jarvis.py`, sem

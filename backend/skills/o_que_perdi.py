@@ -315,15 +315,17 @@ async def _show_held(held: list[dict]) -> None:
 @service("presenca")
 async def presenca_loop() -> None:
     from core import watchers
-    from modules import access, prefs
+    from modules import access, modo_gamer, prefs
 
     while True:
         await asyncio.sleep(INTERVAL_S)
         try:
-            idle = await asyncio.to_thread(_idle_seconds)
+            gamer = await asyncio.to_thread(modo_gamer.ligado)
+            # V9.6.3: com controle, o Windows acha que o PC está parado: no Modo Gamer ele conta como presente
+            idle = 0 if gamer else await asyncio.to_thread(_idle_seconds)
             locked = access.is_restricted()
-            back = step(time.time(), idle, locked)
-            held = [] if locked else watchers.take_held()  # V9.6.2: avisos que chegaram com a central travada
+            back = step(time.time(), idle, locked and not gamer)
+            held = [] if locked or gamer else watchers.take_held()  # V9.6.2: avisos que chegaram com a central travada
             if back and (await asyncio.to_thread(prefs.get_all)).get("o_que_perdi_auto", True):
                 await _welcome_back(*back, held=held)
             elif held:  # volta curta (ou resumo desligado): os avisos guardados aparecem mesmo assim

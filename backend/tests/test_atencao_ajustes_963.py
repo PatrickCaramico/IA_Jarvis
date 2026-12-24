@@ -173,6 +173,13 @@ def test_critico_nunca_fica_so_no_resumo(cat, ctx):
         acao = atencao.decidir(cat, ctx, "")[0]
         assert atencao.so_no_celular(cat, {"acao": acao, "ctx": ctx, "regra": ""})
         return
+    if ctx == "gamer":  # V9.6.3: no Modo Gamer sai pelo Windows o que o senhor escolheu; o resto é o resumo da saída
+        from modules import modo_gamer
+
+        avisar = modo_gamer.DEFAULT["avisar"]
+        assert {"timer", "lembrete", "remedio", "compromisso", "vigia"} <= set(avisar)
+        assert atencao.decidir(cat, ctx, "resumo", windows=avisar)[0] == ("windows" if cat in avisar else "resumo")
+        return
     assert atencao.decidir(cat, ctx, "resumo")[0] in {"falar", "tela"}
     with pytest.raises(ValueError):
         atencao.definir_regra(cat, "resumo")

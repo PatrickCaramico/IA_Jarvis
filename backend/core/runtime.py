@@ -133,6 +133,10 @@ class ConnectionManager:
         """Envia a todas as telas. Devolve quantas receberam (V9.6.3: o resumo só sai da fila se alguém recebeu)."""
         note_island(event)  # V8.0: a ilha do JARVIS.exe mostra o estado e a última resposta
         targets = list(self.connections)
+        from modules import modo_gamer
+
+        if modo_gamer.segura_evento(event):  # V9.6.3: nenhum aviso por cima do jogo; o celular continua recebendo
+            targets = [ws for ws in targets if not self.is_local(ws)]
         if len(targets) == 1:
             return int(await self._send(targets[0], event))
         if targets:

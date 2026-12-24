@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from typing import Iterator
 from config import settings
 from modules import tools, prefs, reminders, focus, alarms
-from modules import access, atencao, profiles, sentinel
+from modules import access, atencao, modo_gamer, profiles, sentinel
 from modules import tts as tts_module
 from modules.tts import generate_and_play_speech
 from core import confirm, runtime, session, voice_route
@@ -129,7 +129,12 @@ async def speak(text: str, release_busy: bool = True, idle_after: bool = True) -
     if release_busy and current is not None:
         _final_speech.add(current)
         current.add_done_callback(_final_speech.discard)
-    if prefs.is_silent_mode():
+    gamer = modo_gamer.cala_resposta(turn, bool(voice_route.current()))
+    if prefs.is_silent_mode() or gamer:
+        if gamer and release_busy:
+            if confirm.pending():  # a pergunta que espera o "sim" não foi ouvida: avisa que existe, sem dizer qual
+                runtime.track(asyncio.to_thread(modo_gamer.notificar, "confirmação pendente"))
+            runtime.track(asyncio.to_thread(modo_gamer.toque))  # V9.6.3: a confirmação mínima, se o senhor escolheu
         await runtime.manager.broadcast({"type": "step", "step": "tts", "status": "done"})
         if not canceled(turn):
             if release_busy:
@@ -201,7 +206,7 @@ async def speak_after(first: asyncio.Task, rest: str) -> None:
         _final_speech.add(me)
         me.add_done_callback(_final_speech.discard)
     has_rest = bool(rest.strip()) and tts_module.speakable(rest)
-    if has_rest and not prefs.is_silent_mode():
+    if has_rest and not prefs.is_silent_mode() and not modo_gamer.cala_resposta(turn, bool(voice_route.current())):
         tts_module.prefetch([rest])  # o resto já vai sendo sintetizado enquanto o começo toca
     try:
         await asyncio.gather(first, return_exceptions=True)
@@ -220,7 +225,7 @@ async def speak_after(first: asyncio.Task, rest: str) -> None:
 async def say_quietly(text: str, forcar: bool = False) -> bool:
     """Fala sem mexer em estados da tela (avisos, erros). forcar (V9.6.3): só para o aviso que o senhor marcou como
     "sempre me interrompe" durante a gravação, quando o silêncio é do próprio modo estúdio. Devolve se falou."""
-    if prefs.is_silent_mode() and not forcar:
+    if (prefs.is_silent_mode() and not forcar) or modo_gamer.ligado():  # V9.6.3: no Modo Gamer nem o alarme fala
         return False
     try:
         with _dizendo(text, turno=False):
@@ -267,7 +272,7 @@ async def announce(text: str, kind: str = "lembrete") -> None:
     # e na gravação aparecem sem voz. Hábito, finanças e alertas da região (kind) esperam o resumo.
     de_quem = profiles.origem()  # antes de qualquer espera: o perfil pode trocar no meio
     d = await asyncio.to_thread(atencao.receber, kind, text)
-    if d["acao"] in {"repetido", "descartar"}:
+    if d["acao"] in {"repetido", "descartar", "windows"}:
         return
     if d["acao"] != "resumo" or atencao.so_no_celular(kind, d):
         runtime.notify("reminder", "Lembrete do JARVIS", text, perfil=de_quem)
@@ -376,7 +381,17 @@ reminders.set_due_hook(reminder_due)
 
 
 # V5.1: alarmes avisam a tela e falam a hora; com a central bloqueada, sem o rótulo
-alarms.configure(broadcast=runtime.manager.broadcast, speak=falar_alarme, is_restricted=access.is_restricted)
+async def alarme_calado(a: dict) -> bool:
+    """V9.6.3: com o Modo Gamer ligado e o senhor no PC, o alarme vira notificação do Windows. Longe do PC, ele toca."""
+    if not modo_gamer.ligado() or not await asyncio.to_thread(modo_gamer.no_pc):
+        return False
+    rotulo = f": {a['rotulo']}" if a.get("rotulo") else ""
+    d = await asyncio.to_thread(atencao.receber, "timer", f"Alarme das {a['hora']}{rotulo}.")
+    return d["acao"] == "windows"
+
+
+alarms.configure(broadcast=runtime.manager.broadcast, speak=falar_alarme, is_restricted=access.is_restricted,
+                 calado=alarme_calado)
 
 # V5.6: contagens regressivas avisam as telas (widget) quando mudam
 from modules import countdowns as _countdowns  # noqa: E402

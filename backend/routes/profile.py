@@ -175,6 +175,7 @@ class PrefsRequest(BaseModel):
     avisar_ligar_desligar: bool | None = None
     briefing_end_volume: int | None = None
     modo_fa: dict | None = None  # V9.6.2: Modo Fã (validado em modules/modo_fa.validate)
+    modo_gamer: dict | None = None  # V9.6.3 (validado em modules/modo_gamer.validate)
 
 
 @router.get("/api/prefs")

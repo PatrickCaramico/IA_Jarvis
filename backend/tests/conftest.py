@@ -136,8 +136,9 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     from core import watchers
     from modules import atencao, autostart, device_access, ingles, partida, rota_ia
 
-    from modules import rede
+    from modules import modo_gamer, rede
 
+    monkeypatch.setattr(modo_gamer, "_toast", lambda titulo, corpo: None)  # V9.6.3: nenhum teste notifica o Windows de verdade
     monkeypatch.setattr(rede, "sem_internet", lambda: False)  # V9.6.3: nenhum teste depende da internet deste PC
     rede._cache.update(em=0.0, fora=False)  # noqa: SLF001
     from modules import tools

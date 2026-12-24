@@ -387,6 +387,23 @@ Para o canal. O JARVIS não publica nada.
 | "Títulos para o vídeo da tier list" (`estudio_titulos`) | A IA sugere 5 títulos, a descrição e as tags; copia tudo (ação: troca a área de transferência). O canal é só entretenimento de games: nada sobre vida profissional, carreira, tecnologia, desenvolvimento ou suporte técnico. |
 | "Checklist de publicação" (`estudio_checklist`) | Miniatura, título, descrição, capítulos, tags, legenda, tela final e comentário fixado. |
 
+### Modo Gamer (V9.6.3, skill `modo_gamer` e `modules/modo_gamer.py`)
+
+| Exemplo | O que faz | Skill |
+| --- | --- | --- |
+| "Modo gamer" / "vou jogar" | Confirma uma vez e fica em silêncio. No segundo monitor, deixa o navegador com os sites escolhidos e o Spotify. | `modo_gamer` |
+| "Sai do modo gamer" | Um resumo só do que ficou esperando. Não fecha navegador, guias nem Spotify. | `modo_gamer_sair` |
+| "Que horas são em voz alta" | Com o modo ligado, os pedidos rodam sem voz; terminando com "em voz alta", aquela resposta fala. | |
+
+- **Só liga a pedido.** A partida que o PC vê sozinho continua como estava (emergência e timer falam, lembrete vai ao celular).
+- **Avisa pelo Windows:** timers, alarmes, lembretes, remédios, compromissos e segurança (dá para mudar em Configurações › Modo Gamer), e o que
+  tiver a regra "sempre me interrompe". A notificação traz só o tipo e a hora, nunca o texto. O Windows pode escondê-la com o jogo em tela cheia; aí
+  o aviso entra no resumo falado da saída.
+- **Alarme:** vira notificação só com o senhor no PC (jogando ou mexendo há menos de 10 minutos). Longe do PC, toca normalmente.
+- **Janelas:** o que já está aberto é aproveitado e nada toma o foco. Com o jogo na frente, nada novo abre (abrir tiraria o jogo da tela): diga "modo
+  gamer" antes de entrar no jogo, ou de novo na área de trabalho para completar. Com um monitor só, nada abre.
+- Esquecido ligado, acaba sozinho depois de 12 horas.
+
 ### Companheiro de jogo e canal (V9.6.3, skill `companheiro`, com o estúdio)
 
 O JARVIS vê sozinho quando há um jogo na frente (`modules/partida.py`, a cada 10 s) e guarda só o nome e o tempo, no PC. O título

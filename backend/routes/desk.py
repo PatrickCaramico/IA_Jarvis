@@ -229,12 +229,15 @@ async def island() -> dict:
     from datetime import datetime
 
     from core import runtime
+    from modules import modo_gamer
 
     st = runtime.ISLAND
-    fresh = time.time() - float(st.get("resposta_em") or 0) < 25
+    gamer = modo_gamer.ligado()  # V9.6.3: a ilha fica recolhida e não mostra resposta por cima do jogo
+    fresh = not gamer and time.time() - float(st.get("resposta_em") or 0) < 25
     cfg = desk.config()
     return {"estado": runtime.island_state(), "resposta": st.get("resposta", "") if fresh else "",
-            "hora": datetime.now().strftime("%H:%M"), "avatar": cfg["avatar"], "cor": cfg["cor"], "ilha": cfg["ilha"], "tema": cfg.get("tema"),
+            "hora": datetime.now().strftime("%H:%M"), "avatar": cfg["avatar"], "cor": cfg["cor"], "gamer": gamer,
+            "ilha": {**cfg["ilha"], "ocultar": True} if gamer else cfg["ilha"], "tema": cfg.get("tema"),
             "desempenho": cfg["desempenho"]}
 
 
