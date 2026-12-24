@@ -1055,6 +1055,13 @@ sozinho (V6.7.3) guardava frases soltas, sem categoria nem origem, e nada na tel
 - **No código:** `backend/modules/perfil_vivo.py`, `skills/perfil.py`, `skills/memoria_proativa.py`,
   `routes/perfil.py`, `frontend/src/components/settings/PerfilSettings.jsx`, `utils/perfilVivo.js`.
 
+### Modo leve (V9.6.3, 24/12)
+
+- À mão ("Jarvis, modo leve") ou sozinho: jogo, gravação, bateria e processador no limite. No PC, tudo fica parado (`html.is-leve`); só a boca do
+  avatar se mexe enquanto ele fala. Cores, vidro e textos não mudam: leve não é uma aparência diferente, é a mesma sem movimento.
+- O celular não para por causa do PC: lá vale a bateria do próprio celular, só no Desk.
+- Não há selo nem aviso ao entrar sozinho. Quem pergunta ouve o motivo.
+
 ### Movimento da ilha (V9.6.3, 24/12)
 
 - Recolhida, os movimentos de fundo do robô (respirar, piscar, luz da antena, acessórios) andam a 10 quadros por segundo, na mesma

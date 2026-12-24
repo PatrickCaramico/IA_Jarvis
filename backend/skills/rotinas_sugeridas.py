@@ -407,8 +407,10 @@ async def rodada(agora: Optional[datetime] = None) -> str:
 
 @service("rotinas_sugeridas")
 async def rotinas_sugeridas_loop() -> None:
+    from modules import modo_leve
+
     while True:
-        await asyncio.sleep(INTERVALO_S)
+        await asyncio.sleep(modo_leve.ritmo(INTERVALO_S))
         try:
             await rodada()
         except Exception:  # noqa: BLE001 - tenta de novo na próxima

@@ -401,4 +401,6 @@ async def sync_loop() -> None:
                 if STATE["last_error"] != str(exc):
                     log.warning("Modo nuvem: não consegui sincronizar (%s).", exc)
                 STATE["last_error"] = str(exc)
-        await asyncio.sleep(INTERVAL_S)
+        from modules import modo_leve
+
+        await asyncio.sleep(modo_leve.ritmo(INTERVAL_S))  # V9.6.3

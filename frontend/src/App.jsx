@@ -25,6 +25,7 @@ import { statusSentence } from "./utils/waterMath.js";
 import { subscribeNow } from "./hooks/useNow.js";
 import { soundManager } from "./utils/soundEffects.js";
 import { askWorld, worldIntent } from "./godseye/world.js";
+import { desempenhoDoPc, useLiteMode } from "./utils/lite.js";
 import { API_URL, BACKEND_ON_THIS_PC, api, clientId, getJarvisToken, hasMemoryToken, publicUrl, setJarvisToken, voiceHere } from "./utils/api.js";
 import { REFAZER_EVENTO, shouldShowWelcome } from "./utils/primeiroUso.js";
 import { enqueueHere, stopSpeech } from "./utils/speakHere.js";
@@ -229,6 +230,12 @@ export default function App() {
       .then((st) => { if (alive && shouldShowWelcome(st)) setShowOnboarding(true); })
       .catch(() => {});
     return () => { alive = false; };
+  }, [connected, screen]);
+  // V9.6.3: modo leve do PC (jogo, gravação, bateria, processador no limite ou "Jarvis, modo leve")
+  useLiteMode(null);
+  useEffect(() => {
+    if (!connected || !BACKEND_ON_THIS_PC) return;
+    api("/api/desk").then((d) => desempenhoDoPc(d.leve_agora)).catch(() => {});
   }, [connected, screen]);
   useEffect(() => {
     const open = () => setShowOnboarding(true);
@@ -1109,6 +1116,9 @@ export default function App() {
         setError("");
         setResponse(msg.text);
         if (Array.isArray(msg.cards)) setResponseCards(msg.cards); // V9.6.3: a sugestão de rotina traz a prévia
+        break;
+      case "desempenho": // V9.6.3: modo leve ligou ou desligou no PC
+        desempenhoDoPc(msg.data);
         break;
       case "prefs_updated":
         // V9.6.2: "só me ouça quando eu chamar Jarvis" / "Jarvis, para de ouvir"

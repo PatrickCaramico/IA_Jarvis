@@ -631,8 +631,8 @@ def do_windows(nome: str) -> bool:
     return nome.lower() in WINDOWS or nome.lower() in pc_scan.PROTECTED
 
 
-def frase(a: dict[str, Any], agora: float) -> tuple[str, Optional[str]]:
-    """(aviso com a causa medida e uma ação, programa que dá para fechar)."""
+def frase(a: dict[str, Any], agora: float, feito: str = "") -> tuple[str, Optional[str]]:
+    """(aviso com a causa medida, o que o JARVIS já fez (`feito`) e uma ação, programa que dá para fechar)."""
     ep, c = a["ep"], a["causa"]
     eu = f" Eu estou usando {c['eu']}%." if c["eu"] >= 1 else ""
     if a["motivo"] == "padrao":
@@ -642,17 +642,17 @@ def frase(a: dict[str, Any], agora: float) -> tuple[str, Optional[str]]:
     texto = f"Senhor, o processador está em {ep['pc'] / ep['n']:.0f}% há {max(1, round((agora - ep['ini']) / 60))} minutos."
     if c["tipo"] == "jarvis":
         if c.get("varias"):
-            return f"{texto} Desta vez sou eu, com {c['eu']}% somando tudo; a maior parte é {PARTES[c['parte']]}, com {c['parte_pct']}%. {REINICIE}, se incomodar.", None
-        return f"{texto} Desta vez sou eu: {PARTES[c['parte']]}, com {c['parte_pct']}%. {acao_para(c['parte'])}, se incomodar.", None
+            return f"{texto} Desta vez sou eu, com {c['eu']}% somando tudo; a maior parte é {PARTES[c['parte']]}, com {c['parte_pct']}%.{feito} {REINICIE}, se incomodar.", None
+        return f"{texto} Desta vez sou eu: {PARTES[c['parte']]}, com {c['parte_pct']}%.{feito} {acao_para(c['parte'])}, se incomodar.", None
     if c["tipo"] == "sem_medida":
-        return texto + " Desta vez o Windows não me deixou ver qual programa é. O Gerenciador de Tarefas mostra.", None
+        return texto + " Desta vez o Windows não me deixou ver qual programa é." + feito + " O Gerenciador de Tarefas mostra.", None
     if c["tipo"] == "programa":
-        texto += f" Quem mais usa é {rotulo(c['nome'])}, com {c['pct']}%.{eu}"
+        texto += f" Quem mais usa é {rotulo(c['nome'])}, com {c['pct']}%.{eu}{feito}"
         if do_windows(c["nome"]):
             return texto + " É uma peça do Windows, então não mexo nela. Se demorar a passar, reinicie o PC quando puder.", None
         return texto, c["nome"]
     varios = _junta([f"{rotulo(k)} com {v}%" for k, v in c["varios"]])
-    return texto + (f" Não é um programa só: {varios}." if varios else " Não achei um programa só puxando.") + eu + " Feche o que não estiver usando.", None
+    return texto + (f" Não é um programa só: {varios}." if varios else " Não achei um programa só puxando.") + eu + feito + " Feche o que não estiver usando.", None
 
 
 # ------------------------------------------------------------------ consultas

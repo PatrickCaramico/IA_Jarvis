@@ -24,7 +24,7 @@ export const recipeStep = (data, i) => `Passo ${i + 1}. ${data.passos[i].texto}$
 
 const calmScreen = () => {
   try {
-    return document.documentElement.dataset.perf === "lite" || document.documentElement.dataset.motion === "reduce"
+    return document.documentElement.dataset.perf === "lite" || document.documentElement.dataset.motion === "reduce" || document.documentElement.classList.contains("is-leve")
       || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   } catch {
     return false;

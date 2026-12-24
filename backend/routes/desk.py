@@ -16,13 +16,20 @@ log = logging.getLogger("jarvis.desk")
 
 @router.get("/api/desk")
 async def desk_get() -> dict:
-    return desk.config()
+    from modules import modo_leve
+
+    return {**desk.config(), "leve_agora": await asyncio.to_thread(modo_leve.estado)}
 
 
 @router.patch("/api/desk")
 async def desk_patch(body: dict) -> dict:
     try:
-        return desk.update_config(body if isinstance(body, dict) else {})
+        out = desk.update_config(body if isinstance(body, dict) else {})
+        if isinstance(body, dict) and "desempenho" in body:  # V9.6.3: as outras telas mudam na hora
+            from modules import modo_leve
+
+            await modo_leve.anunciar(forcar=True)
+        return out
     except ValueError as exc:  # item do guarda-roupa ainda bloqueado
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
@@ -229,7 +236,7 @@ async def island() -> dict:
     from datetime import datetime
 
     from core import runtime
-    from modules import microfone, modo_gamer
+    from modules import microfone, modo_gamer, modo_leve
 
     st = runtime.ISLAND
     gamer = modo_gamer.ligado()  # V9.6.3: a ilha fica recolhida e não mostra resposta por cima do jogo
@@ -238,7 +245,7 @@ async def island() -> dict:
     return {"estado": runtime.island_state(), "resposta": st.get("resposta", "") if fresh else "",
             "hora": datetime.now().strftime("%H:%M"), "avatar": cfg["avatar"], "cor": cfg["cor"], "gamer": gamer,
             "ilha": {**cfg["ilha"], "ocultar": True} if gamer else cfg["ilha"], "tema": cfg.get("tema"),
-            "desempenho": cfg["desempenho"], "microfone": microfone.situacao()}
+            "desempenho": cfg["desempenho"], "leve_agora": await asyncio.to_thread(modo_leve.estado), "microfone": microfone.situacao()}
 
 
 # --------------------------------------------------------------------------- V8.1: missões e ofensiva

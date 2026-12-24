@@ -353,9 +353,9 @@ async def _alert_ram(kind: str, ram: float, ctx: str) -> None:
 
 async def _alert_cpu(aviso: dict, ctx: str, agora: float) -> None:
     from core import watchers
-    from modules import consumo
+    from modules import consumo, modo_leve
 
-    text, victim = consumo.frase(aviso, agora)
+    text, victim = consumo.frase(aviso, agora, await asyncio.to_thread(modo_leve.o_que_fiz))
     if aviso["motivo"] == "padrao" and ctx not in consumo.CALADO:  # um padrão não é urgente: só na tela
         await watchers.deliver_alert("pc", text, evento=False, publico=True, celular=None)
         log.info("Vigia do sistema (padrão): %s", text)
@@ -401,7 +401,7 @@ class _Rodada:
 @service("vigia_sistema")
 async def watch_loop() -> None:
     from core.skills import registry
-    from modules import prefs, triggers
+    from modules import modo_leve, prefs, triggers
 
     rodada = _Rodada()
     while True:
@@ -410,6 +410,7 @@ async def watch_loop() -> None:
             vigiar = registry.is_enabled("vigia_do_sistema") and await asyncio.to_thread(watch_enabled)
             regra = triggers.merged_config(prefs.get_all().get("triggers"))["cpu_high"]
             r = await asyncio.to_thread(rodada.ler, vigiar, regra)  # desligado, continua medindo: só não avisa
+            await modo_leve.anunciar()  # antes do aviso: ele conta o que já foi feito
             if r.get("cpu"):
                 await _alert_cpu(r["cpu"], r["ctx"], r["agora"])
             if r.get("mem"):

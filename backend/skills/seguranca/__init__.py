@@ -507,7 +507,7 @@ def worth_optimizing(scan: dict) -> list[str]:
 @service("otimizacao_diaria")
 async def optimize_loop() -> None:
     from core import runtime
-    from modules import pc_scan
+    from modules import modo_leve, pc_scan
 
     while True:
         await asyncio.sleep(10 * 60)
@@ -523,7 +523,7 @@ async def optimize_loop() -> None:
             idle = await asyncio.to_thread(tempo_de_tela.idle_seconds)
         except Exception:  # noqa: BLE001
             idle = 0
-        if idle < OPT_IDLE_S:
+        if idle < OPT_IDLE_S or not await modo_leve.vez("varredura", "leve"):  # V9.6.3
             continue
         try:
             scan = await asyncio.to_thread(pc_scan.scan)

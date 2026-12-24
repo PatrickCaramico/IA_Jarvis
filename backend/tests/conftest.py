@@ -197,6 +197,11 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(autodiagnostico, "VERIFICACOES", ())
     autodiagnostico.reset_for_tests()
     consumo.reset_for_tests()
+    from modules import modo_leve
+
+    modo_leve.reset_for_tests()  # V9.6.3: a bateria, a fila e o tamanho deste PC não entram nos testes
+    monkeypatch.setattr(modo_leve, "_na_bateria", lambda: False)
+    monkeypatch.setattr(modo_leve, "_pc_fraco", lambda: False)
     # V9.6.2: nada de ler os eventos do Windows nem o explorer.exe de verdade (Saúde do JARVIS)
     monkeypatch.setattr(saude, "windows_logons", lambda days=14: [])
     monkeypatch.setattr(saude, "current_logon", lambda: None)

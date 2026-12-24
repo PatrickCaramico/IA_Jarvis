@@ -564,11 +564,13 @@ async def alerts_loop(interval: float = 300) -> None:
     import asyncio
 
     from core import speech
+    from modules import modo_leve
 
     await asyncio.sleep(60)
     while True:
         try:
             if 6 <= datetime.now().hour < 23:
+                await modo_leve.vez("mundo")  # V9.6.3: só a fila; chuva forte e terremoto não esperam o jogo acabar
                 for text in await asyncio.to_thread(alerts):
                     await speech.announce(text, "mundo")
         except Exception:  # noqa: BLE001 - um aviso ruim não para os próximos

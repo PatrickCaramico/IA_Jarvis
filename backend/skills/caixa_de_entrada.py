@@ -462,9 +462,12 @@ async def rodada(agora: Optional[datetime] = None) -> None:
 
 @service("caixa_de_entrada")
 async def caixa_de_entrada_loop() -> None:
+    from modules import modo_leve
+
     while True:
         await asyncio.sleep(INTERVALO_S)
         try:
+            await modo_leve.vez("email")  # V9.6.3: não junto com outra conferência pesada
             await rodada()
         except asyncio.CancelledError:
             raise

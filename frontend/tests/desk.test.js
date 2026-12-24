@@ -137,12 +137,15 @@ test("V8.3.1: interface nova: acha o bundle no index.html", async () => {
 
 test("V8.4.0: modo leve: automático só liga no notebook na bateria", async () => {
   const src = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/utils/lite.js", import.meta.url), "utf8"));
-  const liteFrom = new Function("setting", "battery", src.match(/export function liteFrom\(setting, battery\) \{([\s\S]*?)\n\}/)[1]);
+  const liteFrom = new Function("setting", "battery", "pc", src.match(/export function liteFrom\(setting, battery, pc = null\) \{([\s\S]*?)\n\}/)[1]);
   assert.equal(liteFrom("sim", null), true);
   assert.equal(liteFrom("nao", { charging: false }), false);
   assert.equal(liteFrom("auto", null), false); // PC de mesa
   assert.equal(liteFrom("auto", { charging: true }), false);
   assert.equal(liteFrom("auto", { charging: false }), true);
+  // V9.6.3: no PC, quem decide é o backend (jogo, gravação, bateria, pico), inclusive para dizer que não
+  assert.equal(liteFrom("auto", { charging: true }, { ativo: true }), true);
+  assert.equal(liteFrom("auto", { charging: false }, { ativo: false }), false);
 });
 
 test("V8.4.0: brincadeiras: nada antes de 1min30, sorteio depois e cochilo com muito tempo parado", async () => {
