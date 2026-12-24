@@ -143,6 +143,13 @@ def segura_evento(evento: Any) -> bool:
     return isinstance(evento, dict) and evento.get("type") in SEGURA and ligado()
 
 
+def sem_aviso_junto(evento: Any) -> Any:
+    """O Modo Torcedor liga sozinho e manda um "notice" junto da preferência: a tela recebe só a preferência."""
+    if isinstance(evento, dict) and evento.get("type") == "prefs_updated" and evento.get("notice") and ligado():
+        return {k: v for k, v in evento.items() if k != "notice"}
+    return evento
+
+
 # ------------------------------------------------------------------ notificação do Windows
 APP_ID = "JARVIS.Assistente"
 TOAST_S = 12
@@ -179,25 +186,42 @@ def _toast(titulo: str, corpo: str) -> None:
         raise OSError(r.stderr.decode("utf-8", "replace")[:300] or f"código {r.returncode}")
 
 
-def notificar(rotulo: str) -> bool:
+DETALHES = "Os detalhes estão na central."
+COMO_OUVIR = "Para ouvir a pergunta, diga: Jarvis, sim, em voz alta."
+
+
+def notificar(rotulo: str, dica: str = DETALHES) -> bool:
     """Só o nome da categoria. False = não saiu ou o Windows deve ter escondido (o aviso então entra no resumo falado)."""
     from modules import palavra_jarvis
 
     try:
-        _toast("JARVIS", f"{rotulo[:1].upper()}{rotulo[1:]}, às {time.strftime('%H:%M')}. Os detalhes estão na central.")
+        _toast("JARVIS", f"{rotulo[:1].upper()}{rotulo[1:]}, às {time.strftime('%H:%M')}. {dica}")
     except (OSError, subprocess.SubprocessError):
         log.exception("Modo Gamer: a notificação do Windows não saiu")
         return False
     return palavra_jarvis._notification_state() not in _ESCONDE  # noqa: SLF001
 
 
+def central_na_frente() -> bool:
+    """A central é a janela da frente? (o título dela é "J.A.R.V.I.S."; uma aba qualquer com "Jarvis" no nome não conta)"""
+    try:
+        from skills import foco
+
+        exe, titulo = foco.janela_frente()
+    except Exception:  # noqa: BLE001 - na dúvida, o senhor não leu
+        log.exception("Modo Gamer: não consegui ver a janela da frente")
+        return False
+    return "jarvis" in exe or titulo.lower().startswith("j.a.r.v.i.s")
+
+
 def no_pc() -> bool:
     """O senhor está jogando ou mexeu no PC há pouco? Senão, o despertador toca de verdade."""
     from modules import partida
+    from skills.modo_gamer import preset
     from skills.tempo_de_tela import idle_seconds
 
-    try:
-        return partida.jogando() or idle_seconds() < 600
+    try:  # jogo_na_frente: no controle, o Windows não vê ninguém mexendo no teclado nem no mouse
+        return partida.jogando() or idle_seconds() < 600 or preset.jogo_na_frente()
     except Exception:  # noqa: BLE001 - na dúvida, o alarme toca
         log.exception("Modo Gamer: não consegui ver se o senhor está no PC")
         return False

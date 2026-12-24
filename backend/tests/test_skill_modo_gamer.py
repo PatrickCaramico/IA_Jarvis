@@ -373,3 +373,129 @@ def test_voz_a_pedido():
     assert modo_gamer.separar_voz("que horas são em voz alta") == ("que horas são", True)
     assert modo_gamer.separar_voz("em voz alta") == ("em voz alta", False)
     assert session is not None
+
+
+# ------------------------------------------------------------------ revisão: o "sim" sem pergunta e o alarme
+PERGUNTA = "Apago a pasta Contratos, senhor?"
+
+
+@pytest.fixture
+def pergunta(cena, monkeypatch):
+    """Uma ação crítica esperando o "sim", e o "sim" vindo da voz com boa confiança."""
+    from core.skills import executor
+    from modules import palavra_jarvis
+
+    feitos = []
+
+    async def rodar(data):
+        feitos.append(data["name"])
+        return "Feito, senhor."
+    monkeypatch.setattr(executor, "run_confirmed", rodar)
+    monkeypatch.setattr(palavra_jarvis, "from_voice", lambda: True)
+    cena["frente"] = False
+    monkeypatch.setattr(modo_gamer, "central_na_frente", lambda: cena["frente"])
+    t = palavra_jarvis.VOZ.set({"conf": 0.95, "nome": True})
+    session.pending_action = None
+    confirm.offer("skill", {"name": "apagar", "args": {}})
+    confirm.registrar(PERGUNTA)
+    yield feitos
+    session.pending_action = None
+    palavra_jarvis.VOZ.reset(t)
+
+
+def test_sim_por_voz_sem_ter_ouvido_nem_visto_nao_confirma(cena, pergunta):
+    run(speech.speak(PERGUNTA))
+    assert PERGUNTA in run(confirm.answer("sim"))
+    assert PERGUNTA in run(confirm.answer("sim"))  # insistir também não vale
+    assert not pergunta and confirm.pending()
+
+
+def test_sim_em_voz_alta_fala_a_pergunta_e_o_seguinte_confirma(cena, pergunta):
+    from core import turns
+
+    async def main():
+        await speech.speak(PERGUNTA)
+        await turns.handle_turn("sim em voz alta", False)
+        await asyncio.sleep(0.1)
+        assert not pergunta and any(PERGUNTA in v for v in cena["voz"])
+        await turns.handle_turn("sim", False)
+        await asyncio.sleep(0.1)
+    run(main())
+    assert pergunta == ["apagar"]
+    assert "em voz alta" in cena["windows"][0] and "Contratos" not in cena["windows"][0]
+
+
+def test_pergunta_lida_na_central_confirma(cena, pergunta):
+    cena["frente"] = True
+    run(speech.speak(PERGUNTA))
+    assert not cena["windows"] and run(confirm.answer("sim")) == "Feito, senhor."
+
+
+def test_silencioso_junto_do_modo_gamer_nao_abre_brecha(cena, pergunta, monkeypatch):
+    monkeypatch.setattr(prefs, "is_silent_mode", lambda: True)
+    run(speech.speak(PERGUNTA))
+    assert PERGUNTA in run(confirm.answer("sim")) and not pergunta
+
+
+def test_voz_que_falhou_nao_conta_como_ouvida(cena, pergunta, monkeypatch):
+    async def quebra(text, **k):
+        raise RuntimeError("sem voz")
+    monkeypatch.setattr(speech, "generate_and_play_speech", quebra)
+    modo_gamer.pedir_voz(session.turn_id)
+    run(speech.speak(PERGUNTA))
+    assert PERGUNTA in run(confirm.answer("sim")) and not pergunta
+
+
+def test_pelo_botao_ou_teclado_continua_valendo(cena, pergunta, monkeypatch):
+    monkeypatch.setattr("modules.palavra_jarvis.from_voice", lambda: False)
+    assert run(confirm.answer("sim")) == "Feito, senhor."
+
+
+@pytest.mark.parametrize("exe,titulo,sim", [
+    ("jarvis.exe", "", True), ("chrome.exe", "J.A.R.V.I.S. - Google Chrome", True),
+    ("chrome.exe", "Trailer do Jarvis - YouTube", False), ("eldenring.exe", "ELDEN RING", False)])
+def test_central_na_frente(monkeypatch, exe, titulo, sim):
+    monkeypatch.setattr("skills.foco.janela_frente", lambda: (exe, titulo))
+    assert modo_gamer.central_na_frente() is sim
+
+
+@pytest.mark.parametrize("avisar_lista", [[], ["remedio"], ["timer"]])
+def test_alarme_nunca_apita_com_o_senhor_no_pc(cena, monkeypatch, avisar_lista):
+    from datetime import datetime
+
+    apitos = []
+    monkeypatch.setattr(alarms, "player", lambda: apitos.append(1))
+    monkeypatch.setattr(modo_gamer, "no_pc", lambda: True)
+    prefs.update({"modo_gamer": {**modo_gamer.estado(), "avisar": avisar_lista}})
+    alarms.add_alarm(datetime.now(), None, "treino")
+
+    async def main():
+        await alarms.check_due()
+        await asyncio.sleep(0.1)
+    run(main())
+    assert not apitos and not alarms.is_ringing()
+    assert [r["cat"] for r in atencao.retidos()] == ["timer"]  # nada se perde: sai no resumo
+
+
+def test_alarme_tocando_para_quando_o_senhor_volta_ao_pc(cena, monkeypatch):
+    apitos, volta = [], {"v": False}
+    monkeypatch.setattr(alarms, "player", lambda: (apitos.append(1), volta.update(v=True)))
+    monkeypatch.setattr(modo_gamer, "no_pc", lambda: volta["v"])
+
+    async def main():
+        await alarms.ring({"id": 9, "hora": "07:00", "rotulo": ""})
+        await asyncio.wait_for(alarms._ring_task, 5)
+    run(main())
+    assert len(apitos) == 1 and not alarms.is_ringing()
+
+
+def test_no_controle_o_jogo_na_frente_conta_como_presente(monkeypatch):
+    monkeypatch.setattr("modules.partida.jogando", lambda: False)
+    monkeypatch.setattr("skills.tempo_de_tela.idle_seconds", lambda: 3600)
+    monkeypatch.setattr(preset, "jogo_na_frente", lambda: True)
+    assert modo_gamer.no_pc()
+
+
+def test_aviso_que_vem_junto_da_preferencia_nao_aparece(cena):
+    run(runtime.manager.broadcast({"type": "prefs_updated", "fan_mode_enabled": True, "notice": "Modo Torcedor ativado."}))
+    assert cena["telas"] == [{"type": "prefs_updated", "fan_mode_enabled": True}]
