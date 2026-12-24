@@ -15,6 +15,9 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O JARVIS abre sempre na central, não mais no Modo Desk.
 
 **📱 App do celular**
+- **O que fica no PC:** diário de saúde, memória, fontes de dados, câmera e microfone da casa não abrem mais de outro aparelho, em casa ou fora. Quem recusa é o PC, não só o menu. Antes o celular pareado abria tudo isso.
+- Sintoma ou humor contado pelo celular não é anotado e não passa pela IA. Emergência continua com o texto fixo e o 192.
+- A resposta do diário pedida no PC não aparece mais na tela do celular aberto.
 - Quando o PC muda de endereço na Wi-Fi de casa, o app procura o JARVIS sozinho e guarda o endereço novo. Antes ele passava a achar que o JARVIS estava desligado. Os avisos do celular também procuram o PC.
 
 **🪶 Ilha leve**
