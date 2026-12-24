@@ -238,8 +238,9 @@ test("bem-estar na nuvem: segurança fixa sem IA, respiração, e dor e humor qu
   assert.ok(frases.emergencia.length > 30);
   for (const m of frases.emergencia) assert.equal((await ask(m)).reply, EMERGENCY_REPLY, m);
   assert.ok(!JSON.stringify([...store.data.values()]).match(/desmai|sangue|overdose|peito/)); // a frase não fica em lugar nenhum
-  for (const m of ["Jarvis, estou com dor de cabeça", "meu joelho está doendo", "meu humor hoje é 4"]) assert.equal((await ask(m)).reply, HEALTH_DIARY_REPLY);
+  for (const m of ["Jarvis, estou com dor de cabeça", "meu joelho está doendo", "meu humor hoje é 4", "Jarvis, sintoma", "sintoma enjoo", "estou com febre", "tô enjoado"]) assert.equal((await ask(m)).reply, HEALTH_DIARY_REPLY);
   assert.equal(llmCalls, 0); // nada disso passou pela IA
+  for (const m of ["quais os sintomas de gripe?", "estou enjoado dessa música"]) assert.notEqual((await ask(m)).reply, HEALTH_DIARY_REPLY, m);
   for (const m of frases.nao) assert.notEqual((await ask(m)).reply, EMERGENCY_REPLY, m);
   assert.equal((await ask("o que é falta de ar?")).reply, "Registrei, senhor."); // pergunta não é relato
   assert.equal((await ask("vou me matar de rir com esse filme")).reply, "Registrei, senhor."); // expressão comum vai para a IA
