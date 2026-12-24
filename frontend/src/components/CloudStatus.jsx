@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cloud, setCloudToken } from "../utils/cloudApi.js";
 import { commandRow, pcState, pillText, sessionLine } from "../utils/cloudStatus.js";
@@ -14,7 +14,8 @@ export default function CloudStatus() {
   const [aberto, setAberto] = useState(false);
   const [erro, setErro] = useState("");
 
-  const load = useCallback(() => cloud("/ops").then((r) => {
+  const limite = useRef(50);
+  const load = useCallback(() => cloud(`/ops?limite=${limite.current}`).then((r) => {
     setInfo(r);
     setErro("");
   }).catch((err) => {
@@ -72,6 +73,9 @@ export default function CloudStatus() {
                   </li>
                 ))}
               </ul>
+            )}
+            {info?.total > info?.itens?.length && (
+              <div className="cst-acoes"><button type="button" onClick={() => { limite.current += 50; load(); }}>Ver mais {Math.min(50, info.total - info.itens.length)}</button></div>
             )}
             {info?.falhas > 0 && (
               <div className="cst-acoes"><button type="button" onClick={() => cloud("/ops/seen", { method: "POST", body: { vistas: info.itens.filter((c) => c.estado === "falhou").map((c) => `${c.id}|${c.at}`) } }).then(load).catch((err) => setErro(err.message))}>Entendi as falhas</button></div>

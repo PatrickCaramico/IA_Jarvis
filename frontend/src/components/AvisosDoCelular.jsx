@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../utils/api.js";
-import { abrirJanela, fecharJanela, horaCurta, janelaAoIniciar, resumoDosAvisos, tituloDoResumo } from "../utils/avisosCelular.js";
+import { abrirJanela, chaveLido, fecharJanela, horaCurta, janelaAoIniciar, mesmoAviso, resumoDosAvisos, tituloDoResumo } from "../utils/avisosCelular.js";
 import { IS_JARVIS_APP } from "../utils/device.js";
 
 // V9.6.3 (mobile): tocar numa notificação abre o próprio aviso (antes, a tela inicial), e ao abrir o app aparece um resumo do
 // que chegou e não tocou. Só com a central liberada: na tela de bloqueio nada disso aparece.
 const naNuvem = () => document.documentElement.dataset.cloud === "1";
-const chave = (oque) => `jarvis.avisos.${naNuvem() ? "nuvem" : "pc"}.${oque}`;
+const origem = () => (naNuvem() ? "nuvem" : "pc");
+const chave = (oque) => `jarvis.avisos.${origem()}.${oque}`;
 const ler = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const gravar = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* sem armazenamento */ } };
 
@@ -29,6 +30,7 @@ export default function AvisosDoCelular({ pronto, onPedir }) {
   const [resumo, setResumo] = useState([]);
   const [aberto, setAberto] = useState(false);
   const [dono, setDono] = useState(false); // o PC confirma: não é visita, modo família nem outro perfil
+  const [semRede, setSemRede] = useState(false);
   const ultimo = useRef(null);
   const prontoRef = useRef(pronto);
   prontoRef.current = pronto;
@@ -37,14 +39,18 @@ export default function AvisosDoCelular({ pronto, onPedir }) {
     const id = ler(chave("id"));
     try {
       let r = await api(`/api/celular/avisos?desde=${id ?? -1}`);
-      if (Number(r.ultimo) < Number(id)) r = await api("/api/celular/avisos?desde=0"); // a fila recomeçou do zero
+      if (r.dono === true && Number(r.ultimo) < Number(id)) { // a fila recomeçou do zero: conta de novo desde o começo
+        gravar(chave("id"), 0);
+        r = await api("/api/celular/avisos?desde=0");
+      }
+      setSemRede(false);
       setDono(r.dono === true);
       if (r.dono !== true) { setResumo([]); setTocado(null); return; }
       ultimo.current = r.ultimo ?? -1;
       if (id === null) gravar(chave("id"), ultimo.current); // primeira vez: conta daqui em diante
       // o ponto de leitura só anda quando o senhor lê ou dispensa: antes andava ao abrir o app, e o resumo se perdia
       setResumo(resumoDosAvisos(r.itens, janelas(), lerLidos()));
-    } catch { /* sem PC agora: o resumo vem na próxima vez */ }
+    } catch { setSemRede(true); /* o resumo vem na próxima vez; o aviso tocado está guardado no celular e abre mesmo assim */ }
   }, []);
 
   useEffect(() => {
@@ -74,13 +80,12 @@ export default function AvisosDoCelular({ pronto, onPedir }) {
     };
   }, [pronto, buscar]);
 
-  if (!pronto || !dono || (!tocado && !resumo.length)) return null;
-  // o aviso tocado vem do app com a origem na frente ("pc-12")
-  const doTocado = (a) => tocado?.id && String(tocado.id).split("-").pop() === a.id;
+  if (!pronto || (!dono && !(semRede && tocado)) || (!tocado && !resumo.length)) return null;
+  const doTocado = (a) => mesmoAviso(tocado, a, origem());
   const outros = resumo.filter((a) => !doTocado(a));
-  const lerUm = (id) => {
-    gravar(chave("lidos"), JSON.stringify([...lerLidos(), id].slice(-60)));
-    setResumo((r) => r.filter((a) => a.id !== id));
+  const lerUm = (a) => {
+    gravar(chave("lidos"), JSON.stringify([...lerLidos(), chaveLido(a)].slice(-60)));
+    setResumo((r) => r.filter((x) => chaveLido(x) !== chaveLido(a)));
   };
   const dispensar = () => {
     if (ultimo.current !== null) gravar(chave("id"), ultimo.current);
@@ -91,12 +96,12 @@ export default function AvisosDoCelular({ pronto, onPedir }) {
   };
   const fechar = () => {
     if (!tocado) { dispensar(); return; }
-    resumo.filter(doTocado).forEach((a) => lerUm(a.id));
+    resumo.filter(doTocado).forEach(lerUm);
     setTocado(null); // o resto do resumo continua esperando
   };
   const pedir = (a) => {
     if (tocado) fechar();
-    else { lerUm(a.id); setAberto(false); }
+    else { lerUm(a); setAberto(false); }
     onPedir(a.pedir.frase);
   };
   if (!tocado && !aberto) {

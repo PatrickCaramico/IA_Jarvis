@@ -1,0 +1,16 @@
+[
+  {"texto": "Tomar o remédio da pressão", "sensivel": true},
+  {"texto": "Losartana 50 mg", "sensivel": true},
+  {"texto": "Consulta com a Dra. Marina às 10h", "sensivel": true},
+  {"texto": "Levar os exames no dentista", "sensivel": true},
+  {"texto": "Trocar a senha do banco", "sensivel": true},
+  {"texto": "Terapia", "sensivel": true},
+  {"texto": "Tomar losartana", "sensivel": true},
+  {"texto": "Tomar um café com o João", "sensivel": false},
+  {"texto": "Tomar banho", "sensivel": false},
+  {"texto": "Comprar pão e leite", "sensivel": false},
+  {"texto": "Reunião da escola", "sensivel": false},
+  {"texto": "Beber 300 ml de água", "sensivel": false},
+  {"texto": "Pagar a conta de luz", "sensivel": false},
+  {"texto": "Gravar o vídeo do canal", "sensivel": false}
+]

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { abrirJanela, fecharJanela, horaDoAviso, janelaAoIniciar, naJanela, resumoDosAvisos, tituloDoResumo } from "../src/utils/avisosCelular.js";
+import { abrirJanela, chaveLido, fecharJanela, horaDoAviso, janelaAoIniciar, mesmoAviso, naJanela, resumoDosAvisos, tituloDoResumo } from "../src/utils/avisosCelular.js";
 
 // só as funções sem React (o arquivo importa o React e o endereço do backend)
 const src = readFileSync(new URL("../src/utils/economia.js", import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -39,7 +39,7 @@ test("resumo: o que não foi lido continua ao reabrir; o visto na central e o li
   let j = fecharJanela(abrirJanela("", 100_000), 200_000);
   j = fecharJanela(abrirJanela(j, 400_000), 500_000); // abriu de novo sem ler
   const itens = [{ id: 1, ts: 150, title: "visto" }, { id: 2, ts: 300, title: "esperando" }, { id: 3, ts: 310, title: "lido" }];
-  assert.deepEqual(resumoDosAvisos(itens, j, ["3"]).map((a) => a.titulo), ["esperando"]);
+  assert.deepEqual(resumoDosAvisos(itens, j, ["3|310000"]).map((a) => a.titulo), ["esperando"]);
   assert.equal(naJanela(janelaAoIniciar(abrirJanela(j, 600_000)), 700_000), false); // app encerrado aberto não esconde o que veio depois
 });
 
@@ -47,8 +47,10 @@ test("a tela de avisos só anda o ponto de leitura quando se lê ou dispensa, e 
   const src = readFileSync(new URL("../src/components/AvisosDoCelular.jsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   const buscar = src.slice(src.indexOf("const buscar"), src.indexOf("useEffect(() => {", src.indexOf("const buscar")));
   assert.match(buscar, /if \(id === null\) gravar\(chave\("id"\)/);
-  assert.equal([...buscar.matchAll(/gravar\(chave\("id"\)/g)].length, 1);
-  assert.match(src, /!pronto \|\| !dono \|\|/);
+  // o outro caso é a fila que recomeçou do zero: volta para 0, nunca pula para o fim
+  assert.equal([...buscar.matchAll(/gravar\(chave\("id"\)/g)].length, 2);
+  assert.match(buscar, /Number\(r\.ultimo\) < Number\(id\)[^}]*gravar\(chave\("id"\), 0\)/);
+  assert.match(src, /!pronto \|\| \(!dono && !\(semRede && tocado\)\) \|\|/); // sem rede, só o que já estava no celular
   assert.match(src, /já expirou/);
 });
 
@@ -57,4 +59,24 @@ test("economia: diz a fonte, a falha e a permissão que falta", () => {
   assert.match(t, /há 10 min, pela nuvem\./);
   assert.match(t, /bloqueando as notificações.*alarme exato.*Tento de novo/);
   assert.doesNotMatch(economiaTexto({ escolha: "auto", intervalo_min: 15, conferido_em: 1000, permitido: true, na_hora: true, falhas: 0 }, 601_000), /bloqueando|exato|tentativa/);
+});
+
+test("lido não reaparece nem colide quando a fila recomeça do zero", () => {
+  const lidos = [chaveLido({ id: "3", quando: 310_000 })];
+  assert.deepEqual(resumoDosAvisos([{ id: 3, ts: 310, title: "lido" }], "", lidos), []);
+  assert.deepEqual(resumoDosAvisos([{ id: 3, ts: 900, title: "outro" }], "", lidos).map((a) => a.titulo), ["outro"]);
+});
+
+test("aviso tocado: a origem conta (o 12 do PC não é o 12 da nuvem), e o lembrete é achado pela identidade", () => {
+  assert.equal(mesmoAviso({ id: "pc-12" }, { id: "12" }, "pc"), true);
+  assert.equal(mesmoAviso({ id: "pc-12" }, { id: "12" }, "nuvem"), false);
+  assert.equal(mesmoAviso({ id: "lembrete-abc" }, { id: "9", ref: "abc" }, "pc"), true);
+  assert.equal(mesmoAviso(null, { id: "9", ref: "" }, "pc"), false);
+});
+
+test("nuvem: a lista de avisos não diz sozinha que é do dono, nem corta o que entrega", () => {
+  const shim = readFileSync(new URL("../src/utils/cloudShim.js", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  const caso = shim.slice(shim.indexOf('"GET /api/celular/avisos"'), shim.indexOf('"GET /api/devices"'));
+  assert.match(caso, /dono: feed\.dono === true/);
+  assert.doesNotMatch(caso, /slice/);
 });

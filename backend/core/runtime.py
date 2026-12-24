@@ -307,10 +307,12 @@ CELULAR_DE_TODOS = {"security", "system", "announce"}
 ref_do_aviso: contextvars.ContextVar[str] = contextvars.ContextVar("ref_do_aviso", default="")
 
 
-def notify(kind: str, title: str, body: str, photo: str | None = None, perfil: str | None = None, categoria: str = "") -> dict:
+def notify(kind: str, title: str, body: str, photo: str | None = None, perfil: str | None = None, categoria: str = "",
+           assunto: str = "") -> dict:
     """Guarda um aviso para o celular. kind: reminder | water | trigger | fan | news | handoff (V9.6) | security.
 
     categoria (V9.6.3, mobile) = a da central de atenção; com ela, modules/celular.py diz se o aviso notifica ou espera o app abrir.
+    assunto (V9.6.3, mobile) = a identidade do episódio quando o título não serve (a mesma pessoa na câmera pode ter dois títulos).
     V9.6.2: photo = nome da foto de quem não foi reconhecido (data/intruders); o app abre a foto ao tocar no aviso."""
     from modules import profiles
 
@@ -320,10 +322,16 @@ def notify(kind: str, title: str, body: str, photo: str | None = None, perfil: s
     _ensure_feed()
     from modules import celular
 
-    corpo = (body or "").strip()
-    chave = celular.episodio(kind, categoria, title, corpo, foto=bool(photo))  # com foto também: no máximo uma por hora
+    with celular.TRAVA:  # olhar, pôr na fila e anotar é um passo só: dois avisos juntos do mesmo assunto viram um
+        return _notify(kind, title, (body or "").strip(), photo, categoria, assunto or ("foto" if photo else ""))
+
+
+def _notify(kind: str, title: str, corpo: str, photo: str | None, categoria: str, assunto: str) -> dict:
+    from modules import celular
+
+    chave = celular.episodio(kind, categoria, title, corpo, assunto)
     if celular.repetido(kind, categoria, chave, ref_do_aviso.get()):
-        return next((n for n in reversed(NOTIFY_FEED) if n.get("chave") == chave), {"id": 0, "kind": kind})
+        return {**next((n for n in reversed(NOTIFY_FEED) if n.get("chave") == chave), {"id": 0, "kind": kind}), "repetido": True}
     title, corpo = celular.texto_para_fora(kind, categoria, title, corpo)
     item = {"id": next(_notify_ids), "ts": time.time(), "kind": kind, "title": title, "body": corpo,
             "nivel": celular.nivel(kind, categoria), "chave": chave}
@@ -338,13 +346,15 @@ def notify(kind: str, title: str, body: str, photo: str | None = None, perfil: s
     from modules import phone_feed
 
     phone_feed.save(NOTIFY_FEED)
+    celular.repetido(kind, categoria, chave, ref_do_aviso.get(), anotar=True)
     return item
 
 
 def notifications_since(since: int) -> dict:
     _ensure_feed()
-    items = [n for n in NOTIFY_FEED if n["id"] > since]
-    latest = NOTIFY_FEED[-1]["id"] if NOTIFY_FEED else 0
+    fila = list(NOTIFY_FEED)  # uma leitura só: um aviso que chegasse no meio ficava fora da lista e dentro do "último"
+    items = [n for n in fila if n["id"] > since]
+    latest = fila[-1]["id"] if fila else 0
     return {"items": items, "latest": latest}
 
 

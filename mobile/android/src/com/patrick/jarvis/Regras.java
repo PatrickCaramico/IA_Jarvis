@@ -30,21 +30,22 @@ final class Regras {
     /**
      * Junta o que já estava agendado com a lista que uma fonte mandou agora. Uma fonte só tira o que é dela: o que veio da outra
      * continua, a não ser que haja prova de que foi apagado (`removidos`). Antes a lista nova trocava tudo, e a do PC apagava os
-     * alarmes que tinham vindo da nuvem. `calar`: tipos que o dono mandou não tocar (null = esta fonte não sabe da regra).
+     * alarmes que tinham vindo da nuvem. `ate`: até quando a lista que veio está completa; depois disso (corte de 7 dias e 30 itens),
+     * faltar nela não prova nada. O que o dono mandou calar continua aqui, só não toca (Lembretes.gravar): ao desconectar do PC, ou
+     * mudar a regra, volta a tocar.
      */
     static List<Item> mesclar(List<Item> antes, List<Item> vieram, String origem, Collection<String> tipos, Collection<String> removidos,
-                              Collection<String> calar, long agora) {
+                              long ate, long agora) {
         List<Item> fica = new ArrayList<>();
         for (Item a : antes) {
             if (a.quando < agora - ATRASADO_MS || removidos.contains(a.ref)) continue;
-            if (calar != null && calar.contains(a.tipo)) continue;
             boolean listado = achar(vieram, a.ref) != null;
-            if (!listado && tipos.contains(a.tipo) && a.quando > agora + FOLGA_MS) a.origens.remove(origem);
+            if (!listado && tipos.contains(a.tipo) && a.quando > agora + FOLGA_MS && a.quando <= ate) a.origens.remove(origem);
             if (a.origens.isEmpty()) continue;
             fica.add(a);
         }
         for (Item v : vieram) {
-            if (v.ref.isEmpty() || v.quando <= 0 || (calar != null && calar.contains(v.tipo))) continue;
+            if (v.ref.isEmpty() || v.quando <= 0) continue;
             Item ja = achar(fica, v.ref);
             if (ja == null) {
                 fica.add(v);
@@ -57,6 +58,14 @@ final class Regras {
             if (!ja.origens.contains(origem)) ja.origens.add(origem);
         }
         return fica;
+    }
+
+    /** Até quando a lista está completa. Servidor antigo não diz: 30 itens é o corte dele, e 7 dias também. */
+    static long prazo(long ate, List<Item> vieram, long agora) {
+        if (ate > 0) return ate;
+        long ultimo = 0;
+        for (Item v : vieram) ultimo = Math.max(ultimo, v.quando);
+        return vieram.size() >= 30 ? ultimo - 1 : agora + 7 * 24 * 60 * MIN;
     }
 
     /** Desconectou de uma fonte: o que só ela mandou sai. */
@@ -84,6 +93,40 @@ final class Regras {
     /** Abrir e fechar o app várias vezes não vira uma consulta por vez. */
     static boolean podeConferir(long ultima, long agora, long minimo) {
         return ultima <= 0 || ultima > agora || agora - ultima >= minimo;
+    }
+
+    /** Ao abrir o app: com falhas seguidas, vale a mesma espera da consulta em fundo (`proxima`). */
+    static boolean podeAoAbrir(long ultima, long agora, long minimo, int falhas, long proxima) {
+        if (falhas > 0 && proxima > agora && proxima - agora <= 5 * 60 * MIN) return false;
+        return podeConferir(ultima, agora, minimo);
+    }
+
+    /** A chave da nuvem é "vencimento.geração.assinatura": renovar muda o vencimento; "sair de todos" muda a geração. */
+    static boolean outraConta(String antes, String depois) {
+        if (antes.isEmpty() || depois.isEmpty() || antes.equals(depois)) return false;
+        String[] a = antes.split("\\.");
+        String[] d = depois.split("\\.");
+        return a.length != 3 || d.length != 3 || !a[1].equals(d[1]);
+    }
+
+    /**
+     * Desconectou de `origem`: este aviso guardado sai junto? O lembrete que as duas fontes mandaram continua, sem ela.
+     */
+    static boolean sai(String id, List<String> origens, String origem) {
+        if (id.startsWith(origem + "-")) return true;
+        if (!id.startsWith("lembrete-")) return false;
+        origens.remove(origem);
+        return origens.isEmpty();
+    }
+
+    /** Aviso guardado ainda vale? Relógio que voltou no tempo não o faz expirar. */
+    static boolean naValidade(long quando, long agora, long prazo) {
+        return agora - quando < prazo;
+    }
+
+    /** Hora do aviso em ms; sem hora (ou estragada), agora. */
+    static long hora(double ts, long agora) {
+        return Double.isNaN(ts) || ts <= 0 ? agora : (long) (ts * 1000);
     }
 
     /**
@@ -118,18 +161,54 @@ final class Regras {
         for (String j : janelas.split(";")) {
             int t = j.indexOf('-');
             if (t <= 0) continue;
-            long de = Long.parseLong(j.substring(0, t));
-            long ate = t == j.length() - 1 ? Long.MAX_VALUE : Long.parseLong(j.substring(t + 1));
-            if (quando >= de && quando <= ate) return true;
+            try {
+                long de = Long.parseLong(j.substring(0, t));
+                long ate = t == j.length() - 1 ? Long.MAX_VALUE : Long.parseLong(j.substring(t + 1));
+                if (quando >= de && quando <= ate) return true;
+            } catch (NumberFormatException e) {
+                // anotação estragada: não esconde aviso nenhum
+            }
         }
         return false;
     }
 
+    /** A agenda vai a 7 dias e o aviso pode chegar da fila bem depois do toque: passado isto, a identidade não volta mais. */
+    static final long AVISADO_MS = 10 * 24 * 60 * MIN;
+    static final int AVISADOS_MAX = 400;
+
+    /** Os disparos que já avisaram, "ref|quando". Sem prazo, a lista só tinha o corte por quantidade, que esquecia os recentes. */
+    static List<String> emDia(List<String> avisados, long agora) {
+        List<String> fica = new ArrayList<>();
+        for (String a : avisados) {
+            int t = a.indexOf('|');
+            long em = agora;
+            try {
+                if (t > 0) em = Long.parseLong(a.substring(t + 1));
+            } catch (NumberFormatException e) {
+                // sem hora legível: conta a partir de agora
+            }
+            if (agora - em < AVISADO_MS) fica.add((t > 0 ? a.substring(0, t) : a) + "|" + Math.min(em, agora));
+        }
+        return new ArrayList<>(fica.subList(Math.max(0, fica.size() - AVISADOS_MAX), fica.size()));
+    }
+
+    static boolean avisado(List<String> avisados, String ref) {
+        for (String a : avisados) if (a.equals(ref) || a.startsWith(ref + "|")) return true;
+        return false;
+    }
+
     /** Fica com o disparo quem chegar primeiro. Devolve a lista nova, ou null se ele já tinha dono. */
-    static List<String> reivindicar(List<String> avisados, String ref, int maximo) {
-        if (avisados.contains(ref)) return null;
-        List<String> novo = new ArrayList<>(avisados.subList(Math.max(0, avisados.size() - maximo + 1), avisados.size()));
-        novo.add(ref);
+    static List<String> reivindicar(List<String> avisados, String ref, long agora) {
+        if (avisado(avisados, ref)) return null;
+        List<String> novo = emDia(avisados, agora);
+        novo.add(ref + "|" + agora);
+        return novo;
+    }
+
+    /** Não deu para mostrar: o disparo volta a ficar livre. */
+    static List<String> soltar(List<String> avisados, String ref) {
+        List<String> novo = new ArrayList<>();
+        for (String a : avisados) if (!a.equals(ref) && !a.startsWith(ref + "|")) novo.add(a);
         return novo;
     }
 }

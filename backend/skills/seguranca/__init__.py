@@ -91,7 +91,9 @@ def avisar_celular(titulo: str, texto: str, foto: Optional[str] = None, agora: O
         data = _load()
         if 0 <= agora - float(data.get("celular_grave_em" if grave else "celular_em") or 0) < atencao.limite_falado_s():
             return False
-        runtime.notify("security", titulo, texto, photo=foto)  # antes de marcar: se falhar, a próxima ainda sai
+        # antes de marcar: se falhar, ou se não entrou na fila, a próxima ainda sai
+        if runtime.notify("security", titulo, texto, photo=foto, assunto="seguranca_grave" if grave else "seguranca").get("repetido"):
+            return False
         data["celular_em"] = agora
         if grave:
             data["celular_grave_em"] = agora

@@ -35,23 +35,27 @@ public class Lembretes extends BroadcastReceiver {
         if (tipos.isEmpty()) tipos.add("lembrete"); // servidor antigo: só dizia dos lembretes
         if (json.has("calar")) prefs.edit().putString(KEY_CALAR, json.optJSONArray("calar") == null ? "[]" : json.optJSONArray("calar").toString()).apply();
         List<Regras.Item> antes = itens(lista(prefs, KEY_AGENDA));
-        gravar(ctx, prefs, Regras.mesclar(Regras.semOrigem(antes, ANTIGO), itens(agenda), origem, tipos, textos(json.optJSONArray("removidos")),
-                textos(lista(prefs, KEY_CALAR)), System.currentTimeMillis()));
+        List<Regras.Item> vieram = itens(agenda);
+        long agora = System.currentTimeMillis();
+        gravar(ctx, prefs, Regras.mesclar(Regras.semOrigem(antes, ANTIGO), vieram, origem, tipos, textos(json.optJSONArray("removidos")),
+                Regras.prazo(json.optLong("ate", 0), vieram, agora), agora));
     }
 
     private static void gravar(Context ctx, SharedPreferences prefs, List<Regras.Item> depois) {
+        JSONArray antes = lista(prefs, KEY_AGENDA);
+        prefs.edit().putString(KEY_AGENDA, json(depois).toString()).commit(); // primeiro guarda: sem o despertador do Android agora, a próxima vez agenda
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
-        JSONArray antes = lista(prefs, KEY_AGENDA);
+        List<String> calados = textos(lista(prefs, KEY_CALAR));
         for (int i = 0; i < antes.length(); i++) {
             JSONObject a = antes.optJSONObject(i);
-            if (a != null && Regras.achar(depois, a.optString("ref")) == null) am.cancel(intencao(ctx, a.optString("ref")));
+            if (a == null) continue;
+            if (Regras.achar(depois, a.optString("ref")) == null || calados.contains(a.optString("tipo", "lembrete"))) am.cancel(intencao(ctx, a.optString("ref")));
         }
-        prefs.edit().putString(KEY_AGENDA, json(depois).toString()).commit();
         List<String> avisados = textos(lista(prefs, KEY_AVISADOS));
         boolean exato = exato(ctx);
         for (Regras.Item a : depois) {
-            if (avisados.contains(a.ref)) continue;
+            if (Regras.avisado(avisados, a.ref) || calados.contains(a.tipo)) continue;
             // a hora já passou e ninguém avisou (celular desligado ou o Android atrasou): toca agora
             PendingIntent pi = intencao(ctx, a.ref);
             if (exato) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, a.quando, pi);
@@ -69,26 +73,36 @@ public class Lembretes extends BroadcastReceiver {
         SharedPreferences prefs = NotifyService.prefs(ctx);
         List<Regras.Item> tudo = itens(lista(prefs, KEY_AGENDA));
         List<String> nada = new ArrayList<>();
-        gravar(ctx, prefs, Regras.mesclar(tudo, new ArrayList<Regras.Item>(), "", nada, nada, null, System.currentTimeMillis()));
+        gravar(ctx, prefs, Regras.mesclar(tudo, new ArrayList<Regras.Item>(), "", nada, nada, 0, System.currentTimeMillis()));
     }
 
     static synchronized void cancelar(Context ctx) {
         gravar(ctx, NotifyService.prefs(ctx), new ArrayList<Regras.Item>());
     }
 
-    /** Desconectou do PC ou da nuvem: o que só ele tinha mandado sai do celular. */
+    /** Desconectou do PC ou da nuvem: o que só ele tinha mandado sai do celular. A regra de calar é do PC: sem ele, o que a nuvem
+     * mandou volta a tocar. */
     static synchronized void esquecer(Context ctx, String origem) {
         SharedPreferences prefs = NotifyService.prefs(ctx);
-        if ("pc".equals(origem)) prefs.edit().remove(KEY_CALAR).apply();
+        if ("pc".equals(origem)) prefs.edit().remove(KEY_CALAR).commit();
         gravar(ctx, prefs, Regras.semOrigem(itens(lista(prefs, KEY_AGENDA)), origem));
     }
 
     /** Fica com o disparo quem chegar primeiro: o alarme do celular ou a consulta. Olhar e marcar são um passo só. */
     static synchronized boolean reivindicar(SharedPreferences prefs, String ref) {
-        List<String> novo = Regras.reivindicar(textos(lista(prefs, KEY_AVISADOS)), ref, 60);
+        List<String> novo = Regras.reivindicar(textos(lista(prefs, KEY_AVISADOS)), ref, System.currentTimeMillis());
         if (novo == null) return false;
         prefs.edit().putString(KEY_AVISADOS, new JSONArray(novo).toString()).commit();
         return true;
+    }
+
+    /** Não deu para mostrar (notificações bloqueadas): o disparo fica livre para a próxima conferência. */
+    static synchronized void soltar(SharedPreferences prefs, String ref) {
+        prefs.edit().putString(KEY_AVISADOS, new JSONArray(Regras.soltar(textos(lista(prefs, KEY_AVISADOS)), ref)).toString()).commit();
+    }
+
+    static boolean calado(SharedPreferences prefs, String tipo) {
+        return textos(lista(prefs, KEY_CALAR)).contains(tipo);
     }
 
     private static JSONArray lista(SharedPreferences prefs, String chave) {
@@ -99,7 +113,7 @@ public class Lembretes extends BroadcastReceiver {
         }
     }
 
-    private static List<String> textos(JSONArray a) {
+    static List<String> textos(JSONArray a) {
         List<String> t = new ArrayList<>();
         for (int i = 0; a != null && i < a.length(); i++) t.add(a.optString(i));
         return t;
@@ -147,11 +161,12 @@ public class Lembretes extends BroadcastReceiver {
         SharedPreferences prefs = NotifyService.prefs(ctx);
         String ref = Uri.decode(intent.getData().getEncodedSchemeSpecificPart());
         Regras.Item item = Regras.achar(itens(lista(prefs, KEY_AGENDA)), ref);
-        if (item == null || !prefs.getBoolean(NotifyService.KEY_ENABLED, true)) return;
+        if (item == null || !prefs.getBoolean(NotifyService.KEY_ENABLED, true) || calado(prefs, item.tipo)) return;
         if (!reivindicar(prefs, ref)) return; // o mesmo lembrete vindo depois do PC ou da nuvem não avisa de novo
-        if (MainActivity.mostrando()) return; // com a central aberta, ela mesma mostra e fala
-        NotifyService.mostrar(ctx, "lembrete-" + ref, "lembrete-" + ref, item.titulo, item.corpo, "reminder", "", "alarme".equals(item.tipo) ? null : pedirLembretes(),
-                item.quando);
+        if (MainActivity.mostrandoPc()) return; // com a central do PC aberta, ela mesma mostra e fala
+        boolean mostrou = NotifyService.mostrar(ctx, "lembrete-" + ref, "lembrete-" + ref, item.titulo, item.corpo, "reminder", "",
+                "alarme".equals(item.tipo) ? null : pedirLembretes(), item.quando, item.origens);
+        if (!mostrou) soltar(prefs, ref);
     }
 
     private static JSONObject pedirLembretes() {
