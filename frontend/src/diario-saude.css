@@ -1,0 +1,76 @@
+/* V9.6.3 (Atualização Baymax): diário de saúde. Escuro, ciano e roxo. Animação só em opacidade. */
+.lgw.ds { width: min(920px, 100%); }
+.ds-corpo { overflow-y: auto; min-height: 260px; padding: 4px 2px; }
+.ds h3 { margin: 0; font: 600 1.15rem/1.35 system-ui, sans-serif; color: #f1fbff; }
+.ds-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ds-nota, .ds-fonte { margin: 0; font-size: 0.8rem; line-height: 1.45; color: rgba(201, 246, 255, 0.72); }
+.ds-ok { margin: 0; color: #8ff5cf; }
+.ds-erro { margin: 0; color: #ffc2cd; }
+.ds-semana { font-size: 1.05rem; line-height: 1.6; color: #e6fbff; }
+.ds-corpo .lgw-btn, .ds-regs .lgw-btn, .ds-previa .lgw-btn { min-height: 36px; padding: 6px 14px; font-size: 11px; }
+.ds-corpo .lgw-btn[aria-pressed="true"] { background: rgba(180, 140, 255, 0.28); border-color: #b48cff; color: #fff; }
+.lgw-btn.is-sim { border-color: #5ff0c0; color: #c8ffea; }
+.lgw-btn.is-perigo { border-color: #ff8aa0; color: #ffd0d8; }
+.lgw-btn:disabled { opacity: 0.4; cursor: default; }
+:is(.ds, .ds-regs) :is(input:not([type="checkbox"]), select) { flex: 1 1 180px; min-width: 0; min-height: 38px; padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(79, 220, 255, 0.35);
+  background: rgba(0, 0, 0, 0.4); color: #e6fbff; font-size: 0.95rem; }
+
+.ds-dor { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.1fr); gap: 20px; align-items: start; }
+.ds-lado { display: flex; flex-direction: column; gap: 14px; }
+.ds-onde { flex: 1 1 100%; font-size: 1rem; color: #fff; }
+
+.ch-corpo { display: flex; justify-content: center; gap: 6px; padding: 10px 6px 4px; border-radius: 16px;
+  background: radial-gradient(ellipse at 50% 40%, rgba(124, 77, 255, 0.2), rgba(4, 12, 30, 0.2) 70%); }
+.ch-vista { flex: 1 1 0; min-width: 0; margin: 0; text-align: center; }
+.ch-vista svg { width: 100%; max-height: 56vh; overflow: visible; }
+.ch-vista figcaption { display: flex; justify-content: space-between; padding: 2px 14px 6px; font: 600 0.72rem "Orbitron", sans-serif; letter-spacing: 0.12em; color: rgba(201, 246, 255, 0.75); }
+.ch-area { stroke: rgba(120, 200, 255, 0.75); stroke-width: 1; stroke-linejoin: round; cursor: pointer; }
+.ch-area:hover { stroke: #d9c6ff; stroke-width: 2; }
+.ch-area:focus-visible { outline: none; stroke: #fff; stroke-width: 2.4; }
+.ch-area.is-on { fill-opacity: 0.92; animation: ch-pulsa 2.4s ease-in-out infinite; }
+.ch-base { fill: rgba(124, 77, 255, 0.35); }
+@keyframes ch-pulsa { 50% { opacity: 0.9; } }
+@media (prefers-reduced-motion: reduce) { .ch-area.is-on { animation: none; } }
+html.a11y-reduce-motion .ch-area.is-on { animation: none; }
+
+.ds-escala { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; }
+.ds-escala button { min-height: 44px; border-radius: 10px; border: 1px solid var(--nivel); background: rgba(0, 0, 0, 0.35); color: #fff; font: 700 0.95rem system-ui, sans-serif; cursor: pointer; }
+.ds-escala button[aria-pressed="true"] { background: var(--nivel); color: #06101f; }
+.ds-escala small { grid-column: span 5; font-size: 0.75rem; color: rgba(201, 246, 255, 0.72); }
+.ds-escala small:last-child { grid-column: 7 / span 5; text-align: right; }
+.ds :is(button, a, input, select):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.ds-resumo { display: grid; gap: 4px; margin: 0; padding: 10px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
+.ds-resumo div { display: flex; gap: 10px; }
+.ds-resumo dt { flex: 0 0 60px; color: rgba(201, 246, 255, 0.72); }
+.ds-resumo dd { margin: 0; overflow-wrap: anywhere; }
+.ds-sugestao, .ds-previa { display: grid; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(180, 140, 255, 0.6); background: rgba(124, 77, 255, 0.12); }
+.ds-previa { border-color: rgba(255, 138, 160, 0.7); background: rgba(60, 8, 22, 0.5); }
+.ds-previa ul { margin: 0; padding-left: 18px; max-height: 180px; overflow-y: auto; }
+.ds-sugestao p, .ds-previa p { margin: 0; }
+.ds-socorro { display: grid; gap: 10px; padding: 16px; border-radius: 14px; border: 2px solid #ff5d78; background: rgba(70, 6, 22, 0.75); }
+.ds-socorro b { font: 700 1rem "Orbitron", sans-serif; color: #ffd0d8; }
+.ds-socorro p { margin: 0; font-size: 1.05rem; line-height: 1.5; }
+.ds-socorro a { justify-self: start; padding: 12px 20px; border-radius: 999px; background: #ff5d78; color: #1b0208; font-weight: 800; text-decoration: none; }
+
+.ds-checkin { display: grid; gap: 18px; justify-items: start; padding: 12px 0; }
+.ds-checkin form { width: 100%; }
+.ds-estados { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; width: 100%; }
+.ds-estados button { min-height: 56px; border-radius: 14px; border: 1px solid rgba(79, 220, 255, 0.45); background: rgba(79, 220, 255, 0.08); color: #f1fbff; font-size: 1.05rem; cursor: pointer; }
+.ds-estados button:hover { background: rgba(180, 140, 255, 0.24); border-color: #b48cff; }
+.ds-estados .is-nao { border-style: dashed; color: rgba(230, 251, 255, 0.8); }
+
+.ds-regs { display: grid; gap: 10px; }
+.ds-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ds-lista li { display: grid; gap: 5px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.045); color: #e6fbff; }
+.ds-lista label { display: flex; gap: 10px; align-items: baseline; }
+.ds-lista small { font-size: 0.8rem; }
+.ds-edita { display: grid; gap: 10px; }
+.ds-edita .ch-corpo { max-width: 340px; }
+@media (max-width: 760px) {
+  .ds-dor { grid-template-columns: minmax(0, 1fr); }
+  .ch-vista svg { max-height: 46vh; }
+  .ds-escala { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .ds-escala small { grid-column: span 3; }
+  .ds-escala small:last-child { grid-column: span 3; }
+}

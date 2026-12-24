@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from modules import cloud_sync, sentinel, wellbeing
+from modules import cloud_sync, diario_saude, sentinel, wellbeing
 
 
 def say(text):
@@ -45,20 +45,21 @@ def test_breathing_and_grounding():
 
 
 def test_mood_log_and_summary():
-    assert "3 de 5" in say("meu humor hoje é 3")
-    assert "4 de 5" in say("estou me sentindo 4 de 5")
-    assert "2 de 5" in say("registra meu humor como ruim")
+    # V9.6.3 (Baymax): anota sem repetir a nota em voz alta, e o resumo fica só na tela
+    for frase, nota in (("meu humor hoje é 3", 3), ("estou me sentindo 4 de 5", 4), ("registra meu humor como ruim", 2)):
+        fala = say(frase)
+        assert fala.startswith("Anotado") and str(nota) not in fala
+        assert diario_saude.ler()["days"][datetime.now().strftime("%Y-%m-%d")]["score"] == nota
     now = datetime.now()
     for i, score in enumerate([2, 2, 4, 5]):
         wellbeing.log_mood(score, when=now - timedelta(days=3 - i))
-    text = say("como foi meu humor essa semana?")
-    assert "média" in text and "melhorando" in text
-    assert "Humor que o usuário registrou" in wellbeing.prompt_context()
+    assert "média 3,2 de 5" in diario_saude.semana()
+    assert not hasattr(wellbeing, "prompt_context")  # nenhuma IA recebe o humor
 
 
 def test_mood_from_cloud_reaches_pc():
     assert cloud_sync.apply_op({"op": "mood_set", "score": 5, "date": datetime.now().strftime("%Y-%m-%d")})
-    assert wellbeing.recent(1)[-1][1] == 5
+    assert diario_saude.ler()["days"][datetime.now().strftime("%Y-%m-%d")]["score"] == 5  # registro antigo ainda na fila da nuvem
     assert cloud_sync.apply_op({"op": "mood_set", "score": "x"}) is False
 
 
@@ -68,3 +69,5 @@ def test_cloud_has_the_same_safety_text():
     block = js[js.index("export const CRISIS_REPLY"):js.index(";", js.index("export const CRISIS_REPLY"))]
     joined = "".join(re.findall(r'"([^"]*)"', block))
     assert joined == wellbeing.CRISIS_REPLY
+    trecho = js[js.index("export const EMERGENCY_REPLY"):js.index(";", js.index("export const EMERGENCY_REPLY"))]
+    assert "".join(re.findall(r'"([^"]*)"', trecho)) == diario_saude.EMERGENCIA

@@ -1055,6 +1055,21 @@ sozinho (V6.7.3) guardava frases soltas, sem categoria nem origem, e nada na tel
 - **No código:** `backend/modules/perfil_vivo.py`, `skills/perfil.py`, `skills/memoria_proativa.py`,
   `routes/perfil.py`, `frontend/src/components/settings/PerfilSettings.jsx`, `utils/perfilVivo.js`.
 
+### Atualização Baymax: check-in e diário de saúde (V9.6.3, 24/12)
+
+Cuidado sem consultório. O JARVIS pergunta uma vez por dia, aceita "hoje não" sem comentário e só anota o que o senhor conta.
+"Baymax" é o nome da atualização: não há imagem, fala nem traço do filme.
+
+- **Tom:** carinho curto de mordomo. "Sinto muito, senhor. De 0 a 10, qual é o nível da dor?" / "Tudo bem, senhor. Hoje não pergunto mais." /
+  "Anotado, senhor. Fica cifrado, só neste PC. Melhoras." Nunca "você tem", nunca causa, remédio ou dose; o registro diz "Você relatou dor (cabeça), nível 6, em 24/12".
+- **A voz pergunta, a tela mostra:** nenhuma resposta é repetida em voz alta.
+- **Corpo em holograma:** desenho próprio, frente e costas lado a lado, do ciano (alto) ao roxo (pés), com D e E marcando os lados da pessoa. A região
+  pulsa de leve, só na opacidade, e para com "menos movimento".
+- **Escala de 0 a 10:** ciano 0, verde 1 a 3, amarelo 4 a 6, laranja 7 e 8, vermelho 9 e 10. O número está sempre escrito: a cor nunca é a única pista. Sem nível ainda, lilás.
+- **Emergência:** a única caixa vermelha cheia da interface, com AJUDA AGORA e o botão LIGAR 192.
+- **Tela Hoje:** o cartão diz "Check-in" ou "1 registro recente", nunca o que é. Com visita, some.
+- No código: `modules/diario_saude.py`, `skills/diario_saude.py`, `routes/diario_saude.py`, `DiarioSaude.jsx`, `CorpoHolo.jsx`, `diario-saude.css`.
+
 ### Microfone como a Alexa (V9.6.3, 23/12)
 
 Ele só escuta depois do chamado, e a tela nunca mente sobre isso. Antes, com a espera ligada ou desligada, várias telas

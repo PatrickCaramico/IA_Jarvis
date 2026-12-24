@@ -1,0 +1,202 @@
+"""V9.6.3 (Atualização Baymax): a tela do diário de saúde. Nenhuma rota é pública e todas recusam com visita ou família.
+
+O corpo de resposta tem dado de saúde: por isso a tela busca aqui, e o aviso pela conexão ao vivo diz só "releia".
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any, Callable, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from config import cofre
+from modules import diario_saude as ds
+
+log = logging.getLogger("jarvis.routes.diario_saude")
+
+
+def _so_o_dono() -> None:
+    if ds.com_visita():
+        raise HTTPException(status_code=403, detail="O diário de saúde não abre com visita ou no Modo Família.")
+
+
+router = APIRouter(prefix="/api/diario-saude", dependencies=[Depends(_so_o_dono)])
+
+
+class CheckinIn(BaseModel):
+    estado: Optional[str] = None
+    dia: Optional[str] = Field(default=None, max_length=200)
+    nao: bool = False
+
+
+class DorIn(BaseModel):
+    nivel: Optional[int] = None
+    regioes: Optional[list[str]] = Field(default=None, max_length=40)
+    desde: Optional[str] = Field(default=None, max_length=80)
+    tomou: Optional[str] = Field(default=None, max_length=80)
+
+
+class RegistroIn(DorIn):
+    estado: Optional[str] = None
+    dia: Optional[str] = Field(default=None, max_length=200)
+
+
+class LoteIn(BaseModel):
+    ids: list[str]
+    confirmar: int
+
+
+class SimIn(BaseModel):
+    sim: bool
+
+
+async def _faz(fn: Callable[..., Any], *args: Any) -> Any:
+    """Roda fora do laço principal e traduz as falhas do diário em frases (sem dado nenhum no texto)."""
+    try:
+        return await asyncio.to_thread(fn, *args)
+    except ds.DiarioFechado as exc:
+        raise HTTPException(status_code=423, detail="Este Windows não abre o diário de saúde.") from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=409, detail="A lista mudou enquanto o senhor olhava. Não mexi em nada; escolha de novo.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (cofre.CofreErro, OSError) as exc:
+        log.exception("Diário de saúde: não gravei")
+        raise HTTPException(status_code=500, detail="Não consegui guardar com segurança, então não guardei nada.") from exc
+
+
+def _tudo() -> dict:
+    from modules import prefs
+
+    a = ds.aberto()
+    regioes = [{"id": k, "nome": v} for k, v in ds.REGIOES.items()]
+    base = {"regioes": regioes, "estados": [{"id": k, "nome": v} for k, v in ds.ESTADOS.items()], "fechado": False}
+    try:
+        d = ds.ler()
+    except ds.DiarioFechado:
+        return {**base, "fechado": True, "dor": None, "checkin": "", "registros": [], "semana": "", "sugestao": None, "nao_sugerir": []}
+    from datetime import date
+
+    c = d["checkin"]
+    hoje = c.get("data") == date.today().isoformat()
+    s = d.get("sugestao")
+    return {**base,
+            "dor": {k: a[k] for k in ("regioes", "nivel", "desde", "tomou", "passo", "sem_lado")} if a else None,
+            "emergencia": ds.EMERGENCIA if a and "peito" in a["regioes"] else "",
+            "checkin": c.get("estado", "") if hoje else "", "resumo_semanal": bool(prefs.get_all().get("saude_resumo_semanal")) and date.today().weekday() == 6,
+            "registros": ds.registros(d), "semana": ds.semana(), "sugestao": {"motivo": s["motivo"]} if s else None,
+            "nao_sugerir": [{"id": g, "nome": ds.CORPO[g][0]} for g in d["nao_sugerir"] if g in ds.CORPO]}
+
+
+async def _dizer(fala: str, forcar: bool = False) -> None:
+    from core import runtime, speech
+
+    runtime.track(speech.say_quietly(fala, forcar=forcar))
+
+
+@router.get("")
+async def ver() -> dict:
+    return await _faz(_tudo)
+
+
+@router.post("/checkin")
+async def checkin(req: CheckinIn) -> dict:
+    from skills import diario_saude as skill
+
+    r = {"nao": "1"} if req.nao else {"estado": req.estado} if req.estado else {"dia": req.dia or ""}
+    if req.estado and req.estado not in ds.ESTADOS:
+        raise HTTPException(status_code=400, detail="Não conheço essa resposta.")
+    try:
+        fala = await skill.responder(r)
+    except (ds.DiarioFechado, cofre.CofreErro, OSError) as exc:
+        await _faz(_levantar(exc))
+        raise
+    socorro = "192" in fala
+    if socorro:
+        await _dizer(fala, forcar=True)
+    return {"fala": fala, "socorro": socorro, **(await _faz(_tudo))}
+
+
+def _levantar(exc: Exception) -> Callable[[], None]:
+    def f() -> None:
+        raise exc
+    return f
+
+
+@router.post("/dor")
+async def dor(req: DorIn) -> dict:
+    """Toque na tela: abre um relato ou muda o que está aberto."""
+    from skills import diario_saude as skill
+
+    antes = (ds.aberto() or {}).get("regioes") or []
+    a = await _faz(ds.ajustar, req.model_dump(exclude_none=True))
+    skill.esquecer_confirmacao()
+    if a["passo"] == "confirmar":
+        skill.oferecer_confirmacao()
+        from core import confirm
+
+        confirm.registrar(skill.PERGUNTAS["confirmar"])  # sem voz, o "sim" falado ainda ouve a pergunta antes de valer
+    if "peito" in a["regioes"] and "peito" not in antes:
+        await _dizer(ds.EMERGENCIA, forcar=True)
+    return await _faz(_tudo)
+
+
+@router.post("/dor/salvar")
+async def salvar() -> dict:
+    from skills import diario_saude as skill
+
+    await _faz(ds.ler)  # não abre? recusa antes de mexer no relato
+    try:
+        fala = await skill.guardar()
+    except (ValueError, cofre.CofreErro, OSError) as exc:
+        await _faz(_levantar(exc))
+        raise
+    return {"fala": fala, **(await _faz(_tudo))}
+
+
+@router.post("/dor/cancelar")
+async def cancelar() -> dict:
+    from skills import diario_saude as skill
+
+    ds.fechar()
+    skill.esquecer_confirmacao()
+    return await _faz(_tudo)
+
+
+@router.post("/consulta")
+async def consulta(req: SimIn) -> dict:
+    from skills import diario_saude as skill
+
+    skill.esquecer_confirmacao()
+    await _faz(ds.responder_sugestao, req.sim)
+    return await _faz(_tudo)
+
+
+@router.delete("/nao-sugerir/{grupo}")
+async def voltar_a_sugerir(grupo: str) -> dict:
+    await _faz(ds.voltar_a_sugerir, grupo)
+    return await _faz(_tudo)
+
+
+@router.patch("/registros/{ident}")
+async def corrigir(ident: str, req: RegistroIn) -> dict:
+    await _faz(ds.corrigir, ident, req.model_dump(exclude_none=True))
+    return await _faz(_tudo)
+
+
+@router.post("/registros/apagar-lote")
+async def apagar(req: LoteIn) -> dict:
+    """Só apaga se a prévia ainda vale: a quantidade confirmada bate e todos continuam lá."""
+    ids = set(req.ids)
+    if not ids or req.confirmar != len(ids):
+        raise HTTPException(status_code=400, detail="Veja a prévia e confirme quantos registros vão ser apagados.")
+    n = await _faz(ds.apagar, ids)
+    return {"apagados": n, **(await _faz(_tudo))}
+
+
+@router.post("/recomecar")
+async def recomecar() -> dict:
+    await _faz(ds.recomecar)
+    return await _faz(_tudo)

@@ -3,6 +3,7 @@
 Armazenado em data/jarvis_settings.json.
 """
 import logging
+import re
 from typing import Any, Optional
 
 from config import settings
@@ -95,6 +96,11 @@ _DEFAULTS: dict[str, Any] = {
     "camera_guard_enabled": True,
     "camera_guard_auto_lock": True,       # V9.3: com o vigia ligado, bloqueia a central se o senhor sair ou se for outra pessoa
     "camera_guard_away_minutes": 5,       # V9.3: minutos sem o senhor na frente do PC para bloquear sozinho
+    "checkin_saude": True,                # V9.6.3 (Baymax): "como você está se sentindo hoje?", uma vez por dia
+    "checkin_saude_hora": "20:00",
+    "checkin_saude_dia": True,            # V9.6.3: a segunda pergunta ("como foi seu dia?")
+    "saude_resumo_semanal": False,        # V9.6.3: só se o senhor quiser
+    "saude_cartao_hoje": False,           # V9.6.3: avisa na tela Hoje que há registro recente (sem mostrar o que é)
     "aviso_falado_minutos": 60,           # V9.6.3: o mesmo tipo de aviso fala (e a segurança vai ao celular) 1x neste tempo
     "camera_guard_lock_windows": False,   # V9.3: ao bloquear sozinho, bloqueia também o Windows (Win+L)
     "usb_alert_enabled": True,            # V9.3: avisa quando um pendrive/HD externo é ligado
@@ -238,6 +244,8 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
             return "lock_auto_relock_minutes deve ser 0, 1, 2, 5, 10, 15 ou 30."
     if "aviso_falado_minutos" in patch and patch["aviso_falado_minutos"] not in {0, 30, 60, 120, 240}:  # V9.6.3
         return "aviso_falado_minutos deve ser 0, 30, 60, 120 ou 240."
+    if "checkin_saude_hora" in patch and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(patch["checkin_saude_hora"])):  # V9.6.3
+        return "checkin_saude_hora deve ser um horário, como 20:00."
     if "camera_guard_away_minutes" in patch:  # V9.3
         v = patch["camera_guard_away_minutes"]
         if isinstance(v, bool) or v not in {2, 3, 5, 10, 15}:

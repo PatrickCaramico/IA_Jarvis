@@ -511,6 +511,31 @@ Marcador e ideia têm "desfaz". Ao parar de jogar, o resumo aparece na tela, sem
 - **Chave do Claude:** em Configurações, Cérebro, item 3. A chave é testada antes de ser guardada; se for recusada depois, o JARVIS diz.
 - A classificação é pelo texto: uma imagem ou a tela com dado pessoal segue a IA escolhida se a frase não disser do que se trata.
 
+### Check-in e diário de saúde (V9.6.3, Atualização Baymax, skill `diario_saude`)
+
+Só entra o que o senhor responde ou relata. Fica em `data/humor.json`, cifrado para este usuário do Windows (`modules/diario_saude.py`), fora da
+conversa, da busca, dos logs, do desfazer, da nuvem e de toda IA. A voz faz as perguntas e não repete as respostas; os dados aparecem na tela.
+
+| Exemplo | O que faz |
+| --- | --- |
+| (no horário escolhido, 20:00 de início) | "Como você está se sentindo hoje, senhor?" Uma vez por dia, só com o senhor livre no PC. Passadas 4 h, fica para amanhã. |
+| "Estou bem" / "cansado" / "com dor" (`saude_responder_checkin`) | Vale por 10 minutos depois da pergunta. Depois vem "Como foi seu dia?", que dá para pular. |
+| "Hoje não" | Encerra o dia. Três recusas seguidas: a cada três dias. Cinco: pergunta uma vez se quer pausar. |
+| "Abre o check-in" (`saude_checkin`) | Abre a qualquer hora. |
+| "Check-in todo dia às 21h" / "pausa o check-in" (`saude_checkin_horario`) | Muda o horário ou para de perguntar. |
+| "Estou com dor de cabeça" / "meu joelho direito está doendo, nível 4" (`saude_relatar_dor`) | Pergunta o que faltou (nível, lugar, desde quando, o que tomou) e mostra o ponto no corpo. |
+| "Seis" / "mais para baixo" / "dos dois lados" / "é o esquerdo" (`saude_resposta_dor`) | Completa ou corrige. "Mais pra cá" pede o toque na tela. "Cancela" não guarda nada. |
+| "Sim", depois de "É isso, senhor?" | Só aí guarda. |
+| "Resumo de saúde da semana" / "como foi meu humor essa semana?" (`saude_semana`) | Mostra na tela: check-ins, dor e sono, em frases simples. |
+| "Abre meu diário de saúde" (`saude_registros`) | Ver, corrigir e apagar, com prévia. Também na página Memória. |
+
+- **Emergência:** dor no peito, falta de ar, desmaio, fraqueza súbita e parecidos recebem na hora "Ligue 192, o SAMU", mesmo com a central
+  bloqueada, com visita ou no Modo Gamer. Nada é perguntado nem guardado.
+- **Dor que volta:** três dias em duas semanas, ou nível subindo em três relatos, e ele sugere um profissional e oferece anotar para a consulta. "Não" encerra
+  aquele assunto (dá para reativar em Registros).
+- **Nunca** diz causa, diagnóstico, remédio ou dose. Com visita ou no Modo Família, o diário não abre nem anota.
+- Dor sai sozinha depois de 1 ano; check-in, depois de 120 dias. PC formatado ou trocado: o diário não abre mais.
+
 ### Treinador de inglês de 2 minutos (V9.6.3, skill `treinador_ingles`)
 
 Uma frase útil (jogo, filme, compras, rotina ou uma que o senhor perguntou), uma resposta, uma correção e acaba. Dados em
@@ -1021,8 +1046,8 @@ O JARVIS como um mordomo atento, **não um psicólogo**: ele acolhe, sugere téc
 |---|---|
 | "Exercício de respiração" / "me ajuda a respirar" | Respiração guiada **4-7-8** (três ciclos). "Respiração quadrada" para a 4-4-4-4. |
 | "Me ajuda a me acalmar" / "aterramento" | Técnica **5-4-3-2-1** (o que você vê, toca, ouve, cheira e sente). |
-| "Meu humor hoje é 3" / "estou me sentindo 4 de 5" / "registra meu humor como bom" | Registra o humor do dia (1 a 5) e responde conforme a nota. |
-| "Como foi meu humor essa semana?" | Média dos últimos 7 dias e se está melhorando ou caindo. |
+| "Meu humor hoje é 3" / "estou me sentindo 4 de 5" / "registra meu humor como bom" | Anota no diário de saúde (V9.6.3), sem repetir a nota em voz alta. |
+| "Como foi meu humor essa semana?" | Mostra o resumo na tela (V9.6.3; antes falava a média). |
 | Desabafos ("tô exausto", "foi um dia difícil") | A IA acolhe primeiro, pergunta e só depois sugere algo prático. Se o mal-estar for persistente, sugere um psicólogo. |
 | Frases de crise ("quero morrer", "penso em me machucar") | Resposta fixa e acolhedora com **CVV 188** (24 h, gratuito, chat em cvv.org.br) e **SAMU 192**, sem passar pela IA, até com a central bloqueada. Expressões comuns ("me matar de rir", "morrer de vergonha") não disparam. |
 

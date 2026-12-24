@@ -1,0 +1,778 @@
+"""V9.6.3 (Atualização Baymax): o diário de saúde. Check-in do dia, relato de dor e o que o senhor quer levar à consulta.
+
+É a evolução do registro de humor (modules/wellbeing.py): o mesmo arquivo por pessoa (data/humor.json), agora CIFRADO para o
+usuário deste Windows (config/cofre.py). A cópia que entra no backup também sai cifrada. Decisões do senhor:
+- nenhuma IA recebe nada daqui, e só entra o que ele respondeu ou relatou (nada deduzido por câmera, voz ou conversa);
+- a voz faz as perguntas, mas nunca repete a resposta: os dados aparecem só na tela, buscados por rota protegida;
+- a frase dele não vai para conversa, busca, log, histórico de ações nem para o "desfaz".
+Nunca diz causa, diagnóstico, remédio ou dose. Sinal de emergência tem resposta fixa (``emergencia``), sem perguntar nível.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import threading
+import time
+import uuid
+from datetime import date, datetime, timedelta
+from typing import Any, Optional
+
+from config import cofre
+from core import safe_io
+from modules.quick_replies import _norm
+
+log = logging.getLogger("jarvis.diario_saude")
+_lock = threading.RLock()
+
+GUARDA_DOR_DIAS, GUARDA_DIA_DIAS = 365, 120
+ABERTO_S = 600             # o relato de dor sem resposta se desfaz sozinho, sem guardar nada
+RESPOSTA_S = 600           # por esse tempo "bem" ou "cansado" respondem ao check-in; depois, só pela tela
+PERGUNTA_POR = timedelta(hours=4)
+RECUSAS_ESPACA, RECUSAS_PAUSA = 3, 5
+VOLTOU_DIAS, VOLTOU_JANELA = 3, 14
+
+SIGILO = "(assunto de saúde)"
+
+
+class DiarioFechado(RuntimeError):
+    """O arquivo existe, mas este Windows não abre (outro usuário ou PC). Nunca é sobrescrito sozinho."""
+
+
+# ------------------------------------------------------------------ arquivo
+def _caminho():
+    from modules import wellbeing
+
+    return wellbeing._PATH  # noqa: SLF001 - muda com o perfil (modules/profiles.py)
+
+
+def _arrumar(d: Any) -> dict[str, Any]:
+    d = dict(d) if isinstance(d, dict) else {}
+    for chave in ("days", "checkin", "nao_sugerir"):
+        d[chave] = d[chave] if isinstance(d.get(chave), dict) else {}
+    for chave in ("dores", "consulta"):
+        d[chave] = [x for x in d.get(chave) or [] if isinstance(x, dict) and x.get("id")]
+    return d
+
+
+def ler() -> dict[str, Any]:
+    with _lock:
+        try:
+            bruto = safe_io.read_json(_caminho())
+        except FileNotFoundError:
+            return _arrumar({})
+        except (OSError, ValueError) as exc:
+            raise DiarioFechado("não consegui ler o arquivo") from exc
+        if isinstance(bruto, dict) and "cifrado" in bruto:
+            try:
+                return _arrumar(json.loads(cofre.decifrar(bruto["cifrado"], bruto.get("metodo"))))
+            except (cofre.CofreErro, ValueError) as exc:
+                raise DiarioFechado("este Windows não abre o diário") from exc
+        d = _arrumar(bruto)  # o humor de antes, em texto puro: cifra já e joga fora as cópias do "desfaz"
+        gravar(d)
+        from modules import acoes
+
+        acoes.esquecer_copias({_caminho().name})
+        return d
+
+
+def gravar(d: dict[str, Any]) -> None:
+    hoje = date.today()
+    corte = (hoje - timedelta(days=GUARDA_DIA_DIAS)).isoformat()
+    d["days"] = {k: v for k, v in d["days"].items() if k >= corte}
+    corte = (hoje - timedelta(days=GUARDA_DOR_DIAS)).isoformat()
+    d["dores"] = [x for x in d["dores"] if x["em"] >= corte]
+    vivas = {x["id"] for x in d["dores"]}
+    d["consulta"] = [c for c in d["consulta"] if vivas & set(c.get("dores") or [])]  # a anotação é feita das dores: sem elas, some
+    metodo = cofre._metodo()  # noqa: SLF001
+    cifrado = cofre.cifrar(json.dumps(d, ensure_ascii=False), metodo)
+    with _lock:
+        safe_io.write_json(_caminho(), {"versao": 2, "metodo": metodo, "cifrado": cifrado})
+
+
+def recomecar() -> None:
+    """O diário não abre neste Windows: o arquivo antigo fica guardado ao lado e um novo começa vazio."""
+    with _lock:
+        try:
+            ler()
+            return  # abre: não há o que recomeçar
+        except DiarioFechado:
+            p = _caminho()
+            p.replace(p.with_name(f"humor-antigo-{datetime.now():%Y%m%d%H%M%S}.json"))
+            gravar(_arrumar({}))
+
+
+# ------------------------------------------------------------------ emergência (vale em qualquer estado, sem IA e sem gravar)
+EMERGENCIA = ("Senhor, isso precisa de ajuda agora. Ligue 192, o SAMU, ou vá ao pronto-socorro mais perto, sem dirigir. "
+              "Se houver alguém por perto, chame e não fique sozinho.")
+_SINAIS = re.compile(
+    r"\b(?:dor(?:es)?\s+(?:\w+\s+){0,2}?(?:no|do|em)\s+(?:meu\s+)?peito|peito\s+(?:\w+\s+){0,2}?(?:doendo|doi|apertad\w|apertando)|"
+    r"doi\s+(?:\w+\s+)?(?:o|no)\s+(?:meu\s+)?peito|(?:aperto|pressao|pontada|queimacao)\s+no\s+peito|falta\s+de\s+ar(?!\s+cond)|"
+    r"(?:estou|to|tou|fiquei|ficando)\s+sem\s+ar(?!\s+(?:cond|de\s+))|"
+    r"nao\s+(?:consigo|estou\s+conseguindo|to\s+conseguindo|estou\s+conseguindo)\s+respirar|desmai(?:ei|ou|ar|ando|o|ado|ada)|"
+    r"(?:fraqueza|dormencia)\s+(?:subita|repentina|de\s+repente|de\s+um\s+lado|(?:em|num)\s+(?:um\s+)?lado)|"
+    r"perdi\s+a?\s*(?:forca(?!\s+de)|os\s+movimentos)|(?:rosto|boca|cara)\s+(?:\w+\s+)?tort[oa]|(?:fala|voz)\s+(?:\w+\s+)?enrolada|"
+    r"nao\s+consigo\s+(?:falar|me\s+mexer|mexer)(?=\s+(?:direito|nada|(?:o|a|os|as|um|uma)\s+(?:meu\s+|minha\s+)?(?:braco|perna|mao|lado|rosto|boca|bracos|pernas))\b|\s*$)|"
+    r"nao\s+consigo\s+levantar\s+o\s+braco|(?:meu|o)\s+coracao\s+(?:esta\s+|ta\s+)?(?:doendo|doi)|convuls\w+|(?:tendo|sofrendo|ter)\s+(?:um\s+)?(?:infarto|avc|derrame)|"
+    r"infartando|(?:sangrando|sangramento)\s+(?:muito|demais|que\s+nao\s+para|sem\s+parar)|nao\s+para\s+de\s+sangrar|"
+    r"(?:vomit|tossi)\w+\s+sangue|pior\s+dor\s+(?:de\s+cabeca\s+)?da\s+(?:minha\s+)?vida|overdose|"
+    r"tomei\s+(?:\w+\s+){0,2}(?:remedios?|comprimidos?)\s+demais)\b")
+_FICCAO = re.compile(r"\b(?:filme|serie|jogo|personagem|livro|novela|episodio|pneus?|carro|moto|motor|roteiro|video)\b")
+_INFORMACAO = re.compile(r"^(?:jarvis\s+)?(?:o\s+que|qual|quais|como|por\s*que|pesquis\w+|explic\w+|me\s+(?:fala|explica)|significado|quando)\b")
+_PESSOA = re.compile(r"\b(?:eu|estou|to|tou|meu|minha|senti|sinto|sentindo|tive|tenho|comigo|me)\b")
+_NEGADO = re.compile(r"\b(?:nao\s+(?:estou|to|tou|tenho|tive|sinto|senti|e|foi|teve)|sem|nem)\s*(?:(?:mais|com|a|o|uma|um|nenhuma|sentindo)\s*)*$")
+
+
+def emergencia(texto: str) -> Optional[str]:
+    """A orientação fixa, ou None. Na dúvida orienta: aviso a mais incomoda, aviso a menos machuca."""
+    n = _norm(texto or "")
+    m = next((m for m in _SINAIS.finditer(n) if not _NEGADO.search(n[:m.start()])), None)
+    if not m or (_FICCAO.search(n) and not re.search(r"\b(?:estou|to|tou|senti|sinto)\b", n)):
+        return None
+    if _INFORMACAO.search(n) and not _PESSOA.search(re.sub(r"^(?:jarvis\s+)?me\s+", "", n)):
+        return None  # "o que é falta de ar?" é uma pergunta, não um relato
+    return EMERGENCIA
+
+
+# ------------------------------------------------------------------ o corpo
+# base: (nome falado na tela, tem lado, jeitos de dizer). A ordem importa: "pé da barriga" antes de "pé".
+CORPO: dict[str, tuple[str, bool, str]] = {
+    "ventre": ("baixo-ventre", False, r"pe\s+da\s+barriga|baixo\s+ventre|colicas?"),
+    "lombar": ("lombar", False, r"lombar|fim\s+das\s+costas|(?:parte\s+de\s+)?baixo\s+das\s+costas"),
+    "cabeca": ("cabeça", False, r"cabeca|testa|enxaqueca|temporas?"),
+    "olhos": ("olhos", False, r"olhos?|vista"),
+    "rosto": ("rosto", False, r"rosto|dentes?|mandibula|queixo|gengiva|boca|nariz"),
+    "ouvido": ("ouvido", True, r"ouvidos?|orelhas?"),
+    "garganta": ("garganta", False, r"garganta"),
+    "nuca": ("nuca", False, r"nuca"),
+    "pescoco": ("pescoço", False, r"pescoco"),
+    "ombro": ("ombro", True, r"ombros?"),
+    "peito": ("peito", False, r"peito|torax"),
+    "costas": ("costas", False, r"costas|coluna"),
+    "barriga": ("barriga", False, r"barriga|estomago|abdomen"),
+    "cotovelo": ("cotovelo", True, r"cotovelos?"),
+    "mao": ("mão", True, r"maos?|punhos?|pulsos?|dedos?"),
+    "braco": ("braço", True, r"bracos?|antebracos?"),
+    "quadril": ("quadril", True, r"quadril|quadris|virilha"),
+    "coxa": ("coxa", True, r"coxas?"),
+    "joelho": ("joelho", True, r"joelhos?"),
+    "perna": ("perna", True, r"pernas?|canelas?|panturrilhas?|tornozelos?"),
+    "pe": ("pé", True, r"pes?|dedao|calcanhar(?:es)?"),
+    "corpo": ("corpo todo", False, r"corpo(?:\s+(?:todo|inteiro))?"),
+}
+FEMININO = {"mao", "coxa", "perna"}
+REGIOES: dict[str, str] = {}
+for _b, (_nome, _lado, _rx) in CORPO.items():
+    if _lado:
+        a = "a" if _b in FEMININO else "o"
+        REGIOES[f"{_b}_d"], REGIOES[f"{_b}_e"] = f"{_nome} direit{a}", f"{_nome} esquerd{a}"
+    else:
+        REGIOES[_b] = _nome
+_ONDE = re.compile(r"\b(?:" + "|".join(f"(?P<{b}>{rx})" for b, (_n, _l, rx) in CORPO.items()) + r")\b")
+_DOIS = re.compile(r"\b(?:(?:d|n)?os\s+dois(?:\s+lados)?|dois\s+lados|ambos|(?:n|d)?as\s+duas)\b")
+# para onde "mais para cima" e "mais para baixo" levam, sem adivinhar mais que o vizinho
+_BAIXO = {"cabeca": "olhos", "olhos": "rosto", "rosto": "garganta", "garganta": "peito", "pescoco": "peito", "peito": "barriga", "barriga": "ventre",
+          "nuca": "costas", "costas": "lombar", "ombro": "braco", "braco": "cotovelo", "cotovelo": "mao", "quadril": "coxa", "coxa": "joelho",
+          "joelho": "perna", "perna": "pe"}
+_CIMA = {"olhos": "cabeca", "rosto": "olhos", "garganta": "rosto", "pescoco": "cabeca", "peito": "garganta", "barriga": "peito", "ventre": "barriga",
+         "lombar": "costas", "costas": "nuca", "nuca": "cabeca", "braco": "ombro", "cotovelo": "braco", "mao": "cotovelo", "coxa": "quadril",
+         "joelho": "coxa", "perna": "joelho", "pe": "perna"}
+
+
+def base(regiao: str) -> str:
+    return re.sub(r"_[ed]$", "", regiao)
+
+
+def onde_na_frase(n: str) -> tuple[list[str], str]:
+    """(regiões, a base que ficou sem lado). "ombro direito e joelhos" -> (["ombro_d", "joelho_d", "joelho_e"], "")."""
+    achados = list(_ONDE.finditer(n))
+    out, sem_lado = [], ""
+    for i, m in enumerate(achados):
+        b = m.lastgroup or ""
+        resto = n[m.end():achados[i + 1].start() if i + 1 < len(achados) else len(n)]
+        if not CORPO[b][1]:
+            out.append(b)
+            continue
+        lado = re.search(r"\b(direit|esquerd)[oa]s?\b", resto)
+        if _DOIS.search(resto) or (not lado and re.search(r"s$", m.group(0)) and m.group(0) != "dedos"):
+            out += [f"{b}_d", f"{b}_e"]
+        elif lado:
+            out.append(f"{b}_{lado.group(1)[0]}")
+        else:
+            sem_lado = b
+    return list(dict.fromkeys(out)), sem_lado
+
+
+def nomes(regioes: list[str]) -> str:
+    """"joelhos direito e esquerdo" fica simples: "joelho direito e joelho esquerdo"."""
+    ns = [REGIOES[r] for r in regioes if r in REGIOES]
+    return ", ".join(ns[:-1]) + " e " + ns[-1] if len(ns) > 1 else "".join(ns)
+
+
+# ------------------------------------------------------------------ o relato aberto (só na memória até ser confirmado)
+_NUMEROS = {p: i for i, p in enumerate("zero um dois tres quatro cinco seis sete oito nove dez".split())} | {"uma": 1, "duas": 2}
+_N = r"(10|\d|" + "|".join(_NUMEROS) + ")"
+_NIVEL = re.compile(rf"\b(?:nivel|nota|intensidade)\s+(?:e\s+|de\s+)?{_N}\b|\b{_N}\s+de\s+(?:10|dez)\b")
+_SO_NIVEL = re.compile(rf"^(?:jarvis\s+)?(?:(?:e|uns|acho\s+que|foi|esta\s+em|ta\s+em|um)\s+){{0,2}}{_N}$")
+_PULA = {"pular", "pula", "nao sei", "nao lembro", "nao sei dizer", "prefiro nao dizer", "proxima", "tanto faz"}
+_TEMPO = re.compile(r"^(?:desde|faz|ha|tem\s+un?s?|uns|umas|agora|hoje|ontem|anteontem|de\s+(?:manha|tarde|noite|madrugada)|comecou|acordei|"
+                    r"esta\s+semana|essa\s+semana|segunda|terca|quarta|quinta|sexta|sabado|domingo|a\s+(?:tarde|noite)|\d+\s+(?:dias?|horas?|minutos?|semanas?|meses))\b")
+_OUTRA_CONVERSA = re.compile(r"\s(?:tem|vai|qual|quando|horas\s+sao|quero|toca|joga|jogo|passa|abre|lembra)\b")
+_aberto: dict[str, Any] = {}
+
+
+def aberto() -> Optional[dict[str, Any]]:
+    with _lock:
+        if _aberto and time.monotonic() > _aberto["ate"]:
+            _aberto.clear()
+        return dict(_aberto) or None
+
+
+def fechar() -> None:
+    with _lock:
+        _aberto.clear()
+
+
+def _passo(a: dict[str, Any]) -> str:
+    if a["nivel"] is None:
+        return "nivel"
+    if a["sem_lado"]:
+        return "lado"
+    if not a["regioes"]:
+        return "onde"
+    if a["desde"] is None:
+        return "desde"
+    return "tomou" if a["tomou"] is None else "confirmar"
+
+
+def _mudar(**campos: Any) -> dict[str, Any]:
+    with _lock:
+        if not _aberto:
+            _aberto.update(regioes=[], sem_lado="", nivel=None, desde=None, tomou=None)
+        _aberto.update(campos)
+        _aberto["ate"] = time.monotonic() + ABERTO_S
+        _aberto["passo"] = _passo(_aberto)
+        return dict(_aberto)
+
+
+def _limpo(texto: str, limite: int = 80) -> str:
+    from modules import perfil_vivo
+
+    t = re.sub(r"^\s*jarvis[\s,]*", "", " ".join((texto or "").split()), flags=re.I).strip(" .,!?")
+    return "" if perfil_vivo.is_credential(t) else t[:limite]
+
+
+def _nivel(n: str) -> Optional[int]:
+    m = _NIVEL.search(n)
+    if not m:
+        return None
+    v = next(g for g in m.groups() if g)
+    return _NUMEROS.get(v, int(v) if v.isdigit() else None)
+
+
+_RELATO = re.compile(
+    r"^(?:jarvis\s+)?(?:(?:oi|ai|olha|entao|hoje|agora|ainda|eu)\s+)*(?:"
+    r"(?:estou|to|tou|continuo|acordei|fiquei|voltei\s+a\s+ficar)\s+(?:\w+\s+){0,2}?com\s+(?:\w+\s+){0,3}?(?:dor(?:es)?|enxaqueca|colicas?)\b|"
+    r"(?:estou|to|tou)\s+morrendo\s+de\s+dor(?:es)?\b|(?:estou\s+|to\s+|tou\s+)?sentindo\s+(?:\w+\s+){0,3}?dor(?:es)?\b|sinto\s+(?:\w+\s+){0,3}?dor(?:es)?\b|"
+    r"(?:(?:o|a|os|as)\s+)?(?:meu|minha|meus|minhas)\s+[\w ]{2,30}?\s+(?:esta\s+|ta\s+|estao\s+|tao\s+)?(?:\w+\s+)?(?:doendo|doi|doem)\b|"
+    r"(?:esta\s+|ta\s+)?(?:doendo|doi)\s+(?:muito\s+)?(?:(?:o|a|no|na|nos|nas|meu|minha)\s+)|"
+    r"(?:anota|registra|registrar|anotar)\s+(?:(?:a|uma|minha)\s+)?dor\b|(?:quero\s+)?relatar\s+(?:uma\s+)?dor\b)")
+_OUTRO = re.compile(r"\bdor\s+de\s+(?:cotovelo|consciencia|cabeca\s+(?:com|de)\s+(?:trabalho|cliente))\b|\bdoi\s+no\s+(?:bolso|coracao|ouvido\s+ouvir)\b|"
+                    r"\bdor\s+de\s+(?:perder|ver)\b")
+
+
+def e_relato(n: str) -> bool:
+    m = _RELATO.search(n)
+    if not m or _OUTRO.search(n):
+        return False
+    # "minha impressora está doendo de lenta": "meu X dói" só vale para uma parte do corpo que eu conheço
+    return not re.match(r"^(?:jarvis\s+)?(?:\w+\s+){0,3}?(?:meu|minha|meus|minhas)\b", m.group(0)) or bool(re.search(r"\bcom\b", m.group(0))) or bool(_ONDE.search(n))
+
+
+def relatar(texto: str) -> dict[str, Any]:
+    """Abre um relato com o que a frase já trouxe. O que não veio fica para perguntar: nada é suposto."""
+    n = _norm(texto or "")
+    regioes, sem_lado = onde_na_frase(n)
+    m = re.search(r"\b((?:desde|faz|há|ha)\s+.+)$", texto or "", re.I)
+    desde = re.split(r",|\be\s+(?:tomei|já|ja|nível|nivel|com)\b|\bn[íi]vel\b|\bcom\b", m.group(1), maxsplit=1)[0] if m else ""
+    fechar()
+    return _mudar(regioes=regioes, sem_lado=sem_lado, nivel=_nivel(n), desde=_limpo(desde) or None)
+
+
+CORRECAO_PONTO = "Por voz não vejo o ponto, senhor. Toque na tela, ou diga mais para cima, mais para baixo ou o lado."
+
+
+def _corrigir(a: dict[str, Any], n: str) -> Optional[dict[str, Any]]:
+    """O que muda no relato, {"aviso": ...}, ou None (a frase não é uma correção)."""
+    regs = a["regioes"]
+    if re.search(r"\bmais\s+(?:pra|para)\s+(?:ca|la)\b|^(?:e\s+)?(?:bem\s+)?(?:aqui|ali|nesse\s+ponto|neste\s+ponto)$", n):
+        return {"aviso": CORRECAO_PONTO}
+    m = re.search(r"\b(?:mais\s+)?(?:(?:pra|para|a|em)\s*)?(cima|baixo)\b", n)
+    if m and regs and len(n.split()) <= 7:
+        mapa = _CIMA if m.group(1) == "cima" else _BAIXO
+        novas = []
+        for r in regs:
+            b, lado = base(r), r[-2:] if r[-2:] in {"_e", "_d"} else ""
+            alvo = mapa.get(b)
+            if not alvo:
+                return {"aviso": "Daí não dá para ir mais, senhor. Toque no ponto certo na tela."}
+            novas.append(alvo + lado if CORPO[alvo][1] else alvo)
+        return {"regioes": list(dict.fromkeys(novas))}
+    achadas, sem_lado = onde_na_frase(n)
+    if (achadas or sem_lado) and re.match(r"^(?:jarvis\s+)?(?:(?:nao|e|eh|na\s+verdade|tambem|foi|aqui|isso|mas|so|agora|mais)\s+)*"
+                                          r"(?:(?:no|na|nos|nas|o|a|os|as|em|de|do|da)\s+)?(?:(?:meu|minha|lado)\s+)?", n) and len(n.split()) <= 12:
+        soma = "tambem" in n.split()
+        return {"regioes": list(dict.fromkeys([*(regs if soma else []), *achadas])), "sem_lado": sem_lado}
+    lado = re.search(r"\b(direit|esquerd)[oa]\b", n)
+    dois = _DOIS.search(n)
+    outro = re.search(r"\boutro\s+lado\b", n)
+    if (lado or dois or outro) and len(n.split()) <= 8:
+        bases = [a["sem_lado"]] if a["sem_lado"] else [base(r) for r in regs if CORPO[base(r)][1]]
+        if not bases:
+            return {"aviso": "Esse ponto não tem lado na tela, senhor. Toque no lugar certo."} if regs else None
+        centro = [r for r in regs if not CORPO[base(r)][1]]
+        if dois:
+            novas = [f"{b}_{s}" for b in bases for s in "de"]
+        elif lado:
+            novas = [f"{b}_{lado.group(1)[0]}" for b in bases]
+        else:
+            novas = [r[:-1] + ("e" if r.endswith("d") else "d") for r in regs if CORPO[base(r)][1]]
+        manter = [r for r in regs if a["sem_lado"]]
+        return {"regioes": list(dict.fromkeys([*(manter or centro), *novas])), "sem_lado": ""}
+    return None
+
+
+def interpretar(texto: str) -> Optional[dict[str, Any]]:
+    """O que esta frase muda no relato aberto. None = não é com o relato (segue para as outras funções)."""
+    a = aberto()
+    n = re.sub(r"^jarvis\s+", "", _norm(texto or ""))
+    if not a or not n or "?" in (texto or ""):
+        return None
+    if n in {"cancela", "cancelar", "deixa pra la", "deixa", "esquece", "nao quero mais", "nao anota", "prefiro nao falar"}:
+        return {"cancelar": True}
+    passo, v = a["passo"], _nivel(n)
+    if v is None and passo == "nivel" and (m := _SO_NIVEL.match(n)):
+        v = _NUMEROS.get(m.group(1), int(m.group(1)) if m.group(1).isdigit() else None)
+    if v is not None and len(n.split()) <= 8:
+        return {"nivel": v}
+    if passo == "nivel" and re.fullmatch(r"(?:(?:muito|bem|bastante|meio|e|esta|ta)\s+)*(?:fort\w+|frac\w+|leve|media|moderada|insuportavel)", n):
+        return {"aviso": "Em número, senhor: de 0 a 10."}
+    if passo == "nivel" and re.search(rf"\b{_N}\s+(?:e\s+mei[oa]|ou\s+{_N}|e\s+{_N})$", n) and len(n.split()) <= 6:
+        return {"aviso": "Um número só, senhor: de 0 a 10."}
+    if passo == "desde" and (n in _PULA or (_TEMPO.match(n) and not _OUTRA_CONVERSA.search(n))):
+        return {"desde": "" if n in _PULA else _limpo(texto)}
+    if passo == "tomou":
+        if n in _PULA:
+            return {"tomou": ""}
+        if re.match(r"^(?:nao|nada|ainda\s+nao)\b", n) and len(n.split()) <= 6:
+            return {"tomou": "não"}
+        if re.match(r"^(?:sim|tomei|ja|so|usei|passei)\b", n):
+            return {"tomou": _limpo(texto)}
+    return _corrigir(a, n)
+
+
+def ajustar(mudanca: dict[str, Any]) -> dict[str, Any]:
+    """Aplica uma mudança do relato (voz ou toque), conferindo tudo."""
+    campos: dict[str, Any] = {}
+    if "nivel" in mudanca:
+        v = mudanca["nivel"]
+        if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 10:
+            raise ValueError("O nível vai de 0 a 10.")
+        campos["nivel"] = v
+    if "regioes" in mudanca:
+        rs = list(dict.fromkeys(mudanca["regioes"]))
+        if any(r not in REGIOES for r in rs):
+            raise ValueError("Não conheço essa região do corpo.")
+        campos.update(regioes=rs, sem_lado="")
+    if mudanca.get("sem_lado"):
+        campos["sem_lado"] = mudanca["sem_lado"]
+    for k in ("desde", "tomou"):
+        if mudanca.get(k) is not None:
+            campos[k] = _limpo(str(mudanca[k]))
+    return _mudar(**campos)
+
+
+def salvar(agora: Optional[datetime] = None) -> dict[str, Any]:
+    """Guarda o relato confirmado. Devolve {"id", "sugestao"} (a sugestão é o motivo, ou None)."""
+    agora = agora or datetime.now()
+    with _lock:
+        a = aberto()
+        if not a or a["nivel"] is None or not a["regioes"]:
+            raise ValueError("Falta o nível ou o lugar da dor.")
+        d = ler()
+        novo = {"id": "dor-" + uuid.uuid4().hex[:10], "em": agora.isoformat(timespec="minutes"), "regioes": a["regioes"], "nivel": a["nivel"],
+                "desde": a["desde"] or "", "tomou": a["tomou"] or ""}
+        d["dores"].append(novo)
+        gravar(d)
+        fechar()
+        return {"id": novo["id"], "sugestao": _padrao(d, novo, agora)}
+
+
+def _padrao(d: dict[str, Any], novo: dict[str, Any], agora: datetime) -> Optional[dict[str, Any]]:
+    """A mesma dor voltou em vários dias ou vem subindo? Só conta o que foi relatado; não diz por quê."""
+    corte = (agora - timedelta(days=VOLTOU_JANELA)).isoformat()
+    ja = {i for c in d["consulta"] for i in c["dores"]}
+    for b in dict.fromkeys(base(r) for r in novo["regioes"]):
+        if b in d["nao_sugerir"]:
+            continue
+        iguais = sorted((x for x in d["dores"] if x["em"] >= corte and b in {base(r) for r in x["regioes"]}), key=lambda x: x["em"])
+        if any(x["id"] in ja for x in iguais):
+            continue  # já está anotado para a consulta
+        dias = sorted({x["em"][:10] for x in iguais})
+        niveis = [x["nivel"] for x in iguais[-3:]]
+        motivo = ""
+        if len(dias) >= VOLTOU_DIAS:
+            motivo = f"o senhor relatou dor ({CORPO[b][0]}) em {len(dias)} dias desde {_dia(dias[0])}"
+        elif len(niveis) == 3 and niveis[0] < niveis[1] < niveis[2]:
+            motivo = f"o nível que o senhor deu para a dor ({CORPO[b][0]}) subiu de {niveis[0]} para {niveis[2]}"
+        if motivo:
+            d["sugestao"] = {"grupo": b, "motivo": motivo, "dores": [x["id"] for x in iguais]}
+            gravar(d)
+            return d["sugestao"]
+    return None
+
+
+def responder_sugestao(sim: bool, agora: Optional[datetime] = None) -> bool:
+    """"Quer que eu anote para a consulta?" Não encerra o assunto de vez (dá para reativar na tela)."""
+    with _lock:
+        d = ler()
+        s = d.pop("sugestao", None)
+        if not s:
+            return False
+        hoje = (agora or datetime.now()).isoformat(timespec="minutes")
+        if sim:
+            d["consulta"].append({"id": "consulta-" + uuid.uuid4().hex[:10], "em": hoje, "grupo": s["grupo"], "dores": s["dores"]})
+        else:
+            d["nao_sugerir"][s["grupo"]] = hoje[:10]
+        gravar(d)
+        return True
+
+
+def voltar_a_sugerir(grupo: str) -> None:
+    with _lock:
+        d = ler()
+        if d["nao_sugerir"].pop(grupo, None):
+            gravar(d)
+
+
+# ------------------------------------------------------------------ check-in do dia
+ESTADOS = {"bem": "bem", "mais_ou_menos": "mais ou menos", "cansado": "cansado", "estressado": "estressado", "com_dor": "com dor", "mal": "nada bem"}
+_NOTA = {"bem": 4, "mais_ou_menos": 3, "mal": 2}  # só o que já valia no "meu humor hoje é..."; cansado não vira nota
+PERGUNTA = "Como você está se sentindo hoje, senhor?"
+PERGUNTA_DIA = "Como foi seu dia? Uma frase basta, ou diga pular."
+PERGUNTA_PAUSA = "O senhor tem deixado o check-in de lado, e tudo bem. Quer que eu pause?"
+_ESTADO = re.compile(r"^(?:jarvis\s+)?(?:(?:hoje|eu|acho\s+que|estou|to|tou|me|sinto|sentindo|senti|ando|muito|meio|um\s+pouco|bem|bastante|so|tudo)\s+)*"
+                     r"(?P<e>mais\s+ou\s+menos|bem|otimo|otima|bom|cansad[oa]|exaust[oa]|estressad[oa]|com\s+dor|mal|nada\s+bem|triste|pessimo)"
+                     r"(?:\s+(?:hoje|obrigado|senhor|mesmo))*$")
+_DIA = re.compile(r"^(?:jarvis\s+)?(?:(?:o\s+)?meu\s+dia|o\s+dia|foi|hoje\s+(?:foi|eu|tive)|tive|fiquei|passei|corrido|tranquilo|cansativo|normal|bom|otimo|puxado|dificil|ruim)\b")
+_HOJE_NAO = {"hoje nao", "agora nao", "nao", "pula", "pular", "prefiro nao falar", "prefiro nao dizer", "nao quero falar", "deixa pra la", "nao quero",
+             "hoje nao quero", "hoje nao quero falar"}
+
+
+def estado_na_frase(texto: str) -> str:
+    m = _ESTADO.match(_norm(texto or ""))
+    if not m:
+        return ""
+    e = m.group("e")
+    for rx, ident in ((r"mais", "mais_ou_menos"), (r"cansad|exaust", "cansado"), (r"estress", "estressado"), (r"com\s", "com_dor"),
+                      (r"mal|nada|triste|pessimo", "mal")):
+        if re.match(rx, e):
+            return ident
+    return "bem"
+
+
+def _checkin(d: dict[str, Any]) -> dict[str, Any]:
+    c = d["checkin"]
+    return {"data": c.get("data", ""), "estado": c.get("estado", ""), "em": float(c.get("em") or 0), "recusas": int(c.get("recusas") or 0),
+            "proximo": c.get("proximo", ""), "pausa": bool(c.get("pausa"))}
+
+
+def _recusou(c: dict[str, Any], hoje: date) -> None:
+    c["recusas"] += 1
+    c["proximo"] = (hoje + timedelta(days=3 if c["recusas"] >= RECUSAS_ESPACA else 1)).isoformat()
+
+
+def checkin_aberto(agora: Optional[datetime] = None) -> str:
+    """"como" ou "dia" enquanto uma resposta falada ainda vale; "" depois disso."""
+    agora = agora or datetime.now()
+    try:
+        c = _checkin(ler())
+    except DiarioFechado:
+        return ""
+    vale = c["data"] == agora.date().isoformat() and 0 <= agora.timestamp() - c["em"] < RESPOSTA_S
+    return {"perguntado": "como", "dia": "dia"}.get(c["estado"], "") if vale else ""
+
+
+def checkin_pendente(agora: Optional[datetime] = None) -> bool:
+    """Perguntei hoje e ainda não houve resposta (o cartão da tela Hoje)."""
+    c = _checkin(ler())
+    return c["estado"] == "perguntado" and c["data"] == (agora or datetime.now()).date().isoformat()
+
+
+def hora_de_perguntar(agora: datetime, hora: str) -> str:
+    """"" (não é hora), "como" ou "pausa". Uma vez por dia; passou de 4 h do horário, fica para amanhã."""
+    with _lock:
+        d = ler()
+        c, hoje = _checkin(d), agora.date()
+        if c["estado"] == "perguntado" and c["data"] and c["data"] < hoje.isoformat():
+            _recusou(c, date.fromisoformat(c["data"]))  # ficou sem resposta: conta para perguntar menos, sem comentar
+            c["estado"] = "sem_resposta"
+            d["checkin"] = c
+            gravar(d)
+        if c["data"] == hoje.isoformat() or c["proximo"] > hoje.isoformat():
+            return ""
+    h, m = map(int, hora.split(":"))
+    inicio = agora.replace(hour=h, minute=m, second=0, microsecond=0)
+    if not inicio <= agora < inicio + PERGUNTA_POR:
+        return ""
+    return "pausa" if c["recusas"] >= RECUSAS_PAUSA and not c["pausa"] else "como"
+
+
+def marcar_perguntado(agora: Optional[datetime] = None, pausa: bool = False) -> None:
+    agora = agora or datetime.now()
+    with _lock:
+        d = ler()
+        c = _checkin(d)
+        c.update(data=agora.date().isoformat(), em=agora.timestamp(), estado="pausa" if pausa else "perguntado", proximo="")
+        if pausa:  # perguntou uma vez só; sem o "sim", volta uma vez por semana
+            c.update(pausa=True, proximo=(agora.date() + timedelta(days=7)).isoformat())
+        d["checkin"] = c
+        gravar(d)
+
+
+def responder(estado: str, agora: Optional[datetime] = None, segunda: bool = True) -> None:
+    if estado not in ESTADOS:
+        raise ValueError("Não conheço essa resposta.")
+    agora = agora or datetime.now()
+    with _lock:
+        d = ler()
+        dia = agora.date().isoformat()
+        e = dict(d["days"].get(dia) or {})
+        e.pop("score", None)
+        e.update(estado=estado, at=agora.strftime("%H:%M"))
+        if estado in _NOTA:
+            e["score"] = _NOTA[estado]
+        d["days"][dia] = e
+        c = _checkin(d)
+        c.update(data=dia, em=agora.timestamp(), estado="dia" if segunda and estado != "com_dor" else "respondido", recusas=0, proximo="", pausa=False)
+        d["checkin"] = c
+        gravar(d)
+
+
+def anotar_nota(nota: int, quando: Optional[datetime] = None) -> None:
+    """"Meu humor hoje é 3": responde também ao check-in de hoje, sem perguntar de novo."""
+    quando = quando or datetime.now()
+    with _lock:
+        d = ler()
+        dia = quando.date().isoformat()
+        e = dict(d["days"].get(dia) or {})
+        e.pop("estado", None)
+        e.update(score=nota, at=quando.strftime("%H:%M"))
+        d["days"][dia] = e
+        if dia == date.today().isoformat():
+            c = _checkin(d)
+            c.update(data=dia, estado="respondido", recusas=0, proximo="", pausa=False)
+            d["checkin"] = c
+        gravar(d)
+
+
+def contar_dia(texto: str, agora: Optional[datetime] = None) -> None:
+    agora = agora or datetime.now()
+    limpo = _limpo(texto, 200)
+    with _lock:
+        d = ler()
+        dia = agora.date().isoformat()
+        if limpo:
+            d["days"].setdefault(dia, {"at": agora.strftime("%H:%M")})["dia"] = limpo
+        c = _checkin(d)
+        c.update(data=dia, estado="respondido", proximo="")
+        d["checkin"] = c
+        gravar(d)
+
+
+def hoje_nao(agora: Optional[datetime] = None) -> None:
+    """Encerra o check-in de hoje. Pular a segunda pergunta não é recusa: a primeira já foi respondida."""
+    agora = agora or datetime.now()
+    with _lock:
+        d = ler()
+        c = _checkin(d)
+        if c["estado"] == "dia" and c["data"] == agora.date().isoformat():
+            c["estado"] = "respondido"
+        elif not (c["estado"] == "recusado" and c["data"] == agora.date().isoformat()):
+            _recusou(c, agora.date())
+            c["estado"] = "recusado"
+        c["data"] = agora.date().isoformat()
+        d["checkin"] = c
+        gravar(d)
+
+
+def resposta_ao_checkin(texto: str) -> Optional[dict[str, str]]:
+    """O que a frase responde ao check-in aberto, ou None."""
+    passo = checkin_aberto()
+    n = re.sub(r"^jarvis\s+", "", _norm(texto or ""))
+    if not passo or not n:
+        return None
+    if n in _HOJE_NAO:
+        return {"nao": "1"}
+    if passo == "como":
+        e = estado_na_frase(texto)
+        return {"estado": e} if e else None
+    return {"dia": _limpo(texto, 200)} if _DIA.match(n) and "?" not in texto and not re.match(r"^bo[am]\s+(?:dia|tarde|noite)\b", n) else None
+
+
+# ------------------------------------------------------------------ o que aparece na tela (nunca na voz)
+def _dia(iso: str) -> str:
+    return f"{iso[8:10]}/{iso[5:7]}"
+
+
+def texto_dor(x: dict[str, Any]) -> str:
+    return f"Você relatou dor ({nomes(x['regioes'])}), nível {x['nivel']}, em {_dia(x['em'])}"
+
+
+def registros(d: Optional[dict[str, Any]] = None) -> list[dict[str, Any]]:
+    d = d or ler()
+    out = []
+    for x in d["dores"]:
+        extra = [f"desde: {x['desde']}"] if x.get("desde") else []
+        extra += [f"tomou: {x['tomou']}"] if x.get("tomou") else []
+        vale = (date.fromisoformat(x["em"][:10]) + timedelta(days=GUARDA_DOR_DIAS)).isoformat()
+        out.append({"id": x["id"], "tipo": "dor", "em": x["em"], "texto": texto_dor(x), "detalhe": " · ".join(extra), "nivel": x["nivel"],
+                    "regioes": x["regioes"], "desde": x.get("desde", ""), "tomou": x.get("tomou", ""), "vale_ate": vale, "corrigido": bool(x.get("corrigido"))})
+    for dia, e in d["days"].items():
+        partes = [f"Você disse que estava {ESTADOS[e['estado']]}"] if e.get("estado") in ESTADOS else \
+                 [f"Você deu nota {e['score']} de 5 para o humor"] if e.get("score") else ["Você contou sobre o dia"]
+        vale = (date.fromisoformat(dia) + timedelta(days=GUARDA_DIA_DIAS)).isoformat()
+        out.append({"id": f"dia-{dia}", "tipo": "dia", "em": f"{dia}T{e.get('at') or '00:00'}", "texto": f"{partes[0]} em {_dia(dia)}",
+                    "detalhe": f"“{e['dia']}”" if e.get("dia") else "", "estado": e.get("estado", ""), "dia": e.get("dia", ""), "vale_ate": vale,
+                    "corrigido": bool(e.get("corrigido"))})
+    por_id = {x["id"]: x for x in d["dores"]}
+    for c in d["consulta"]:
+        xs = sorted((por_id[i] for i in c["dores"] if i in por_id), key=lambda x: x["em"])
+        if xs:
+            out.append({"id": c["id"], "tipo": "consulta", "em": c["em"], "texto": f"Para a consulta: dor ({CORPO[c['grupo']][0]})",
+                        "detalhe": "; ".join(f"{_dia(x['em'])} nível {x['nivel']}" for x in xs), "vale_ate": "", "corrigido": False})
+    return sorted(out, key=lambda r: r["em"], reverse=True)
+
+
+def corrigir(ident: str, mudanca: dict[str, Any]) -> None:
+    with _lock:
+        d = ler()
+        if ident.startswith("dia-"):
+            e = d["days"].get(ident[4:])
+            if e is None:
+                raise KeyError(ident)
+            if mudanca.get("estado"):
+                if mudanca["estado"] not in ESTADOS:
+                    raise ValueError("Não conheço essa resposta.")
+                e["estado"] = mudanca["estado"]
+                e.pop("score", None)
+                if e["estado"] in _NOTA:
+                    e["score"] = _NOTA[e["estado"]]
+            if mudanca.get("dia") is not None:
+                e["dia"] = _limpo(mudanca["dia"], 200)
+        else:
+            e = next((x for x in d["dores"] if x["id"] == ident), None)
+            if e is None:
+                raise KeyError(ident)
+            if mudanca.get("nivel") is not None:
+                if not 0 <= int(mudanca["nivel"]) <= 10:
+                    raise ValueError("O nível vai de 0 a 10.")
+                e["nivel"] = int(mudanca["nivel"])
+            if mudanca.get("regioes") is not None:
+                if not mudanca["regioes"] or any(r not in REGIOES for r in mudanca["regioes"]):
+                    raise ValueError("Escolha pelo menos um lugar do corpo.")
+                e["regioes"] = list(dict.fromkeys(mudanca["regioes"]))
+            for k in ("desde", "tomou"):
+                if mudanca.get(k) is not None:
+                    e[k] = _limpo(mudanca[k])
+        e["corrigido"] = datetime.now().isoformat(timespec="minutes")
+        d.pop("sugestao", None)  # foi calculada com o dado antigo
+        gravar(d)
+
+
+def apagar(ids: set[str]) -> int:
+    """Apaga exatamente estes registros; se algum sumiu, não apaga nenhum (KeyError)."""
+    with _lock:
+        d = ler()
+        if not ids or ids - {r["id"] for r in registros(d)}:
+            raise KeyError("a lista mudou")
+        d["days"] = {k: v for k, v in d["days"].items() if f"dia-{k}" not in ids}
+        d["dores"] = [x for x in d["dores"] if x["id"] not in ids]
+        d["consulta"] = [c for c in d["consulta"] if c["id"] not in ids]
+        d.pop("sugestao", None)
+        gravar(d)
+        return len(ids)
+
+
+def apagar_tudo() -> int:
+    with _lock:
+        d = ler()
+        n = len(registros(d))
+        fechar()
+        gravar(_arrumar({"checkin": d["checkin"]}))  # só o relógio do check-in, para não perguntar de novo hoje
+        return n
+
+
+def semana(agora: Optional[datetime] = None) -> str:
+    """Resumo simples dos últimos 7 dias, só com o que foi contado. Vai para a tela, nunca para a voz."""
+    hoje = (agora or datetime.now()).date()
+    inicio = (hoje - timedelta(days=6)).isoformat()
+    d = ler()
+    dias = [e for k, e in d["days"].items() if inicio <= k <= hoje.isoformat()]
+    frases = []
+    conta: dict[str, int] = {}
+    for e in dias:
+        nome = ESTADOS.get(e.get("estado", ""))
+        if nome:
+            conta[nome] = conta.get(nome, 0) + 1
+    if conta:
+        total = sum(conta.values())
+        frases.append(f"Em {total} {'dia' if total == 1 else 'dias'} de check-in: " + ", ".join(f"{k} em {v}" for k, v in sorted(conta.items(), key=lambda x: -x[1])) + ".")
+    notas = [int(e["score"]) for e in dias if e.get("score") and not e.get("estado")]
+    if notas:
+        media = str(round(sum(notas) / len(notas), 1)).replace(".", ",")
+        frases.append(f"Humor anotado em {len(notas)} {'dia' if len(notas) == 1 else 'dias'}, média {media} de 5.")
+    dores = [x for x in d["dores"] if inicio <= x["em"][:10] <= hoje.isoformat()]
+    if dores:
+        n = len({x["em"][:10] for x in dores})
+        onde = list(dict.fromkeys(CORPO[base(r)][0] for x in dores for r in x["regioes"]))
+        frases.append(f"Dor relatada em {n} {'dia' if n == 1 else 'dias'}: {', '.join(onde)}.")
+    try:
+        from skills import sono
+
+        regs = [r for k, r in sono._load()["registros"].items() if inicio <= k <= hoje.isoformat()]  # noqa: SLF001
+        noites = [r["q"] for r in regs if r.get("q") in sono._QUALIDADE]  # noqa: SLF001
+        energia = [int(r["energia"]) for r in regs if r.get("energia")]
+        if noites:
+            frases.append(f"Dormiu bem em {sum(sono._QUALIDADE[q] >= 4 for q in noites)} de {len(noites)} noites anotadas.")  # noqa: SLF001
+        if energia:
+            frases.append(f"Energia média: {str(round(sum(energia) / len(energia), 1)).replace('.', ',')} de 5.")
+    except Exception:  # noqa: BLE001 - sem o sono, o resumo sai com o resto
+        log.exception("Diário: não li o sono")
+    return " ".join(frases) or "Ainda não há registros nesta semana."
+
+
+# ------------------------------------------------------------------ sigilo da frase
+def privada(texto: str) -> bool:
+    """Esta frase é um relato ou uma resposta do diário? Então não vai para log, conversa nem busca."""
+    from modules import wellbeing
+
+    n = _norm(texto or "")
+    return bool(e_relato(n) or emergencia(texto) or wellbeing.crisis_reply(texto) or wellbeing.e_humor(n)
+                or interpretar(texto) is not None or resposta_ao_checkin(texto))
+
+
+def para_registro(texto: str) -> str:
+    """A frase como pode aparecer em log e eventos: o que é da saúde do senhor vira só "(assunto de saúde)"."""
+    from modules import rota_ia
+
+    n = _norm(texto or "")
+    meu = rota_ia._EU.search(n) and re.search(rf"\b(?:{rota_ia._SAUDE})\b", n)  # noqa: SLF001
+    return SIGILO if meu or privada(texto) else texto
+
+
+def com_visita() -> bool:
+    """Há outra pessoa usando a central (modo família, mesmo no pedido liberado pelo rosto)?"""
+    from modules import access
+
+    return bool(access.familia()) or access.is_restricted()

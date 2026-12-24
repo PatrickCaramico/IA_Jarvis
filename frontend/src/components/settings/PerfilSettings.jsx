@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import SaudeMemoria from "./SaudeSettings.jsx";
 import { Note, Section, Toggle } from "./SettingsControls.jsx";
 import {
   SHOW, VOICE_HINTS, WIPE_WORDS, confidenceLabel, countFacts, filterGroups, originText, pendingStatus, picked, saidWhen, showGroups,
@@ -26,6 +27,7 @@ export default function PerfilSettings({ api }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState([]);
   const [preview, setPreview] = useState(null);
+  const [wiped, setWiped] = useState(0); // V9.6.3: apagar tudo também esvazia o diário de saúde: a lista dele relê
   const [asking, setAsking] = useState(null); // id do fato que pede confirmação de "não guardar mais"
 
   const call = async (path, opts) => {
@@ -100,7 +102,7 @@ export default function PerfilSettings({ api }) {
   };
   const wipeAll = async () => {
     const res = await call("/api/perfil/apagar-tudo", { method: "POST", body: JSON.stringify({ confirmar: wipe }) });
-    if (res) setWipe("");
+    if (res) { setWipe(""); setWiped((n) => n + 1); }
   };
 
   const cats = data?.categorias || [];
@@ -222,6 +224,8 @@ export default function PerfilSettings({ api }) {
         </Section>
       ))}
 
+      <SaudeMemoria key={wiped} api={api} />
+
       <Section title="ANOTAR ALGO SOBRE MIM">
         <form onSubmit={add} className="flex flex-wrap gap-2">
           <input value={newText} onChange={(e) => setNewText(e.target.value)} placeholder="Ex.: Prefere café sem açúcar"
@@ -274,7 +278,7 @@ export default function PerfilSettings({ api }) {
           para a nuvem; saúde, religião, política e finanças já nascem privadas.
         </Note>
         <button type="button" onClick={exportAll} disabled={!total} className={`${BTN} border-cyan-500/40 text-cyan-200 disabled:opacity-40`}>EXPORTAR TUDO</button>
-        <Note tone="warn">Apagar tudo não tem volta. Para confirmar, escreva {WIPE_WORDS}. Os backups dos últimos dias ainda guardam uma cópia até serem trocados.</Note>
+        <Note tone="warn">Apagar tudo não tem volta e inclui o diário de saúde. Para confirmar, escreva {WIPE_WORDS}. Os backups dos últimos dias ainda guardam uma cópia até serem trocados.</Note>
         <div className="flex flex-wrap gap-2">
           <input value={wipe} onChange={(e) => setWipe(e.target.value)} placeholder={WIPE_WORDS} aria-label="Escreva APAGAR TUDO para confirmar"
             className={`${input} min-w-0 flex-1`} />

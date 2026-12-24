@@ -1,0 +1,85 @@
+import { useState } from "react";
+import CorpoHolo, { EscalaDor } from "./CorpoHolo.jsx";
+import { quando } from "../utils/diarioSaude.js";
+
+// V9.6.3 (Atualização Baymax): os registros do diário, iguais na janela e na página Memória: escolher, ver a prévia, apagar, corrigir.
+export default function RegistrosSaude({ dados, pedir }) {
+  const [sel, setSel] = useState([]);
+  const [previa, setPrevia] = useState(null);
+  const [edita, setEdita] = useState(null);
+  const lista = dados.registros;
+  const marcar = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const apagar = async () => {
+    const ids = previa.map((r) => r.id);
+    setPrevia(null);
+    setSel([]);
+    await pedir("/registros/apagar-lote", { ids, confirmar: ids.length });
+  };
+  const salvar = async () => {
+    const { id, tipo, nivel, regioes, desde, tomou, estado, dia } = edita;
+    const r = await pedir(`/registros/${encodeURIComponent(id)}`, tipo === "dor" ? { nivel, regioes, desde, tomou } : { estado: estado || null, dia }, "PATCH");
+    if (r) setEdita(null);
+  };
+  if (!lista.length) return <p className="ds-nota">Nenhum registro ainda.</p>;
+  return (
+    <div className="ds-regs">
+      <div className="ds-linha">
+        <button type="button" className="lgw-btn" onClick={() => setSel(sel.length === lista.length ? [] : lista.map((r) => r.id))}>{sel.length === lista.length ? "DESMARCAR" : "ESCOLHER TODOS"}</button>
+        <button type="button" className="lgw-btn is-perigo" disabled={!sel.length} onClick={() => setPrevia(lista.filter((r) => sel.includes(r.id)))}>APAGAR ESCOLHIDOS ({sel.length})</button>
+      </div>
+      {previa && (
+        <div className="ds-previa" role="alertdialog" aria-label="Confirmar o que vai ser apagado">
+          <b>{previa.length === 1 ? "Este registro vai ser apagado" : `Estes ${previa.length} registros vão ser apagados`}. Não tem volta.</b>
+          <ul>{previa.map((r) => <li key={r.id}>{r.texto}</li>)}</ul>
+          <div className="ds-linha">
+            <button type="button" className="lgw-btn is-perigo" onClick={apagar}>SIM, APAGAR</button>
+            <button type="button" className="lgw-btn" onClick={() => setPrevia(null)} autoFocus>NÃO</button>
+          </div>
+        </div>
+      )}
+      <ul className="ds-lista">
+        {lista.map((r) => (
+          <li key={r.id}>
+            <label><input type="checkbox" checked={sel.includes(r.id)} onChange={() => marcar(r.id)} /><span>{r.texto}</span></label>
+            {r.detalhe && <small>{r.detalhe}</small>}
+            <small className="ds-fonte">{r.tipo === "consulta" ? `anotado a seu pedido em ${quando(r.em)}` : `o senhor contou em ${quando(r.em)}`}{r.corrigido ? " · corrigido" : ""}{r.vale_ate ? ` · sai sozinho em ${quando(r.vale_ate)}` : ""}</small>
+            {edita?.id === r.id ? (
+              <div className="ds-edita">
+                {r.tipo === "dor" ? (
+                  <>
+                    <EscalaDor valor={edita.nivel} onEscolher={(nivel) => setEdita({ ...edita, nivel })} />
+                    <CorpoHolo marcadas={edita.regioes} nivel={edita.nivel} regioes={dados.regioes} varios onMudar={(regioes) => setEdita({ ...edita, regioes })} />
+                    <input value={edita.desde} maxLength={80} aria-label="Desde quando" placeholder="Desde quando" onChange={(e) => setEdita({ ...edita, desde: e.target.value })} />
+                    <input value={edita.tomou} maxLength={80} aria-label="O que tomou" placeholder="O que tomou" onChange={(e) => setEdita({ ...edita, tomou: e.target.value })} />
+                  </>
+                ) : (
+                  <>
+                    <select value={edita.estado} aria-label="Como estava" onChange={(e) => setEdita({ ...edita, estado: e.target.value })}>
+                      {!edita.estado && <option value="">Só a nota</option>}
+                      {dados.estados.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
+                    </select>
+                    <input value={edita.dia} maxLength={200} aria-label="Como foi o dia" placeholder="Como foi o dia" onChange={(e) => setEdita({ ...edita, dia: e.target.value })} />
+                  </>
+                )}
+                <div className="ds-linha">
+                  <button type="button" className="lgw-btn is-sim" onClick={salvar}>SALVAR</button>
+                  <button type="button" className="lgw-btn" onClick={() => setEdita(null)}>CANCELAR</button>
+                </div>
+              </div>
+            ) : (
+              <div className="ds-linha">
+                {r.tipo !== "consulta" && <button type="button" className="lgw-btn" onClick={() => setEdita({ ...r })}>CORRIGIR</button>}
+                <button type="button" className="lgw-btn" onClick={() => setPrevia([r])}>APAGAR</button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {dados.nao_sugerir.length > 0 && (
+        <p className="ds-nota">Não sugiro mais nada sobre: {dados.nao_sugerir.map((g) => (
+          <button key={g.id} type="button" className="lgw-btn" onClick={() => pedir(`/nao-sugerir/${g.id}`, null, "DELETE")}>{g.nome} · VOLTAR A SUGERIR</button>))}
+        </p>
+      )}
+    </div>
+  );
+}

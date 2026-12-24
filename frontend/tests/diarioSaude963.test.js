@@ -1,0 +1,56 @@
+// V9.6.3 (Atualização Baymax): corpo em holograma, escala de dor e onde a janela abre.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { abreAqui, areas, corDoNivel, doisLados, nomes, podeDoisLados, resumoDor, tocar } from "../src/utils/diarioSaude.js";
+
+const ler = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+const REGIOES = [{ id: "cabeca", nome: "cabeça" }, { id: "joelho_d", nome: "joelho direito" }, { id: "joelho_e", nome: "joelho esquerdo" }];
+
+test("toda região que o backend conhece aparece no corpo, e nenhuma inventada", () => {
+  const py = ler("../../backend/modules/diario_saude.py");
+  const bloco = py.slice(py.indexOf("CORPO: dict"), py.indexOf("FEMININO ="));
+  const esperado = new Set([...bloco.matchAll(/^ {4}"(\w+)": \("[^"]+", (True|False)/gm)]
+    .flatMap(([, id, lado]) => (lado === "True" ? [`${id}_d`, `${id}_e`] : [id])).filter((id) => id !== "corpo"));
+  assert.ok(esperado.size > 25);
+  assert.deepEqual(new Set([...areas("frente"), ...areas("costas")].map((a) => a.id)), esperado);
+});
+
+test("direita e esquerda são as da pessoa: de frente a direita fica à esquerda de quem olha, de costas não", () => {
+  const lado = (vista) => areas(vista).find((a) => a.id === "mao_d").espelho;
+  assert.equal(lado("frente"), false);
+  assert.equal(lado("costas"), true);
+});
+
+test("tocar move o ponto, soma quando dói em mais de um lugar e desmarca", () => {
+  assert.deepEqual(tocar(["cabeca"], "nuca", false), ["nuca"]);
+  assert.deepEqual(tocar(["cabeca"], "nuca", true), ["cabeca", "nuca"]);
+  assert.deepEqual(tocar(["cabeca"], "cabeca", false), []);
+});
+
+test("dos dois lados", () => {
+  assert.deepEqual(doisLados(["joelho_e", "cabeca"]), ["joelho_d", "joelho_e", "cabeca"]);
+  assert.equal(podeDoisLados(["cabeca"]), false);
+  assert.equal(podeDoisLados(["joelho_e"]), true);
+});
+
+test("a cor acompanha o nível, e o resumo mostra só o que foi contado", () => {
+  assert.equal(new Set([0, 2, 5, 8, 10, null].map(corDoNivel)).size, 6);
+  assert.equal(nomes(["joelho_d", "joelho_e"], REGIOES), "joelho direito e joelho esquerdo");
+  assert.deepEqual(resumoDor({ regioes: ["cabeca"], nivel: 0, desde: "", tomou: null }, REGIOES), [["Onde", "cabeça"], ["Nível", "0 de 10"]]);
+});
+
+test("a janela abre só no aparelho que pediu", () => {
+  assert.equal(abreAqui({ aba: "dor", client_id: "a" }, "a", false), true);
+  assert.equal(abreAqui({ aba: "dor", client_id: "a" }, "b", true), false);
+  assert.equal(abreAqui({ aba: "dor", client_id: null }, "b", true), true);
+  assert.equal(abreAqui({ aba: "dor", client_id: null }, "b", false), false);
+  assert.equal(abreAqui({ aba: "" }, "a", true), false);
+});
+
+test("bloqueio e visita fecham o diário, e nada dele é guardado no navegador", () => {
+  assert.match(ler("../src/App.jsx"), /if \(screen !== "main"\) setSaudeAba\(""\)/);
+  for (const f of ["components/DiarioSaude.jsx", "components/RegistrosSaude.jsx", "hooks/useDiarioSaude.js", "utils/diarioSaude.js"]) {
+    assert.doesNotMatch(ler(`../src/${f}`), /localStorage|sessionStorage|console\./, f);
+  }
+});

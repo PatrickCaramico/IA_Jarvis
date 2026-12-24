@@ -107,7 +107,13 @@ async def exportar() -> dict:
 async def apagar_tudo(req: ApagarTudoIn) -> dict:
     if req.confirmar != "APAGAR TUDO":
         raise HTTPException(status_code=400, detail="Escreva APAGAR TUDO para confirmar.")
-    n = await asyncio.to_thread(perfil_vivo.apagar_tudo)
+    from modules import diario_saude
+
+    try:  # V9.6.3: "apagar tudo" inclui o diário de saúde; se ele não abrir, nada é apagado pela metade
+        n = await asyncio.to_thread(diario_saude.apagar_tudo)
+    except diario_saude.DiarioFechado as exc:
+        raise HTTPException(status_code=423, detail="O diário de saúde não abre neste Windows, então não apaguei nada. Comece um diário novo antes.") from exc
+    n += await asyncio.to_thread(perfil_vivo.apagar_tudo)
     return {"apagadas": n, **(await asyncio.to_thread(_snapshot))}
 
 

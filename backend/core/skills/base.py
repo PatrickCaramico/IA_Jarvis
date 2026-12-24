@@ -62,6 +62,8 @@ class SkillResult:
     # V9.6.3: o que a conversa guardada (memória, busca e contexto da IA) recebe no lugar da fala, quando ela tem texto de
     # terceiros (e-mail). Vazio = a própria fala.
     guardar: str = ""
+    # V9.6.3: a troca (frase e resposta) não entra na conversa, na busca nem no contexto da IA. O executor liga nas `sensivel`.
+    privado: bool = False
 
 
 @dataclass
@@ -116,6 +118,8 @@ class Skill:
     # V9.6.3 (histórico de ações): "externa" (envia, publica, apaga fora do PC) ou "irreversivel" (não tem volta).
     # Vazio = pelo nível de permissão (leitura ou ação). Os dois exigem CRITICAL, isto é, o "sim" antes.
     nivel: str = ""
+    # V9.6.3: lida com dado de saúde: a frase e os parâmetros não vão para o histórico, o modo gravar, a conversa nem a busca.
+    sensivel: bool = False
 
     @property
     def nivel_acao(self) -> str:
@@ -171,7 +175,8 @@ def build_skill(handler: Handler, *, name: str, description: str, permission: Pe
                 params: Optional[dict] = None, timeout: float = 10.0, triggers: Optional[list[str]] = None,
                 parse: Optional[Parser] = None, public: bool = False, llm: bool = True,
                 allow_remote: Optional[bool] = None, confirm_text: Optional[Callable[[dict], str]] = None,
-                title: str = "", examples: Optional[list[str]] = None, nivel: str = "", casa: bool = False) -> Skill:
+                title: str = "", examples: Optional[list[str]] = None, nivel: str = "", casa: bool = False,
+                sensivel: bool = False) -> Skill:
     if not NAME_RE.match(name or ""):
         raise SkillDefinitionError(f'Nome inválido "{name}": use minúsculas, números e _ (2 a 48 letras).')
     if not (description or "").strip():
@@ -202,7 +207,7 @@ def build_skill(handler: Handler, *, name: str, description: str, permission: Pe
         timeout=float(timeout), triggers=compiled, parse=parse, public=public, llm=llm,
         allow_remote=(permission is not Permission.CRITICAL) if allow_remote is None else allow_remote,
         confirm_text=confirm_text, title=title, examples=list(examples or []),
-        module=getattr(handler, "__module__", ""), nivel=nivel, casa=casa,
+        module=getattr(handler, "__module__", ""), nivel=nivel, casa=casa, sensivel=sensivel,
     )
 
 

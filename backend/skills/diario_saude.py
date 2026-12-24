@@ -1,0 +1,387 @@
+"""Diário de saúde (V9.6.3, Atualização Baymax): check-in do dia, relato de dor e o resumo da semana.
+
+- Uma vez por dia, no horário escolhido, só com o senhor livre: "Como você está se sentindo hoje, senhor?". "Hoje não" encerra.
+- "Estou com dor de cabeça": pergunta o nível, o lugar, desde quando e o que já tomou, e mostra o ponto no corpo em holograma.
+  Só guarda depois do "é isso". "Mais para cima", "dos dois lados" e o toque corrigem.
+- A voz pergunta, mas não repete nenhuma resposta; a tela busca os dados por rota protegida. Nada vai para IA nenhuma.
+Dados, cifra e regras: modules/diario_saude.py. As skills são `sensivel=True`: a frase não fica em lugar nenhum.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+from datetime import datetime
+from typing import Any, Optional
+
+from core.skills import Permission, SkillContext, SkillResult, service, skill
+from modules import diario_saude as ds
+
+log = logging.getLogger("jarvis.skills.diario_saude")
+OLHA_S = 30
+_J = r"^(?:jarvis\s+)?"
+SO_SEU = "Isso é só seu, senhor. Fica para quando o Modo Família estiver desligado."
+FECHADO = "Não consigo abrir o seu diário neste Windows, senhor. A página Memória mostra o que dá para fazer."
+PERGUNTAS = {
+    "nivel": "De 0 a 10, qual é o nível da dor?",
+    "onde": "Onde dói exatamente? Pode tocar no corpo que está na tela.",
+    "lado": "De que lado: direito, esquerdo ou nos dois?",
+    "desde": "Desde quando, senhor?",
+    "tomou": "Já tomou alguma coisa que costuma tomar?",
+    "confirmar": "Marquei na tela o que entendi. É isso, senhor?",
+}
+CONSULTA = "Essa dor já apareceu outras vezes. Vale conversar com um profissional de saúde. Quer que eu anote para a consulta?"
+REMEDIO = re.compile(r"\b(?:o\s+que|qual|que\s+remedio|posso|devo|preciso)\b.*\b(?:tomar|tomo|remedio|dose)\b")
+
+
+async def avisar_tela(aba: str = "") -> None:
+    """A tela abre (com aba) ou só relê. O aviso nunca leva dado: ela busca em /api/diario-saude."""
+    from core import runtime, voice_route
+
+    # client_id: só o aparelho que pediu abre a janela (null = o próprio PC). As outras telas abertas não mostram nada.
+    await runtime.manager.broadcast({"type": "diario_saude", "aba": aba, "client_id": voice_route.current()})
+
+
+def _r(fala: str, ok: bool = True) -> SkillResult:
+    return SkillResult(speech=fala, ok=ok)
+
+
+def _barrado() -> Optional[SkillResult]:
+    return _r(SO_SEU, False) if ds.com_visita() else None
+
+
+def oferecer_confirmacao() -> None:
+    from core import confirm
+
+    confirm.offer("skill", {"name": "saude_salvar_dor", "args": {}, "message": "", "saude": "dor"})
+
+
+def esquecer_confirmacao() -> None:
+    """Confirmou, corrigiu ou cancelou pela tela: o "sim" falado não vale mais para a pergunta antiga."""
+    from core import confirm, session
+
+    acao = confirm.pending()
+    if acao and (acao["data"] or {}).get("saude"):
+        session.pending_action = None
+
+
+async def _seguir(inicio: str = "", aba: str = "dor") -> SkillResult:
+    a = ds.aberto()
+    await avisar_tela(aba)
+    if not a:
+        return _r(inicio or "Pronto, senhor.")
+    esquecer_confirmacao()
+    if a["passo"] == "confirmar":
+        oferecer_confirmacao()
+    return _r(f"{inicio} {PERGUNTAS[a['passo']]}".strip())
+
+
+async def guardar() -> str:
+    """Salva o relato confirmado e diz a fala (com a oferta da consulta, quando couber)."""
+    from core import confirm
+
+    esquecer_confirmacao()
+    r = await asyncio.to_thread(ds.salvar)
+    await avisar_tela("dor")
+    if not r["sugestao"]:
+        return "Anotado, senhor. Fica cifrado, só neste PC. Melhoras."
+    confirm.offer("skill", {"name": "saude_consulta", "args": {}, "message": "", "saude": "consulta"})
+    return f"Anotado, senhor. {CONSULTA}"
+
+
+# ------------------------------------------------------------------ dor
+@skill(
+    name="saude_relatar_dor",
+    title="anotar uma dor",
+    description="Anota uma dor que o usuário relatou: nível, lugar no corpo, desde quando e o que já tomou.",
+    permission=Permission.ACTION,
+    timeout=8,
+    llm=False,
+    sensivel=True,
+    parse=lambda norm, original: {"relato": original[:300]} if ds.e_relato(norm) else None,
+    params={"type": "object", "properties": {"relato": {"type": "string", "maxLength": 300}}, "required": ["relato"]},
+    examples=["estou com dor de cabeça", "meu joelho direito está doendo, nível 4"],
+)
+async def saude_relatar_dor(ctx: SkillContext, relato: str) -> SkillResult:
+    if barrado := _barrado():
+        return barrado
+    await asyncio.to_thread(ds.relatar, relato)
+    inicio = "Sinto muito, senhor."
+    if REMEDIO.search(ctx.norm):
+        inicio = "Remédio eu não indico, senhor: isso é com médico ou farmacêutico. Posso anotar a dor."
+    return await _seguir(inicio)
+
+
+def _parse_resposta(norm: str, original: str) -> Optional[dict]:
+    return {"resposta": original[:300]} if ds.interpretar(original) is not None else None
+
+
+@skill(
+    name="saude_resposta_dor",
+    title="completar o relato de dor",
+    description="Completa ou corrige o relato de dor aberto na tela.",
+    permission=Permission.ACTION,
+    timeout=8,
+    llm=False,
+    sensivel=True,
+    parse=_parse_resposta,
+    params={"type": "object", "properties": {"resposta": {"type": "string", "maxLength": 300}}, "required": ["resposta"]},
+    examples=["(durante o relato) nível 6", "mais para baixo", "dos dois lados"],
+)
+async def saude_resposta_dor(ctx: SkillContext, resposta: str) -> SkillResult:
+    if barrado := _barrado():
+        return barrado
+    m = ds.interpretar(resposta)
+    if m is None:
+        return _r("Esse relato já tinha fechado, senhor. Nada foi guardado.", False)
+    if m.get("cancelar"):
+        ds.fechar()
+        esquecer_confirmacao()
+        await avisar_tela()
+        return _r("Tudo bem, senhor. Não anotei nada.")
+    if m.get("aviso"):
+        return _r(m["aviso"])
+    corrigiu = (ds.aberto() or {}).get("passo") == "confirmar"
+    ds.ajustar(m)
+    return await _seguir("Corrigido." if corrigiu else "")
+
+
+@skill(
+    name="saude_salvar_dor",
+    title="guardar o relato de dor",
+    description="Guarda o relato de dor que o usuário confirmou.",
+    permission=Permission.ACTION,
+    timeout=8,
+    llm=False,
+    sensivel=True,
+    examples=["(depois de ver na tela) sim"],
+)
+async def saude_salvar_dor(ctx: SkillContext) -> SkillResult:
+    if barrado := _barrado():
+        return barrado
+    try:
+        return _r(await guardar())
+    except ValueError:
+        return _r("Esse relato já tinha fechado, senhor. Nada foi guardado.", False)
+
+
+@skill(
+    name="saude_consulta",
+    title="anotar para a consulta",
+    description="Anota para a consulta a dor que voltou várias vezes.",
+    permission=Permission.ACTION,
+    timeout=8,
+    llm=False,
+    sensivel=True,
+    examples=["(depois da pergunta) sim"],
+)
+async def saude_consulta(ctx: SkillContext) -> SkillResult:
+    if barrado := _barrado():
+        return barrado
+    feito = await asyncio.to_thread(ds.responder_sugestao, True)
+    await avisar_tela()
+    return _r("Anotado para a consulta, senhor. Está na página Memória." if feito else "Não achei o que anotar, senhor.", feito)
+
+
+async def recusar(o_que: str, norm: str) -> str:
+    """O "não" às perguntas do diário (core/confirm.py chama)."""
+    if o_que == "consulta":
+        await asyncio.to_thread(ds.responder_sugestao, False)
+        await avisar_tela()
+        return "Certo, senhor. Não toco mais nesse assunto."
+    if o_que == "pausa":
+        return "Certo, senhor. Pergunto só uma vez por semana."
+    if norm in {"nao", "negativo"}:  # "não" a "é isso?": o relato continua aberto para corrigir
+        return "O que eu corrijo, senhor? Toque na tela, ou diga o nível, o lugar ou o lado."
+    ds.fechar()
+    await avisar_tela()
+    return "Tudo bem, senhor. Não anotei nada."
+
+
+# ------------------------------------------------------------------ check-in
+@skill(
+    name="saude_checkin",
+    title="check-in do dia",
+    description="Abre o check-in do dia: como o usuário está se sentindo.",
+    permission=Permission.ACTION,
+    timeout=8,
+    llm=False,
+    sensivel=True,
+    triggers=[_J + r"(?:(?:abre|abrir|faz|fazer|vamos\s+fazer|quero\s+fazer|bora\s+fazer|mostra)\s+)?(?:(?:o|um|meu)\s+)?check\s*in(?:\s+(?:do\s+dia|de\s+hoje|diario))?$"],
+    examples=["abre o check-in"],
+)
+async def saude_checkin(ctx: SkillContext) -> SkillResult:
+    if barrado := _barrado():
+        return barrado
+    await asyncio.to_thread(ds.marcar_perguntado)
+    await avisar_tela("checkin")
+    return _r(ds.PERGUNTA)
+
+
+async def responder(r: dict[str, str]) -> str:
+    """Aplica uma resposta do check-in (voz ou toque) e devolve a fala. Nenhuma fala repete o que foi respondido."""
+    from modules import prefs, wellbeing
+
+    if r.get("nao"):
+        await asyncio.to_thread(ds.hoje_nao)
+        await avisar_tela()
+        return "Tudo bem, senhor. Hoje não pergunto mais."
+    if r.get("estado"):
+        segunda = bool(prefs.get_all().get("checkin_saude_dia", True))
+        await asyncio.to_thread(ds.responder, r["estado"], None, segunda)
+        if r["estado"] == "com_dor":
+            await asyncio.to_thread(ds.relatar, "")
+            return (await _seguir("Sinto muito, senhor.")).speech
+        await avisar_tela("checkin")
+        inicio = "Obrigado por contar, senhor."
+        return f"{inicio} {ds.PERGUNTA_DIA}" if segunda else inicio
+    dia = str(r.get("dia") or "")
+    socorro = wellbeing.crisis_reply(dia) or ds.emergencia(dia)  # escrito na tela, não passa pela conversa
+    await asyncio.to_thread(ds.contar_dia, "" if socorro else dia)
+    await avisar_tela("checkin")
+    return socorro or "Guardado só aqui, senhor. Obrigado por contar."
+
+
+@skill(
+    name="saude_responder_checkin",
+    title="responder o check-in",
+    description="Responde o check-in do dia que está aberto.",
+    permission=Permission.ACTION,
+    timeout=8,
+    llm=False,
+    sensivel=True,
+    parse=lambda _norm, original: ds.resposta_ao_checkin(original),
+    params={"type": "object", "properties": {"estado": {"type": "string", "enum": sorted(ds.ESTADOS)}, "dia": {"type": "string", "maxLength": 200},
+                                             "nao": {"type": "string"}}},
+    examples=["(depois da pergunta) estou bem", "hoje não"],
+)
+async def saude_responder_checkin(ctx: SkillContext, **r: Any) -> SkillResult:
+    return _barrado() or _r(await responder(r))
+
+
+_HORARIO = re.compile(_J + r"(?:(?:faz|quero|coloca|marca|muda|me\s+pergunta)\s+)?(?:(?:o|um|meu)\s+)?check\s*in\s+(?:todos?\s+(?:os\s+)?dias?\s+)?(?:para\s+)?(?:as|a|pras)\s+"
+                           r"(?P<h>\d{1,2})(?:(?:\s*h(?:oras)?|\s+e|\s)\s*(?P<m>\d{1,2}|meia)?)?(?:\s+todos?\s+(?:os\s+)?dias?)?$")
+_PARA = re.compile(_J + r"(?:pausa|pausar|desliga|desligar|para\s+com|para|cancela|nao\s+quero\s+mais)\s+(?:(?:o|os|meu)\s+)?check\s*ins?(?:\s+(?:diario|do\s+dia))?$")
+_VOLTA = re.compile(_J + r"(?:volta|voltar|liga|ligar|retoma|ativa)\s+(?:com\s+)?(?:(?:o|os|meu)\s+)?check\s*ins?(?:\s+(?:diario|do\s+dia))?$")
+
+
+def _parse_horario(norm: str, _original: str) -> Optional[dict]:
+    if _PARA.match(norm):
+        return {"hora": "desligar"}
+    if _VOLTA.match(norm):
+        return {"hora": "ligar"}
+    m = _HORARIO.match(norm)
+    if not m:
+        return None
+    h, mi = int(m.group("h")), 30 if m.group("m") == "meia" else int(m.group("m") or 0)
+    return {"hora": f"{h:02d}:{mi:02d}"} if h < 24 and mi < 60 else None
+
+
+@skill(
+    name="saude_checkin_horario",
+    title="horário do check-in",
+    description="Escolhe o horário do check-in diário, pausa ou volta a perguntar.",
+    permission=Permission.ACTION,
+    timeout=5,
+    parse=_parse_horario,
+    params={"type": "object", "properties": {"hora": {"type": "string", "description": "HH:MM, \"ligar\" ou \"desligar\""}}, "required": ["hora"]},
+    examples=["check-in todo dia às 20h", "pausa o check-in"],
+)
+async def saude_checkin_horario(ctx: SkillContext, hora: str) -> SkillResult:
+    from core import runtime
+    from modules import prefs
+
+    if hora == "desligar":
+        patch, fala = {"checkin_saude": False}, "Check-in pausado, senhor. Para voltar, diga: volta com o check-in."
+    elif hora == "ligar":
+        patch, fala = {"checkin_saude": True}, f"Combinado, senhor. Pergunto às {prefs.get_all()['checkin_saude_hora']}, só se o senhor estiver livre."
+    elif re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", hora):
+        patch, fala = {"checkin_saude": True, "checkin_saude_hora": hora}, f"Combinado, senhor: pergunto às {hora}, só se o senhor estiver livre. \"Hoje não\" sempre vale."
+    else:
+        return _r("Não entendi o horário, senhor. Diga, por exemplo: check-in todo dia às 20h.", False)
+    await asyncio.to_thread(prefs.update, patch)
+    await runtime.manager.broadcast({"type": "prefs_updated", **patch})
+    return _r(fala)
+
+
+# ------------------------------------------------------------------ ver na tela
+@skill(
+    name="saude_semana",
+    title="resumo da semana na tela",
+    description="Mostra na tela o resumo simples da semana: check-ins, dor e sono.",
+    permission=Permission.READ,
+    timeout=5,
+    llm=False,
+    sensivel=True,
+    triggers=[_J + r"(?:(?:me\s+)?(?:mostra|abre|faz|quero\s+ver)\s+)?(?:(?:o|meu)\s+)?resumo\s+(?:da\s+)?(?:(?:minha\s+)?saude\s+(?:da|na|dessa)\s+semana|da\s+semana\s+de\s+saude|de\s+saude(?:\s+da\s+semana)?)$",
+              _J + r"como\s+(?:foi|esta|anda)\s+(?:a\s+)?minha\s+saude(?:\s+(?:essa|esta|na|nesta|nessa)\s+semana)?$",
+              _J + r"como\s+(?:foi|esta|ta|anda)\s+(?:o\s+)?meu\s+humor(?:\s+(?:essa|esta|na|nesta|nessa)\s+semana)?$", _J + r"(?:resumo|historico)\s+d[oa]\s+meu\s+humor$"],
+    examples=["resumo de saúde da semana", "como foi meu humor essa semana?"],
+)
+async def saude_semana(ctx: SkillContext) -> SkillResult:
+    if barrado := _barrado():
+        return barrado
+    await avisar_tela("semana")
+    return _r("Está na tela, senhor.")
+
+
+@skill(
+    name="saude_registros",
+    title="diário de saúde na tela",
+    description="Abre na tela os registros do diário de saúde, para ver, corrigir ou apagar.",
+    permission=Permission.READ,
+    timeout=5,
+    llm=False,
+    sensivel=True,
+    triggers=[_J + r"(?:(?:me\s+)?(?:mostra|mostrar|abre|abrir|ver|quero\s+ver|corrige|corrigir|apaga|apagar|exclui)\s+)(?:(?:o|os|as|meu|meus|minhas)\s+){0,2}"
+                   r"(?:diario\s+de\s+saude|registros\s+de\s+(?:saude|dor|humor)|dores)$", _J + r"(?:meu\s+)?diario\s+de\s+saude$"],
+    examples=["abre meu diário de saúde", "apaga meus registros de dor"],
+)
+async def saude_registros(ctx: SkillContext) -> SkillResult:
+    if barrado := _barrado():
+        return barrado
+    await avisar_tela("registros")
+    apagar = re.search(r"\b(?:apaga|apagar|exclui)\b", ctx.norm)
+    return _r("Abri os registros, senhor. Escolha na tela o que sai; eu mostro a lista antes de apagar." if apagar else "Está na tela, senhor.")
+
+
+# ------------------------------------------------------------------ a pergunta do dia
+async def rodada(agora: datetime) -> str:
+    """Pergunta, se for a hora e o senhor estiver livre no PC. Devolve o que perguntou."""
+    from core import confirm, session, watchers
+    from core.skills import registry
+    from modules import atencao, prefs
+
+    p = prefs.get_all()
+    if not p.get("checkin_saude") or not registry.is_enabled("saude_checkin") or ds.com_visita() or session.busy or confirm.pending() or ds.aberto():
+        return ""
+    o_que = await asyncio.to_thread(ds.hora_de_perguntar, agora, str(p.get("checkin_saude_hora") or "20:00"))
+    if not o_que or not await asyncio.to_thread(atencao.pode_oferecer, "checkin") or not await asyncio.to_thread(atencao._presente):  # noqa: SLF001
+        return ""  # jogo, foco, gravação, silêncio ou longe do PC: espera, e não vai para resumo nenhum
+    if o_que == "pausa":
+        await asyncio.to_thread(ds.marcar_perguntado, agora, True)
+        await watchers.deliver_alert("checkin", ds.PERGUNTA_PAUSA, evento=False, celular=None,
+                                     pergunta=("skill", {"name": "saude_checkin_horario", "args": {"hora": "desligar"}, "message": "", "saude": "pausa"}))
+        return o_que
+    await asyncio.to_thread(ds.marcar_perguntado, agora)
+    fala = ds.PERGUNTA
+    if p.get("saude_resumo_semanal") and agora.weekday() == 6:
+        fala += " O resumo da semana também está na tela."
+    await watchers.deliver_alert("checkin", fala, evento=False, celular=None)
+    await avisar_tela("checkin")
+    return o_que
+
+
+@service("diario_de_saude")
+async def checkin_loop() -> None:
+    while True:
+        await asyncio.sleep(OLHA_S)
+        try:
+            await rodada(datetime.now())
+        except asyncio.CancelledError:
+            raise
+        except ds.DiarioFechado as exc:
+            log.warning("Diário de saúde: %s; sem check-in até resolver.", exc)
+            await asyncio.sleep(3600)
+        except Exception:  # noqa: BLE001
+            log.exception("Diário de saúde: a rodada do check-in falhou")

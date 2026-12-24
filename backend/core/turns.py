@@ -20,7 +20,7 @@ from modules import (
     water,
     alarms,
 )
-from modules import access, acoes, lock_log, modo_gamer, rede, rota_ia, sentinel
+from modules import access, acoes, diario_saude, lock_log, modo_gamer, rede, rota_ia, sentinel
 from services.llm_orchestrator import (
     generate_jarvis_response,
     get_quota_cooldown,
@@ -79,7 +79,7 @@ async def handle_restricted_turn(message: str) -> dict:
                 break
     if session.busy or access.em_pedido():
         reply = "Um instante, senhor. Ainda estou terminando o pedido anterior."
-        await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "question": message, "card": None,
+        await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "question": diario_saude.para_registro(message), "card": None,
                                          "requires_unlock": False, "access": access.effective_state()})
         return {"status": "busy", "response": reply, "cards": [], "source": "sentinel", "public": True,
                 "requires_unlock": False, "action": None, "card": None}
@@ -99,7 +99,7 @@ async def handle_restricted_turn(message: str) -> dict:
         raise HTTPException(status_code=500, detail="Não consegui responder agora.")
     reply = result["reply"]
     # V9.6.3: no modo família há mais gente vendo a tela; o pedido pessoal (uma surpresa, por exemplo) não é repetido nela
-    pergunta = "" if access.familia() and not result["public"] else message
+    pergunta = "" if (access.familia() and not result["public"]) or result.get("sigilo") or diario_saude.privada(message) else message
     event_log.add(
         "command",
         "[bloqueado] pedido " + ("público" if result["public"] else "protegido"),
@@ -168,10 +168,18 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             return {"status": "ok", "response": alarm_reply, "cards": [], "source": "alarm"}
     if access.is_restricted():
         return await handle_restricted_turn(message)
+    # V9.6.3 (Baymax): dor no peito, falta de ar... A orientação sai na hora, sem fila, sem IA e sem guardar a frase
+    socorro = diario_saude.emergencia(message)
+    if socorro:
+        if session.busy and speech.only_speaking():
+            await speech.interrupt()
+        await runtime.manager.broadcast({"type": "response", "text": socorro, "cards": [], "local": True})
+        runtime.track(speech.falar_socorro(socorro))
+        return {"status": "ok", "response": socorro, "cards": [], "source": "emergencia"}
     em_voz = False
     if modo_gamer.ligado():  # V9.6.3: calado, a não ser que o senhor peça "... em voz alta"
         message, em_voz = modo_gamer.separar_voz(message)
-    event_log.add("command", message)
+    event_log.add("command", await asyncio.to_thread(diario_saude.para_registro, message))
     # V8.10.0: ainda falando a resposta anterior: corta e atende. V9.0: só se ninguém está na fila (quem chegou
     # antes ouve a resposta e é atendido primeiro).
     if session.busy and not turn_queue.waiting() and speech.only_speaking():
@@ -196,7 +204,8 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     session.current_stop = stop
     runtime.track(speech.filler_loop(stop))
 
-    async def finish_local(reply: str, extra_cards: list | None = None, speak: bool = True, guardar: str = "") -> dict:
+    async def finish_local(reply: str, extra_cards: list | None = None, speak: bool = True, guardar: str = "",
+                           privado: bool = False) -> dict:
         """Resposta pronta (sem IA): mostra, guarda no histórico e fala.
 
         V9.6.2: speak=False quando quem respondeu (uma Skill com `spoken`) já está falando por conta própria.
@@ -215,6 +224,12 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         # V8.12.4: a resposta local não espera mais os cartões da internet. Antes, uma frase com "tempo" ou
         # "notícia" buscava o clima/as manchetes ANTES de aparecer no chat. Agora espera no máximo
         # CARDS_WAIT_SECONDS (como a resposta da IA) e o resto chega depois, em "response_cards".
+        if privado:  # V9.6.3: dado de saúde: responde, mas a troca não entra na conversa, na busca nem no contexto da IA
+            await runtime.manager.broadcast({"type": "reset"})
+            await runtime.manager.broadcast({"type": "response", "text": reply, "cards": merge([]), "local": True})
+            if speak:
+                runtime.track(speech.speak(reply))
+            return {"status": "ok", "response": reply, "cards": merge([]), "source": "local"}
         cards_task = asyncio.create_task(reactive_cards.detect_reactive_cards(message, reply))
         try:
             cards = merge(await asyncio.wait_for(asyncio.shield(cards_task), timeout=CARDS_WAIT_SECONDS))
@@ -254,12 +269,26 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     if resposta_rota:
         return await finish_local(resposta_rota)
 
+    # V9.6.3 (Baymax): o "sim"/"não" a uma pergunta do diário de saúde vem antes de tudo e não entra na conversa
+    if ((confirm.pending() or {}).get("data") or {}).get("saude"):
+        saude_reply = await confirm.answer(quick_replies._norm(message))
+        if saude_reply:
+            return await finish_local(saude_reply, privado=True)
+
     # V6.7: bem-estar. A resposta de segurança (crise) vem antes de tudo; depois respiração, aterramento e humor.
     from modules import wellbeing
 
     wb_reply = await wellbeing.handle_voice(message)
     if wb_reply:
-        return await finish_local(wb_reply)
+        return await finish_local(wb_reply, privado=diario_saude.privada(message))
+    # V9.6.3 (Baymax): relato de dor e resposta do check-in vão direto para a skill. Seguindo a ordem comum, "estou bem"
+    # caía nas respostas rápidas e a frase ficava na conversa, que vai para a IA e para a busca.
+    # um "sim" ou "não" com outra pergunta no ar é daquela pergunta, não do check-in
+    de_outra = confirm.pending() and quick_replies._norm(message) in confirm.YES | confirm.NO
+    if not de_outra and await asyncio.to_thread(diario_saude.privada, message):
+        saude_result = await skills_router.try_fast_path(message, name)
+        fala = saude_result.speech if saude_result else "O diário de saúde está desligado nas Habilidades, senhor. Não anotei nada."
+        return await finish_local(fala, privado=True)
 
     # V6.7.1: "avisa em todos os aparelhos que..."
     from modules import announce
@@ -627,7 +656,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             if speech.canceled(turn):
                 return {"status": "canceled"}
             return await finish_local(skill_result.speech or "Pronto, senhor.", extra_cards=skill_result.cards or None,
-                                      speak=not skill_result.spoken, guardar=skill_result.guardar)
+                                      speak=not skill_result.spoken, guardar=skill_result.guardar, privado=skill_result.privado)
         try:
             await runtime.doing("cuidando do pedido")
             antes_legado = await asyncio.to_thread(acoes.foto)  # V9.6.3: histórico de ações (e o desfazer)
