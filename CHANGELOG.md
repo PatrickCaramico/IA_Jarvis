@@ -50,8 +50,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O aviso sempre traz o que fazer, também na tela, no celular e no resumo. Desligar o vigia não gasta mais o aviso: ao religar com o PC ainda no limite, ele sai uma vez.
 - Câmera e sincronização ao mesmo tempo não são mais contadas duas vezes, e só os programas desta instalação contam como JARVIS.
 - No jogo e na gravação o aviso vai para o resumo; só a memória a ponto de travar o PC avisa na hora.
-- Quando o Windows não mostra os programas, o autodiagnóstico diz a causa e o que fazer (Python de 32 bits tem o caminho próprio), e o aviso "não sei qual programa é" não cala mais o culpado que aparece depois.
-- Um trabalho comprido aparece inteiro na parte dele, e uma falha de leitura não joga mais horas de processador na conta da câmera.
+- Quando o Windows não mostra os programas, o autodiagnóstico diz a causa e o que fazer (Python de 32 bits tem o caminho próprio), e o aviso "não sei qual programa é" se repete no máximo uma vez por hora, sem calar o culpado que aparece depois. Sem conseguir medir, ele diz isso, em vez de "0%".
+- Um trabalho comprido aparece na parte dele nos 5 minutos seguintes ao fim (o que passar disso fica em "telas"), e uma falha de leitura não joga mais horas de processador na conta da câmera.
 
 **♡ Modo Sintoma**
 - "Jarvis, sintoma" abre dor, cansaço, enjoo, tontura, febre ou outro. Poucas perguntas, e "pular" vale para todas. Antes só havia relato de dor, e o nível e o lugar eram obrigatórios.
