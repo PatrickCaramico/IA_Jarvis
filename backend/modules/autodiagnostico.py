@@ -308,16 +308,23 @@ async def ver_peso(ativo: bool) -> list[dict]:
     from modules import consumo
 
     m = consumo.ULTIMA["m"] if time.time() - consumo.ULTIMA["em"] < 60 else None
-    if m is None and ativo:
+    if ativo and (m is None or m.get("degradado")):
         m = await asyncio.to_thread(consumo.agora_mesmo)
     if m is None:
         return [sem_uso("peso", "Peso do JARVIS", "ainda não medi")]
+    aviso = []
+    if consumo.degradada():
+        desde = datetime.fromtimestamp(consumo.FALHA["desde"]).strftime("%d/%m às %H:%M")
+        aviso = [item("medidor", "Medidor de peso", ATENCAO, f"medição parcial desde {desde}: o Windows não está mostrando os programas ao vigia, só o total",
+                      "Reinicie o PC quando puder; enquanto isso, eu tento de novo sozinho.")]
+    if m.get("degradado"):
+        return [item("peso", "Peso do JARVIS", NAO_SEI, "não consegui medir agora"), item("peso_pc", "Processador do PC", OK, f"processador em {m['pc']:.0f}%"), *aviso]
     partes = sorted(m["partes"].items(), key=lambda x: -x[1])[:3]
     texto = f"{consumo.pct(m['jarvis'])} do processador"
     if partes:
         texto += " (" + ", ".join(f"{consumo.PARTES[k]} {consumo.pct(v)}" for k, v in partes if v >= 0.1) + ")" if partes[0][1] >= 0.1 else ""
     alto = m["jarvis"] >= PESO_ALTO
-    out = [item("peso", "Peso do JARVIS", ATENCAO if alto else OK, texto, "Recolha a ilha ou reinicie o JARVIS, se incomodar.")]
+    out = [item("peso", "Peso do JARVIS", ATENCAO if alto else OK, texto, f"{consumo.acao_para(consumo.parte_principal(m['partes']))}, se incomodar."), *aviso]
     prog = m["programas"][0] if m["programas"] else None
     resto = f"processador em {m['pc']:.0f}%"
     if prog and prog["cpu"] >= 5:

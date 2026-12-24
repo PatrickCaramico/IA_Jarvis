@@ -1061,8 +1061,12 @@ O JARVIS sabe quanto pesa e assume quando o culpado é ele.
 - **Um aviso por episódio.** Pico curto não é notícia. O aviso diz há quanto tempo, quem pesa (medido, em % do PC), quanto é do
   próprio JARVIS e o que o senhor pode fazer. Sem culpado claro, diz que está espalhado; nunca arrisca uma causa.
 - **"Desta vez sou eu."** Quando o peso é dele, diz qual parte, em português simples: "ilha e janelas do app", "câmera e segurança".
+  Se nenhuma parte tem metade do peso, diz o total e a maior: "sou eu, com 21% somando tudo; a maior parte é…".
+- **A ação é da parte que pesa:** ilha se recolhe, vigia da câmera se desliga; o que não tem botão próprio pede reiniciar o JARVIS.
+- **Programa que dá para fechar:** a tela, o celular e o resumo dizem para fechar; a pergunta "Quer que eu feche?" só existe na voz.
+- **Medição parcial é dita:** se o Windows não mostrar os programas, o autodiagnóstico avisa e o aviso não aponta culpado.
 - **Peça do Windows não se fecha:** antivírus, atualização e busca são nomeados e ele explica que não mexe.
-- **No jogo e na gravação, silêncio.** Só a memória a ponto de travar o PC interrompe.
+- **No jogo e na gravação, silêncio.** Só a memória a ponto de travar o PC interrompe. Memória só alta vai para o resumo com frase calma.
 - O autodiagnóstico mostra três linhas: peso do JARVIS por parte, processador do PC e a média por situação (em espera, ouvindo,
   com câmera, jogando, gravando). Situação ainda não medida não aparece.
 - Código: `modules/consumo.py`, `skills/system_guard.py`, `modules/autodiagnostico.py`.

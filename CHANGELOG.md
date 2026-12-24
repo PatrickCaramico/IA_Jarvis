@@ -22,6 +22,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - Histórico dos picos dos últimos 7 dias, com horário, causa e o que o senhor fazia: "quais foram os picos do processador?".
 - Pico curto não avisa. Episódio longo gera um aviso só, com a causa medida. Antes dois vigias avisavam do mesmo pico, os dois esqueciam o que
   já tinham dito quando o JARVIS reiniciava, e a causa só era procurada entre os programas que mais usam memória.
+- O aviso sempre traz o que fazer, também na tela, no celular e no resumo. Desligar o vigia não gasta mais o aviso: ao religar com o PC ainda no limite, ele sai uma vez.
+- Câmera e sincronização ao mesmo tempo não são mais contadas duas vezes, e só os programas desta instalação contam como JARVIS.
 - No jogo e na gravação o aviso vai para o resumo; só a memória a ponto de travar o PC avisa na hora.
 
 **♡ Modo Sintoma**
