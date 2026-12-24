@@ -6,7 +6,7 @@ import pytest
 from core import confirm, session
 from core.skills import executor, registry, router
 from core.skills.base import SkillContext
-from modules import access
+from modules import access, consumo
 from skills import system_guard as sg
 
 RUNNING = ["chrome.exe", "Discord.exe", "Code.exe", "explorer.exe", "python.exe"]
@@ -90,32 +90,33 @@ def test_resources_work_with_the_central_locked(guard, credentials):
     assert run(router.try_fast_path("o que está pesando no pc", public_only=True)) is None  # nomes = pessoal
 
 
-def test_watch_needs_sustained_load_and_respects_cooldown():
-    w = sg.Watch()
-    t0 = 1_000_000.0
-    for i in range(9):  # 2 min a 95%
-        w.add(t0 + i * sg.SAMPLE_S, 95, 50)
-    now = t0 + 8 * sg.SAMPLE_S
-    assert w.check(now) == ["cpu"]
-    assert w.check(now + sg.SAMPLE_S) == []  # intervalo mínimo entre avisos
-    w2 = sg.Watch()
-    for i in range(9):
-        w2.add(t0 + i * sg.SAMPLE_S, 95 if i != 4 else 40, 50)  # uma queda no meio: não é sustentado
-    assert w2.check(now) == []
-    w3 = sg.Watch()
-    for i in range(3):  # só 30 s: cedo demais
-        w3.add(t0 + i * sg.SAMPLE_S, 99, 99)
-    assert w3.check(t0 + 2 * sg.SAMPLE_S) == []
+def _memoria(w, dados, t0, leituras):
+    out = []
+    for i, ram in enumerate(leituras):
+        w.add(t0 + i * sg.SAMPLE_S, ram)
+        out.append(w.check(t0 + i * sg.SAMPLE_S, dados))
+    return [x for x in out if x]
 
 
-def test_alert_text_names_the_hog():
+def test_memory_warns_once_until_it_goes_down():
+    dados, t0 = {}, 1_000_000.0
+    assert _memoria(sg.Watch(), dados, t0, [96] * 240) == ["ram"]  # uma hora cheia: um aviso só
+    assert _memoria(sg.Watch(), dados, t0 + 3700, [96] * 60) == []  # o JARVIS reiniciou: o que já avisou continua valendo
+    assert _memoria(sg.Watch(), dados, t0 + 9000, [70] + [96] * 10) == ["ram"]  # baixou de verdade e encheu de novo
+    assert _memoria(sg.Watch(), {}, t0, [99] * 3) == []  # só 30 s: cedo demais
+    assert _memoria(sg.Watch(), {}, t0, [87] * 20) == ["ram_suave"]
+
+
+def test_ram_text_names_the_hog():
     top = [p for p in PROCS if not p["protected"]]
-    text, victim = sg.alert_text("cpu", top, 96, 60)
-    assert "acima de 90%" in text and "Google Chrome, com 22%" in text and victim == "chrome.exe"
-    text, victim = sg.alert_text("ram", top, 30, 95)
-    assert "memória está quase cheia: 95%" in text and victim == "chrome.exe"
-    calm = [{**p, "cpu_percent": 2.0} for p in top]
-    assert sg.alert_text("cpu", calm, 92, 50)[1] is None
+    text, victim = sg.ram_text(top, 95)
+    assert "memória está quase cheia: 95%" in text and "Google Chrome" in text and victim == "chrome.exe"
+    assert sg.ram_text([], 95)[1] is None
+
+
+def aviso_cpu(nome="chrome.exe", pct=36.0):
+    ep = {"ini": 0.0, "ultimo": 300.0, "n": 2, "pc": 194.0, "programas": {nome: pct * 2}, "partes": {"janelas": 10.0}}
+    return {"motivo": "longo", "ep": ep, "causa": consumo.causa(ep)}
 
 
 def test_alert_offers_to_close(guard, monkeypatch):
@@ -125,7 +126,7 @@ def test_alert_offers_to_close(guard, monkeypatch):
     monkeypatch.setattr(runtime, "notify", lambda kind, title, body, **k: notified.append(body))
     monkeypatch.setattr(speech, "say_quietly", lambda text: _record(said, text))
     run(_alert_then_settle())
-    assert "Quer que eu feche?" in said[0]
+    assert "Google Chrome, com 36%" in said[0] and "Quer que eu feche?" in said[0]
     assert notified and "Quer que eu feche?" not in notified[0]  # V9.6.3: a pergunta só existe em voz (e na tela)
     assert session.pending_action["data"]["name"] == "fechar_programa"
     assert session.pending_action["data"]["args"] == {"programa": "chrome"}
@@ -137,7 +138,7 @@ async def _record(store, text):
 
 
 async def _alert_then_settle():
-    await sg._alert("cpu", 96, 60)
+    await sg._alert_cpu(aviso_cpu(), "livre", 300.0)
     await asyncio.sleep(0.02)
 
 

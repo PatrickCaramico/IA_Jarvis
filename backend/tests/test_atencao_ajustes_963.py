@@ -7,7 +7,7 @@ import pytest
 
 from core import confirm, runtime, session, speech, watchers
 from core.skills import router
-from modules import atencao, focus, notifications, perfil_vivo, prefs, triggers
+from modules import atencao, consumo, focus, notifications, perfil_vivo, prefs, triggers
 from skills import central_de_atencao as central, context_autopilot, estudio, memoria_proativa, system_guard
 
 CONTA = "Senhor, a conta de luz vence amanhã."
@@ -115,12 +115,11 @@ def _rebaixar(monkeypatch):
 
 
 async def _cpu():
-    await system_guard._alert("cpu", 97.0, 50.0)  # noqa: SLF001
+    await system_guard._alert_cpu({"motivo": "longo"}, "livre", 0.0)  # noqa: SLF001
 
 
 def _vigia(monkeypatch):
-    monkeypatch.setattr(system_guard, "processes", lambda: [{"name": "jogo.exe", "cpu": 90.0, "ram": 10.0, "protected": False}])
-    monkeypatch.setattr(system_guard, "alert_text", lambda *a: ("Senhor, o processador está no limite.", "jogo.exe"))
+    monkeypatch.setattr(consumo, "frase", lambda *a: ("Senhor, o processador está no limite.", "jogo.exe"))
 
 
 PERGUNTAS = [(_sugestao, lambda: memoria_proativa.check_once()), (_rebaixar, lambda: central.rodada()), (_vigia, _cpu)]

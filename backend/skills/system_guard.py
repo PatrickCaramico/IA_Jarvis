@@ -7,8 +7,12 @@ Frases (caminho rápido, sem IA) — a IA também pode chamar cada uma como fun�
   nunca fecha programas do Windows, o antivírus nem o próprio JARVIS (lista do modules/pc_scan.py)
 - "desliga o vigia do sistema" / "liga o vigia do sistema"
 
-Vigia: a cada 15 s mede processador e memória. Processador acima de 90% por 2 min, ou memória acima de 92% por
-1 min, gera UM aviso (no máximo a cada 30 min por tipo) dizendo o programa que mais gasta e oferecendo fechar.
+- V9.6.3: "quanto você está pesando?" e "quais foram os picos do processador?"
+
+Vigia (V9.6.3, um só: antes havia outro em modules/triggers.py): a cada 15 s mede o PC e o JARVIS (modules/consumo.py).
+Pico curto só entra no histórico. Processador alto pelo tempo escolhido em Configurações (5 min por padrão), ou picos sempre
+do mesmo culpado, gera UM aviso com a causa medida. Memória quase cheia avisa uma vez e só rearma depois de baixar.
+No jogo e na gravação, só a memória a ponto de travar o PC avisa; o resto vai para o resumo.
 A varredura completa continua em "meu PC está lento" (modules/pc_scan.py).
 """
 from __future__ import annotations
@@ -28,11 +32,11 @@ log = logging.getLogger("jarvis.skills.system_guard")
 
 _PATH = settings.DATA_DIR / "vigia_sistema.json"
 SAMPLE_S = 15
-CPU_LIMIT, CPU_WINDOW_S = 90.0, 120
 RAM_LIMIT, RAM_WINDOW_S = 92.0, 60
-COOLDOWN_S = 30 * 60
-# V9.2: aviso mais cedo e mais calmo (só tela e celular, com a sugestão da auto-análise), no máximo 1 vez por hora
-RAM_SOFT_LIMIT, RAM_SOFT_WINDOW_S, RAM_SOFT_COOLDOWN_S = 85.0, 180, 60 * 60
+RAM_TRAVA = 95.0  # V9.6.3: daqui para cima o Windows pode travar: vale avisar até no jogo
+REARMA_FOLGA = 8.0  # a memória precisa baixar tanto assim para um novo aviso
+# V9.2: aviso mais cedo e mais calmo (só tela e celular, com a sugestão da auto-análise)
+RAM_SOFT_LIMIT, RAM_SOFT_WINDOW_S = 85.0, 180
 NAMES_TTL_S = 10
 
 
@@ -112,7 +116,7 @@ def _label(name: str) -> str:
     description="Diz quais programas estão usando mais memória e processador agora, com o uso geral do PC.",
     permission=Permission.READ,
     timeout=10,
-    triggers=[r"\b(?:o que|quem|qual programa|quais programas|que programa|que programas)\b.{0,25}?\b(?:pesando|pesa mais|"
+    triggers=[r"^(?!.*\b(?:no|do)\s+jarvis\b)(?!.*\bem\s+voce\b).*\b(?:o que|quem|qual programa|quais programas|que programa|que programas)\b.{0,25}?\b(?:pesando|pesa mais|"
               r"consumindo|gastando|usando mais|comendo|puxando)\b",
               r"\b(?:quais|que)\s+programas?\s+(?:estao\s+|esta\s+)?(?:usando|gastando|consumindo)\s+mais\b"],
     examples=["o que está pesando no PC?", "quais programas estão usando mais memória?"],
@@ -252,52 +256,43 @@ def watch_enabled() -> bool:
 
 
 class Watch:
-    """Parte pura do vigia: guarda as medições e diz quando avisar (limite sustentado + intervalo mínimo)."""
+    """Parte pura do vigia da memória: limite sustentado e um aviso por vez, até a memória baixar."""
 
     def __init__(self) -> None:
         self.samples: collections.deque = collections.deque(maxlen=64)
-        self.last_alert: dict[str, float] = {}
 
-    def add(self, ts: float, cpu: float, ram: float) -> None:
-        self.samples.append((ts, cpu, ram))
+    def add(self, ts: float, ram: float) -> None:
+        self.samples.append((ts, ram))
 
-    def _sustained(self, idx: int, limit: float, window: float, now: float) -> bool:
+    def _sustained(self, limit: float, window: float, now: float) -> bool:
         recent = [s for s in self.samples if now - s[0] <= window + SAMPLE_S / 2]
         need = max(2, int(window // SAMPLE_S))
         if len(recent) < need or now - recent[0][0] < window - SAMPLE_S:
             return False
-        return all(s[idx] >= limit for s in recent)
+        return all(s[1] >= limit for s in recent)
 
-    def check(self, now: float) -> list[str]:
-        kinds = []
-        if self._sustained(1, CPU_LIMIT, CPU_WINDOW_S, now):
-            kinds.append("cpu")
-        if self._sustained(2, RAM_LIMIT, RAM_WINDOW_S, now):
-            kinds.append("ram")
-        elif self._sustained(2, RAM_SOFT_LIMIT, RAM_SOFT_WINDOW_S, now):
-            kinds.append("ram_suave")
-        cooldown = {"ram_suave": RAM_SOFT_COOLDOWN_S}
-        due = [k for k in kinds if now - self.last_alert.get(k, -1e12) >= cooldown.get(k, COOLDOWN_S)]
-        for k in due:
-            self.last_alert[k] = now
-        return due
+    def check(self, now: float, dados: dict) -> Optional[str]:
+        """dados (gravados: antes, reiniciar o JARVIS repetia o aviso) guarda o que já foi avisado: {tipo: quando}."""
+        ram = self.samples[-1][1] if self.samples else 0.0
+        for tipo, limite in (("ram", RAM_LIMIT), ("ram_suave", RAM_SOFT_LIMIT)):
+            if ram < limite - REARMA_FOLGA:
+                dados.pop(tipo, None)
+        if self._sustained(RAM_LIMIT, RAM_WINDOW_S, now) and "ram" not in dados:
+            dados["ram"] = dados["ram_suave"] = now
+            return "ram"
+        if self._sustained(RAM_SOFT_LIMIT, RAM_SOFT_WINDOW_S, now) and "ram_suave" not in dados:
+            dados["ram_suave"] = now
+            return "ram_suave"
+        return None
 
 
-def alert_text(kind: str, top: list[dict], cpu: float, ram: float) -> tuple[str, Optional[str]]:
-    """Frase do aviso e o processo que dá para fechar (None = nenhum que seja seguro fechar)."""
-    if kind == "cpu":
-        text = f"Senhor, o processador está acima de {CPU_LIMIT:.0f}% há {CPU_WINDOW_S // 60} minutos ({cpu:.0f}% agora)."
-        hog = max(top, key=lambda p: p["cpu_percent"]) if top else None
-        if hog and hog["cpu_percent"] >= 15:
-            text += f" O que mais está usando é o {hog['label']}, com {hog['cpu_percent']:.0f}%."
-    else:
-        text = f"Senhor, a memória está quase cheia: {ram:.0f}% em uso."
-        hog = max(top, key=lambda p: p["mem_mb"]) if top else None
-        if hog and hog["mem_mb"] >= 300:
-            text += f" O que mais gasta é o {hog['label']}, com {_gb_or_mb(hog['mem_mb'])}."
-    if hog is None or (kind == "cpu" and hog["cpu_percent"] < 15) or (kind == "ram" and hog["mem_mb"] < 300):
+def ram_text(top: list[dict], ram: float) -> tuple[str, Optional[str]]:
+    """Frase do aviso de memória e o programa que dá para fechar (None = nenhum que seja seguro fechar)."""
+    text = f"Senhor, a memória está quase cheia: {ram:.0f}% em uso."
+    hog = max(top, key=lambda p: p["mem_mb"]) if top else None
+    if hog is None or hog["mem_mb"] < 300:
         return text, None
-    return text, hog["name"]
+    return text + f" O que mais gasta é o {hog['label']}, com {_gb_or_mb(hog['mem_mb'])}.", hog["name"]
 
 
 async def _soft_alert(ram: float) -> None:
@@ -313,51 +308,172 @@ async def _soft_alert(ram: float) -> None:
     log.info("Vigia do sistema (aviso calmo): %s", text)
 
 
-async def _alert(kind: str, cpu: float, ram: float) -> None:
+async def _entregar(text: str, victim: Optional[str], titulo: str, ctx: str, risco: bool) -> None:
     from core import confirm, session, watchers
-    from modules import access
+    from modules import access, atencao, consumo
 
-    if kind == "ram_suave":
-        await _soft_alert(ram)
+    if ctx in consumo.CALADO and not risco:  # V9.6.3: no jogo e na gravação, silêncio: sai no resumo da volta
+        await asyncio.to_thread(atencao.reter, "pc", text, ctx)
+        log.info("Vigia do sistema (guardado para o resumo): %s", text)
         return
-
-    top = [p for p in await asyncio.to_thread(processes) if not p["protected"]]
-    text, victim = alert_text(kind, top, cpu, ram)
     # V9.6.3: a pergunta e o "sim" só existem se a voz sair (watchers.deliver_alert); sem voz, vai só o aviso
     pergunta = fala = None
     if victim and confirm.pending() is None and not session.busy:
         pergunta = ("skill", {"name": "fechar_programa", "args": {"programa": re.sub(r"\.exe$", "", victim, flags=re.I)},
                               "origin": "vigia", "message": ""})
         fala = text + " Quer que eu feche? Diga sim para fechar."
-    await watchers.deliver_alert("cpu_high", text, evento=False, publico=True, celular=("system", "⚠️ PC sobrecarregado", ""),
+    await watchers.deliver_alert("cpu_high", text, evento=False, publico=True, celular=("system", titulo, ""),
                                  falar=not access.is_restricted() and not session.busy, fala=fala, pergunta=pergunta)
     log.info("Vigia do sistema: %s", text)
+
+
+async def _alert_ram(kind: str, ram: float, ctx: str) -> None:
+    from modules import consumo
+
+    if kind == "ram_suave" and ctx not in consumo.CALADO:
+        await _soft_alert(ram)
+        return
+    top = [p for p in await asyncio.to_thread(processes) if not p["protected"]]
+    text, victim = ram_text(top, ram)
+    await _entregar(text, victim if kind == "ram" else None, "🧠 Memória quase cheia", ctx, kind == "ram" and ram >= RAM_TRAVA)
+
+
+async def _alert_cpu(aviso: dict, ctx: str, agora: float) -> None:
+    from core import watchers
+    from modules import consumo
+
+    text, victim = consumo.frase(aviso, agora)
+    if aviso["motivo"] == "padrao" and ctx not in consumo.CALADO:  # um padrão não é urgente: só na tela
+        await watchers.deliver_alert("pc", text, evento=False, publico=True, celular=None)
+        log.info("Vigia do sistema (padrão): %s", text)
+        return
+    await _entregar(text, victim, "⚠️ PC sobrecarregado", ctx, False)
 
 
 _watch = Watch()
 
 
+class _Rodada:
+    """Uma leitura do vigia a cada SAMPLE_S. Bloqueante: roda numa thread."""
+
+    def __init__(self) -> None:
+        from modules import consumo
+
+        self.medidor, self.n = consumo.Medidor(), 0
+
+    def ler(self, vigiar: bool, regra: dict) -> dict:
+        import psutil
+
+        from modules import consumo
+
+        agora, m = time.time(), self.medidor.medir()
+        if m is None:  # a primeira foto só prepara a conta
+            return {}
+        ctx, ram, d = consumo.contexto(), psutil.virtual_memory().percent, consumo.ler()
+        consumo.ULTIMA.update(em=agora, m=m)
+        marca = (d["aberto"] is not None, len(d["avisos"]), dict(d["memoria"]))
+        consumo.somar_media(d, agora, consumo.situacao(ctx, m), m)
+        aviso = consumo.passo(d, agora, m, ctx, float(regra["threshold"]), float(regra["minutes"]))
+        _watch.add(agora, ram)
+        mem = _watch.check(agora, d["memoria"]) if vigiar else None
+        self.n += 1
+        # as médias esperam (o arquivo não é gravado a cada 15 s); o que evita repetir aviso, não
+        if d["aberto"] or aviso or mem or marca != (d["aberto"] is not None, len(d["avisos"]), d["memoria"]) or self.n % consumo.GRAVA_CADA == 0:
+            consumo.gravar(d)
+        else:
+            consumo.guardar(d)
+        return {"agora": agora, "ctx": ctx, "ram": ram, "mem": mem, "cpu": aviso if vigiar and regra["enabled"] else None}
+
+
 @service("vigia_sistema")
 async def watch_loop() -> None:
-    import psutil
-
     from core.skills import registry
+    from modules import prefs, triggers
 
-    psutil.cpu_percent(interval=None)  # a primeira leitura só prepara a medição
+    rodada = _Rodada()
     while True:
         await asyncio.sleep(SAMPLE_S)
-        if not registry.is_enabled("vigia_do_sistema") or not await asyncio.to_thread(watch_enabled):
-            _watch.samples.clear()
-            continue
-        cpu = psutil.cpu_percent(interval=None)
-        ram = psutil.virtual_memory().percent
-        now = time.time()
-        _watch.add(now, cpu, ram)
-        for kind in _watch.check(now):
-            try:
-                await _alert(kind, cpu, ram)
-            except Exception:  # noqa: BLE001
-                log.exception("Vigia do sistema: o aviso falhou")
+        try:
+            vigiar = registry.is_enabled("vigia_do_sistema") and await asyncio.to_thread(watch_enabled)
+            regra = triggers.merged_config(prefs.get_all().get("triggers"))["cpu_high"]
+            r = await asyncio.to_thread(rodada.ler, vigiar, regra)  # desligado, continua medindo: só não avisa
+            if r.get("cpu"):
+                await _alert_cpu(r["cpu"], r["ctx"], r["agora"])
+            if r.get("mem"):
+                await _alert_ram(r["mem"], r["ram"], r["ctx"])
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            log.exception("Vigia do sistema: a rodada falhou")
+
+
+# ------------------------------------------------------------------ V9.6.3: quanto o JARVIS pesa e o histórico de picos
+def linhas_do_peso(m: dict) -> list[dict]:
+    from modules import consumo
+
+    rows = [{"label": consumo.PARTES[k][:1].upper() + consumo.PARTES[k][1:], "value": consumo.pct(v)}
+            for k, v in sorted(m["partes"].items(), key=lambda x: -x[1]) if v >= 0.05]
+    return rows + [{"label": f"Fora do JARVIS: {consumo.rotulo(p['name'])}", "value": consumo.pct(p["cpu"])} for p in m["programas"][:3] if p["cpu"] >= 1]
+
+
+@skill(
+    name="peso_do_jarvis",
+    title="medir o peso do JARVIS",
+    description="Mede agora quanto o próprio JARVIS usa do processador, parte por parte, separado do que os outros programas usam.",
+    permission=Permission.READ,
+    timeout=12,
+    triggers=[r"\bquanto\s+(?:de\s+processador\s+)?(?:voce|vc|o\s+jarvis)\s+(?:esta\s+|ta\s+)?(?:pesando|pesa|gastando|gasta|consumindo|consome|usando)(?:\s+d[oe]\s+(?:pc|computador|processador|cpu))?(?:\s+agora)?$",
+              r"\bo\s+que\s+(?:esta\s+|ta\s+)?(?:pesando|pesa)(?:\s+mais)?\s+(?:no\s+jarvis|em\s+voce)\b",
+              r"^(?:voce|vc|o\s+jarvis)\s+(?:esta|ta)\s+(?:muito\s+)?(?:pesado|pesando)(?:\s+(?:no|o)\s+(?:pc|computador))?$"],
+    examples=["quanto você está pesando?", "o que está pesando no Jarvis?"],
+)
+def peso_do_jarvis(ctx: SkillContext) -> SkillResult:
+    from modules import consumo
+
+    m = consumo.agora_mesmo()
+    partes = sorted(m["partes"].items(), key=lambda x: -x[1])
+    fala = f"Estou usando {consumo.pct(m['jarvis'])} do processador, senhor, e o PC inteiro, {m['pc']:.0f}%."
+    if partes and partes[0][1] >= 0.5:
+        fala += f" O que mais pesa em mim: {consumo.PARTES[partes[0][0]]}."
+    if m["programas"] and m["programas"][0]["cpu"] > max(5.0, m["jarvis"]):
+        fala += f" Fora de mim, é {consumo.rotulo(m['programas'][0]['name'])}, com {consumo.pct(m['programas'][0]['cpu'])}."
+    return SkillResult(speech=fala, data={"pc": m["pc"], "jarvis": m["jarvis"], "partes": m["partes"]},
+                       cards=[{"type": "skill", "data": {"tag": "QUANTO EU PESO", "source": f"JARVIS {consumo.pct(m['jarvis'])} · PC {m['pc']:.0f}%",
+                                                         "rows": linhas_do_peso(m)}}])
+
+
+@skill(
+    name="picos_do_processador",
+    title="ver os picos do processador",
+    description="Histórico dos picos de processador da semana: horário, quanto durou, quem pesou e o que o usuário fazia (jogo, gravação).",
+    permission=Permission.READ,
+    timeout=6,
+    triggers=[r"\bpicos?\s+(?:d[oe]\s+|no\s+)?(?:processador|cpu|pc|consumo)\b", r"\bpor\s*que\s+o\s+(?:processador|pc)\s+(?:sobe|subiu|fica\s+alto|ficou\s+alto)\b"],
+    examples=["quais foram os picos do processador?", "por que o processador subiu?"],
+)
+def picos_do_processador(ctx: SkillContext) -> SkillResult:
+    from datetime import datetime
+
+    from modules import consumo
+
+    eps = consumo.resumo_dos_picos(consumo.ler())
+    if not eps:
+        return SkillResult(speech="Não registrei nenhum pico de processador nos últimos sete dias, senhor.")
+    conta = collections.Counter(consumo.nome_da_causa(e["causa"]) for e in eps)
+    quem, vezes = conta.most_common(1)[0]
+    ultimo = eps[-1]
+    quando = datetime.fromtimestamp(ultimo["ini"])
+    dia = "hoje" if quando.date() == datetime.now().date() else quando.strftime("em %d/%m")
+    n = f"{len(eps)} picos" if len(eps) > 1 else "1 pico"
+    fala = f"Foram {n} de processador em sete dias, senhor. O último foi {dia}, às {quando.strftime('%H:%M')}, com {consumo.nome_da_causa(ultimo['causa'])}."
+    if vezes >= 2 and vezes > len(eps) / 2:
+        fala += f" Quase sempre é {quem}."
+    rows = []
+    for e in eps[-10:][::-1]:
+        ctxt = consumo.ROTULO_CTX.get(e["ctx"], "")
+        rows.append({"label": datetime.fromtimestamp(e["ini"]).strftime("%d/%m %H:%M"),
+                     "value": f"{e['pc']}% por {max(1, round(e['dur'] / 60))} min · {consumo.nome_da_causa(e['causa'])}" + (f" · {ctxt}" if ctxt else "")})
+    return SkillResult(speech=fala, cards=[{"type": "skill", "data": {"tag": "PICOS DO PROCESSADOR", "source": "últimos 7 dias", "rows": rows}}])
 
 
 _TOGGLE_RE = re.compile(r"\b(?P<verb>liga|ligue|ativa|ative|desliga|desligue|desativa|desative|pausa|pause)\s+"

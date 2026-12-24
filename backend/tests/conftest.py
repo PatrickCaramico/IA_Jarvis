@@ -10,6 +10,7 @@ _WRITABLE = (
     ("atencao", "_PATH", "atencao.json"),  # V9.6.3
     ("ausencia", "_PATH", "ausencia.json"),  # V9.6.3
     ("microfone", "_PATH", "microfone.json"),  # V9.6.3
+    ("consumo", "_PATH", "consumo.json"),  # V9.6.3
     ("anotacoes", "_PATH", "anotacoes.json"),  # V9.6.3
     ("atencao", "_FILA_PATH", "atencao_fila.json"),  # V9.6.3
     ("biblioteca_pdf", "_PATH", "biblioteca_pdf.json"),  # V9.6.2
@@ -181,7 +182,7 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(base / "LocalAppData"))
     from modules import saude
 
-    from modules import ausencia, autodiagnostico, protocols, rotina_previa
+    from modules import ausencia, autodiagnostico, consumo, protocols, rotina_previa
 
     monkeypatch.setattr(protocols, "_volume", lambda: 50)  # V9.6.3: nenhum teste lê o volume deste PC
     rotina_previa.reset_for_tests()
@@ -195,6 +196,7 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     # V9.6.3: nenhum teste testa a internet, a IA ou o microfone de verdade; quem precisa põe as suas verificações
     monkeypatch.setattr(autodiagnostico, "VERIFICACOES", ())
     autodiagnostico.reset_for_tests()
+    consumo.reset_for_tests()
     # V9.6.2: nada de ler os eventos do Windows nem o explorer.exe de verdade (Saúde do JARVIS)
     monkeypatch.setattr(saude, "windows_logons", lambda days=14: [])
     monkeypatch.setattr(saude, "current_logon", lambda: None)

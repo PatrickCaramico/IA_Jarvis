@@ -1055,6 +1055,18 @@ sozinho (V6.7.3) guardava frases soltas, sem categoria nem origem, e nada na tel
 - **No código:** `backend/modules/perfil_vivo.py`, `skills/perfil.py`, `skills/memoria_proativa.py`,
   `routes/perfil.py`, `frontend/src/components/settings/PerfilSettings.jsx`, `utils/perfilVivo.js`.
 
+### Peso do JARVIS e aviso de processador (V9.6.3, 24/12)
+
+O JARVIS sabe quanto pesa e assume quando o culpado é ele.
+- **Um aviso por episódio.** Pico curto não é notícia. O aviso diz há quanto tempo, quem pesa (medido, em % do PC), quanto é do
+  próprio JARVIS e o que o senhor pode fazer. Sem culpado claro, diz que está espalhado; nunca arrisca uma causa.
+- **"Desta vez sou eu."** Quando o peso é dele, diz qual parte, em português simples: "ilha e janelas do app", "câmera e segurança".
+- **Peça do Windows não se fecha:** antivírus, atualização e busca são nomeados e ele explica que não mexe.
+- **No jogo e na gravação, silêncio.** Só a memória a ponto de travar o PC interrompe.
+- O autodiagnóstico mostra três linhas: peso do JARVIS por parte, processador do PC e a média por situação (em espera, ouvindo,
+  com câmera, jogando, gravando). Situação ainda não medida não aparece.
+- Código: `modules/consumo.py`, `skills/system_guard.py`, `modules/autodiagnostico.py`.
+
 ### Atualização Baymax: check-in e diário de saúde (V9.6.3, 24/12)
 
 Cuidado sem consultório. O JARVIS pergunta uma vez por dia, aceita "hoje não" sem comentário e só anota o que o senhor conta.

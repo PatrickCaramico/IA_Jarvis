@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import logging
 import threading
-import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
@@ -29,7 +28,7 @@ SP_TZ = timezone(timedelta(hours=-3))
 DEFAULTS: dict[str, dict[str, Any]] = {
     "rain_tomorrow": {"enabled": True, "hour": 20, "min_probability": 60},
     "match_soon": {"enabled": True, "minutes": 30},
-    "cpu_high": {"enabled": True, "threshold": 90, "minutes": 3},
+    "cpu_high": {"enabled": True, "threshold": 90, "minutes": 5},  # V9.6.3: quem mede é o vigia do sistema (skills/system_guard.py)
     "water_behind": {"enabled": False, "deficit_ml": 500, "after_hour": 14},
 }
 LIMITS = {
@@ -42,7 +41,6 @@ LIMITS = {
     ("water_behind", "after_hour"): (8, 21),
 }
 QUIET_START, QUIET_END = 22, 7  # sem voz nesse intervalo (o aviso ainda aparece na tela)
-CPU_COOLDOWN_S = 30 * 60
 
 _lock = threading.Lock()
 _fired: dict[str, str] = {}      # chave -> marca do período em que já avisou
@@ -75,8 +73,6 @@ def _save_fired() -> None:
         _FIRED_PATH.write_text(json.dumps(_fired, ensure_ascii=False), encoding="utf-8")
     except OSError as exc:
         log.debug("Não consegui guardar os avisos já dados: %s", exc)
-_cpu_high_since: Optional[float] = None
-_cpu_last_alert: Optional[float] = None
 
 
 def merged_config(user: Optional[dict]) -> dict[str, dict[str, Any]]:
@@ -139,27 +135,6 @@ def rule_match_soon(cfg: dict, match: Optional[dict], team_name: str) -> Optiona
             f"O jogo do {team_name} contra {opponent} começa em {minutes} minutos.")
 
 
-def rule_cpu_high(cfg: dict, cpu: Optional[float], now_mono: float) -> Optional[tuple[str, str]]:
-    """Processador acima do limite por `minutes` seguidos; no máximo um aviso a cada 30 min."""
-    global _cpu_high_since, _cpu_last_alert
-    if not cfg["enabled"] or cpu is None:
-        _cpu_high_since = None
-        return None
-    if cpu < cfg["threshold"]:
-        _cpu_high_since = None
-        return None
-    if _cpu_high_since is None:
-        _cpu_high_since = now_mono
-    if now_mono - _cpu_high_since < cfg["minutes"] * 60 or (
-        _cpu_last_alert is not None and now_mono - _cpu_last_alert < CPU_COOLDOWN_S
-    ):
-        return None
-    _cpu_last_alert = now_mono
-    return (f"cpu:{int(now_mono)}",
-            f"Processador acima de {cfg['threshold']}% há {cfg['minutes']} minutos (agora em {round(cpu)}%). "
-            "Pode haver algum programa travado, senhor.")
-
-
 def rule_water_behind(cfg: dict, now: datetime, water: Optional[dict]) -> Optional[tuple[str, str]]:
     if not cfg["enabled"] or not water or water.get("goal_reached") or now.hour < cfg["after_hour"]:
         return None
@@ -192,7 +167,7 @@ def _new(key_and_text: Optional[tuple[str, str]], kind: str) -> Optional[dict]:
 def check_all(user_cfg: Optional[dict], fan_enabled: bool, team_id: str,
               now: Optional[datetime] = None) -> list[dict]:
     """Busca os dados necessários (rede só quando a regra está ligada) e devolve os avisos novos."""
-    from modules import fan_mode, sports_provider, system_monitor, tools, water
+    from modules import fan_mode, sports_provider, tools, water
 
     cfg = merged_config(user_cfg)
     now = now or datetime.now(SP_TZ)
@@ -218,10 +193,6 @@ def check_all(user_cfg: Optional[dict], fan_enabled: bool, team_id: str,
         except Exception as exc:  # noqa: BLE001
             log.debug("Gatilho de jogo sem dados: %s", exc)
 
-    if cfg["cpu_high"]["enabled"]:
-        cpu = system_monitor.snapshot().get("cpu_percent")
-        alerts.append(_new(rule_cpu_high(cfg["cpu_high"], cpu, time.monotonic()), "cpu_high"))
-
     if cfg["water_behind"]["enabled"]:
         alerts.append(_new(rule_water_behind(cfg["water_behind"], now, water.get_status()), "water_behind"))
 
@@ -229,12 +200,10 @@ def check_all(user_cfg: Optional[dict], fan_enabled: bool, team_id: str,
 
 
 def reset_for_tests() -> None:
-    global _cpu_high_since, _cpu_last_alert, _fired_loaded
+    global _fired_loaded
     with _lock:
         _fired.clear()
         _fired_loaded = True
-    _cpu_high_since = None
-    _cpu_last_alert = None
 
 
 def demo_now(hour: int, minute: int = 0) -> datetime:

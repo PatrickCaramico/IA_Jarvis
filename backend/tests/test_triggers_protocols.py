@@ -44,15 +44,6 @@ def test_match_soon_window():
     assert triggers.rule_match_soon(cfg, {**match, "status": "live"}, "Palmeiras") is None
 
 
-def test_cpu_needs_sustained_load_and_cooldown():
-    cfg = _cfg(cpu_high={"threshold": 90, "minutes": 3})["cpu_high"]
-    assert triggers.rule_cpu_high(cfg, 95, 1000.0) is None          # começou agora
-    assert triggers.rule_cpu_high(cfg, 96, 1000.0 + 120) is None    # 2 min
-    assert triggers.rule_cpu_high(cfg, 97, 1000.0 + 181) is not None  # 3 min seguidos
-    assert triggers.rule_cpu_high(cfg, 97, 1000.0 + 400) is None    # dentro dos 30 min de intervalo
-    assert triggers.rule_cpu_high(cfg, 50, 1000.0 + 500) is None    # baixou: zera a contagem
-
-
 def test_water_behind_pace():
     cfg = _cfg(water_behind={"enabled": True, "deficit_ml": 500, "after_hour": 14})["water_behind"]
     status = {"goal_ml": 2000, "total_ml": 300, "goal_reached": False, "start_hour": 8, "end_hour": 22}

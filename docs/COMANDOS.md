@@ -1082,7 +1082,9 @@ Habilidades plug-and-play (pasta `backend/skills/`). Funcionam pela frase exata 
 | "O que está pesando no PC?" / "quais programas estão usando mais memória?" | Os programas que mais gastam memória e processador agora, com um cartão. |
 | "Como está o uso do processador?" / "quanto de memória está usando?" | Processador, memória, disco e bateria. Vale com a central bloqueada. |
 | ⚠️ "Fecha o Discord" / "encerra o Spotify" | Pergunta antes e fecha todas as janelas do programa. Programas do Windows, antivírus e o próprio JARVIS nunca são fechados. |
-| Sozinho (vigia) | Processador acima de 90% por 2 minutos ou memória acima de 92% por 1 minuto: avisa uma vez (no máximo a cada 30 min), diz o programa que mais gasta e oferece fechar ("sim"). "Desliga o vigia do sistema" / "liga o vigia do sistema". |
+| "Quanto você está pesando?" / "o que está pesando no Jarvis?" | V9.6.3: mede agora quanto o próprio JARVIS usa do processador, parte por parte (ilha e janelas, voz, câmera, tarefas de fundo, sincronizações, IA), separado dos outros programas. |
+| "Quais foram os picos do processador?" / "por que o processador subiu?" | V9.6.3: os picos dos últimos 7 dias, com horário, duração, quem pesou e o que o senhor fazia (jogo, gravação, chamada, bateria). Fica só neste PC. |
+| Sozinho (vigia) | V9.6.3: pico curto não avisa, só entra no histórico. Processador acima do limite pelo tempo escolhido em Configurações › Automação (90% por 5 minutos, por padrão) gera um aviso só, com a causa medida, e oferece fechar quando é um programa que pode ser fechado ("sim"). O mesmo culpado não volta a avisar por 6 horas; três picos dele em 24 horas viram um aviso de padrão, só na tela. Memória acima de 92% por 1 minuto avisa uma vez, e de novo só depois de baixar. No jogo e na gravação, silêncio: vai para o resumo; só a memória a partir de 95%, que pode travar o PC, avisa na hora. Reiniciar o JARVIS não repete aviso. "Desliga o vigia do sistema" / "liga o vigia do sistema". |
 
 **Segurança e otimização (V9.3)** — tudo local: nenhuma foto sai do PC
 

@@ -138,6 +138,9 @@ async def handle_restricted_turn(message: str) -> dict:
 
 
 async def handle_turn(message: str, routine: bool, force_deep: bool = False) -> dict:
+    from modules import consumo
+
+    consumo.marcar("ia")  # V9.6.3: o que este pedido gastar entra em "pedidos e IA"
     parada = session.current_stop
     timing = turn_timing.start(session.turn_id)  # V9.6.1: latência por etapa, uma linha por turno no log
     try:

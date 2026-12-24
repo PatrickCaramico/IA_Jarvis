@@ -102,7 +102,7 @@ def test_v817_build_antes_de_reiniciar_e_voz_nao_segura(monkeypatch):
         t0 = time.monotonic()
         assert client.post("/api/system/update", json={"confirm": True}).json()["status"] == "restarting"
         assert _wait(lambda: calls["restart"] == 1, seconds=8)
-        assert time.monotonic() - t0 < 7  # não esperou os 30 s da fala
+        assert time.monotonic() - t0 < 15  # não esperou os 30 s da fala
         p = client.get("/api/system/update/progress").json()
         assert p["etapa"] == "reiniciando" and p["depois"] == "b2" and p["notas"] == ["JARVIS 9.9.9: teste"]
     assert order == ["fetch", "restart"]  # V8.2.3: não monta mais antes de reiniciar

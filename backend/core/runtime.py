@@ -2,6 +2,7 @@
 
 import logging
 import asyncio
+import contextvars
 import secrets
 from fastapi import WebSocket
 from config import settings
@@ -272,7 +273,11 @@ def track(coro) -> asyncio.Task:
 
 
 def track_service(coro) -> asyncio.Task:
-    task = asyncio.create_task(coro)
+    from modules import consumo
+
+    ctx = contextvars.copy_context()  # V9.6.3: o medidor sabe de quem é o trabalho
+    ctx.run(consumo.marcar, consumo.parte_do_servico(getattr(coro, "__name__", "")))
+    task = asyncio.create_task(coro, context=ctx)
     service_tasks.add(task)
     task.add_done_callback(service_tasks.discard)
     return task

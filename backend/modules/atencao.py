@@ -81,7 +81,7 @@ CATEGORIAS: dict[str, Categoria] = {
     "sugestao": Categoria("sugestões", "normal", 1, False, r"sugestao|sugestoes"),
     "notificacao": Categoria("notificações do Windows", "normal", 12, False, r"notificacao|notificacoes"),
     "retrospectiva": Categoria("retrospectiva da semana", "normal", 48, False, r"retrospectiva"),
-    "pc": Categoria("memória do PC", "baixa", 6, False, r"memoria\s+do\s+pc"),
+    "pc": Categoria("peso do PC", "baixa", 12, False, r"(?:memoria|peso)\s+do\s+pc"),
     "saude": Categoria("saúde do JARVIS", "baixa", 72, False, r"saude\s+do\s+jarvis"),
     "email": Categoria("e-mails importantes", "alta", 24, False, r"e\s?mails?\s+importantes?"),  # V9.6.3
     "email_resumo": Categoria("resumo do e-mail", "normal", 12, False, r"resumo\s+do\s+e\s?mail"),

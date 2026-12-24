@@ -24,6 +24,7 @@ np = LazyModule("numpy")
 
 from config import settings
 from core.safe_io import replace_file
+from modules import consumo
 from modules.vision import open_camera, release_later
 
 log = logging.getLogger("jarvis.face")
@@ -646,6 +647,7 @@ def _reference_embeddings(refs: Optional[list[tuple[str, Path]]] = None) -> list
 DOUBT_MIN = 0.28
 
 
+@consumo.conta("camera")  # V9.6.3: o OpenCV abre threads próprias
 def look_once(refs: Optional[list[tuple[str, Path]]] = None, warmup: int = 4) -> dict:
     """V9.3: uma olhada pela webcam (local, sem salvar nada): quantos rostos, se algum é de quem está cadastrado e
     quantos são desconhecidos. Devolve {"faces", "known", "unknown", "doubtful", "best", "jpeg"} — o jpeg (miniatura) só vem
