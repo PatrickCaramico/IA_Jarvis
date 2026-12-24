@@ -4,6 +4,7 @@ import DataSourcesScreen from "./DataSourcesScreen.jsx";
 import MemoryScreen from "./MemoryScreen.jsx";
 import FinanceScreen from "./FinanceScreen.jsx";
 import { startPolling } from "../hooks/usePolling.js";
+import ScreenHead from "./ui/ScreenHead.jsx";
 
 /**
  * ScreensOverlay — "Telas" do HUD (somente leitura).
@@ -452,8 +453,7 @@ export default function ScreensOverlay({ api, services, connected, onClose, onOp
 
   return (
     <div className="hs-overlay" role="dialog" aria-modal="true" aria-label="Telas do JARVIS">
-      <header className="hs-head">
-        <strong>TELAS</strong>
+      <ScreenHead icon="▤" title="Telas" onClose={onClose} closeLabel="Fechar telas">
         <nav className="hs-tabs" role="tablist">
           {TABS.map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
@@ -461,11 +461,8 @@ export default function ScreensOverlay({ api, services, connected, onClose, onOp
             </button>
           ))}
         </nav>
-        <div className="hs-head-actions">
-          <button type="button" className="hl-btn" onClick={onOpenMonitors} title="Mover janelas para outro monitor">MONITORES</button>
-          <button type="button" className="hl-btn hl-btn-danger" onClick={onClose} aria-label="Fechar telas">✕ FECHAR</button>
-        </div>
-      </header>
+        <button type="button" className="hl-btn" onClick={onOpenMonitors} title="Mover janelas para outro monitor">MONITORES</button>
+      </ScreenHead>
 
       <main className="hs-body" key={tab}>
         {tab === "command" && <CommandScreen api={api} />}

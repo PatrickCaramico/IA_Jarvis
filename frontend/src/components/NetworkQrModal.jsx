@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { QRCodeCanvas } from "qrcode.react";
+import ScreenHead from "./ui/ScreenHead.jsx";
+import useEscape from "../hooks/useEscape.js";
 
 // JARVIS no celular. V4.5: duas abas — "App" (pareamento do app Android, recomendado) e
 // "Navegador" (abre a central no navegador do celular, como antes).
 export default function NetworkQrModal({ api, initialUrl = "", onClose }) {
   const [data, setData] = useState(initialUrl ? { url: initialUrl } : null);
+  useEscape(onClose);
   const [tab, setTab] = useState("app");
   const [status, setStatus] = useState("Descobrindo o endereço da rede…");
 
@@ -26,15 +29,9 @@ export default function NetworkQrModal({ api, initialUrl = "", onClose }) {
   const offline = data && data.network_mode === false;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-void/85 p-4 backdrop-blur-sm">
-      <section className="hud-panel w-full max-w-sm p-6 text-center shadow-arc" role="dialog" aria-modal="true" aria-label="Abrir JARVIS no celular">
-        <div className="mb-4 flex items-start justify-between text-left">
-          <div>
-            <h2 className="font-display text-sm tracking-widest text-arc-100">JARVIS NO CELULAR</h2>
-            <p className="mt-1 text-xs text-arc-300/70">Somente dispositivos na mesma rede Wi-Fi.</p>
-          </div>
-          <button type="button" onClick={onClose} className="text-arc-300/70 hover:text-arc-100" aria-label="Fechar">✕</button>
-        </div>
+    <div className="jm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="jm text-center" role="dialog" aria-modal="true" aria-label="Abrir JARVIS no celular">
+        <ScreenHead icon="📱" title="Parear celular" sub="Só aparelhos na mesma rede Wi-Fi" onClose={onClose} />
 
         <div className="mb-4 grid grid-cols-2 gap-1.5 rounded border border-cyan-500/20 bg-black/40 p-1" role="tablist">
           {[["app", "App Android"], ["browser", "Navegador"]].map(([key, label]) => (

@@ -13,6 +13,8 @@ import SpotifyWidget from "./SpotifyWidget.jsx";
 import FanNewsWidget from "./FanNewsWidget.jsx";
 import FanScoreWidget from "./FanScoreWidget.jsx";
 import WaterWidget from "./WaterWidget.jsx";
+import ScreenHead from "./ui/ScreenHead.jsx";
+import useEscape from "../hooks/useEscape.js";
 
 const WIDGET_CATALOG = [
   { key: "status", title: "Painel de Status", category: "Sistema", icon: "⬡", desc: "Diagnóstico dos motores de IA, visão e áudio" },
@@ -43,6 +45,7 @@ export default function WidgetWorkspace({
   connected,
   services,
 }) {
+  useEscape(onClose);
   const [selectedCategory, setSelectedCategory] = useState("TODOS");
   const [activeWidgetKey, setActiveWidgetKey] = useState(() => activeWidgets[0] || "status");
 
@@ -102,51 +105,17 @@ export default function WidgetWorkspace({
   return (
     <div className="ww-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-6 select-none">
       <div className="ww-glass relative w-full max-w-6xl h-[88vh] rounded-xl border border-cyan-500/40 bg-gradient-to-b from-[#082037]/95 via-[#041224]/95 to-[#020813]/98 flex flex-col overflow-hidden shadow-[0_0_50px_rgba(31,194,245,0.25)]">
-        {/* Cantos Táticos */}
-        <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-cyan-400 pointer-events-none ww-corner" />
-        <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-cyan-400 pointer-events-none ww-corner" />
-        <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-cyan-400 pointer-events-none ww-corner" />
-        <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-cyan-400 pointer-events-none ww-corner" />
-
-        {/* Topo do Painel */}
-        <header className="flex items-center justify-between px-6 py-4 border-b border-cyan-500/20 bg-black/40">
-          <div className="flex items-center gap-3">
-            <span className="h-3 w-3 rounded-full bg-[#5eead4] shadow-[0_0_10px_#5eead4] animate-pulse" />
-            <div>
-              <h2 className="font-['Orbitron'] text-xl font-bold tracking-widest text-white leading-none">
-                CENTRAL DE WIDGETS
-              </h2>
-              <span className="text-[10px] text-cyan-400 tracking-[0.25em] font-['Orbitron']">
-                JARVIS · WORKSPACE GERENCIADOR
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => {
-                  setSelectedCategory(cat);
-                  speak(`Filtrando categoria ${cat}.`);
-                }}
-                className={`px-3 py-1 text-xs font-['Orbitron'] tracking-wider rounded border transition ${
-                  selectedCategory === cat
-                    ? "bg-cyan-500/30 border-cyan-400 text-white shadow-[0_0_10px_rgba(31,194,245,0.3)]"
-                    : "border-cyan-500/20 text-cyan-300/60 hover:text-cyan-100 hover:border-cyan-400/50"
-                }`}
-              >
-                {cat.toUpperCase()}
-              </button>
-            ))}
-            <button
-              onClick={onClose}
-              className="ml-4 px-3 py-1 rounded border border-rose-500/40 text-rose-300 font-['Orbitron'] text-xs hover:bg-rose-500/20"
-            >
-              ✕ FECHAR
+        <ScreenHead icon="⬡" title="Widgets" sub="Organizar painéis" onClose={onClose}>
+          {categories.map((cat) => (
+            <button key={cat} type="button" className={`hl-btn${selectedCategory === cat ? " is-on" : ""}`} aria-pressed={selectedCategory === cat}
+              onClick={() => {
+                setSelectedCategory(cat);
+                speak(`Filtrando categoria ${cat}.`);
+              }}>
+              {cat.toUpperCase()}
             </button>
-          </div>
-        </header>
+          ))}
+        </ScreenHead>
 
         {/* Corpo: Duas Colunas Organizadas */}
         <div className="flex-1 flex overflow-hidden p-6 gap-6">

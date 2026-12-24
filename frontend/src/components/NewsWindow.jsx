@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { timeAgo } from "../utils/timeAgo.js";
+import ScreenHead from "./ui/ScreenHead.jsx";
 
 // V6.5: janela de notícias. Abas com os temas do briefing (Configurações › Geral › NOTÍCIAS DO
 // BRIEFING), busca livre e o liga/desliga dos avisos de notícias no celular. Tocar numa manchete
@@ -69,10 +70,7 @@ export default function NewsWindow({ api, onClose }) {
       onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") onClose(); }}
     >
       <section className="ld-card nw-card">
-        <header className="ld-head">
-          <span className="lc-label">📰 NOTÍCIAS</span>
-          <button type="button" className="ld-x" onClick={onClose} aria-label="Fechar" autoFocus>✕</button>
-        </header>
+        <ScreenHead icon="📰" title="Notícias" sub={active?.title || ""} onClose={onClose} autoFocus />
 
         <div className="nw-chips" role="tablist" aria-label="Temas">
           {themes.map((t) => (

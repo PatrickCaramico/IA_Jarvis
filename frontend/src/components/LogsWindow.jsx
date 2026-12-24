@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import useEscape from "../hooks/useEscape.js";
+import ScreenHead from "./ui/ScreenHead.jsx";
 
 // V9.4.2: janela 📜 LOGS (faixa DIGA e CONTROLES). Antes, para ver um erro era preciso abrir logs/jarvis.log no PC.
 // Abas: ERROS E AVISOS (do arquivo de log, cada erro com o rastro completo), EVENTOS (o que o JARVIS registrou para
@@ -75,13 +76,8 @@ export default function LogsWindow({ api, onClose }) {
   return createPortal(
     <div className="lgw-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="lgw" role="dialog" aria-modal="true" aria-label="Logs do JARVIS">
-        <header className="lgw-head">
-          <div>
-            <h2>📜 LOGS</h2>
-            <span>{data ? `${items.length} registro${items.length === 1 ? "" : "s"}${data.errors ? ` · ${data.errors} erro${data.errors === 1 ? "" : "s"}` : ""}` : "Carregando…"}</span>
-          </div>
-          <button type="button" className="sp-close" onClick={onClose} aria-label="Fechar">✕</button>
-        </header>
+        <ScreenHead icon="📜" title="Logs" onClose={onClose}
+          sub={data ? `${items.length} registro${items.length === 1 ? "" : "s"}${data.errors ? ` · ${data.errors} erro${data.errors === 1 ? "" : "s"}` : ""}` : "Carregando…"} />
         <div className="lgw-tools">
           <div className="lgw-tabs" role="tablist">
             {TABS.map((t) => (

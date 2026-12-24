@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import ScreenHead from "./ui/ScreenHead.jsx";
+import useEscape from "../hooks/useEscape.js";
 
 export default function MonitorPanel({ onClose, onOpenWindow, onOpenSpotifyWindow }) {
   const [screens, setScreens] = useState([]);
@@ -44,17 +46,12 @@ export default function MonitorPanel({ onClose, onOpenWindow, onOpenSpotifyWindo
   }, []);
 
   useEffect(() => { detect(); }, [detect]);
+  useEscape(onClose);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-void/75 p-5 backdrop-blur-sm">
-      <section className="hud-panel w-full max-w-xl p-5">
-        <header className="mb-4 flex items-center justify-between">
-          <div>
-            <p className="font-display text-xs tracking-[0.25em] text-arc-400">J.A.R.V.I.S. · MONITORES</p>
-            <h2 className="font-display text-xl tracking-widest text-arc-100">Central de telas</h2>
-          </div>
-          <button type="button" onClick={onClose} className="text-sm text-arc-300 hover:text-white">Fechar</button>
-        </header>
+    <div className="jm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="jm is-wide" role="dialog" aria-modal="true" aria-label="Monitores">
+        <ScreenHead icon="▥" title="Monitores" sub="Mandar telas do JARVIS para outro monitor" onClose={onClose} />
         <p className="mb-3 text-sm text-arc-300/80">
           {extended ? "Modo multi-monitor detectado." : "A janela atual está em uma única área de trabalho."}
         </p>

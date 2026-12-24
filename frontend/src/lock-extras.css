@@ -824,15 +824,10 @@
 /* V7.2: 📘 Branding Book e ⚡ Otimizar */
 .bb-overlay, .opt-overlay { position: fixed; inset: 0; z-index: 97; display: grid; place-items: center; padding: 12px; background: rgba(2, 6, 14, 0.78); backdrop-filter: blur(4px); }
 .bb { width: min(1200px, 100%); height: calc(100dvh - 24px); display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; border: 1px solid rgba(34, 211, 238, 0.45); background: #050e20; box-shadow: 0 0 40px rgba(34, 211, 238, 0.22); }
-.bb-head, .opt-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font: 600 0.85rem "Orbitron", sans-serif; letter-spacing: 0.12em; color: #67e8f9; border-bottom: 1px solid rgba(34, 211, 238, 0.2); }
-.bb-head small { flex: 1; min-width: 0; font: 0.72rem system-ui, sans-serif; letter-spacing: 0; color: rgba(224, 251, 255, 0.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bb-link { color: #cffafe; font: 600 0.68rem "Orbitron", sans-serif; text-decoration: none; border: 1px solid rgba(103, 232, 249, 0.4); border-radius: 8px; padding: 5px 9px; white-space: nowrap; }
-.bb-x, .opt-x { margin-left: auto; border: 1px solid rgba(201, 246, 255, 0.3); background: transparent; color: #e0fbff; border-radius: 8px; width: 32px; height: 32px; cursor: pointer; flex: none; }
-.bb-head .bb-x { margin-left: 0; }
 .bb-frame { position: relative; flex: 1; background: #050e20; }
 .bb-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
 .bb-loading { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(224, 251, 255, 0.7); }
-@media (max-width: 640px) { .bb-head small { display: none; } }
 .opt { width: min(460px, 100%); max-height: calc(100dvh - 24px); overflow-y: auto; border-radius: 16px; border: 1px solid rgba(34, 211, 238, 0.45); background: rgba(5, 14, 32, 0.97); color: #e0fbff; box-shadow: 0 0 40px rgba(34, 211, 238, 0.22); padding-bottom: 14px; }
 .opt-gauge { --pct: 0; width: 150px; height: 150px; margin: 18px auto 8px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#67e8f9 calc(var(--pct) * 1%), rgba(103, 232, 249, 0.12) 0); transition: --pct 800ms; animation: opt-spin 1.6s linear infinite; }
 .opt-gauge.is-done { animation: none; }
@@ -864,9 +859,6 @@
 /* V7.3: 📝 NOTAS DA VERSÃO */
 .rn-overlay { position: fixed; inset: 0; z-index: 97; display: grid; place-items: center; padding: 12px; background: rgba(2, 6, 14, 0.78); backdrop-filter: blur(4px); }
 .rn { width: min(1100px, 100%); height: min(780px, calc(100dvh - 24px)); display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; border: 1px solid rgba(34, 211, 238, 0.45); background: rgba(5, 14, 32, 0.97); color: #e0fbff; box-shadow: 0 0 40px rgba(34, 211, 238, 0.22); }
-.rn-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; font: 600 0.85rem "Orbitron", sans-serif; letter-spacing: 0.12em; color: #67e8f9; border-bottom: 1px solid rgba(34, 211, 238, 0.2); }
-.rn-head small { flex: 1; font: 0.75rem system-ui, sans-serif; letter-spacing: 0; color: rgba(224, 251, 255, 0.6); }
-.rn-x { border: 1px solid rgba(201, 246, 255, 0.3); background: transparent; color: #e0fbff; border-radius: 8px; width: 32px; height: 32px; cursor: pointer; }
 .rn-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
 .rn-list { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid rgba(34, 211, 238, 0.15); }
 .rn-list input { margin: 10px; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(201, 246, 255, 0.25); background: rgba(2, 8, 19, 0.7); color: #fff; font: inherit; font-size: 0.88rem; }
@@ -894,7 +886,6 @@
 .rn-empty { color: rgba(224, 251, 255, 0.55); padding: 10px; }
 .rn-back { display: none; margin-bottom: 10px; border: 1px solid rgba(103, 232, 249, 0.4); background: transparent; color: #cffafe; border-radius: 8px; padding: 6px 10px; font: 600 0.68rem "Orbitron", sans-serif; cursor: pointer; }
 @media (max-width: 760px) {
-  .rn-head small { display: none; }
   .rn-body { grid-template-columns: 1fr; }
   .rn-list { border-right: 0; }
   .rn:not(.show-list) .rn-list { display: none; }
@@ -905,9 +896,6 @@
 /* V7.4: 🩺 DIAGNÓSTICO */
 .dg-overlay { position: fixed; inset: 0; z-index: 97; display: grid; place-items: center; padding: 12px; background: rgba(2, 6, 14, 0.78); backdrop-filter: blur(4px); }
 .dg { width: min(560px, 100%); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; border-radius: 16px; border: 1px solid rgba(34, 211, 238, 0.45); background: rgba(5, 14, 32, 0.97); color: #e0fbff; box-shadow: 0 0 40px rgba(34, 211, 238, 0.22); overflow: hidden; }
-.dg-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; font: 600 0.85rem "Orbitron", sans-serif; letter-spacing: 0.12em; color: #67e8f9; border-bottom: 1px solid rgba(34, 211, 238, 0.2); }
-.dg-head small { flex: 1; font: 0.72rem system-ui, sans-serif; letter-spacing: 0; color: rgba(224, 251, 255, 0.55); text-align: right; }
-.dg-x { border: 1px solid rgba(201, 246, 255, 0.3); background: transparent; color: #e0fbff; border-radius: 8px; width: 32px; height: 32px; cursor: pointer; }
 .dg-verdict { display: flex; gap: 12px; align-items: center; margin: 12px 14px 4px; padding: 12px; border-radius: 12px; border: 1px solid; }
 .dg-verdict i { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 1.2rem; }
 .dg-verdict strong { display: block; font: 700 0.95rem "Orbitron", sans-serif; letter-spacing: 0.06em; }

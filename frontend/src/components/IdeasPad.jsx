@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import useEscape from "../hooks/useEscape.js";
+import ScreenHead from "./ui/ScreenHead.jsx";
 
 // V9.5.6: 💡 BLOCO DE IDEIAS (CONTROLES). Rascunhos de ideias e projetos que ficam salvos no PC (data/ideias.json).
 // 📌 = projeto em andamento: os projetos entram no briefing do dia. Também por voz: "anota uma ideia: ...",
@@ -62,13 +63,8 @@ export default function IdeasPad({ api, onClose }) {
   return createPortal(
     <div className="lgw-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="lgw idp" role="dialog" aria-modal="true" aria-label="Bloco de ideias">
-        <header className="lgw-head">
-          <div>
-            <h2>💡 BLOCO DE IDEIAS</h2>
-            <span>{items ? `${items.length} ${items.length === 1 ? "ideia" : "ideias"} · ${projects} ${projects === 1 ? "projeto" : "projetos"} no briefing do dia` : "Carregando…"}</span>
-          </div>
-          <button type="button" className="lgw-btn" onClick={onClose} aria-label="Fechar">✕</button>
-        </header>
+        <ScreenHead icon="💡" title="Bloco de ideias" onClose={onClose}
+          sub={items ? `${items.length} ${items.length === 1 ? "ideia" : "ideias"} · ${projects} ${projects === 1 ? "projeto" : "projetos"} no briefing do dia` : "Carregando…"} />
 
         {google && (
           <div className={`idp-sync${google.tasks ? " is-on" : ""}`} role="status">
