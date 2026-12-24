@@ -1724,6 +1724,11 @@ async def _h_bluetooth_health(message: str, norm: str, words: int, name: str) ->
             return "Varredura Bluetooth realizada, senhor. Nenhum smartwatch ou dispositivo BLE aberto foi detectado próximo ao computador neste momento. Certifique-se de que o Bluetooth do relógio está visível."
 
     if any(act in norm for act in ("sincronizar", "sincronize", "conectar", "conecte", "parear", "pareie")):
+        from core import voice_route
+        from modules import so_no_pc
+
+        if voice_route.is_remote():  # V9.6.3 (mobile): os números do relógio ficam no PC
+            return so_no_pc.FALA
         telemetry = health.load_telemetry()
         return f"Sinais vitais do {telemetry.get('device_name', 'smartwatch')} sincronizados. Batimentos em {telemetry.get('bpm', 76)} bpm e saturação em {telemetry.get('spo2', 98)} porcento, senhor."
 

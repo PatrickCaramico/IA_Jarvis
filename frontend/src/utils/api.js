@@ -1,3 +1,5 @@
+import { IS_JARVIS_APP } from "./device.js";
+
 // Cliente do backend (refatoração 4.2): endereço, token de acesso e chamadas JSON em um só lugar.
 
 // V6.3: acesso de longe por um túnel temporário (Cloudflare). O link traz ?api=https://….trycloudflare.com;
@@ -33,6 +35,8 @@ export const WS_URL = API_URL.replace(/^http/, "ws") + "/ws";
 // O backend roda nesta mesma máquina? (central aberta em localhost ou pelo site, falando com 127.0.0.1)
 export const BACKEND_ON_THIS_PC = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(new URL(API_URL).hostname)
   && !(typeof window !== "undefined" && window.__JARVIS_DEMO_PHONE__); // só a demo (hud-demo.html?phone=1) finge ser celular
+// V9.6.3 (mobile): esta tela não é a do PC. Saúde, memória, fontes, câmera e microfone da casa não aparecem nela (e o servidor recusa)
+export const TELA_REMOTA = IS_JARVIS_APP || !BACKEND_ON_THIS_PC;
 
 // Arquivos de public/ (escudos, sons): respeitam a pasta onde a central foi publicada (/ no PC, /app/ no site).
 export const publicUrl = (path) =>

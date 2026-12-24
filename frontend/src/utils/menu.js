@@ -70,9 +70,13 @@ const NOMES = Object.fromEntries(["JARVIS", "HUD", "PC", "IA", "TV", "PDF", "QR"
   .map((n) => [n.toLowerCase(), n]));
 export const title = (s) => (s !== s.toUpperCase() ? s : s.toLowerCase().split(" ").map((w, i) => NOMES[w] || (i ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" "));
 
-/** Todos os itens do menu: { key, group, icon, label, sub, keywords, run }. */
-export function menuItems({ hide = [] } = {}) {
-  const own = OWN.map((i) => ({ ...i, key: `${i.run.type}:${i.run.id || i.run.text}` }));
+// V9.6.3 (mobile): o servidor recusa isto fora do PC (modules/so_no_pc.py); no celular o menu nem mostra
+export const SO_NO_PC = new Set(["nav:memoria", "nav:fontes", "nav:logs", "send:abre o check-in", "send:relatar uma dor",
+  "send:abre meu diário de saúde"]);
+
+/** Todos os itens do menu: { key, group, icon, label, sub, keywords, run }. remoto = tela que não é a deste PC. */
+export function menuItems({ hide = [], remoto = false } = {}) {
+  const own = OWN.filter((i) => !remoto || !SO_NO_PC.has(`${i.run.type}:${i.run.id || i.run.text}`)).map((i) => ({ ...i, key: `${i.run.type}:${i.run.id || i.run.text}` }));
   const controls = CONTROL_SECTIONS.flatMap((s) => s.items.map((i) => ({ i, k: controlKey(i), s: s.title })))
     .filter(({ k }) => !MESMO[k] && !hide.includes(k))
     .map(({ i, k, s }) => ({ key: `control:${k}`, group: GRUPO[k] || "config", icon: i.icon, label: title(i.label), sub: i.sub || "", keywords: s, run: { type: "control", id: k } }));
@@ -100,7 +104,7 @@ export const PERFIL = [
   { title: "SAIR", keys: ["control:lock", "control:power"] },
 ];
 
-export function profileMenu({ hide = [] } = {}) {
-  const porChave = Object.fromEntries(menuItems({ hide }).map((i) => [i.key, i]));
+export function profileMenu({ hide = [], remoto = false } = {}) {
+  const porChave = Object.fromEntries(menuItems({ hide, remoto }).map((i) => [i.key, i]));
   return PERFIL.map((s) => ({ ...s, items: s.keys.map((k) => porChave[k]).filter(Boolean) })).filter((s) => s.items.length);
 }

@@ -15,6 +15,10 @@ import FanScoreWidget from "./FanScoreWidget.jsx";
 import WaterWidget from "./WaterWidget.jsx";
 import ScreenHead from "./ui/ScreenHead.jsx";
 import useEscape from "../hooks/useEscape.js";
+import { TELA_REMOTA } from "../utils/api.js";
+
+// V9.6.3 (mobile): o widget salvo no PC continua na lista do celular, mas o conteúdo não sai de lá
+const SoNoPc = () => <p className="text-xs text-slate-400 p-2">Isso fica só no seu PC.</p>;
 
 const WIDGET_CATALOG = [
   { key: "status", title: "Painel de Status", category: "Sistema", icon: "⬡", desc: "Diagnóstico dos motores de IA, visão e áudio" },
@@ -82,7 +86,7 @@ export default function WidgetWorkspace({
       case "monitor":
         return <SystemMonitorWidget {...props} />;
       case "memory":
-        return <MemoryWidget {...props} />;
+        return TELA_REMOTA ? <SoNoPc /> : <MemoryWidget {...props} />;
       case "weather":
         return <WeatherWidget api={api} />;
       case "water":
@@ -94,7 +98,7 @@ export default function WidgetWorkspace({
       case "fan_score":
         return <FanScoreWidget api={api} onSend={onSend} />;
       case "about":
-        return <AboutWidget {...props} />;
+        return TELA_REMOTA ? <SoNoPc /> : <AboutWidget {...props} />;
       case "calendar":
         return <CalendarWidget api={apiWithBase} />;
       default:

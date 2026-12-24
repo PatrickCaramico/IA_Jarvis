@@ -229,6 +229,14 @@ async def security_middleware(request: Request, call_next):
                                if kind == "revoked" else "Não autorizado. Token de acesso ausente ou inválido."),
                     "code": "device_revoked" if kind == "revoked" else "unauthorized"})
 
+        # V9.6.3 (mobile): saúde, memória, fontes, câmera e microfone da casa só abrem neste PC. O caminho vem do
+        # próprio pedido já decodificado, para "%70erfil" não passar por outro nome
+        from modules import so_no_pc
+
+        motivo = so_no_pc.recusa_rota(request.method, request.scope.get("path") or request.url.path)
+        if motivo:
+            return JSONResponse(status_code=403, content={"detail": motivo, "code": so_no_pc.CODIGO})
+
     # Bloqueio real (tela de bloqueio, Sentinela e modo visitante): rotas pessoais exigem acesso liberado.
     if not access.is_allowed(request.method, request.url.path):
         return JSONResponse(status_code=403, content=access.denial_detail())

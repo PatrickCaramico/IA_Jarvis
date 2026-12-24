@@ -26,7 +26,7 @@ import { subscribeNow } from "./hooks/useNow.js";
 import { soundManager } from "./utils/soundEffects.js";
 import { askWorld, worldIntent } from "./godseye/world.js";
 import { desempenhoDoPc, esquecerPc, useLiteMode } from "./utils/lite.js";
-import { API_URL, BACKEND_ON_THIS_PC, api, clientId, getJarvisToken, hasMemoryToken, publicUrl, setJarvisToken, voiceHere } from "./utils/api.js";
+import { API_URL, BACKEND_ON_THIS_PC, TELA_REMOTA, api, clientId, getJarvisToken, hasMemoryToken, publicUrl, setJarvisToken, voiceHere } from "./utils/api.js";
 import { REFAZER_EVENTO, shouldShowWelcome } from "./utils/primeiroUso.js";
 import { enqueueHere, stopSpeech } from "./utils/speakHere.js";
 import { applyAccessibility, applyBackground, applyFanMode, applyTheme } from "./utils/theme.js";
@@ -47,7 +47,7 @@ applyPerf(); // V7.2: modo leve escolhido neste aparelho
 
 // V6.3: tela longe do PC (app do celular, ou navegador por túnel/rede): a câmera do PC não vê quem está
 // usando, então a entrada é pelo PIN (e a digital, no app) em vez da verificação do rosto.
-const REMOTE_SCREEN = IS_JARVIS_APP || !BACKEND_ON_THIS_PC;
+const REMOTE_SCREEN = TELA_REMOTA;
 import useJarvisSocket from "./hooks/useJarvisSocket.js";
 import useSearchIndicator from "./hooks/useSearchIndicator.js";
 import WaterAutoClose from "./components/WaterAutoClose.jsx";
@@ -2718,7 +2718,8 @@ export default function App() {
     { id: "zen", icon: "🧘", label: "Modo zen", keywords: "foco limpar tela" },
     { id: "mic", icon: "🎙️", label: "Falar com o JARVIS", keywords: "microfone ouvir voz" },
     { id: "lock", icon: "🔒", label: "Bloquear a central", keywords: "trancar sentinela sair" },
-  ].map((a) => ({ ...a, kind: "acao", run: { type: "action", id: a.id } })), []);
+  ].filter((a) => !REMOTE_SCREEN || !["memory", "datasources", "logs"].includes(a.id)) // V9.6.3 (mobile): só no PC
+    .map((a) => ({ ...a, kind: "acao", run: { type: "action", id: a.id } })), []);
 
   const runPaletteAction = useCallback((id) => {
     const tabs = { briefing: "briefing", finance: "finance", system: "system", datasources: "datasources", memory: "memory" };

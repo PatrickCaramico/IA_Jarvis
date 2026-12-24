@@ -57,9 +57,10 @@ def test_mood_log_and_summary():
     assert not hasattr(wellbeing, "prompt_context")  # nenhuma IA recebe o humor
 
 
-def test_mood_from_cloud_reaches_pc():
-    assert cloud_sync.apply_op({"op": "mood_set", "score": 5, "date": datetime.now().strftime("%Y-%m-%d")})
-    assert diario_saude.ler()["days"][datetime.now().strftime("%Y-%m-%d")]["score"] == 5  # registro antigo ainda na fila da nuvem
+def test_mood_from_cloud_is_not_written():
+    # V9.6.3 (mobile): humor contado fora de casa não é mais anotado, nem que a nuvem mande
+    assert cloud_sync.apply_op({"op": "mood_set", "score": 5, "date": datetime.now().strftime("%Y-%m-%d")}) is False
+    assert not diario_saude.ler().get("days")
     assert cloud_sync.apply_op({"op": "mood_set", "score": "x"}) is False
 
 

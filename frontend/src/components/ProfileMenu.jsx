@@ -1,7 +1,7 @@
 // V9.6.3: menu do perfil. Antes o avatar abria uma janela grande com três abas que repetia o CONTROLES e falava a cada clique;
 // agora é uma lista curta, calada, com os mesmos itens do menu principal (utils/menu.js: PERFIL).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BACKEND_ON_THIS_PC } from "../utils/api.js";
+import { TELA_REMOTA } from "../utils/api.js";
 import { profileMenu } from "../utils/menu.js";
 import { APP_VERSION } from "../utils/version.js";
 import PowerOffButton from "./PowerOffButton.jsx";
@@ -22,7 +22,7 @@ function Foto({ photoUrl, name }) {
 export default function ProfileMenu({ photoUrl, name, onRun }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef(null);
-  const sections = useMemo(() => profileMenu({ hide: BACKEND_ON_THIS_PC ? [] : ["power"] }), []);
+  const sections = useMemo(() => profileMenu({ hide: TELA_REMOTA ? ["power"] : [], remoto: TELA_REMOTA }), []);
 
   useEffect(() => {
     if (!open) return undefined;
