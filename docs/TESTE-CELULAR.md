@@ -1,7 +1,7 @@
 # Teste do app no celular de verdade
 
 Os testes automáticos cobrem as regras (juntar agendas, não repetir, espera depois de falha, segurar para falar). Eles **não**
-provam o que depende do Android: bateria, reinício, permissões e microfone. Este roteiro cobre isso. Leva uns 40 minutos, mais as esperas.
+provam o que depende do Android: bateria, reinício, permissões e microfone. Este roteiro cobre isso. Leva uns 75 minutos, mais as esperas.
 
 Antes: instale o APK novo, abra o app em casa e digite o PIN. Anote o modelo do celular e a versão do Android.
 
@@ -25,6 +25,20 @@ Antes: instale o APK novo, abra o app em casa e digite o PIN. Anote o modelo do 
 | 16 | Celular deitado | Vire o celular e segure o microfone | A tela não rola nem seleciona texto |
 | 17 | Hoje no 4G | Fora do Wi-Fi, abra a tela Hoje | Mostra agenda, contas, lembretes e clima |
 | 18 | PC sem sinal | Desligue o PC, espere 10 min e abra pelo 4G | Diz desde quando o PC está sem sinal e de quando são os dados dele |
-| 19 | Desconectar | Saia da nuvem ou troque de PC | Os avisos dessa fonte somem da barra e não tocam mais |
+| 19 | Desconectar | Saia da nuvem ou troque de PC | Os avisos dessa fonte somem da barra e não tocam mais. Os da outra fonte continuam |
+| 20 | Legenda | Toque no microfone, com o celular em pé | OUVINDO aparece inteiro acima do botão, e o botão não sai do lugar |
+| 21 | Botões | Toque uma vez em cada botão do topo e do rodapé, com o polegar | Todos acertam de primeira (44 px no mínimo) |
+| 22 | Tela larga | Celular deitado, dobrável aberto ou tablet em pé (761 a 900 px de largura) | Mesmos botões grandes; segurar o microfone não rola a tela |
+| 23 | Permissão, desistindo | Tire a permissão do microfone no Android. Segure o botão, solte quando a pergunta aparecer e permita | Não abre sozinho nem vibra |
+| 24 | Permissão, de novo | Logo depois, segure o microfone outra vez e fale | Abre e envia ao soltar |
+| 25 | Permissão negada | Tire de novo, toque no microfone e negue | Uma frase só, dizendo para permitir |
+| 26 | Meio segundo | Toque curto (menos de 0,4 s) e, depois, segure por mais de 0,4 s | O curto deixa aberto e vibra; o longo envia ao soltar |
+| 27 | Mais detalhes | Peça "o que é um buraco negro?" e toque em Mais detalhes. Espere 10 min e veja o botão | Detalha a mesma resposta; depois de 10 min não puxa a antiga |
+| 28 | Clima ou contas fora do ar | No 4G, com a tela Hoje aberta, ligue o modo avião por 20 min e volte à tela | Cada cartão diz de quando é, com a data se for de outro dia |
+| 29 | Cartões | Toque em cada cartão da tela Hoje | Abre a lista; "Ver tudo" faz o pedido certo |
+| 30 | Remédio e senha | Lembretes "tomar remédio" e "senha do cofre" para daqui a 3 min, app fechado | Tocam sem mostrar o texto |
+| 31 | Aviso sem rede | Em modo avião, toque numa notificação na barra | Abre uma janela com o mesmo texto |
+| 32 | Vencido | PC desligado e celular sem rede na hora de um lembrete. Depois, abra pelo 4G | Aparece como vencido uma vez; aberto, não volta |
+| 33 | Foto de segurança | Com o Modo Família ligado no PC, toque num aviso antigo de segurança | Não mostra a foto |
 
 Falhou algum? Anote o número, a hora e o que apareceu.

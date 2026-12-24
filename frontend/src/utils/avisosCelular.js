@@ -20,6 +20,9 @@ export const naJanela = (j, quando) => j.split(";").filter(Boolean).some((x) => 
 /** Identidade de um aviso já lido: o número e a hora. Só o número colidia quando a fila do PC recomeçava do zero. */
 export const chaveLido = (a) => `${a.id}|${a.quando}`;
 
+/** O aviso `{ id, quando }` já foi lido, ou ficou para trás no ponto de leitura? Sem ponto (navegador), não dá para dizer que sim. */
+export const jaVisto = (a, ponto, lidos = []) => Boolean(a) && (lidos.includes(chaveLido(a)) || (ponto !== null && Number(a.id) <= Number(ponto)));
+
 /** O aviso tocado vem do app com a origem na frente ("pc-12", "nuvem-3") ou pelo lembrete ("lembrete-<ref>"). */
 export function mesmoAviso(tocado, a, origem) {
   const id = String(tocado?.id || "");

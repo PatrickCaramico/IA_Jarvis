@@ -128,7 +128,14 @@
 /* Celular: o rodapé é baixo; a legenda sairia cortada embaixo do botão */
 /* V9.6.3 (mobile): na tela pequena a legenda some parada, mas ouvindo ela tem de aparecer */
 @media (max-width: 640px) { .hc-mic-wrap:not(.is-listening) .hc-mic-cap { display: none; } }
-@media (max-width: 900px) { .hc-mic-wrap.is-listening .hc-mic-cap { font-size: 11px; letter-spacing: 0.08em; } }
+/* fora do fluxo, acima do botão: no rodapé ela alargava a fileira, e o microfone fugia de baixo do dedo */
+@media (max-width: 900px) {
+  .hc-mic-wrap.is-listening .hc-mic-cap {
+    position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); padding: 5px 10px;
+    border-radius: 999px; background: rgba(4, 16, 32, 0.92); border: 1px solid rgba(103, 232, 249, 0.45);
+    font-size: 11px; letter-spacing: 0.08em; pointer-events: none;
+  }
+}
 @keyframes hc-ripple { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {

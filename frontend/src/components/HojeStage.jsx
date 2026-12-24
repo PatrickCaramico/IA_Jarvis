@@ -2,6 +2,7 @@
 // importa agora. Quem escolhe e filtra é o PC (modules/hoje.py): em visita, nada pessoal chega aqui.
 import { useEffect, useRef, useState } from "react";
 import { startPolling } from "../hooks/usePolling.js";
+import { horaCurta } from "../utils/avisosCelular.js";
 import { stateView } from "../utils/hudCenter.js";
 import { umaPorVez } from "../utils/polling.js";
 import "../hoje.css";
@@ -20,13 +21,13 @@ export default function HojeStage({ api, onSay, onWrite, refresh, remoto = false
   const [dados, setDados] = useState(null);
   const [falhou, setFalhou] = useState(false);
   const [aberto, setAberto] = useState("");
-  const [lido, setLido] = useState("");
+  const [lido, setLido] = useState(0);
   const lerRef = useRef(() => {});
   useEffect(() => {
     let vivo = true;
     // V9.6.3: uma leitura por vez (cada resposta do JARVIS recomeçava tudo e lia duas ou três vezes seguidas)
     const ler = umaPorVez(() => api("/api/hoje", { timeout: 10000 })
-      .then((d) => { if (vivo) { setDados(d); setFalhou(false); setLido(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })); } })
+      .then((d) => { if (vivo) { setDados(d); setFalhou(false); setLido(Date.now()); } })
       .catch(() => { if (vivo) setFalhou(true); }));
     lerRef.current = ler;
     const logo = setTimeout(ler, 4000); // na primeira vez, a agenda e o clima ainda estão chegando
@@ -45,7 +46,7 @@ export default function HojeStage({ api, onSay, onWrite, refresh, remoto = false
     <section className="hj-root" aria-label="Hoje">
       {/* no Modo Gamer, o estado logo acima já diz */}
       {dados?.modo && dados.modo.id !== "gamer" && <p className="hj-modo">{dados.modo.rotulo}</p>}
-      {falhou && cartoes.length > 0 && <p className="hj-velho" role="status">Não consegui atualizar agora. Isto é das {lido}.</p>}
+      {falhou && cartoes.length > 0 && <p className="hj-velho" role="status">Não consegui atualizar agora. Isto é de {horaCurta(lido)}.</p>}
       <div className="hj-cartoes">
         {cartoes.map((c) => (
           <article key={c.id} className={`hj-cartao${c.urgente ? " is-urgente" : ""}${aberto === c.id ? " is-aberto" : ""}`}>
@@ -68,7 +69,7 @@ export default function HojeStage({ api, onSay, onWrite, refresh, remoto = false
       {/* V9.6.3 (mobile): de quando é o que está na tela. Sem resposta, diz desde quando, sem afirmar que o PC está desligado */}
       {remoto && (dados?.pc || falhou) && (
         <p className="hj-pc" role="status" data-estado={falhou ? "sem_sinal" : dados.pc.estado}>
-          {falhou ? `Sem resposta do PC${lido ? ` desde ${lido}` : ""}` : dados.pc.texto}
+          {falhou ? `Sem resposta do PC${lido ? ` desde ${horaCurta(lido)}` : ""}` : dados.pc.texto}
         </p>
       )}
       <div className="hj-atalhos" role="group" aria-label="Atalhos">

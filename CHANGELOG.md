@@ -15,6 +15,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O JARVIS abre sempre na central, não mais no Modo Desk.
 
 **📱 App do celular**
+- **Microfone que não se perde:** desistiu durante o pedido de permissão e apertou de novo, ele abre. O erro da tentativa que você cancelou não aparece mais, e permitir o microfone depois de desistir não o abre sozinho.
+- Todos os botões do topo e do rodapé têm 44 px no mínimo, também no tablet e no celular deitado.
+- A vibração do toque rápido só vem quando o microfone abriu de verdade.
+- A legenda OUVINDO aparece acima do botão. Antes ela empurrava o microfone para o lado, para fora do dedo, e escondia os CONTROLES.
+- Tela Hoje: dado atrasado diz a data, não só a hora. Clima e contas que vieram da memória do celular dizem de quando são, e uma fonte que não responde não segura mais a tela.
+- Lembrete vencido, fora de casa, é só o que tocou com o PC sem sinal e você ainda não viu.
+- Se o PC não conseguir ler os avisos guardados, a conta no celular continua a última que se sabia, com a hora dela.
 - **Nuvem sem listas trocadas:** lista, fila do PC e agenda são gravadas juntas. Dois pedidos ao mesmo tempo, ou o PC sincronizando no meio, não apagam mais um ao outro nem aplicam em dobro.
 - **Lembrete de saúde, senha ou documento não mostra o texto na notificação**, nem no lembrete que toca no próprio celular, nem pela nuvem. O lembrete comum continua por extenso. Aviso sem categoria e o de saúde do JARVIS também saem genéricos.
 - Desconectar do PC ou da nuvem tira da barra só o que era dali. Conectar de novo no mesmo PC continua de onde parou.

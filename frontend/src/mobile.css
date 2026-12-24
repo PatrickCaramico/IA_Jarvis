@@ -260,6 +260,8 @@
 }
 /* também de 761 a 900 px (celular deitado, tablet) e em qualquer tela de toque: ali segurar o botão rolava a página e abria o menu */
 @media (max-width: 900px), (pointer: coarse) {
+  /* todo botão do topo e do rodapé acerta com o polegar: de 761 a 900 px sobravam alguns com 26 a 40 px */
+  .hl-root .hl-top button, .hl-root .hl-bottom button { min-width: 44px; min-height: 44px; }
   .hl-mic { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .hl-view { min-width: 44px; min-height: 44px; }
   .hl-top-right .hl-btn-power { min-width: 44px; min-height: 44px; }

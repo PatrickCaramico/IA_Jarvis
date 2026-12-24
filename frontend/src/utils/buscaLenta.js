@@ -2,16 +2,23 @@
 // 1, 2, 4... até 15 minutos antes de tentar de novo: antes a tela batia na fonte fora do ar a cada atualização.
 export const VALE_MS = 15 * 60_000;
 const ESPERA_MS = 60_000;
+const PRAZO_MS = 10_000; // a fonte que não responde não segura a tela Hoje inteira
 
-export function criarBuscaLenta(agora = Date.now) {
+function comPrazo(buscar, ms) {
+  let relogio;
+  const prazo = new Promise((_, falha) => { relogio = setTimeout(() => falha(new Error("demorou demais")), ms); });
+  return Promise.race([buscar(), prazo]).finally(() => clearTimeout(relogio));
+}
+
+export function criarBuscaLenta(agora = Date.now, prazo = PRAZO_MS) {
   const guardados = {};
-  /** Devolve { valor, velho }: velho = de quando é o valor, se a fonte parou de responder (0 = está em dia). */
+  /** Devolve { valor, em, velho }: em = quando a fonte respondeu; velho = de quando é o valor, se a fonte parou de responder (0 = está em dia). */
   return async function lento(nome, buscar) {
     const g = (guardados[nome] ||= { valor: null, em: 0, falhas: 0, proxima: 0, indo: null });
     if (!g.indo && agora() >= g.proxima) {
       g.indo = (async () => {
         try {
-          g.valor = await buscar();
+          g.valor = await comPrazo(buscar, prazo);
           g.em = agora();
           g.falhas = 0;
           g.proxima = g.em + VALE_MS;
@@ -23,6 +30,6 @@ export function criarBuscaLenta(agora = Date.now) {
       })();
     }
     if (g.indo) await g.indo;
-    return { valor: g.valor, velho: g.falhas && g.valor ? g.em : 0 };
+    return { valor: g.valor, em: g.em, velho: g.falhas && g.valor ? g.em : 0 };
   };
 }

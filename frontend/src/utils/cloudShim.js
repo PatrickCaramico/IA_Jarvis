@@ -4,6 +4,7 @@
 // respondidos pela nuvem (funções do Netlify, utils/cloudApi.js): conversa com a IA, compras, tarefas,
 // lembretes, alarmes, água, notícias e clima. O que só existe no PC (câmera, Spotify, controle do
 // Windows...) responde "precisa do notebook ligado".
+import { jaVisto } from "./avisosCelular.js";
 import { criarBuscaLenta } from "./buscaLenta.js";
 import { API_URL, WS_URL, clientId, telaRemota } from "./api.js";
 import { CLOUD_URL, change, cloud, cloudChanged, cloudToken } from "./cloudApi.js";
@@ -241,7 +242,14 @@ const lento = criarBuscaLenta(); // V9.6.3 (mobile): clima e contas mudam devaga
 
 async function telaHoje() {
   const [st, clima, fin] = await Promise.all([refresh(), lento("clima", () => cloud("/weather")), lento("contas", () => cloud("/finance"))]);
-  return montaHoje({ st, clima: clima.valor, fin: fin.valor, velhos: { clima: clima.velho, contas: fin.velho } });
+  // o lembrete vencido que o senhor já abriu ou dispensou neste celular não volta como novidade
+  let ponto = null; let lidos = [];
+  try {
+    ponto = localStorage.getItem("jarvis.avisos.nuvem.id");
+    lidos = JSON.parse(localStorage.getItem("jarvis.avisos.nuvem.lidos") || "[]");
+  } catch { /* sem armazenamento: mostra */ }
+  const vencidos = (st?.vencidos || []).filter((r) => !jaVisto(r.aviso, ponto, lidos));
+  return montaHoje({ st: { ...st, vencidos }, clima: clima.valor, fin: fin.valor, idades: { clima, contas: fin } });
 }
 
 /** Responde um pedido da central como o backend do PC responderia. */

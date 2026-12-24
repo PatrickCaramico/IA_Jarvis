@@ -82,7 +82,7 @@ test("ouvido parado: explica, e o áudio nunca vai para outro serviço", async (
   assert.deepEqual(vistos, [["erro", "O ouvido do JARVIS não está rodando neste PC."]]);
   const hook = ler("../src/hooks/useSpeechRecognition.js");
   const start = hook.slice(hook.indexOf("const start = useCallback"));
-  assert.ok(start.indexOf("if (noPc) { startPc(); return; }") < start.indexOf("new SR()"));
+  assert.ok(start.indexOf("if (noPc) { startPc(); return; }") < start.indexOf("web().start("));
   assert.ok(ler("../src/App.jsx").includes("noPc: BACKEND_ON_THIS_PC && !IS_JARVIS_APP"));
   assert.ok(ler("../src/components/IslandApp.jsx").includes("noPc: true"));
 });

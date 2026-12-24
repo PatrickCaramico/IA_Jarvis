@@ -197,8 +197,10 @@ def test_leitura_no_meio_de_um_mostrar_daqui_nao_atrapalha(ponte):
 
 
 @pytest.mark.skipif(__import__("sys").platform != "win32", reason="só no Windows")
-def test_sem_janela_neste_processo_nao_inventa():
-    assert _desktop().estado_da_janela() is None
+def test_sem_janela_neste_processo_nao_inventa(monkeypatch):
+    d = _desktop()
+    monkeypatch.setattr(d, "_sem_janela", False)  # sem isto, a marca ficava ligada para os testes seguintes
+    assert d.estado_da_janela() is None
 
 
 def test_falha_que_nao_passa_vai_uma_vez_para_o_log(ponte, caplog):

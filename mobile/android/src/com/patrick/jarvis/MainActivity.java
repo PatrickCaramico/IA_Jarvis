@@ -1335,6 +1335,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (!hasMic()) {
+            pedindoMic = true;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC_SPEECH);
             return;
         }
@@ -1372,7 +1373,15 @@ public class MainActivity extends Activity {
         recognizer.startListening(i);
     }
 
+    /** Esperando a resposta da permissão. Desistiu nesse meio-tempo: permitir não abre o microfone sozinho depois. */
+    private boolean pedindoMic = false;
+
     private void stopListening(boolean cancel) {
+        if (pedindoMic) {
+            pedindoMic = false;
+            if (!cancel) emitSpeech("end", "");
+            return;
+        }
         if (recognizer == null) return;
         if (cancel) recognizer.cancel();
         else recognizer.stopListening();
@@ -1431,6 +1440,9 @@ public class MainActivity extends Activity {
             else pendingPermission.grant(ok.toArray(new String[0]));
             pendingPermission = null;
         } else if (requestCode == REQ_MIC_SPEECH) {
+            boolean espera = pedindoMic;
+            pedindoMic = false;
+            if (!espera) return;
             if (hasMic()) startListening();
             else {
                 emitSpeech("error", "Permita o microfone para falar com o JARVIS.");

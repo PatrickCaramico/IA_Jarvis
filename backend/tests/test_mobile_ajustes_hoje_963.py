@@ -1,6 +1,7 @@
 """V9.6.3 (mobile, revisão dos PRs 247 a 251): "mais detalhes", a tela Hoje fora de casa e a vigia da ilha."""
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -68,7 +69,20 @@ def test_nuvem_nao_sabe_de_aviso_de_saude_nem_com_visita(monkeypatch):
     assert cloud_sync._atencao()["n"] == 0  # noqa: SLF001
 
 
+def test_nao_leu_os_avisos_nao_manda_zero(monkeypatch):
+    monkeypatch.setattr(atencao, "retidos", lambda: 1 / 0)
+    assert cloud_sync._atencao() is None  # noqa: SLF001 - a nuvem fica com a última conta
+
+
 # ------------------------------------------------------------------ 19. ilha
+def test_app_nao_abre_o_microfone_depois_de_desistir_na_permissao():
+    fonte = (Path(__file__).resolve().parents[2] / "mobile/android/src/com/patrick/jarvis/MainActivity.java").read_text(encoding="utf-8")
+    resposta = fonte[fonte.index("requestCode == REQ_MIC_SPEECH"):]
+    assert resposta.index("if (!espera) return;") < resposta.index("startListening()")
+    parar = fonte[fonte.index("private void stopListening("):]
+    assert parar.index("pedindoMic = false") < parar.index("recognizer == null")
+
+
 def _voltas(ponte, monkeypatch, n):  # noqa: F811
     d, voltas = _desktop(), []
 
@@ -110,7 +124,7 @@ def test_falha_de_mostrar_aparece_no_log_mesmo_depois_da_de_esconder(ponte, capl
 @pytest.mark.skipif(sys.platform != "win32", reason="só no Windows")
 def test_sem_a_janela_diz_uma_vez_so(monkeypatch, caplog):
     d = _desktop()
-    monkeypatch.setattr(d, "_sem_janela", False)
+    monkeypatch.setattr(d, "_sem_janela", False)  # o módulo é um só para todos os testes: volta ao que era no fim
     caplog.set_level("INFO")
     assert [d.estado_da_janela() for _ in range(5)] == [None] * 5
     assert sum("não achei a janela grande" in r.getMessage() for r in caplog.records) == 1
