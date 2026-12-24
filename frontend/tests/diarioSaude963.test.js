@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { abreAqui, areas, botaoPrazo, consultasJunto, corDoNivel, doisLados, nomes, podeDoisLados, resumoDor, tocar, versoesDe } from "../src/utils/diarioSaude.js";
+import { abreAqui, areas, botaoPrazo, consultasJunto, corDoNivel, doisLados, escolhaViva, nomes, podeDoisLados, resumoDor, tocar, versoesDe } from "../src/utils/diarioSaude.js";
 
 const ler = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const REGIOES = [{ id: "cabeca", nome: "cabeça" }, { id: "joelho_d", nome: "joelho direito" }, { id: "joelho_e", nome: "joelho esquerdo" }];
@@ -80,4 +80,13 @@ test("cada registro tem a escolha de prazo dele, e ela se desfaz", () => {
   assert.equal(botaoPrazo({ tipo: "dor", guardado: true })[0], "desfazer");
   assert.equal(botaoPrazo({ tipo: "dia", pode_sair: true })[0], "desfazer");
   assert.match(ler("../src/components/AvisoPrazo.jsx"), /acao: "desfazer"/);
+});
+
+test("a escolha do aviso é esquecida quando os registros mudam, e não volta com o texto antigo", () => {
+  const feito = { ids: ["a", "b"], acao: "guardar" };
+  assert.equal(escolhaViva(feito, [{ id: "a", guardado: true }, { id: "b", guardado: true }]), feito);
+  assert.deepEqual(escolhaViva(feito, [{ id: "a", guardado: true }, { id: "b" }]), { ids: ["a"], acao: "guardar" });
+  assert.equal(escolhaViva(feito, [{ id: "a", pode_sair: true }]), null); // agora é outra escolha
+  assert.equal(escolhaViva(null, []), null);
+  assert.match(ler("../src/components/AvisoPrazo.jsx"), /if \(viva !== feito\) setFeito\(viva\)/);
 });

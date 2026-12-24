@@ -90,6 +90,15 @@ export function consultasJunto(registros, ids) {
   return registros.filter((r) => r.tipo === "consulta" && !ids.includes(r.id) && r.dores.every((d) => ids.includes(d)));
 }
 
+/** A última escolha feita no aviso, só com os registros que ainda estão como ela deixou. null: não há mais o que desfazer. */
+export function escolhaViva(feito, registros) {
+  if (!feito) return null;
+  const campo = feito.acao === "guardar" ? "guardado" : "pode_sair";
+  const ids = feito.ids.filter((id) => registros.some((r) => r.id === id && r[campo]));
+  if (ids.length === feito.ids.length) return feito;
+  return ids.length ? { ...feito, ids } : null;
+}
+
 /** O botão de prazo de um registro: [ação, texto], ou null (a anotação da consulta segue as dores dela). */
 export function botaoPrazo(r) {
   if (r.tipo === "consulta") return null;

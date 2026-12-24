@@ -690,6 +690,56 @@ def test_voz_que_sai_depois_do_prazo_conta_e_nao_repete(mundo, monkeypatch, saiu
     assert ds.checkin_pendente(NOITE) is saiu and len(espera) == (1 if saiu else 2)
 
 
+@pytest.mark.parametrize("hoje_", ["perguntado", "respondido"])
+def test_pergunta_de_ontem_que_sai_hoje_nao_muda_o_checkin_de_hoje(mundo, monkeypatch, hoje_):
+    espera, relogio = [], {"t": 1_000_000.0}
+
+    async def aviso(kind, texto, **k):
+        espera.append(k["ao_falar"])
+        if len(espera) == 2:
+            k["ao_falar"](True)
+        return "falar"
+
+    monkeypatch.setattr(watchers, "deliver_alert", aviso)
+    monkeypatch.setattr(skill, "ENTREGA_S", 0.05)
+    monkeypatch.setattr(skill, "TENTA_DE_NOVO_S", 0)
+    monkeypatch.setattr(skill.time, "time", lambda: relogio["t"])
+
+    async def roda():
+        assert await skill.rodada(NOITE - timedelta(days=1)) == ""
+        relogio["t"] += 86400
+        assert await skill.rodada(NOITE) == "como"
+        if hoje_ == "respondido":
+            ds.responder("bem", NOITE, segunda=False)
+        antes = ds.ler()["checkin"]
+        espera[0](True)
+        await asyncio.sleep(0.3)
+        return antes
+
+    antes = asyncio.run(roda())
+    assert antes["estado"] == hoje_ and antes["data"] == NOITE.date().isoformat() and ds.ler()["checkin"] == antes
+
+
+def test_fala_de_ontem_sem_checkin_hoje_nao_marca_nada(monkeypatch):
+    agora = datetime.now()
+    assert asyncio.run(skill._perguntei(NOITE - timedelta(days=1), "como", "20:00", agora.timestamp() - 86400)) is False  # noqa: SLF001
+    assert ds.ler()["checkin"] == {}
+
+
+def test_dor_liberada_longe_do_prazo_segura_a_anotacao(monkeypatch):
+    _depois(monkeypatch, 0)
+    ids = [relata(4, "cabeca", datetime(2026, 1, 1 + i, 10))["id"] for i in range(3)]
+    ds.responder_sugestao(True, agora=datetime(2026, 1, 3, 11))
+    d = ds.ler()
+    d["dores"][2].update(em="2026-06-01T10:00", pode_sair=True, avisado="2026-06-02")
+    ds.gravar(d)
+    _depois(monkeypatch, 355)
+    assert ds.consultas_junto(ds.ler(), ids[:2]) == []
+    _depois(monkeypatch, 480)  # agora ela também está de saída
+    d = ds.ler()
+    assert ds.consultas_junto(d, ids[:2]) == ["Para a consulta: dor (cabeça)"]
+
+
 def test_aviso_de_prazo_descansa_e_lembra_uma_vez(monkeypatch):
     _depois(monkeypatch, 0)
     a = relata(5, "cabeca", datetime(2026, 1, 1, 10))["id"]
@@ -710,6 +760,9 @@ def test_aviso_de_prazo_descansa_e_lembra_uma_vez(monkeypatch):
 def test_desfazer_a_escolha_recomeca_o_aviso(monkeypatch):
     _depois(monkeypatch, 0)
     a = relata(5, "cabeca", datetime(2026, 1, 1, 10))["id"]
+    with pytest.raises(ValueError):  # a um ano da saída não dá para liberar: sairia sem outro aviso
+        ds.prazo(v(a), "pode_sair")
+    _depois(monkeypatch, 355)
     ds.prazo(v(a), "pode_sair")
     assert ds.registros()[0]["pode_sair"]
     ds.prazo(v(a), "guardar")

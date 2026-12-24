@@ -26,7 +26,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - Revisão: o dia só conta como perguntado se a voz saiu; a prévia de apagar confere se algo mudou; sugestão ignorada vence; resposta vazia não fecha o
   check-in; a nuvem reconhece os mesmos sinais de emergência do PC; registro antigo só sai depois de avisar, e dá para guardar sem prazo.
 - Segunda revisão: o aviso de prazo não aparece mais a cada abertura, decide um por um, desfaz e diz quando a anotação para a consulta vai junto; a pergunta
-  que sai atrasada conta como feita, sem repetir.
+  que sai atrasada no mesmo dia conta como feita, sem repetir; se o dia já virou, não mexe no check-in de hoje.
 
 **🎙 Microfone como a Alexa**
 - Começa desligado. Fala pelo 🎙, pelo espaço, pela tecla do app ou pelo P no bloqueio, ou ligue a espera: ele só reconhece "Jarvis", no próprio PC, e escuta depois do chamado.

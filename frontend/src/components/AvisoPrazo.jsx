@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { quando, versoesDe } from "../utils/diarioSaude.js";
+import { escolhaViva, quando, versoesDe } from "../utils/diarioSaude.js";
 
 // V9.6.3 (revisão da Atualização Baymax): nada sai do diário sem aviso. Quem escolhe o dia de aparecer é o backend (a_vencer):
 // no dia do aviso e, sem decisão, mais uma vez perto da saída. Antes aparecia a cada abertura até decidir.
@@ -11,11 +11,14 @@ export default function AvisoPrazo({ dados, pedir }) {
     if (lista.length) pedir("/registros/prazo", { versoes: versoesDe(lista), acao: "avisado" }); // o prazo só corre depois de aparecer aqui
     // eslint-disable-next-line react-hooks/exhaustive-deps -- uma vez por conjunto, não a cada releitura
   }, [chave, pedir]);
+  // desfeita ou mudada em outro lugar (a lista, a página Memória), a escolha é esquecida: antes a caixa voltava com o texto antigo
+  const viva = escolhaViva(feito, dados.registros);
+  useEffect(() => { if (viva !== feito) setFeito(viva); }, [viva, feito]);
   const resolver = async (quais, acao) => {
     const r = await pedir("/registros/prazo", { versoes: versoesDe(quais), acao });
     if (r) setFeito({ ids: quais.map((x) => x.id), acao });
   };
-  const mudados = feito ? dados.registros.filter((r) => feito.ids.includes(r.id) && (r.guardado || r.pode_sair)) : [];
+  const mudados = viva ? dados.registros.filter((r) => viva.ids.includes(r.id)) : [];
   const desfazer = async () => {
     if (await pedir("/registros/prazo", { versoes: versoesDe(mudados), acao: "desfazer" })) setFeito(null);
   };
@@ -24,7 +27,7 @@ export default function AvisoPrazo({ dados, pedir }) {
     <div className="ds-sugestao" role="status">
       {mudados.length > 0 && (
         <div className="ds-linha">
-          <span>{mudados.length === 1 ? "1 registro" : `${mudados.length} registros`}: {feito.acao === "guardar" ? (mudados.length === 1 ? "guardado sem prazo" : "guardados sem prazo") : mudados.length === 1 ? "pode sair na data" : "podem sair na data"}.</span>
+          <span>{mudados.length === 1 ? "1 registro" : `${mudados.length} registros`}: {viva.acao === "guardar" ? (mudados.length === 1 ? "guardado sem prazo" : "guardados sem prazo") : mudados.length === 1 ? "pode sair na data" : "podem sair na data"}.</span>
           <button type="button" className="lgw-btn" onClick={desfazer}>DESFAZER</button>
         </div>
       )}

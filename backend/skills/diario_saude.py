@@ -374,12 +374,17 @@ async def _entregar(texto: str, tarde: Callable[[], Any], **extra: Any) -> bool:
         return False
 
 
-async def _perguntei(agora: datetime, o_que: str, hora: str) -> bool:
-    """A pergunta foi ouvida: só agora o dia conta como perguntado. False: ele já tinha respondido pela tela."""
+async def _perguntei(agora: datetime, o_que: str, hora: str, inicio: float) -> bool:
+    """A pergunta foi ouvida: só agora o dia conta como perguntado. False: ele já tinha respondido pela tela, ou o dia virou.
+
+    inicio é o relógio DESTA tentativa: a fala pode chegar tarde, quando _tentou já é de outra."""
+    ouvida = agora + timedelta(seconds=max(0.0, time.time() - inicio))  # a resposta vale a partir do fim da fala
+    if ouvida.date() != agora.date():
+        log.info("Check-in: a pergunta de ontem só saiu hoje; não mexi no check-in de hoje.")
+        return False
     if await asyncio.to_thread(ds.hora_de_perguntar, agora, hora) != o_que:
         return False
-    ouvida = agora + timedelta(seconds=time.monotonic() - _tentou["em"])  # a resposta vale a partir do fim da fala
-    await asyncio.to_thread(ds.marcar_perguntado, ouvida if ouvida.date() == agora.date() else agora, o_que == "pausa")
+    await asyncio.to_thread(ds.marcar_perguntado, ouvida, o_que == "pausa")
     if o_que == "como":
         await avisar_tela("checkin")
     return True
@@ -412,10 +417,11 @@ async def rodada(agora: datetime) -> str:
     elif p.get("saude_resumo_semanal") and agora.weekday() == 6:
         fala += " O resumo da semana também está na tela."
     # V9.6.3 (revisão do #226): antes marcava ANTES de falar: com a voz fora do ar, o dia se perdia e ainda contava como recusa
-    if not await _entregar(fala, lambda: _perguntei(agora, o_que, hora), **extra):
+    inicio = time.time()
+    if not await _entregar(fala, lambda: _perguntei(agora, o_que, hora, inicio), **extra):
         log.info("Check-in: a pergunta não foi ouvida; tento de novo ainda nesta janela.")
         return ""
-    return o_que if await _perguntei(agora, o_que, hora) else ""
+    return o_que if await _perguntei(agora, o_que, hora, inicio) else ""
 
 
 @service("diario_de_saude")
