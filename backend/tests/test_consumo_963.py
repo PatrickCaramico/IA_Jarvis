@@ -110,11 +110,20 @@ def _p(nome, pai, cpu, criado=1):
     return {"nome": nome, "pai": pai, "cpu": cpu, "mem": 0, "criado": criado}
 
 
+def _processos(monkeypatch, linhas, pasta):
+    def cwd(self):
+        if pasta is None:
+            raise PermissionError
+        return str(pasta)
+
+    monkeypatch.setattr("psutil.Process", lambda pid: type("P", (), {"cmdline": lambda self: linhas.get(pid, []), "cwd": cwd})())
+
+
 def test_separa_o_jarvis_do_resto_do_pc(monkeypatch):
     eu = os.getpid()
-    linhas = {50: ["pythonw", "C:\\JARVIS\\desktop\\jarvis_desktop.py"], 60: ["pythonw", "scripts/voice_listener.py", "--x"],
+    linhas = {50: ["pythonw", str(consumo.RAIZ / "desktop" / "jarvis_desktop.py")], 60: ["pythonw", "scripts/voice_listener.py", "--x"],
               70: ["python", "-m", "pytest", "tests/test_voice_listener.py", "voice_listener.py"]}  # testes do projeto não são o JARVIS
-    monkeypatch.setattr("psutil.Process", lambda pid: type("P", (), {"cmdline": lambda self: linhas.get(pid, [])})())
+    _processos(monkeypatch, linhas, consumo.RAIZ)
     f = {eu: _p("python.exe", 1, 0), 50: _p("pythonw.exe", 1, 0), 51: _p("msedgewebview2.exe", 50, 0, 2), 52: _p("msedgewebview2.exe", 51, 0, 3),
          60: _p("pythonw.exe", 1, 0), 70: _p("python.exe", 1, 0), 80: _p("msedgewebview2.exe", 9, 0),
          90: _p("jogo.exe", 50, 0, 0)}  # mais velho que o "pai": o número foi reaproveitado
@@ -127,7 +136,7 @@ def test_medidor_faz_a_conta_em_porcentagem_do_pc(monkeypatch):
     relogio = {"t": 100.0}
     fotos = [{eu: _p("python.exe", 1, 0.0), 90: _p("jogo.exe", 1, 5.0)},
              {eu: _p("python.exe", 1, 1.0 * nucleos), 90: _p("jogo.exe", 1, 5.0 + 4.0 * nucleos), 91: _p("velho.exe", 1, 9e6)}]
-    monkeypatch.setattr(consumo, "foto", lambda: fotos.pop(0))
+    monkeypatch.setattr(consumo, "foto", lambda caro: fotos.pop(0))
     monkeypatch.setattr(consumo.time, "monotonic", lambda: relogio["t"])
     med = consumo.Medidor()
     ociosos = [(100.0, 50.0), (110.0, 55.0)]
@@ -200,6 +209,12 @@ def test_no_jogo_e_na_gravacao_fica_para_o_resumo(entregas, ctx):
     assert guardados and all(r["ctx"] == ctx for r in guardados)
 
 
+def test_memoria_suave_no_jogo_guarda_uma_frase_calma(entregas):
+    asyncio.run(sg._alert_ram("ram_suave", 88, "gamer"))  # noqa: SLF001
+    texto = atencao.retidos()[-1]["texto"]
+    assert "88% com o senhor jogando" in texto and "Nada urgente" in texto and "quase cheia" not in texto
+
+
 def test_memoria_a_ponto_de_travar_avisa_ate_no_jogo(entregas, monkeypatch):
     monkeypatch.setattr(sg, "processes", lambda: [])
     asyncio.run(sg._alert_ram("ram", 93, "gamer"))  # noqa: SLF001
@@ -225,6 +240,26 @@ def test_so_um_vigia_mede_o_processador(monkeypatch):
 
     assert len(girar(True)) == 1
     assert consumo.ler()["medias"]  # a média do dia vai junto
+
+
+@pytest.mark.parametrize("vigia,regra", [(False, True), (True, False)])
+def test_religar_com_o_processador_ainda_alto_avisa_uma_vez(monkeypatch, vigia, regra):
+    r = sg._Rodada()  # noqa: SLF001
+    monkeypatch.setattr(r.medidor, "medir", lambda: m(97))
+    monkeypatch.setattr(consumo, "contexto", lambda: "livre")
+    relogio = {"t": T0}
+    monkeypatch.setattr(sg.time, "time", lambda: relogio["t"])
+
+    def girar(vigiar, ligada):
+        out = []
+        for _ in range(30):
+            relogio["t"] += 15
+            out.append(r.ler(vigiar, {"enabled": ligada, "threshold": 90, "minutes": 5})["cpu"])
+        return [x for x in out if x]
+
+    assert girar(vigia, regra) == []
+    assert not consumo.ler()["aberto"]["avisado"] and consumo.ler()["avisos"] == {}
+    assert len(girar(True, True)) == 1
 
 
 def test_vigia_desligado_continua_medindo_sem_avisar(monkeypatch):
@@ -287,3 +322,145 @@ def test_media_por_situacao():
     for v in (2.0, 4.0):
         consumo.somar_media(d, T0, "espera", m(10, [], janelas=v))
     assert consumo.media(d, "espera")["jarvis"] == pytest.approx(3.0) and consumo.media(d, "jogando") is None
+
+
+# ------------------------------------------------------------------ revisão dos PRs 231 e 233
+def test_peso_espalhado_no_jarvis_diz_o_total_e_a_maior_parte():
+    avisos, d = rodar([m(95, [], janelas=8.0, voz=7.0, sync=6.0)] * 25)
+    texto, _ = consumo.frase(avisos[0], T0 + 300)
+    assert "sou eu, com 21% somando tudo; a maior parte é ilha e janelas do app, com 8%" in texto and "Recolha a ilha" not in texto
+    assert list(d["avisos"]) == ["jarvis:conjunto"]
+    # a ilha sozinha, no mesmo dia, ainda avisa: a chave dela não foi gasta
+    assert len(rodar([m(10)] * 10 + [m(95, [], janelas=25.0)] * 30, d, ini=T0 + 3600)[0]) == 1
+    assert consumo.nome_da_causa(avisos[0]["causa"]) == "o próprio JARVIS (várias partes)"
+
+
+@pytest.mark.parametrize("ctx", ["livre", "gamer"])
+def test_programa_que_da_para_fechar_leva_a_acao_no_texto(monkeypatch, ctx):
+    entregue = {}
+
+    async def aviso(kind, text, **k):
+        entregue.update(texto=text, fala=k["fala"])
+
+    monkeypatch.setattr(watchers, "deliver_alert", aviso)
+    avisos, _ = rodar([m(97)] * 25, ctx=ctx)
+    asyncio.run(sg._alert_cpu(avisos[0], ctx, T0 + 300))  # noqa: SLF001
+    if ctx == "gamer":
+        entregue["texto"] = atencao.retidos()[-1]["texto"]
+    else:
+        assert "Quer que eu feche?" in entregue["fala"] and sg.ACAO_FECHAR not in entregue["fala"]
+    assert sg.ACAO_FECHAR in entregue["texto"] and "Quer que eu feche" not in entregue["texto"]
+
+
+def test_camera_e_sincronizacao_ao_mesmo_tempo_nao_contam_duas_vezes():
+    async def cena():
+        consumo.instalar(asyncio.get_running_loop())
+
+        async def sync():
+            consumo.marcar("sync")
+            await asyncio.to_thread(_gastar, 0.4)
+
+        await asyncio.gather(asyncio.create_task(sync()), asyncio.to_thread(consumo.conta("camera")(_gastar), 0.4))
+
+    ini = time.process_time()
+    asyncio.run(cena())
+    total, s = time.process_time() - ini, consumo._segundos  # noqa: SLF001
+    assert s["camera"] == pytest.approx(0.4, abs=0.12) and s["sync"] == pytest.approx(0.4, abs=0.12)  # antes, a câmera levava ~0,8
+    assert s["camera"] + s["sync"] <= total + 0.1
+
+
+def test_threads_do_opencv_contam_para_a_camera_uma_vez_so():
+    antes, depois = (10.0, {1: 5.0, 2: 1.0}), (14.0, {1: 6.0, 2: 1.5, 3: 0.5})
+    assert consumo._fora_do_python(antes, depois) == pytest.approx(2.0)  # noqa: SLF001
+
+
+@pytest.mark.parametrize("total,gastos", [(10, {"camera": 4, "sync": 3}), (10, {"camera": 12, "sync": 8}), (0, {"camera": 2}), (5, {}), (0, {})])
+def test_rateio_do_backend_fecha_com_o_total(total, gastos):
+    r = consumo.ratear(total, gastos)
+    assert sum(r.values()) == pytest.approx(total) and all(v >= 0 for v in r.values())
+    if total == 10 and gastos["camera"] == 12:
+        assert r["camera"] == pytest.approx(6) and r["sync"] == pytest.approx(4)  # nenhum engole o outro
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a leitura direta é do Windows")
+def test_leitura_que_nao_volta_avisa_uma_vez_e_nao_usa_o_psutil(monkeypatch, caplog):
+    chamadas = []
+    monkeypatch.setattr(consumo.ctypes, "WinDLL", lambda nome: chamadas.append(nome) or (_ for _ in ()).throw(OSError("negado")))
+    monkeypatch.setattr("psutil.process_iter", lambda *a: pytest.fail("caro demais para cada 15 s"))
+    relogio = {"t": 1000.0}
+    monkeypatch.setattr(consumo.time, "monotonic", lambda: relogio["t"])
+    med = consumo.Medidor()
+    lidas = []
+    for _ in range(240):  # uma hora
+        lidas.append(med.medir())
+        relogio["t"] += 15
+    assert len(chamadas) <= 7 and sum("leitura direta" in r.message for r in caplog.records) == 1
+    assert lidas[0] is None and all(x["degradado"] and x["partes"] == {} for x in lidas[1:])
+    consumo.ULTIMA.update(em=time.time(), m=lidas[-1])
+    itens = {x["id"]: x for x in asyncio.run(autodiagnostico.ver_peso(False))}
+    assert itens["peso"]["status"] == autodiagnostico.NAO_SEI and "medição parcial" in itens["medidor"]["detalhe"]
+    monkeypatch.undo()
+    consumo.FALHA["proxima"] = 0.0
+    assert consumo.foto(False) and not consumo.degradada()  # voltou sozinho
+
+
+def test_medicao_parcial_nao_inventa_causa_nem_entra_na_media():
+    parcial = {"pc": 97.0, "jarvis": 0.0, "partes": {}, "programas": [], "degradado": True}
+    avisos, d = rodar([parcial] * 25)
+    assert "não me deixou ver qual programa" in consumo.frase(avisos[0], T0 + 300)[0]
+    consumo.somar_media(d, T0, "espera", parcial)
+    assert d["medias"] == {}
+    misto, _ = rodar([m(97)] * 10 + [parcial] * 15)
+    assert misto[0]["causa"]["pct"] == 36  # a média é só de quando mediu
+
+
+def test_episodio_fechado_por_buraco_tambem_ve_o_padrao():
+    d, avisos = consumo.ler(), []
+    for i in range(4):  # quatro picos, e o PC suspende logo depois de cada um
+        avisos += rodar([m(100)] * 8, d, ini=T0 + i * 1800)[0]
+    assert [a["motivo"] for a in avisos] == ["padrao"] and avisos[0]["vezes"] == 3
+
+
+def test_historico_guarda_o_contexto_de_quase_todo_o_pico():
+    d = consumo.ler()
+    for i in range(12):
+        consumo.passo(d, T0 + i * 15, m(100), "livre" if i < 2 else "partida" if i < 10 else "estudio", 90, 5)
+    for i in range(12, 18):
+        consumo.passo(d, T0 + i * 15, m(10), "estudio", 90, 5)
+    e = d["episodios"][0]
+    assert (e["ctx"], e["ctx_ini"], e["ctx_fim"]) == ("partida", "livre", "estudio")
+    assert consumo.contexto_do_pico(e) == "jogando; começou em uso normal e terminou gravando"
+    assert consumo.contexto_do_pico({"ctx": "partida"}) == "jogando"  # os gravados antes desta versão
+
+
+@pytest.mark.parametrize("partes,acao", [({"janelas": 20.0}, "Recolha a ilha"), ({"camera": 20.0, "janelas": 3.0}, "Desligue o vigia da câmera"),
+                                        ({"sync": 20.0}, "Reinicie o JARVIS"), ({"janelas": 7.0, "voz": 7.0, "sync": 6.0}, "Reinicie o JARVIS")])
+def test_autodiagnostico_sugere_a_acao_da_parte_que_pesa(partes, acao):
+    consumo.ULTIMA.update(em=time.time(), m=m(70, **partes))
+    peso = asyncio.run(autodiagnostico.ver_peso(False))[0]
+    assert acao in str(peso) and ("Recolha a ilha" in str(peso)) == (acao == "Recolha a ilha")
+
+
+@pytest.mark.parametrize("args,script", [
+    ("-u voice_listener.py", "voice_listener.py"), ("voice_listener.py -m x -c y", "voice_listener.py"), ("-um pytest voice_listener.py", ""),
+    ("-m voice_listener.py", ""), ("-c voice_listener.py", ""), ("-Ic voice_listener.py", ""), ("-X utf8 voice_listener.py", "voice_listener.py"),
+    ("-Xutf8 -W ignore voice_listener.py", "voice_listener.py"), ("-uX utf8 voice_listener.py", "voice_listener.py"),
+    ("--check-hash-based-pycs always voice_listener.py", "voice_listener.py"), ("outro.py voice_listener.py", "outro.py"), ("- voice_listener.py", ""), ("", "")])
+def test_acha_o_script_como_o_python_acha(args, script):
+    assert consumo._script(["python", *args.split()]) == script  # noqa: SLF001
+
+
+@pytest.mark.parametrize("linha,pasta,parte", [
+    (["voice_listener.py"], consumo.RAIZ / "scripts", "voz"),
+    (["-u", "voice_listener.py", "-m", "x"], consumo.RAIZ / "scripts", "voz"),
+    (["voice_listener.py"], consumo.RAIZ.parent, ""),
+    ([str(consumo.RAIZ / "desktop" / "jarvis_desktop.py"), "--bloqueio"], consumo.RAIZ.parent, "janelas"),
+    ([str(consumo.RAIZ.parent / "outro" / "scripts" / "guardiao.py")], consumo.RAIZ, ""),
+    (["voice_listener.py"], None, "voz")])  # sem permissão para ver a pasta: fica valendo o nome
+def test_so_conta_o_arquivo_desta_instalacao(monkeypatch, linha, pasta, parte):
+    _processos(monkeypatch, {7: ["pythonw", *linha]}, pasta)
+    assert consumo._parte_do_processo(7) == parte  # noqa: SLF001
+
+
+def test_os_scripts_do_jarvis_existem_onde_o_medidor_procura():
+    assert all((consumo.RAIZ / rel).is_file() for rel in consumo.SCRIPTS)

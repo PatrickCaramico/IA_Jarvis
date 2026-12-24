@@ -308,10 +308,15 @@ async def _soft_alert(ram: float) -> None:
     log.info("Vigia do sistema (aviso calmo): %s", text)
 
 
+ACAO_FECHAR = "Se não estiver usando, feche esse programa para aliviar."
+
+
 async def _entregar(text: str, victim: Optional[str], titulo: str, ctx: str, risco: bool) -> None:
     from core import confirm, session, watchers
     from modules import access, atencao, consumo
 
+    # a ação vai no texto: a pergunta de fechar só existe na voz, e o resumo, a tela e o celular ficavam sem saber o que fazer
+    aviso, text = text, f"{text} {ACAO_FECHAR}" if victim else text
     if ctx in consumo.CALADO and not risco:  # V9.6.3: no jogo e na gravação, silêncio: sai no resumo da volta
         await asyncio.to_thread(atencao.reter, "pc", text, ctx)
         log.info("Vigia do sistema (guardado para o resumo): %s", text)
@@ -321,7 +326,7 @@ async def _entregar(text: str, victim: Optional[str], titulo: str, ctx: str, ris
     if victim and confirm.pending() is None and not session.busy:
         pergunta = ("skill", {"name": "fechar_programa", "args": {"programa": re.sub(r"\.exe$", "", victim, flags=re.I)},
                               "origin": "vigia", "message": ""})
-        fala = text + " Quer que eu feche? Diga sim para fechar."
+        fala = aviso + " Quer que eu feche? Diga sim para fechar."
     await watchers.deliver_alert("cpu_high", text, evento=False, publico=True, celular=("system", titulo, ""),
                                  falar=not access.is_restricted() and not session.busy, fala=fala, pergunta=pergunta)
     log.info("Vigia do sistema: %s", text)
@@ -330,8 +335,13 @@ async def _entregar(text: str, victim: Optional[str], titulo: str, ctx: str, ris
 async def _alert_ram(kind: str, ram: float, ctx: str) -> None:
     from modules import consumo
 
-    if kind == "ram_suave" and ctx not in consumo.CALADO:
-        await _soft_alert(ram)
+    if kind == "ram_suave":
+        if ctx in consumo.CALADO:  # antes, ia para o resumo com a frase da memória quase cheia, que não era o caso
+            fazendo = consumo.ROTULO_CTX[ctx]
+            await _entregar(f"Senhor, a memória ficou em {ram:.0f}% com o senhor {fazendo}. Nada urgente; "
+                            "diga 'faz uma auto análise' para ver o que ocupa mais.", None, "🧠 Memória alta", ctx, False)
+        else:
+            await _soft_alert(ram)
         return
     top = [p for p in await asyncio.to_thread(processes) if not p["protected"]]
     text, victim = ram_text(top, ram)
@@ -373,7 +383,7 @@ class _Rodada:
         consumo.ULTIMA.update(em=agora, m=m)
         marca = (d["aberto"] is not None, len(d["avisos"]), dict(d["memoria"]))
         consumo.somar_media(d, agora, consumo.situacao(ctx, m), m)
-        aviso = consumo.passo(d, agora, m, ctx, float(regra["threshold"]), float(regra["minutes"]))
+        aviso = consumo.passo(d, agora, m, ctx, float(regra["threshold"]), float(regra["minutes"]), avisar=vigiar and regra["enabled"])
         _watch.add(agora, ram)
         mem = _watch.check(agora, d["memoria"]) if vigiar else None
         self.n += 1
@@ -382,7 +392,7 @@ class _Rodada:
             consumo.gravar(d)
         else:
             consumo.guardar(d)
-        return {"agora": agora, "ctx": ctx, "ram": ram, "mem": mem, "cpu": aviso if vigiar and regra["enabled"] else None}
+        return {"agora": agora, "ctx": ctx, "ram": ram, "mem": mem, "cpu": aviso}
 
 
 @service("vigia_sistema")
@@ -470,7 +480,7 @@ def picos_do_processador(ctx: SkillContext) -> SkillResult:
         fala += f" Quase sempre é {quem}."
     rows = []
     for e in eps[-10:][::-1]:
-        ctxt = consumo.ROTULO_CTX.get(e["ctx"], "")
+        ctxt = consumo.contexto_do_pico(e)
         rows.append({"label": datetime.fromtimestamp(e["ini"]).strftime("%d/%m %H:%M"),
                      "value": f"{e['pc']}% por {max(1, round(e['dur'] / 60))} min · {consumo.nome_da_causa(e['causa'])}" + (f" · {ctxt}" if ctxt else "")})
     return SkillResult(speech=fala, cards=[{"type": "skill", "data": {"tag": "PICOS DO PROCESSADOR", "source": "últimos 7 dias", "rows": rows}}])
