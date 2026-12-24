@@ -543,7 +543,7 @@ def test_ligar_ao_entrar_chama_a_abertura_so_no_logon(monkeypatch, tmp_path):
 
 def test_app_tem_trava_de_instancia_unica():
     texto = (ROOT / "desktop" / "jarvis_desktop.py").read_text(encoding="utf-8")
-    assert "def single_instance" in texto and "if not single_instance():" in texto
+    assert "def single_instance" in texto and "while not single_instance():" in texto
     iss = (INSTALADOR / "jarvis.iss").read_text(encoding="utf-8")
     assert r'Name: "{autoprograms}\JARVIS\JARVIS"; Filename: "{app}\app\desktop\.venv\Scripts\pythonw.exe"' in iss
     assert 'AppUserModelID: "JARVIS.Assistente"' in iss
