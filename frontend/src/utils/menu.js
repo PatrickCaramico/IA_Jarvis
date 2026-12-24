@@ -1,0 +1,81 @@
+// V9.6.3: MENU POR INTENÇÃO. Antes havia três listas soltas (menu lateral, CONTROLES e Ctrl+K), cada uma com parte das
+// funções. Aqui elas viram um menu só, em sete grupos, com busca. Os itens do CONTROLES entram sozinhos: função nova lá
+// aparece aqui sem ninguém lembrar (sem grupo definido, cai em Configurações). Puro, testado em tests/menu.test.js.
+import { CONTROL_SECTIONS, controlKey } from "./controls.js";
+import { score } from "./palette.js";
+
+export const GROUPS = [
+  { id: "hoje", label: "Hoje", icon: "◷" },
+  { id: "pendencias", label: "Pendências", icon: "!" },
+  { id: "memoria", label: "Memória", icon: "◈" },
+  { id: "casa", label: "Casa e família", icon: "⌂" },
+  { id: "jogo", label: "Jogo e canal", icon: "🎮" },
+  { id: "mundo", label: "Mundo", icon: "◉" },
+  { id: "config", label: "Configurações", icon: "⚙" },
+];
+
+const nav = (id) => ({ type: "nav", id });
+const palette = (id) => ({ type: "palette", id });
+const send = (text) => ({ type: "send", text });
+
+const OWN = [
+  { group: "hoje", icon: "◷", label: "Tela Hoje", sub: "O que importa agora", run: { type: "view", id: "hoje" }, keywords: "inicio principal" },
+  { group: "hoje", icon: "▦", label: "Painel completo", sub: "Telemetria, tarefas, clima e conversa", run: { type: "view", id: "completo" }, keywords: "hud antigo colunas" },
+  { group: "hoje", icon: "✦", label: "Conversa", sub: "Escrever e ver as respostas", run: nav("chat"), keywords: "chat canal digitar" },
+  { group: "hoje", icon: "☀", label: "Briefing", sub: "Agenda, e-mail e notícias", run: nav("briefing"), keywords: "bom dia resumo" },
+  { group: "hoje", icon: "💧", label: "Hidratação", sub: "Índice diário de água", run: nav("water"), keywords: "agua beber" },
+  { group: "hoje", icon: "🎙", label: "Falar com o JARVIS", sub: "Abre o microfone", run: palette("mic"), keywords: "microfone voz" },
+  { group: "pendencias", icon: "🔔", label: "O que você segurou", sub: "Avisos guardados", run: send("o que você segurou para mim?"), keywords: "avisos perdi resumo" },
+  { group: "pendencias", icon: "🧾", label: "Contas da semana", sub: "O que vence", run: send("quais contas vencem essa semana?"), keywords: "boleto pagar" },
+  { group: "pendencias", icon: "💰", label: "Finanças", sub: "Saldos, gastos e mercado", run: nav("financeiro"), keywords: "financeiro dinheiro cotacao" },
+  { group: "memoria", icon: "⊞", label: "Fontes de dados", sub: "Conexões e memória", run: nav("fontes"), keywords: "integracoes agenda email" },
+  { group: "memoria", icon: "🧠", label: "O que eu disse que ia fazer", sub: "Planos que o senhor contou", run: send("o que eu falei que ia fazer?"), keywords: "lembrar planos" },
+  { group: "casa", icon: "👥", label: "Modo Família", sub: "A casa usa sem ver o que é seu", run: send("modo família"), keywords: "visita" },
+  { group: "casa", icon: "🧺", label: "Lista da casa", sub: "O que falta comprar", run: send("o que tem na lista da casa?"), keywords: "compras mercado" },
+  { group: "jogo", icon: "⏺", label: "Modo Estúdio", sub: "Preparar a gravação", run: send("modo estúdio"), keywords: "gravar video canal criador" },
+  { group: "jogo", icon: "✂", label: "Marcadores de hoje", sub: "Clipes marcados no jogo", run: send("quais marcadores de hoje?"), keywords: "clipes canal" },
+  { group: "mundo", icon: "◉", label: "Olho de Deus", sub: "Mapa ao vivo", run: palette("godseye"), keywords: "mapa mundo satelite voos" },
+  { group: "config", icon: "⚙", label: "Configurações", sub: "Voz, IA, áudio e perfil", run: nav("configuracoes"), keywords: "ajustes preferencias tema" },
+  { group: "config", icon: "◎", label: "Saúde do PC", sub: "Processador, memória e disco", run: nav("monitoramento"), keywords: "monitoramento sistema cpu" },
+  { group: "config", icon: "⬡", label: "Widgets", sub: "Organizar painéis", run: nav("hud"), keywords: "hud janelas" },
+  { group: "config", icon: "⚡", label: "Habilidades", sub: "Tudo o que eu sei fazer", run: palette("skills"), keywords: "skills o que voce faz" },
+  { group: "config", icon: "🛡", label: "Segurança", sub: "Quem tentou entrar", run: palette("security"), keywords: "relatorio intruso camera" },
+  { group: "config", icon: "📱", label: "Parear celular", sub: "QR code", run: palette("qr"), keywords: "rede" },
+  { group: "config", icon: "≡", label: "Logs", sub: "Eventos e auditoria", run: nav("logs"), keywords: "erros registros" },
+  { group: "config", icon: "★", label: "Primeiros passos", sub: "Apresentação e tour", run: nav("onboarding"), keywords: "tutorial ajuda" },
+];
+
+// Botões do CONTROLES que já têm um item acima (a mesma tela por outro caminho)
+export const MESMO = { settings: "nav:configuracoes", logs: "nav:logs", widgets: "nav:hud", "índice de água": "nav:water" };
+
+const GRUPO = {
+  resumo: "hoje", "timer de 5 minutos": "hoje", "bebi um copo de água": "hoje", "vou dormir": "hoje", "modo trabalho": "hoje",
+  reminder: "pendencias", ideas: "memoria", holo_saved: "memoria",
+  "o que tem na lista de compras": "casa", "estou saindo": "casa", "modo cinema": "casa", "modo normal": "casa",
+  "tocar spotify": "casa", "pausar spotify": "casa", "próxima no spotify": "casa", "silenciar o som": "casa", "diminuir o volume": "casa",
+  "aumentar o volume": "casa", fan: "jogo", modofa: "jogo", gamer: "jogo", news: "mundo", agents: "mundo",
+};
+
+const title = (s) => (s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s);
+
+/** Todos os itens do menu: { key, group, icon, label, sub, keywords, run }. */
+export function menuItems({ hide = [] } = {}) {
+  const own = OWN.map((i) => ({ ...i, key: `${i.run.type}:${i.run.id || i.run.text}` }));
+  const controls = CONTROL_SECTIONS.flatMap((s) => s.items.map((i) => ({ i, k: controlKey(i), s: s.title })))
+    .filter(({ k }) => !MESMO[k] && !hide.includes(k))
+    .map(({ i, k, s }) => ({ key: `control:${k}`, group: GRUPO[k] || "config", icon: i.icon, label: title(i.label), sub: i.sub || "", keywords: s, run: { type: "control", id: k } }));
+  return [...own, ...controls];
+}
+
+export function byGroup(items) {
+  return GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.group === g.id) })).filter((g) => g.items.length);
+}
+
+/** Busca sem acento, por nome, descrição ou assunto. */
+export function searchMenu(items, query) {
+  return items
+    .map((i) => ({ i, s: score({ label: i.label, hint: i.sub, keywords: `${i.keywords || ""} ${GROUPS.find((g) => g.id === i.group)?.label || ""}`, kind: "acao" }, query) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .map((x) => x.i);
+}

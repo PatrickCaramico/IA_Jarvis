@@ -3669,6 +3669,10 @@ export default function App() {
 
   const busy = jarvisState !== "idle";
   const heardAwake = central.phase === "awake" && jarvisState === "idle"; // "Jarvis" ouvido: esperando o pedido
+  const openGodsEye = () => {
+    setGodsEyeOpen(true);
+    soundManager.playSuccess();
+  };
   const stateLabel = listening || heardAwake ? "Ouvindo" : STATE_LABEL[jarvisState];
   // V6.5.18: na Área Limpa, a janelinha do chat ficava aberta para sempre depois da primeira resposta.
   // Agora some sozinha 45 s depois da última conversa (ou do último toque nela).
@@ -4148,7 +4152,19 @@ export default function App() {
       {showSideNav && (
         <SideNav
           activeSection={activeSection}
-          onNavigate={(section) => {
+          onRun={(item) => {
+            // V9.6.3: menu por intenção (utils/menu.js)
+            const { type, id, text } = item.run;
+            if (type !== "nav") {
+              setShowSideNav(false);
+              if (type === "send") send(text);
+              else if (type === "view") { setScreensTab(null); window.dispatchEvent(new CustomEvent("jarvis-view", { detail: id })); }
+              else if (type === "control") window.dispatchEvent(new CustomEvent("jarvis-control", { detail: id }));
+              else if (id === "godseye") openGodsEye();
+              else runPaletteAction(id);
+              return;
+            }
+            const section = id;
             setActiveSection(section);
             const narrations = {
               chat: "Canal principal de comando ativado.",
@@ -4169,6 +4185,7 @@ export default function App() {
             if (section === "chat") {
               setShowSideNav(false);
               setScreensTab(null);
+              window.dispatchEvent(new CustomEvent("jarvis-open-chat"));
             } else if (section === "hud") {
               setShowSideNav(false);
               setShowWidgetWorkspace(true);
@@ -4275,10 +4292,7 @@ export default function App() {
         zenMode={zenMode}
         onToggleZen={() => setZenMode((prev) => !prev)}
         onOpenSettings={() => setShowSettings(true)}
-        onOpenGodsEye={() => {
-          setGodsEyeOpen(true);
-          soundManager.playSuccess();
-        }}
+        onOpenGodsEye={openGodsEye}
         onOpenAgents={() => setAgentsOpen({ agent: "mercado" })}
         onCommand={(cmd) => {
           if (cmd === "modo sentinela") {

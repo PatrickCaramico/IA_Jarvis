@@ -17,6 +17,8 @@ import BriefingStage, { VoiceHints } from "./BriefingStage.jsx";
 import RemindersStrip from "./RemindersStrip.jsx";
 import { OrbTelemetry, StateHint } from "./HudCenter.jsx";
 import { micCaption } from "../utils/hudCenter.js";
+import HojeStage, { EstadoPill } from "./HojeStage.jsx"; // V9.6.3: tela Hoje
+import { CONTROL_ITEMS, CONTROL_SECTIONS, controlKey } from "../utils/controls.js";
 import { wasStreamed } from "../utils/streamState.js";
 import { copyText } from "../utils/copyText.js";
 import { canDrag } from "../utils/touchDrag.js";
@@ -590,86 +592,6 @@ function WeatherPanel({ api, onMoveToSecondary }) {
 
 const WHO = { user: "VOCÊ ▸", jarvis: "JARVIS ▸", error: "ERRO ▸" };
 
-// V6.5.5: painel CONTROLES com mais funções, em grade compacta por seção.
-// Cada item ou manda um comando (o mesmo que falar) ou faz uma ação direta na tela.
-// V9.5.6: reorganizado por assunto (antes "Ações rápidas" misturava notícias, compras, água e lembrete, e
-// "Sistema & HUD" tinha 16 botões de tudo um pouco). Novo: 💡 BLOCO DE IDEIAS em "Anotar e lembrar".
-const CONTROL_SECTIONS = [
-  {
-    title: "ANOTAR E LEMBRAR",
-    items: [
-      { id: "ideas", icon: "💡", label: "BLOCO DE IDEIAS", sub: "Rascunhos e projetos", tone: "amber" }, // V9.5.6
-      { id: "reminder", icon: "⏰", label: "NOVO LEMBRETE", sub: "Avisa na hora, na tela e na voz", tone: "amber" }, // V9.4.2
-      { icon: "🛒", label: "COMPRAS", sub: "O que tem na lista", cmd: "o que tem na lista de compras" },
-      { id: "news", icon: "📰", label: "NOTÍCIAS", sub: "Seus temas e busca" },
-    ],
-  },
-  {
-    title: "ROTINAS DO DIA",
-    items: [
-      { icon: "📋", label: "RESUMO AGORA", sub: "Pela hora do dia", cmd: "resumo" },
-      { icon: "🚪", label: "SAINDO DE CASA", sub: "Clima e compras", cmd: "estou saindo" },
-      { icon: "🌙", label: "DORMIR", sub: "Rotina da noite", cmd: "vou dormir" },
-      { icon: "⏱", label: "TIMER 5 MIN", sub: "Avisa em 5 minutos", cmd: "timer de 5 minutos" },
-      { icon: "🥤", label: "BEBI UM COPO", sub: "Registra 250 ml", cmd: "bebi um copo de água", tone: "sky" },
-      { icon: "💧", label: "ÍNDICE DE ÁGUA", sub: "Hidratação de hoje", cmd: "índice de água", tone: "sky" },
-    ],
-  },
-  {
-    title: "MODOS DE AMBIENTE",
-    items: [
-      { icon: "🎬", label: "CINEMA", sub: "Vol 45% · brilho 35%", cmd: "modo cinema" },
-      { icon: "💼", label: "FOCO", sub: "Vol 30% · brilho 85%", cmd: "modo trabalho" },
-      { icon: "⚡", label: "NORMAL", sub: "Volume e brilho padrão", cmd: "modo normal" },
-      { id: "fan", icon: "⚽", label: "TORCEDOR", tone: "emerald" },
-      { id: "modofa", icon: "◈", label: "MODO FÃ", tone: "emerald", wide: true }, // V9.6.3: liga e desliga o Modo Fã pela central
-      { id: "gamer", icon: "🎮", label: "MODO GAMER", wide: true }, // V9.6.3
-      { icon: "🛡️", label: "SENTINELA", sub: "Bloqueia a central e fica ouvindo \"Jarvis\"", cmd: "modo sentinela", tone: "amber", wide: true },
-    ],
-  },
-  {
-    title: "MÚSICA & SOM",
-    cols: 3,
-    items: [
-      { icon: "▶", label: "TOCAR", sub: "Spotify", cmd: "tocar spotify" },
-      { icon: "⏸", label: "PAUSAR", sub: "Spotify", cmd: "pausar spotify" },
-      { icon: "⏭", label: "PRÓXIMA", sub: "Spotify", cmd: "próxima no spotify" },
-      { icon: "🔇", label: "MUDO", sub: "Som do PC", cmd: "silenciar o som" },
-      { icon: "🔉", label: "VOL −", sub: "Som do PC", cmd: "diminuir o volume" },
-      { icon: "🔊", label: "VOL +", sub: "Som do PC", cmd: "aumentar o volume" },
-    ],
-  },
-  {
-    title: "CENTRAL",
-    items: [
-      { id: "lock", icon: "🔒", label: "BLOQUEAR", sub: "Volta à tela de bloqueio", tone: "amber" },
-      // V9.6.2: para todos os serviços (backend, guardião, central e ouvido); 2 cliques. Só no próprio PC.
-      { id: "power", icon: "⏻", label: "DESLIGAR", sub: "Para todos os serviços", tone: "red" },
-      { id: "silent", icon: "🤫", label: "SILENCIOSO" },
-      { id: "zen", icon: "⛶", label: "ÁREA LIMPA" },
-      { id: "background", icon: "🌌", label: "TROCAR FUNDO", sub: "Grade, universo, clássico" },
-      { id: "widgets", icon: "◫", label: "WIDGETS", sub: "Organizar painéis" },
-      { id: "agents", icon: "🤖", label: "AGENTES", sub: "Rotas, pesquisa e chat" },
-      { id: "desk", icon: "🖥", label: "MODO DESK", sub: "O JARVIS como app de assistente (V8)" },
-      { id: "holo_saved", icon: "⭐", label: "HOLOGRAMAS SALVOS", sub: "Rever apresentações e receitas" }, // V7.14
-      // V6.6.5: app Android: espelha a tela do JARVIS numa TV (Chromecast, Smart TV, Miracast)
-      { id: "cast", icon: "📺", label: "TRANSMITIR", sub: "Para a TV ou outro aparelho" },
-      { id: "settings", icon: "⚙", label: "AJUSTES", sub: "Configurações e IA" },
-    ],
-  },
-  {
-    title: "MANUTENÇÃO",
-    items: [
-      { id: "diagnostic", icon: "🩺", label: "DIAGNÓSTICO", sub: "Testar IA, voz, internet e mais" }, // V7.4
-      { id: "logs", icon: "📜", label: "LOGS", sub: "Registros e erros do JARVIS" }, // V9.4.2
-      { id: "optimize", icon: "⚡", label: "OTIMIZAR", sub: "Medir e deixar mais rápido" }, // V7.2
-      { id: "notes", icon: "📝", label: "NOTAS DA VERSÃO", sub: "O que mudou em cada versão" }, // V7.3
-      { id: "desktop_app", icon: "⬇", label: "APP PARA WINDOWS", sub: "Janela própria e ilha no topo" },
-      { id: "branding", icon: "📘", label: "BRANDING BOOK", sub: "Identidade visual do JARVIS" }, // V7.2
-    ],
-  },
-];
-
 // V6.6.5: TRANSMITIR só aparece no app Android que sabe abrir a transmissão de tela
 function canCast() {
   try {
@@ -736,7 +658,7 @@ function HudControlsMenu({
     return () => clearTimeout(t);
   }, [flash]);
 
-  const run = async (item) => {
+  const run = async (item, silentNow = silent) => {
     if (item.cmd) {
       if (onCommand) onCommand(item.cmd);
       setOpen(false);
@@ -761,7 +683,7 @@ function HudControlsMenu({
         break;
       case "silent": {
         if (!api) break;
-        const next = !silent;
+        const next = !silentNow;
         setSilent(next);
         try {
           await api("/api/prefs", { method: "PATCH", body: JSON.stringify({ silent_mode: next }) });
@@ -861,6 +783,22 @@ function HudControlsMenu({
         break;
     }
   };
+
+  // V9.6.3: o menu por intenção executa os mesmos botões daqui (só o do topo escuta; o do rodapé do celular é outro igual)
+  const runRef = useRef(null);
+  runRef.current = run;
+  useEffect(() => {
+    if (placement !== "down") return undefined;
+    const on = async (e) => {
+      const item = CONTROL_ITEMS.find((i) => controlKey(i) === e.detail);
+      if (!item) return;
+      if (item.id !== "silent") { runRef.current(item); return; }
+      setOpen(true); // o aviso "ligado/desligado" aparece no painel
+      try { runRef.current(item, Boolean((await api("/api/prefs")).silent_mode)); } catch { setFlash("Não consegui mudar agora."); }
+    };
+    window.addEventListener("jarvis-control", on);
+    return () => window.removeEventListener("jarvis-control", on);
+  }, [placement, api]);
 
   const describe = (item) => {
     if (item.id === "fan") {
@@ -1062,8 +1000,25 @@ export default function HudLayout({
     window.addEventListener("jarvis-open-news", open);
     return () => window.removeEventListener("jarvis-open-news", open);
   }, []);
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [booting, setBooting] = useState(true);
+  // V9.6.3: a central abre na tela Hoje; "Painel completo" devolve as duas colunas. No celular nada muda.
+  const [view, setViewState] = useState(() => (window.matchMedia?.("(min-width: 901px)").matches && !IS_JARVIS_APP ? "hoje" : "completo"));
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const [leftOpen, setLeftOpen] = useState(view !== "hoje");
+  const [booting, setBooting] = useState(view !== "hoje");
+  const setView = (v) => {
+    setViewState(v);
+    setBooting(false);
+    setLeftOpen(v === "completo");
+    setRightOpen(v === "completo");
+  };
+  useEffect(() => {
+    const on = (e) => setView(e.detail === "hoje" ? "hoje" : "completo");
+    const escrever = () => setRightOpen(true);
+    window.addEventListener("jarvis-view", on);
+    window.addEventListener("jarvis-open-chat", escrever);
+    return () => { window.removeEventListener("jarvis-view", on); window.removeEventListener("jarvis-open-chat", escrever); };
+  }, []);
   // V4.3: durante o briefing e as telas por assunto a central fica limpa (classe hl-briefing):
   // as colunas laterais somem e o centro ocupa a largura toda, como no vídeo de referência.
   const briefingRunning = briefing?.phase === "running";
@@ -1083,6 +1038,7 @@ export default function HudLayout({
   useEffect(() => {
     // Exibe as duas colunas durante a inicialização (10s) e depois recolhe as duas:
     // V4.4: em espera fica só o orbe e a faixa DIGA:, como na tela limpa do briefing
+    if (viewRef.current === "hoje") return undefined; // V9.6.3: já abre limpa
     const timer = setTimeout(() => {
       setLeftOpen(false);
       setRightOpen(false);
@@ -1111,7 +1067,7 @@ export default function HudLayout({
   // V4.2.2: a coluna direita (Clima e Canal Ativo) recolhe após 3 min sem conversa, como a esquerda.
   // V4.4: reabre só quando VOCÊ fala ou envia um pedido (não a cada fala do JARVIS) e nunca durante
   // o briefing; assim o modo em espera fica só com o orbe. Mexer nela (digitar, clicar) conta como uso.
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(view !== "hoje");
   const [updChecking, setUpdChecking] = useState(false); // V8.12.1: ⟳ ATUALIZAR do topo
   const [updNote, setUpdNote] = useState("");
   useEffect(() => {
@@ -1150,6 +1106,7 @@ export default function HudLayout({
   const talking = jarvisState === "speaking";
   const voiceTag = listening ? "OUVINDO" : talking ? "FALANDO" : jarvisState === "processing" ? "PROCESSANDO" : "SILÊNCIO";
   const micOk = services.microphone === true;
+  const hoje = view === "hoje" && !zenMode && !briefing && !marketStage; // V9.6.3
   const waiting = busy && !listening && log.length > 0 && log[log.length - 1].role === "user";
 
   useEffect(() => {
@@ -1184,25 +1141,26 @@ export default function HudLayout({
   };
 
   return (
-    <div className={`hl-root${zenMode && !showConversation ? " hl-zen" : zenMode && showConversation ? " hl-zen hl-zen-chat" : ""}${!leftOpen && !zenMode ? " hl-left-hidden" : ""}${!rightOpen && !zenMode ? " hl-right-hidden" : ""}${briefing ? " hl-briefing" : ""}${briefing?.phase === "done" ? " hl-briefing-done" : ""}${marketStage && !briefing ? " hl-market" : ""}`}>
+    <div className={`hl-root${zenMode && !showConversation ? " hl-zen" : zenMode && showConversation ? " hl-zen hl-zen-chat" : ""}${!leftOpen && !zenMode ? " hl-left-hidden" : ""}${!rightOpen && !zenMode ? " hl-right-hidden" : ""}${briefing ? " hl-briefing" : ""}${briefing?.phase === "done" ? " hl-briefing-done" : ""}${marketStage && !briefing ? " hl-market" : ""}${hoje ? " hl-hoje" : ""}`}>
       {!rightOpen && !zenMode && (
         <button
           type="button"
           onClick={() => setRightOpen(true)}
           className="hl-right-tab-trigger"
-          title="Clique para abrir Clima e Canal Ativo"
+          title={hoje ? "Abrir a conversa" : "Clique para abrir Clima e Canal Ativo"}
         >
-          <span>◀ CLIMA & CANAL ATIVO</span>
+          <span>{hoje ? "◀ CONVERSA" : "◀ CLIMA & CANAL ATIVO"}</span>
         </button>
       )}
       {/* V8.12.1: coluna direita recolhida: o Spotify continua à vista, flutuando no canto */}
       {!rightOpen && !zenMode && !briefing && (
         <aside className="hl-spotify-float" aria-label="Spotify">
-          <NowPlaying api={api} variant="hud" controls always onOpen={onOpenSpotify} />
+          {/* V9.6.3: na tela Hoje, só aparece se houver música */}
+          <NowPlaying api={api} variant="hud" controls always={!hoje} onOpen={onOpenSpotify} />
         </aside>
       )}
       {/* Botão de expansão lateral quando a coluna esquerda estiver recolhida */}
-      {!leftOpen && !zenMode && (
+      {!leftOpen && !zenMode && !hoje && (
         <button
           type="button"
           onClick={() => setLeftOpen(true)}
@@ -1245,6 +1203,10 @@ export default function HudLayout({
             api={api}
             onLock={onExit}
           />
+          <button type="button" className="hl-btn" onClick={() => setView(view === "hoje" ? "completo" : "hoje")} data-testid="view-btn"
+            title={view === "hoje" ? "Painel completo: telemetria, tarefas, clima, música e conversa" : "Só o que importa agora"}>
+            {view === "hoje" ? "▦ PAINEL" : "◷ HOJE"}
+          </button>
         </div>
 
         <div className="hl-top-right">
@@ -1442,7 +1404,7 @@ export default function HudLayout({
           {marketStage && <MarketChart stage={marketStage} />}
           {orbSlot}
           <RuneRing active={Boolean(modoFa?.ativo) && !modoFa?.assistido} /* V9.6.2: selo de runas do tema Doomsday */ />
-          {!briefing && !zenMode && !marketStage && <OrbTelemetry api={api} connected={connected} onAnalyze={onCommand ? () => onCommand("faz uma auto análise") : null} onCommand={onCommand} />}
+          {!briefing && !zenMode && !marketStage && !hoje && <OrbTelemetry api={api} connected={connected} onAnalyze={onCommand ? () => onCommand("faz uma auto análise") : null} onCommand={onCommand} />}
           {/* V4.3: identificação no orbe enquanto o JARVIS cumprimenta (início do briefing) */}
           {briefingRunning && briefing.index < 0 && photoUrl && (
             <span className="bf-identity" aria-hidden="true">
@@ -1450,8 +1412,9 @@ export default function HudLayout({
             </span>
           )}
         </div>
-        {/* V7.4.1: atalhos logo ABAIXO do orbe (antes ficavam por cima, no meio dele) */}
-        {(onOpenGodsEye || onOpenAgents) && (
+        {hoje && <EstadoPill jarvisState={jarvisState} listening={listening} connected={connected} />}
+        {/* V7.4.1: atalhos logo ABAIXO do orbe (antes ficavam por cima, no meio dele). V9.6.3: na tela Hoje, estão no menu */}
+        {!hoje && (onOpenGodsEye || onOpenAgents) && (
           <nav className="hl-orb-actions" aria-label="Atalhos da central">
             {onOpenGodsEye && (
               <button type="button" className="hl-gods-eye-trigger" onClick={onOpenGodsEye} title="Abrir Olho de Deus (G)">
@@ -1488,9 +1451,10 @@ export default function HudLayout({
             onOff={onModoFaPatch ? () => onModoFaPatch({ ativo: false }) : null} />
         )}
         {!briefing && <ModoFaDone st={modoFa} /* V9.6.3: pós-sessão (missão cumprida, nota) */ />}
-        {!briefing && !zenMode && api && <RemindersStrip api={api} /* V9.4.2: lembretes visíveis na central */ />}
-        {!briefing && <div className="hl-quote"><MotivationWidget /></div>}
-        {!briefing && !busy && <VoiceHints onSay={onCommand} />}
+        {hoje && api && <HojeStage api={api} onSay={onCommand} onWrite={() => { setRightOpen(true); touchRight(); }} refresh={`${gamerOn}-${response}`} />}
+        {!briefing && !zenMode && !hoje && api && <RemindersStrip api={api} /* V9.4.2: lembretes visíveis na central */ />}
+        {!briefing && !hoje && <div className="hl-quote"><MotivationWidget /></div>}
+        {!briefing && !busy && !hoje && <VoiceHints onSay={onCommand} />}
         <BriefingStage briefing={briefing} onClose={onCloseBriefing} onSkip={onSkipBriefing} onSay={onCommand} jarvisState={jarvisState} />
       </main>
 

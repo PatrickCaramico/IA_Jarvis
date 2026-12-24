@@ -1,83 +1,83 @@
-import { useEffect } from "react";
+// V9.6.3: menu lateral por intenção, com busca (utils/menu.js). Antes eram 10 telas soltas, e o resto ficava escondido no
+// CONTROLES ou no Ctrl+K. O CONTROLES e o Ctrl+K continuam iguais.
+import { useEffect, useMemo, useState } from "react";
+import { BACKEND_ON_THIS_PC } from "../utils/api.js";
+import { byGroup, menuItems, searchMenu } from "../utils/menu.js";
+import { APP_VERSION } from "../utils/version.js";
+import PowerOffButton from "./PowerOffButton.jsx";
 
-/**
- * SideNav — Menu lateral de navegação principal do JARVIS.
- * Estrutura de navegação tática entre telas e módulos.
- */
+const canCast = () => typeof window !== "undefined" && typeof window.JarvisApp?.cast === "function";
 
-const NAV_ITEMS = [
-  { id: "chat",           icon: "◈", label: "Chat",           sub: "Interação e comandos" },
-  { id: "hud",            icon: "⬡", label: "JARVIS / HUD",   sub: "Widgets & monitor inteligente" },
-  { id: "water",          icon: "💧", label: "Hidratação",    sub: "Índice diário de água" },
-  { id: "briefing",       icon: "◷", label: "Briefing",       sub: "Agenda, e-mail e notícias" },
-  { id: "fontes",         icon: "⊞", label: "Fontes de Dados",sub: "Conexões e memória" },
-  { id: "monitoramento",  icon: "◎", label: "Monitoramento",  sub: "Saúde e bem-estar" },
-  { id: "financeiro",     icon: "◻", label: "Financeiro",     sub: "Saldos, gastos e mercado" },
-  { id: "logs",           icon: "≡", label: "Logs",           sub: "Eventos e auditoria" },
-  { id: "configuracoes",  icon: "⚙", label: "Configurações",  sub: "Voz, IA, áudio e perfil" },
-  { id: "onboarding",     icon: "★", label: "Primeiros Passos",sub: "Apresentação e tour" },
-];
+function Item({ item, active, onRun }) {
+  const body = (
+    <>
+      <span className="snav-icon" aria-hidden="true">{item.icon}</span>
+      <span className="snav-labels">
+        <span className="snav-label">{item.label}</span>
+        {item.sub && <span className="snav-sub">{item.sub}</span>}
+      </span>
+      {active && <span className="snav-active-bar" aria-hidden="true" />}
+    </>
+  );
+  if (item.key === "control:power") { // para tudo: os mesmos 2 cliques do CONTROLES
+    return (
+      <PowerOffButton render={({ label, title, onClick }) => (
+        <button type="button" className="snav-item cursor-pointer" onClick={onClick} title={title}>
+          <span className="snav-icon" aria-hidden="true">⏻</span>
+          <span className="snav-labels"><span className="snav-label">{label.replace(/^⏻ /, "")}</span><span className="snav-sub">{item.sub}</span></span>
+        </button>
+      )} />
+    );
+  }
+  return (
+    <button type="button" className={`snav-item cursor-pointer${active ? " snav-active" : ""}`} onClick={() => onRun(item)} aria-current={active ? "page" : undefined}>
+      {body}
+    </button>
+  );
+}
 
-export default function SideNav({ activeSection, onNavigate, onClose }) {
+export default function SideNav({ activeSection, onRun, onClose }) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState("hoje");
+  const items = useMemo(() => menuItems({ hide: [...(canCast() ? [] : ["cast"]), ...(BACKEND_ON_THIS_PC ? [] : ["power"])] }), []);
+  const found = query.trim() ? searchMenu(items, query) : null;
+
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const isActive = (i) => i.run.type === "nav" && i.run.id === activeSection;
   return (
     <>
-      {/* Backdrop transparente para clicar fora e fechar */}
       <div className="snav-backdrop" onClick={onClose} aria-hidden="true" />
-
       <aside className="snav-root" role="navigation" aria-label="Navegação principal">
-        {/* Brand / Logo com botão fechar no topo */}
         <div className="snav-brand flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="snav-logo-ring" aria-hidden="true" />
-            <div className="snav-brand-text">
-              <strong>J.A.R.V.I.S.</strong>
-              <span>CENTRO DE CONTROLE</span>
-            </div>
+            <div className="snav-brand-text"><strong>J.A.R.V.I.S.</strong><span>CENTRO DE CONTROLE</span></div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-cyan-400/60 hover:text-white p-1 rounded hover:bg-cyan-500/20 transition-colors text-sm font-mono cursor-pointer"
-            title="Fechar menu (Esc)"
-          >
-            ✕
-          </button>
+          <button type="button" onClick={onClose} className="text-cyan-400/60 hover:text-white p-1 rounded hover:bg-cyan-500/20 transition-colors text-sm cursor-pointer" title="Fechar menu (Esc)" aria-label="Fechar menu">✕</button>
         </div>
-
-        {/* Lista de navegação */}
+        <input type="search" className="snav-search" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus
+          onKeyDown={(e) => { if (e.key === "Enter" && found?.[0] && found[0].key !== "control:power") onRun(found[0]); }}
+          placeholder="Buscar uma função" aria-label="Buscar uma função" />
         <nav className="snav-list">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`snav-item cursor-pointer${activeSection === item.id ? " snav-active" : ""}`}
-              onClick={() => onNavigate(item.id)}
-              aria-current={activeSection === item.id ? "page" : undefined}
-            >
-              <span className="snav-icon">{item.icon}</span>
-              <span className="snav-labels">
-                <span className="snav-label">{item.label}</span>
-                <span className="snav-sub">{item.sub}</span>
-              </span>
-              {activeSection === item.id && <span className="snav-active-bar" aria-hidden="true" />}
-            </button>
+          {found && found.map((i) => <Item key={i.key} item={i} active={isActive(i)} onRun={onRun} />)}
+          {found && !found.length && <p className="snav-empty">Nada com esse nome. No Ctrl+K dá para perguntar ao JARVIS.</p>}
+          {!found && byGroup(items).map((g) => (
+            <section key={g.id}>
+              <button type="button" className="snav-group" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? "" : g.id)}>
+                <span aria-hidden="true">{g.icon}</span><b>{g.label}</b><i aria-hidden="true">{open === g.id ? "▾" : "▸"}</i>
+              </button>
+              {open === g.id && g.items.map((i) => <Item key={i.key} item={i} active={isActive(i)} onRun={onRun} />)}
+            </section>
           ))}
         </nav>
-
-        {/* Rodapé do Menu */}
         <div className="snav-footer">
-          <button type="button" className="snav-close" onClick={onClose} title="Fechar menu lateral">
-            ◀ FECHAR
-          </button>
-          <span className="snav-version">v4.0 TÁTICO</span>
+          <button type="button" className="snav-close" onClick={onClose}>◀ FECHAR</button>
+          <span className="snav-version">v{APP_VERSION}</span>
         </div>
       </aside>
     </>

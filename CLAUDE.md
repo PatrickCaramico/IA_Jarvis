@@ -48,6 +48,8 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
 - `modules/atencao.py` (V9.6.3): central de atenção. Todo aviso automático sai por `watchers.deliver_alert(tipo, texto)`
   (ou `speech.announce(texto, tipo)`), nunca por `broadcast({"type": "alert"})` próprio (há teste). Tipo novo entra em
   `CATEGORIAS` com urgência, validade e as palavras da voz.
+- `modules/hoje.py` (V9.6.3): cartões da tela Hoje (`/api/hoje`), lidos do HUD, das contas e dos lembretes, já filtrados por visita/família. O menu é
+  `frontend/src/utils/menu.js`; botão novo do CONTROLES (`utils/controls.js`) entra nele sozinho (diga o grupo em `GRUPO`; há teste).
 - `modules/espera_rosto.py` (V9.6.3): diz se a câmera pode ligar para reconhecer (alguém mexendo no PC, espera crescente depois de falha). Tentativa de
   acesso avisa por `seguranca.avisar_celular` (1x por hora) e é contada uma vez por `seguranca.resumo_da_volta`; nunca em voz com a central travada.
 - `modules/modo_gamer.py` (V9.6.3): com o Modo Gamer ligado, `atencao.contexto()` é "gamer" e nada fala nem aparece no PC. Evento novo que

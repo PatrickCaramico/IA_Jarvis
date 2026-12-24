@@ -36,6 +36,16 @@ const DATA = {
   "/api/prefs": { ai_name: "J.A.R.V.I.S.", active_widgets: ["status", "about"], silent_mode: true, hands_free_enabled: false },
   "/api/access": { state: "unlocked", effective: "unlocked", enforced: true },
   "/api/tasks": { tasks: [] },
+  // V9.6.3: tela Hoje (?visita=1 = o que uma visita vê)
+  "/api/hoje": q.get("visita") === "1" ? { acesso: "familia", modo: null, atalhos: [{ rotulo: "Lista da casa", pedir: "o que tem na lista da casa?" }], cartoes: [
+    { id: "casa", icone: "⌂", titulo: "Casa", valor: "3 na lista", detalhe: "pizza · sábado", linhas: [], pedir: "o que tem na lista da casa?", urgente: false },
+    { id: "clima", icone: "☁", titulo: "Clima", valor: "24°", detalhe: "nublado · 18° a 27°", linhas: [], pedir: "como está o clima?", urgente: false },
+  ] } : { acesso: "aberto", modo: null, atalhos: [{ rotulo: "Resumo agora", pedir: "resumo" }, { rotulo: "Timer de 5 min", pedir: "timer de 5 minutos" }, { rotulo: "Tocar música", pedir: "tocar spotify" }], cartoes: [
+    { id: "pendencia", icone: "!", titulo: "Pendência", valor: "Conta de luz", detalhe: "vence hoje · e mais 1", linhas: ["Conta de luz: vence hoje", "Internet: vence em 2 dias"], pedir: "quais contas vencem essa semana?", urgente: true },
+    { id: "compromisso", icone: "◷", titulo: "Próximo compromisso", valor: "Dentista", detalhe: "hoje, às 16:30", linhas: [], pedir: "minha agenda", urgente: false },
+    { id: "lembretes", icone: "⏰", titulo: "Lembretes de hoje", valor: "Ligar para a mãe", detalhe: "às 21:00", linhas: ["21:00 · Ligar para a mãe"], pedir: "quais são meus lembretes?", urgente: false },
+    { id: "clima", icone: "☁", titulo: "Clima", valor: "24°", detalhe: "nublado · 18° a 27°", linhas: [], pedir: "como está o clima?", urgente: false },
+  ] },
   "/api/notifications": { items: [] },
   "/api/health": { status: "ok" },
   "/api/camera/ask": { text: "É uma caneca azul, senhor." }, // V6.8.2
