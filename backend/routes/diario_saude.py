@@ -38,7 +38,7 @@ class DorIn(BaseModel):
     tomou: Optional[str] = Field(default=None, max_length=80)
     tipo: Optional[str] = Field(default=None, max_length=20)
     qual: Optional[str] = Field(default=None, max_length=60)
-    pulou: Optional[Literal["nivel", "onde"]] = None
+    pulou: Optional[Literal["nivel", "onde", "lado"]] = None
 
 
 class ReverIn(BaseModel):
@@ -104,7 +104,7 @@ def _tudo() -> dict:
             "emergencia": ds.EMERGENCIA if a and _sinal(a) else "",
             "comparacao": ds.comparar(d, a) if a and a["passo"] == "confirmar" else ds.comparar(d, ultimo) if ultimo and not a else None,
             "fecho": {"id": ultimo["id"], "consulta": any(ultimo["id"] in c["dores"] for c in d["consulta"])} if ultimo and not a else None,
-            "rever": (d.get("rever") or {}).get("em", ""),
+            "rever": ds.quando_rever(d["rever"]["em"]) if d.get("rever") else "",
             "checkin": c.get("estado", "") if hoje else "", "resumo_semanal": bool(prefs.get_all().get("saude_resumo_semanal")) and date.today().weekday() == 6,
             "registros": ds.registros(d), "a_vencer": vencem, "consulta_junto": ds.consultas_junto(d, vencem), "semana": ds.semana(),
             "sugestao": {"id": s["id"], "motivo": s["motivo"]} if s else None,
@@ -113,7 +113,7 @@ def _tudo() -> dict:
 
 def _sinal(a: dict) -> bool:
     """Sinal de emergência no que foi marcado ou escrito na tela (o que é falado já é olhado antes, em core/turns.py)."""
-    escrito = [a.get("qual"), f"{a.get('qual')} {a.get('tomou')}" if a.get("tipo") == "outro" else a.get("tomou")]
+    escrito = [a.get("qual"), a.get("desde"), f"{a.get('qual')} {a.get('tomou')}" if a.get("tipo") == "outro" else a.get("tomou")]
     return "peito" in a["regioes"] or any(ds.emergencia(t) for t in escrito if t)
 
 

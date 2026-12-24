@@ -784,8 +784,10 @@ def test_guardado_nao_vai_direto_para_pode_sair(monkeypatch, dias):
         ds.prazo(v(a), "pode_sair")
     assert ds.ler() == antes and ds.registros()[0]["guardado"]
     ds.prazo(v(a), "desfazer")
+    antes = ds.ler()
     with pytest.raises(ValueError):  # em lote com um guardado, nenhum muda
         ds.prazo(v(a, b), "pode_sair")
+    assert ds.ler() == antes and not any(r["pode_sair"] for r in ds.registros())
     if dias:
         ds.prazo(v(a), "pode_sair")  # perto da saída, depois de voltar ao prazo, vale e ainda dá os 15 dias
         assert {r["id"] for r in ds.registros()} == {a, b}

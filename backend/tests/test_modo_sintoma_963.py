@@ -262,3 +262,82 @@ def test_semana_e_correcao_de_sintoma_geral():
     with pytest.raises(ValueError):
         ds.corrigir(ds.ler()["dores"][-1]["id"], {"regioes": []})
     assert NOITE
+
+
+# ------------------------------------------------------------------ revisão dos PRs 230 a 233
+def test_dor_no_joelho_pulando_tudo_nao_inventa_lado():
+    assert "0 a 10" in diz("estou com dor no joelho")
+    assert "De que lado" in diz("pular")
+    for _ in range(3):
+        diz("pular")
+    assert ds.aberto()["passo"] == "confirmar"
+    diz("sim")
+    x = ds.ler()["dores"][0]
+    assert x["regioes"] == [] and x["nivel"] is None
+
+
+def test_pular_o_lado_na_tela_guarda_so_o_que_foi_dito():
+    ds.relatar("estou com dor de cabeça e no joelho")
+    asyncio.run(rota.dor(rota.DorIn(nivel=4)))
+    assert ds.aberto()["passo"] == "lado"
+    r = asyncio.run(rota.dor(rota.DorIn(pulou="lado")))
+    assert r["dor"]["regioes"] == ["cabeca"] and r["dor"]["passo"] == "desde"
+
+
+@pytest.mark.parametrize("resposta,regioes", [("direito", ["braco_d"]), ("é o esquerdo", ["braco_e"]), ("nos dois", ["braco_d", "braco_e"]), ("pular", [])])
+def test_outro_com_lugar_sem_lado_pergunta_o_lado(resposta, regioes):
+    diz("Jarvis, sintoma")
+    diz("coceira no braço")
+    assert "De que lado" in diz("três")
+    assert tela()["dor"]["sem_lado"] == "braco"  # a tela mostra o corpo
+    diz(resposta)
+    a = ds.aberto()
+    assert a["regioes"] == regioes and a["passo"] == "desde" and a["qual"] == "coceira no braço"
+
+
+def _dor(nivel, dias, *regioes):
+    ds.relatar("")
+    ds.ajustar({"nivel": nivel, "regioes": list(regioes), "desde": "", "tomou": "", "pulou": "onde"})
+    ds.salvar(AGORA - timedelta(days=dias))
+
+
+def test_dor_sem_lugar_compara_e_sugere_sem_misturar_com_as_outras():
+    _dor(3, 4)
+    _dor(8, 3, "cabeca")
+    _dor(9, 2, "lombar")
+    _dor(4, 1)
+    ds.relatar("")
+    ds.ajustar({"nivel": 5, "pulou": "onde", "desde": "", "tomou": ""})
+    c = tela()["comparacao"]
+    assert c["texto"].startswith("Terceira vez") and "nível 8" not in c["fonte"] and "nível 9" not in c["fonte"]
+    ds.salvar()
+    s = tela()["sugestao"]
+    assert "dor sem lugar marcado em 3 dias" in s["motivo"] and len(ds.ler()["sugestao"]["dores"]) == 3
+
+
+@pytest.mark.parametrize("texto", ["desde que desmaiei ontem", "desde a falta de ar de hoje"])
+def test_sinal_escrito_em_desde_quando_mostra_o_192(mundo, texto):  # noqa: F811
+    r = asyncio.run(rota.dor(rota.DorIn(tipo="cansaco", desde=texto)))
+    assert r["emergencia"] == ds.EMERGENCIA
+    assert ds.EMERGENCIA not in asyncio.run(rota.dor(rota.DorIn(desde="ontem")))["emergencia"]
+
+
+def test_rever_novo_avisa_que_troca_o_anterior(mundo):  # noqa: F811
+    anota("enjoo")
+    assert ds.marcar_rever(horas=2) == "marcou"
+    diz("estou com febre")
+    diz("pular")
+    diz("pular")
+    fala = diz("sim")
+    assert "Isso troca o que combinamos para as" in fala and "enjoo" not in fala
+    primeiro = ds.ler()["rever"]
+    diz("não")
+    assert ds.ler()["rever"] == primeiro  # recusou: o anterior fica
+    ds._fecho.update(id=ds.ler()["dores"][-1]["id"], ate=time.monotonic() + 60)  # noqa: SLF001
+    assert ds.marcar_rever() == "trocou"
+
+
+def test_rever_no_dia_seguinte_mostra_a_data():
+    noite = datetime(2026, 12, 24, 22, 30)
+    assert ds.quando_rever("2026-12-25T02:30", noite) == "02:30 de amanhã (25/12)"
+    assert ds.quando_rever("2026-12-24T23:30", noite) == "23:30"

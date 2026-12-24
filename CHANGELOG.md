@@ -30,6 +30,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - "Jarvis, sintoma" abre dor, cansaço, enjoo, tontura, febre ou outro. Poucas perguntas, e "pular" vale para todas. Antes só havia relato de dor, e o nível e o lugar eram obrigatórios.
 - O corpo em holograma só aparece quando o sintoma tem lugar.
 - Compara com os últimos 7 dias e mostra de quais registros tirou, só na tela e sem causa.
+- "De que lado?" também se pula e fica sem lugar (antes, pela voz, não dava para pular). Sintoma "outro" num braço ou perna pergunta o lado.
 - No fim, oferece rever em algumas horas ou anotar para a consulta. Só marca se o senhor aceitar.
 - No check-in, "mal" também oferece o Modo Sintoma, sem repetir pergunta. Sinal de emergência escrito na tela passa a mostrar o 192.
 

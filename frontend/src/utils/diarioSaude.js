@@ -71,7 +71,12 @@ export function nomes(ids, regioes) {
 }
 
 /** V9.6.3 (Modo Sintoma): o corpo só aparece quando o sintoma tem lugar: dor, ou "outro" que citou uma parte do corpo. */
-export const temHolograma = (s) => Boolean(s?.tipo) && (s.tipo === "dor" || s.regioes.length > 0);
+export const temHolograma = (s) => Boolean(s?.tipo) && (s.tipo === "dor" || s.regioes.length > 0 || Boolean(s.sem_lado));
+/** "De que lado?": os três toques, cada um já com o que estava marcado antes. */
+export function lados(s) {
+  const [d, e] = [`${s.sem_lado}_d`, `${s.sem_lado}_e`];
+  return [["DIREITO", [d]], ["ESQUERDO", [e]], ["DOS DOIS LADOS", [d, e]]].map(([nome, r]) => [nome, [...s.regioes, ...r]]);
+}
 /** No check-in, estas respostas abrem o Modo Sintoma sem repetir o que já foi respondido. */
 export const abreSintoma = (estado) => ["com_dor", "mal"].includes(estado);
 export const HORAS_REVER = [2, 4, 8];
