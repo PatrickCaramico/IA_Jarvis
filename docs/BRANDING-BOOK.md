@@ -1062,11 +1062,12 @@ sozinho (V6.7.3) guardava frases soltas, sem categoria nem origem, e nada na tel
 
 ### Modo leve (V9.6.3, 24/12)
 
-- À mão ("Jarvis, modo leve") ou sozinho: jogo, gravação, bateria e processador no limite. No PC, tudo fica parado (`html.is-leve`); só a boca do
+- À mão ("Jarvis, modo leve") ou sozinho: jogo, gravação, bateria, processador no limite e PC fraco (neste, só a aparência: nada é adiado). No PC, tudo fica parado (`html.is-leve`); só a boca do
   avatar se mexe enquanto ele fala. Cores, vidro e textos não mudam: leve não é uma aparência diferente, é a mesma sem movimento.
 - O celular não para por causa do PC: lá vale a bateria do próprio celular, só no Desk.
 - Não há selo nem aviso ao entrar sozinho. Quem pergunta ouve o motivo.
-- Desligar no meio do jogo é respeitado até o jogo acabar, e a resposta diz o que continua esperando. Os desenhos do fundo e do orbe param e voltam com a tela aberta.
+- Em PC fraco, desligar por voz fica valendo, e a resposta diz isso: a causa não passa. As outras causas continuam ligando sozinhas.
+- Desligar no meio do jogo é respeitado até o jogo acabar, e a resposta diz o que continua esperando. O orbe parado redesenha quando muda o estado, o tom, a cor do REATOR ou o tamanho. Os desenhos do fundo e do orbe param e voltam com a tela aberta.
 
 ### Movimento da ilha (V9.6.3, 24/12)
 

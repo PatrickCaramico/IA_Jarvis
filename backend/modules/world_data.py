@@ -29,6 +29,7 @@ log = logging.getLogger("jarvis.world")
 USGS = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson"
 RAINVIEWER = "https://api.rainviewer.com/public/weather-maps.json"
 OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
+PREVISAO_TTL_S = 600  # a previsão muda devagar: 10 min sem perguntar de novo
 FLIGHTS = ("https://api.adsb.lol/v2/point/{lat:.4f}/{lon:.4f}/{nm}", "https://api.airplanes.live/v2/point/{lat:.4f}/{lon:.4f}/{nm}")
 INPE = "https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/diario/Brasil/focos_diario_br_{d}.csv"
 CELESTRAK = "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE"
@@ -248,7 +249,7 @@ def forecast(lat: float, lon: float) -> dict:
     return parse_forecast(http_client.get_json(OPEN_METEO, params={
         "latitude": round(lat, 3), "longitude": round(lon, 3), "minutely_15": "precipitation",
         "forecast_minutely_15": 16, "hourly": "precipitation,precipitation_probability,cloud_cover",
-        "forecast_days": 4, "timezone": "auto"}, timeout=10, ttl=600))
+        "forecast_days": 4, "timezone": "auto"}, timeout=10, ttl=PREVISAO_TTL_S))
 
 
 def _local_now(offset_s: float | None) -> str:

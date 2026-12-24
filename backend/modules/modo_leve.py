@@ -45,7 +45,7 @@ MOTIVOS = {"manual": "o senhor pediu", "jogo": "há um jogo ou programa em tela 
 ADIAM = {"manual", "bateria", "pico"}  # além do jogo e da gravação, em que nada pesado começa nem depois de um dia
 
 _estado: dict[str, Any] = {"em": 0.0, "leve": "auto", "motivo": "", "ocupado": "", "causas": []}
-_dispensados: dict[str, Any] = {"de": None, "causas": {}}  # "desliga o modo leve": {causa: quando foi vista pela última vez}
+_dispensados: dict[str, Any] = {"de": None, "causas": {}, "salvar": False}  # "desliga o modo leve": {causa: desde quando ela sumiu (0 = ainda está aí)}
 _anunciado = {"ativo": False}
 _adiado: dict[str, float] = {}
 _fila: dict[str, Any] = {"livre": 0.0, "donos": set(), "espera": [], "n": 0}
@@ -60,8 +60,13 @@ def escolha() -> str:
 
 
 def esquecer() -> None:
-    """A escolha mudou: a próxima pergunta relê."""
-    _estado["em"] = 0.0
+    """O senhor escolheu em Personalizar: vale a escolha nova inteira, sem as dispensas da voz, e a próxima pergunta relê.
+
+    É por aqui (ou dizendo "modo leve") que um PC fraco volta ao automático: a causa dele nunca passa sozinha."""
+    with _trava:
+        _dispensas()
+        _guardar_dispensas({})
+        _estado["em"] = 0.0
 
 
 def _na_bateria() -> bool:
@@ -96,29 +101,41 @@ def _causas(agora: float) -> list[str]:
     return out + [n for n, tem in (("bateria", _na_bateria), ("pico", lambda: _em_pico(agora)), ("fraco", _pc_fraco)) if tem()]
 
 
-def _dispensas(agora: float) -> dict[str, float]:
-    if _dispensados["de"] != str(_PATH):  # o JARVIS reiniciou no meio do jogo: continua valendo
+def _dispensas() -> dict[str, float]:
+    if _dispensados["de"] != str(_PATH):  # o JARVIS reiniciou no meio do jogo: continua valendo, e o relógio da ausência também
         try:
             d = safe_io.read_json(_PATH) if _PATH.exists() else {}
         except (OSError, ValueError):
             log.exception("Modo leve: não consegui ler o que foi dispensado")
             d = {}
         nomes = d.get("dispensados") if isinstance(d, dict) else None
-        _dispensados.update(de=str(_PATH), causas={n: agora for n in (nomes if isinstance(nomes, list) else []) if n in MOTIVOS})
+        if isinstance(nomes, list):  # o formato anterior não guardava o relógio
+            nomes = dict.fromkeys((n for n in nomes if isinstance(n, str)), 0.0)
+        causas = {n: float(v) for n, v in (nomes.items() if isinstance(nomes, dict) else ()) if n in MOTIVOS and isinstance(v, (int, float))}
+        _dispensados.update(de=str(_PATH), causas=causas, salvar=False)
     return _dispensados["causas"]
 
 
 def _guardar_dispensas(causas: dict[str, float]) -> None:
-    mudou = set(causas) != set(_dispensados["causas"])
-    _dispensados["causas"] = causas
-    if mudou:
-        safe_io.write_json(_PATH, {"dispensados": sorted(causas)})
+    """A memória vale na hora; o arquivo, quando der. Falhou (OneDrive, disco): tenta de novo na próxima leitura."""
+    if causas == _dispensados["causas"] and not _dispensados["salvar"]:
+        return
+    novo, _dispensados["causas"] = not _dispensados["salvar"], causas
+    try:
+        safe_io.write_json(_PATH, {"dispensados": causas})
+        _dispensados["salvar"] = False
+    except OSError:
+        _dispensados["salvar"] = True
+        if novo:
+            log.exception("Modo leve: não consegui guardar o que foi dispensado; tento de novo")
 
 
 def _ler(agora: float) -> None:
-    causas, fora = _causas(agora), dict(_dispensas(agora))
+    causas, fora = _causas(agora), dict(_dispensas())
     for c in list(fora):
         if c in causas:
+            fora[c] = 0.0
+        elif not 0 < fora[c] <= agora:  # sumiu agora (ou o relógio do PC voltou). Horas sem ninguém perguntar não são ausência
             fora[c] = agora
         elif agora - fora[c] >= ESQUECE_S:
             fora.pop(c)  # a causa passou: da próxima vez, liga sozinho de novo
@@ -146,8 +163,7 @@ def definir(ativo: bool) -> dict[str, Any]:
     from modules import desk
 
     with _trava:
-        agora = time.time()
-        _dispensas(agora)
+        _dispensas()
         if ativo:
             _guardar_dispensas({})
             desk.update_config({"desempenho": {"leve": "sim"}})
@@ -157,7 +173,7 @@ def definir(ativo: bool) -> dict[str, Any]:
             desk.update_config({"desempenho": {"leve": antes if antes in {"auto", "nao"} else "auto"}})
         e = estado(novo=True)
         if e["ativo"]:
-            _guardar_dispensas(dict.fromkeys(_estado["causas"], agora))
+            _guardar_dispensas(dict.fromkeys(_estado["causas"], 0.0))
             e = {**estado(novo=True), "dispensei": e["motivo"]}
         return {**e, "esperando": _estado["ocupado"]}
 
@@ -179,7 +195,7 @@ def ritmo(segundos: float) -> float:
 
 
 def _segura(nome: str, espera: str, agora: float) -> bool:
-    motivo = estado()["motivo"]
+    motivo = estado(novo=True)["motivo"]  # quem vai começar agora não pode confiar na leitura de até 8 s atrás
     if not (_estado["ocupado"] or (espera == "leve" and motivo in ADIAM)):
         return False
     desde = _adiado.setdefault(nome, agora)
@@ -244,7 +260,7 @@ def o_que_fiz() -> str:
 
 def reset_for_tests() -> None:
     _estado.update(em=0.0, leve="auto", motivo="", ocupado="", causas=[])
-    _dispensados.update(de=None, causas={})
+    _dispensados.update(de=None, causas={}, salvar=False)
     _anunciado["ativo"] = False
     _adiado.clear()
     _fila.update(livre=0.0, donos=set(), espera=[], n=0)

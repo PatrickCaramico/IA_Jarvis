@@ -504,6 +504,21 @@ def worth_optimizing(scan: dict) -> list[str]:
     return out
 
 
+async def _hora_da_varredura() -> bool:
+    if not _prefs().get("auto_optimize_enabled", True):
+        return False
+    now = datetime.now()
+    if _load().get("optimized_day") == now.date().isoformat() or not 9 <= now.hour < 23:
+        return False
+    try:
+        from skills import tempo_de_tela
+
+        return await asyncio.to_thread(tempo_de_tela.idle_seconds) >= OPT_IDLE_S
+    except Exception:  # noqa: BLE001 - sem saber se ele está usando o PC, não varre
+        log.debug("Otimização do dia: sem o tempo parado", exc_info=True)
+        return False
+
+
 @service("otimizacao_diaria")
 async def optimize_loop() -> None:
     from core import runtime
@@ -511,30 +526,19 @@ async def optimize_loop() -> None:
 
     while True:
         await asyncio.sleep(10 * 60)
-        if not _prefs().get("auto_optimize_enabled", True):
-            continue
-        now = datetime.now()
-        data = _load()
-        if data.get("optimized_day") == now.date().isoformat() or not 9 <= now.hour < 23:
-            continue
-        try:
-            from skills import tempo_de_tela
-
-            idle = await asyncio.to_thread(tempo_de_tela.idle_seconds)
-        except Exception:  # noqa: BLE001
-            idle = 0
-        if idle < OPT_IDLE_S:
+        if not await _hora_da_varredura():
             continue
         try:
             async with modo_leve.trabalho("varredura", "leve") as pode:  # V9.6.3
-                scan = await asyncio.to_thread(pc_scan.scan) if pode else None
+                # confere de novo: na fila, o senhor pode ter voltado a mexer no PC
+                scan = await asyncio.to_thread(pc_scan.scan) if pode and await _hora_da_varredura() else None
             if scan is None:
                 continue
         except Exception:  # noqa: BLE001
             log.exception("Otimização do dia: a varredura falhou")
             continue
         data = _load()
-        data["optimized_day"] = now.date().isoformat()
+        data["optimized_day"] = datetime.now().date().isoformat()
         _save(data)
         items = worth_optimizing(scan)
         if not items:
