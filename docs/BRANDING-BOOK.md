@@ -1068,6 +1068,12 @@ O aviso do topo é um botão, com palavra e cor: ciano "PC ligado", âmbar "PC s
 internet, e isso é dito. Comando nunca some: fica como Esperando o PC, Executado ou Falhou, com o motivo em palavras simples.
 A sessão mostra a data em que vence.
 
+### Celular: tela Hoje (V9.6.3, 24/12)
+- Uma coluna: reator pequeno, estado em palavra e cor (*Pronto*, *Ouvindo*, *Pensando*, *Falando*), cartões dois a dois, atalhos e a conversa. O vencido ocupa a linha toda, com borda âmbar.
+- Topo só com menu, PAINEL/HOJE, cadeado e perfil. Rodapé com o microfone no meio: segurar fala, soltar envia.
+- O estado do PC é sempre dito como se sabe: *“PC ligado · memória em 62% · 15:10”* em casa; *“PC sem sinal desde 15:09”* fora. Nunca “desligado” por suposição.
+- Vazio útil: *“Nada pendente agora. Segure o microfone para falar ou toque num atalho.”*
+
 ### Celular: avisos e bateria (V9.6.3, 24/12)
 - Notificação só do que pede atenção: segurança, entrega, conta vencendo, problema no PC, lembrete, alarme e recado. O resto fica no resumo ao abrir: uma faixa embaixo, *“3 avisos enquanto o senhor estava fora”*, que abre a lista ou some com um toque.
 - O aviso tocado abre um cartão com o texto, a hora e um botão só, com o verbo do assunto (*Ver encomendas*, *Ver segurança*). Um episódio, uma notificação.

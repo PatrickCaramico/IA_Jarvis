@@ -1695,6 +1695,7 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
         lugares: await allPlaces(store), // V6.8.3: Central de Agentes
         tocando: (await store.get("tocando")) || null, // V8.12.2: cartão do Spotify da central
         agora: now.stamp,
+        sincronizado_em: ((await store.get("perfil")) || {}).atualizado_em || null, // V9.6.3 (mobile): a tela Hoje diz de quando é
       });
     }
     if (path === "/notifications" && method === "GET") {

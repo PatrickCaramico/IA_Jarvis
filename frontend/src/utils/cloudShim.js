@@ -7,6 +7,7 @@
 import { API_URL, WS_URL, clientId } from "./api.js";
 import { CLOUD_URL, change, cloud, cloudChanged, cloudToken } from "./cloudApi.js";
 import { APP_VERSION } from "./version.js";
+import { montaHoje } from "./cloudHoje.js";
 import { cloudTrack } from "./nowPlaying.js";
 import { quickReply } from "./quickReply.js";
 import { startPolling } from "./polling.js";
@@ -235,6 +236,26 @@ async function chat(message) {
   }
 }
 
+// V9.6.3 (mobile): a tela Hoje fora de casa. Clima e contas mudam devagar: uma busca a cada 15 minutos basta.
+const LENTO_MS = 15 * 60_000;
+const lentos = {};
+async function lento(nome, buscar) {
+  const guardado = lentos[nome];
+  if (guardado && Date.now() - guardado.em < LENTO_MS) return guardado.valor;
+  try {
+    const valor = await buscar();
+    lentos[nome] = { em: Date.now(), valor };
+    return valor;
+  } catch {
+    return guardado?.valor || null; // fora do ar: só falta o cartão dele
+  }
+}
+
+async function telaHoje() {
+  const [st, clima, fin] = await Promise.all([refresh(), lento("clima", () => cloud("/weather")), lento("contas", () => cloud("/finance"))]);
+  return montaHoje({ st, clima, fin });
+}
+
 /** Responde um pedido da central como o backend do PC responderia. */
 async function route(method, path, query, body) {
   const ok = (data) => ({ status: 200, data });
@@ -421,6 +442,7 @@ async function route(method, path, query, body) {
       stopVoice();
       emit({ type: "state", state: "idle" });
       return ok({ status: "canceled" });
+    case "GET /api/hoje": return ok(await telaHoje());
     case "GET /api/celular/avisos": { // V9.6.3 (mobile): o resumo do que chegou com o app fechado, também fora de casa
       const desde = Number(query.get("desde") ?? -1);
       const feed = await cloud(`/notifications?since=${desde}`);

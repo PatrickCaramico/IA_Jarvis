@@ -8,6 +8,7 @@ import ModoFaClock, { ModoFaDone } from "./ModoFaClock.jsx";
 import RuneRing from "./RuneRing.jsx";
 import { clearQueue, onSpeakingChange, speakHere, stopHere } from "../utils/speakHere.js";
 import { BACKEND_ON_THIS_PC, setVoiceHere, voiceHere } from "../utils/api.js";
+import { falarSegurando } from "../utils/falarSegurando.js";
 import { IS_JARVIS_APP, appNotificationsEnabled, setAppNotifications } from "../utils/device.js";
 import { APP_VERSION } from "../utils/version.js";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1068,8 +1069,8 @@ export default function HudLayout({
     window.addEventListener("jarvis-open-news", open);
     return () => window.removeEventListener("jarvis-open-news", open);
   }, []);
-  // V9.6.3: a central abre na tela Hoje; "Painel completo" devolve as duas colunas. No celular nada muda.
-  const [view, setViewState] = useState(() => (window.matchMedia?.("(min-width: 901px)").matches && !IS_JARVIS_APP ? "hoje" : "completo"));
+  // V9.6.3: a central abre na tela Hoje; "Painel completo" devolve as duas colunas. V9.6.3 (mobile): no celular também.
+  const [view, setViewState] = useState("hoje");
   const viewRef = useRef(view);
   viewRef.current = view;
   const [leftOpen, setLeftOpen] = useState(view !== "hoje");
@@ -1174,6 +1175,10 @@ export default function HudLayout({
   const talking = jarvisState === "speaking";
   const micOk = remoto || mic?.estado !== "erro"; // V9.6.3: desligado também fala pelo botão; só o erro manda digitar
   const estado = stateView({ state: jarvisState, listening, heardAwake, connected, gamer: gamerOn, silent });
+  // V9.6.3 (mobile): no celular, segurar o botão fala e soltar envia; um toque rápido liga e desliga
+  const micRef = useRef({});
+  micRef.current = { aberto: listening || micOpening, alternar: onToggleMic };
+  const segurar = useMemo(() => falarSegurando({ aberto: () => micRef.current.aberto, alternar: () => micRef.current.alternar?.() }), []);
   const atualizar = async () => { // V8.12.1: confere e atualiza no PC; no site, recarrega
     if (!onCheckUpdate) {
       if (onUpdate && window.confirm(`Atualizar o JARVIS para a versão ${updateInfo?.latest}? Ele baixa a versão nova e reinicia (cerca de 1 minuto).`)) onUpdate();
@@ -1273,12 +1278,10 @@ export default function HudLayout({
             <strong>{aiName}</strong>
             <small>ASSISTENTE PESSOAL · v{APP_VERSION}</small>
           </span>
-          {!IS_JARVIS_APP && ( /* no celular a tela já é uma coluna só */
-            <button type="button" className="hl-btn hl-view" onClick={() => setView(view === "hoje" ? "completo" : "hoje")} data-testid="view-btn"
-              title={view === "hoje" ? "Painel completo: telemetria, tarefas, clima, música e conversa" : "Só o que importa agora"}>
-              {view === "hoje" ? "▦ PAINEL" : "◷ HOJE"}
-            </button>
-          )}
+          <button type="button" className="hl-btn hl-view" onClick={() => setView(view === "hoje" ? "completo" : "hoje")} data-testid="view-btn"
+            title={view === "hoje" ? "Painel completo: telemetria, tarefas, clima, música e conversa" : "Só o que importa agora"}>
+            {view === "hoje" ? "▦ PAINEL" : "◷ HOJE"}
+          </button>
         </div>
 
         <div className="hl-top-center">
@@ -1409,7 +1412,7 @@ export default function HudLayout({
         <div className={`hl-state ${jarvisState}`}>{stateLabel.toUpperCase()}</div>
         <div className="hl-ticks" aria-hidden="true"><i /></div>
         {/* V8.11.1: o que está acontecendo agora, com o tempo do "pensando" e o cancelar à mão */}
-        {!briefing && !marketStage && <StateHint jarvisState={jarvisState} listening={listening} interim={interim} micOk={micOk} onCancel={onCancel} doing={doing} />}
+        {!briefing && !marketStage && <StateHint jarvisState={jarvisState} listening={listening} interim={interim} micOk={micOk} onCancel={onCancel} doing={doing} remoto={remoto} />}
         {/* V9.6.2: item falado à esquerda e cotações à direita (no celular: em cima e numa fileira embaixo) */}
         {marketStage && <MarketStage stage={marketStage} onClear={onClearMarket} />}
         <div className="hl-orb">
@@ -1463,7 +1466,7 @@ export default function HudLayout({
             onOff={onModoFaPatch ? () => onModoFaPatch({ ativo: false }) : null} />
         )}
         {!briefing && <ModoFaDone st={modoFa} /* V9.6.3: pós-sessão (missão cumprida, nota) */ />}
-        {hoje && api && <HojeStage api={api} onSay={onCommand} onWrite={() => { setRightOpen(true); touchRight(); }} refresh={`${gamerOn}-${response}`} />}
+        {hoje && api && <HojeStage api={api} onSay={onCommand} onWrite={() => { setRightOpen(true); touchRight(); if (remoto) document.querySelector(".hl-command input, .hl-command textarea")?.focus(); }} refresh={`${gamerOn}-${response}`} remoto={remoto} temResposta={Boolean(response)} />}
         {!briefing && !zenMode && !hoje && api && <RemindersStrip api={api} /* V9.4.2: lembretes visíveis na central */ />}
         {!briefing && !hoje && <div className="hl-quote"><MotivationWidget /></div>}
         {!briefing && !busy && !hoje && <VoiceHints onSay={onCommand} />}
@@ -1515,7 +1518,7 @@ export default function HudLayout({
           )}
           <div className="hl-messages" ref={listRef} aria-live="polite" aria-label="Conversa">
             {log.length === 0 && !listening && (
-              <p className="hl-msg hl-muted">Escreva abaixo ou aperte a barra de espaço para falar.</p>
+              <p className="hl-msg hl-muted">{remoto ? "Escreva abaixo ou segure o microfone para falar." : "Escreva abaixo ou aperte a barra de espaço para falar."}</p>
             )}
             {log.map((m) => m.role === "divider" ? (
               <p key={m.id} className="hl-msg hl-msg-divider" role="separator">{m.text}</p>
@@ -1576,7 +1579,7 @@ export default function HudLayout({
         <button
           type="button"
           className={`hl-mic ${listening ? "live" : ""}`}
-          onClick={onToggleMic}
+          {...(remoto ? segurar : { onClick: onToggleMic })}
           aria-label={listening ? "Parar de ouvir" : "Falar com o JARVIS"}
           title="Falar (barra de espaço)"
         >

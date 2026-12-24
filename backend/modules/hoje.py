@@ -180,6 +180,22 @@ def _tenta(fn: Callable[[], Optional[dict]]) -> Optional[dict]:
         return None
 
 
+def _pc_no_celular() -> Optional[dict[str, str]]:
+    """V9.6.3 (mobile): a linha do estado do PC. Só para outro aparelho: na tela do próprio PC seria óbvio."""
+    from core import voice_route
+
+    if not voice_route.is_remote():
+        return None
+    texto = "PC ligado"
+    try:
+        import psutil
+
+        texto += f" · memória em {psutil.virtual_memory().percent:.0f}%"
+    except Exception:  # noqa: BLE001 - sem a medida, a linha diz só o que se sabe
+        log.exception("Tela Hoje: não li a memória do PC")
+    return {"estado": "ligado", "texto": f"{texto} · {datetime.now():%H:%M}"}
+
+
 def montar() -> dict[str, Any]:
     from modules import access, atencao
 
@@ -194,7 +210,7 @@ def montar() -> dict[str, Any]:
     ordem = {"agora": 1, "compromisso": 2, "pendencia": 3, "lembretes": 4, "checkin": 5, "clima": 6}
     cartoes.sort(key=lambda c: 0 if c["urgente"] else ordem[c["id"]])
     return {"acesso": "aberto", "modo": {"id": ctx, "rotulo": MODOS[ctx]} if ctx in MODOS else None, "cartoes": cartoes[:MAX_CARTOES],
-            "atalhos": _atalhos(ATALHOS.get(ctx) or _do_modo())}
+            "atalhos": _atalhos(ATALHOS.get(ctx) or _do_modo()), "pc": _tenta(_pc_no_celular)}
 
 
 def _do_modo() -> list[tuple[str, str]]:

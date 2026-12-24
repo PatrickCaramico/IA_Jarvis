@@ -38,9 +38,9 @@ function usePolled(api, path, everyMs) {
   return data;
 }
 
-export function StateHint({ jarvisState, listening, interim, micOk, onCancel, doing = "" }) {
+export function StateHint({ jarvisState, listening, interim, micOk, onCancel, doing = "", remoto = false }) {
   const elapsed = useElapsed(jarvisState === "processing" && !listening);
-  const hint = stateHint({ state: jarvisState, listening, interim, elapsed, micOk, doing });
+  const hint = stateHint({ state: jarvisState, listening, interim, elapsed, micOk, doing, remoto });
   return (
     <p className={`hc-hint is-${hint.tone}`} aria-live="polite">
       <span>{hint.text}</span>

@@ -18,7 +18,7 @@ export const SLOW_AFTER_S = 25;
  * O que a linha abaixo do estado diz: { text, tone, cancel }.
  * tone: "idle" | "listen" | "work" | "slow" | "talk"; cancel: mostra o botão de cancelar.
  */
-export function stateHint({ state = "idle", listening = false, interim = "", elapsed = 0, micOk = true, doing = "" } = {}) {
+export function stateHint({ state = "idle", listening = false, interim = "", elapsed = 0, micOk = true, doing = "", remoto = false } = {}) {
   if (listening) {
     const said = String(interim || "").trim();
     return { text: said ? `“${said.length > 70 ? `${said.slice(0, 69)}…` : said}”` : "Pode falar, senhor. Estou ouvindo.", tone: "listen", cancel: false };
@@ -35,7 +35,7 @@ export function stateHint({ state = "idle", listening = false, interim = "", ela
   }
   if (state === "speaking") return { text: "Respondendo. Toque em parar para interromper.", tone: "talk", cancel: true };
   return {
-    text: micOk ? "Toque no microfone ou aperte espaço para falar." : "Digite seu pedido no canal ao lado.",
+    text: remoto ? "Toque ou segure o microfone para falar." : micOk ? "Toque no microfone ou aperte espaço para falar." : "Digite seu pedido no canal ao lado.",
     tone: "idle",
     cancel: false,
   };

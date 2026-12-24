@@ -16,7 +16,7 @@ export function EstadoPill({ jarvisState, ...resto }) {
   );
 }
 
-export default function HojeStage({ api, onSay, onWrite, refresh }) {
+export default function HojeStage({ api, onSay, onWrite, refresh, remoto = false, temResposta = false }) {
   const [dados, setDados] = useState(null);
   const [falhou, setFalhou] = useState(false);
   const [aberto, setAberto] = useState("");
@@ -63,9 +63,16 @@ export default function HojeStage({ api, onSay, onWrite, refresh }) {
             )}
           </article>
         ))}
-        {!cartoes.length && <p className="hj-vazio">{falhou ? "Não consegui ler o seu dia agora. Tento de novo em um minuto." : dados ? "Nada pendente agora." : "Lendo o seu dia…"}</p>}
+        {!cartoes.length && <p className="hj-vazio">{falhou ? "Não consegui ler o seu dia agora. Tento de novo em um minuto." : dados ? remoto ? "Nada pendente agora. Segure o microfone para falar ou toque num atalho." : "Nada pendente agora." : "Lendo o seu dia…"}</p>}
       </div>
+      {/* V9.6.3 (mobile): de quando é o que está na tela. Sem resposta, diz desde quando, sem afirmar que o PC está desligado */}
+      {remoto && (dados?.pc || falhou) && (
+        <p className="hj-pc" role="status" data-estado={falhou ? "sem_sinal" : dados.pc.estado}>
+          {falhou ? `Sem resposta do PC${lido ? ` desde ${lido}` : ""}` : dados.pc.texto}
+        </p>
+      )}
       <div className="hj-atalhos" role="group" aria-label="Atalhos">
+        {remoto && temResposta && <button type="button" className="hj-atalho" onClick={() => onSay("pode detalhar")}>Mais detalhes</button>}
         {(dados?.atalhos || []).map((a) => <button key={a.pedir} type="button" className="hj-atalho" onClick={() => onSay(a.pedir)}>{a.rotulo}</button>)}
         <button type="button" className="hj-atalho" onClick={onWrite}>Escrever</button>
       </div>

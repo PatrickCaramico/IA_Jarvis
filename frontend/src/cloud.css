@@ -198,7 +198,7 @@
   top: calc(env(safe-area-inset-top, 0px) + 62px);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 70;
+  z-index: 35; /* acima da central, abaixo do menu, das janelas e do rodapé */
   max-width: calc(100vw - 32px);
   padding: 4px 12px;
   border-radius: 999px;
