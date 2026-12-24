@@ -54,7 +54,7 @@ def test_pausado_sobrevive_ao_reinicio():
         ]), encoding="utf-8")
         await tools.restore_timers()
         item = tools.get_active_timers_list()[0]
-        assert item == {"id": 4, "seconds_left": 120, "total_seconds": 600, "label": "bolo", "paused": True}
+        assert item == {"id": 4, "seconds_left": 120, "total_seconds": 600, "label": "bolo", "paused": True, "perfil": "dono"}
         assert "(pausado)" in await tools._h_timer("quais timers estao ativos", "quais timers estao ativos", 4, "")
         assert tools._start_timer(10, "novo") == 5  # o número continua depois do restaurado
     run(go())

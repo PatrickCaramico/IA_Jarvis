@@ -28,13 +28,20 @@ ATALHOS = {
     "silencio": [("Acabou o silêncio", "acabou o silêncio")],
     "noite": [("Vou dormir", "vou dormir")],
 }
+# Modo Fã e Modo Torcedor não são contextos da central de atenção: valem quando nada acima está em andamento
+FA = [("Quanto falta?", "quanto falta para a sessão?"), ("Checklist da sessão", "checklist da sessão")]
+TORCEDOR = [("Escalação", "escalação do {time}")]
 LIVRE = [("Resumo agora", "resumo"), ("Timer de 5 min", "timer de 5 minutos"), ("Tocar música", "tocar spotify")]
 CASA = [("Lista da casa", "o que tem na lista da casa?")]
 
 
 def _cartao(ident: str, icone: str, titulo: str, valor: str, detalhe: str = "", linhas: Optional[list[str]] = None, pedir: str = "",
-            urgente: bool = False) -> dict[str, Any]:
-    return {"id": ident, "icone": icone, "titulo": titulo, "valor": valor, "detalhe": detalhe, "linhas": linhas or [], "pedir": pedir,
+            urgente: bool = False, fonte: str = "") -> dict[str, Any]:
+    from modules import hud
+
+    lido = hud.lido_em(fonte) if fonte else 0.0  # V9.6.3: a fonte parou de responder: o cartão diz de quando é
+    velho = f"Não atualizou desde {datetime.fromtimestamp(lido):%H:%M}" if lido else ""
+    return {"velho": velho, "id": ident, "icone": icone, "titulo": titulo, "valor": valor, "detalhe": detalhe, "linhas": linhas or [], "pedir": pedir,
             "urgente": urgente}
 
 
@@ -56,6 +63,10 @@ def _dia(d: date, hoje: date) -> str:
     return "vence hoje" if n == 0 else "vence amanhã" if n == 1 else f"vence em {n} dias"
 
 
+def _quando(em: datetime, hoje: date) -> str:
+    return f"{'ontem' if (hoje - em.date()).days == 1 else em.strftime('%d/%m')}, às {em:%H:%M}"
+
+
 def _compromisso() -> Optional[dict]:
     from modules import hud
 
@@ -65,7 +76,7 @@ def _compromisso() -> Optional[dict]:
     em = datetime.fromtimestamp(c["em"])
     n = (em.date() - datetime.now().date()).days
     return _cartao("compromisso", "◷", "Próximo compromisso", c["titulo"], f"{'hoje' if n <= 0 else 'amanhã' if n == 1 else em.strftime('%d/%m')}, às {em:%H:%M}",
-                   pedir="minha agenda")
+                   pedir="minha agenda", fonte="compromisso")
 
 
 def _pendencia() -> Optional[dict]:
@@ -104,10 +115,19 @@ def _lembretes() -> Optional[dict]:
             itens.append((em, hud._limpo(r.get("texto") or "") or "Lembrete"))  # noqa: SLF001 - o que parece senha não aparece
     if not itens:
         return None
+    # V9.6.3: o de ontem aparecia como "às 21:00", igual ao de hoje. Agora os de hoje vêm primeiro e o vencido leva a data
     itens.sort()
-    mais = len(itens) - 1
-    return _cartao("lembretes", "⏰", "Lembretes de hoje", itens[0][1], f"às {itens[0][0]:%H:%M}" + (f" · e mais {mais}" if mais else ""),
-                   [f"{em:%H:%M} · {t}" for em, t in itens[:6]], "quais são meus lembretes?")
+    de_hoje = [i for i in itens if i[0].date() == hoje]
+    vencidos = [i for i in itens if i[0].date() < hoje][::-1]
+    n, v = len(de_hoje) - 1, len(vencidos)
+    linhas = [f"{em:%H:%M} · {t}" for em, t in de_hoje] + [f"Venceu {_quando(em, hoje)} · {t}" for em, t in vencidos]
+    if de_hoje:
+        em, texto = de_hoje[0]
+        detalhe = f"às {em:%H:%M}" + (f" · e mais {n}" if n else "") + (f" · {v} {'vencido' if v == 1 else 'vencidos'}" if v else "")
+        return _cartao("lembretes", "⏰", "Lembretes de hoje", texto, detalhe, linhas[:6], "quais são meus lembretes?")
+    em, texto = vencidos[0]
+    return _cartao("lembretes", "⏰", "Lembrete vencido", texto, f"venceu {_quando(em, hoje)}" + (f" · e mais {v - 1}" if v > 1 else ""), linhas[:6],
+                   "quais são meus lembretes?")
 
 
 def _clima() -> Optional[dict]:
@@ -116,7 +136,7 @@ def _clima() -> Optional[dict]:
     c = hud._bloco("clima")  # noqa: SLF001
     if not c:
         return None
-    return _cartao("clima", "☁", "Clima", f"{c['temp']}°", f"{c['texto']} · {c['min']}° a {c['max']}°", pedir="como está o clima?")
+    return _cartao("clima", "☁", "Clima", f"{c['temp']}°", f"{c['texto']} · {c['min']}° a {c['max']}°", pedir="como está o clima?", fonte="clima")
 
 
 def _casa() -> Optional[dict]:
@@ -151,7 +171,20 @@ def montar() -> dict[str, Any]:
     ordem = {"agora": 1, "compromisso": 2, "pendencia": 3, "lembretes": 4, "clima": 5}
     cartoes.sort(key=lambda c: 0 if c["urgente"] else ordem[c["id"]])
     return {"acesso": "aberto", "modo": {"id": ctx, "rotulo": MODOS[ctx]} if ctx in MODOS else None, "cartoes": cartoes[:MAX_CARTOES],
-            "atalhos": _atalhos(ATALHOS.get(ctx, LIVRE))}
+            "atalhos": _atalhos(ATALHOS.get(ctx) or _do_modo())}
+
+
+def _do_modo() -> list[tuple[str, str]]:
+    from modules import prefs, sports_provider
+
+    p = prefs.get_all()
+    fa = p.get("modo_fa") or {}
+    if fa.get("ativo") and not fa.get("assistido"):
+        return FA + LIVRE[:1]
+    if p.get("fan_mode_enabled"):
+        itens = [(r, f.format(time=sports_provider._team(p.get("fan_team") or "palmeiras")["name"])) for r, f in TORCEDOR]  # noqa: SLF001
+        return itens + LIVRE[:2]
+    return LIVRE
 
 
 def _atalhos(itens: list[tuple[str, str]]) -> list[dict[str, str]]:

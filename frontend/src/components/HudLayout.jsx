@@ -796,8 +796,10 @@ function HudControlsMenu({
       setOpen(true); // o aviso "ligado/desligado" aparece no painel
       try { runRef.current(item, Boolean((await api("/api/prefs")).silent_mode)); } catch { setFlash("Não consegui mudar agora."); }
     };
+    const abrir = () => setOpen(true); // "Controles" no menu
     window.addEventListener("jarvis-control", on);
-    return () => window.removeEventListener("jarvis-control", on);
+    window.addEventListener("jarvis-open-controls", abrir);
+    return () => { window.removeEventListener("jarvis-control", on); window.removeEventListener("jarvis-open-controls", abrir); };
   }, [placement, api]);
 
   const describe = (item) => {
@@ -989,6 +991,8 @@ export default function HudLayout({
   modoFa = null, // V9.6.2: Modo Fã (relógio da missão)
   onModoFaPatch = null,
   gamerOn = false, // V9.6.3: Modo Gamer
+  heardAwake = false, // "Jarvis" ouvido, esperando o pedido
+  silent = false, // modo silencioso
   onRemoveCountdown,
 }) {
   const [clock, todayLabel] = useBrasiliaClock();
@@ -1203,10 +1207,12 @@ export default function HudLayout({
             api={api}
             onLock={onExit}
           />
-          <button type="button" className="hl-btn" onClick={() => setView(view === "hoje" ? "completo" : "hoje")} data-testid="view-btn"
-            title={view === "hoje" ? "Painel completo: telemetria, tarefas, clima, música e conversa" : "Só o que importa agora"}>
-            {view === "hoje" ? "▦ PAINEL" : "◷ HOJE"}
-          </button>
+          {!IS_JARVIS_APP && ( /* no celular a tela já é uma coluna só */
+            <button type="button" className="hl-btn" onClick={() => setView(view === "hoje" ? "completo" : "hoje")} data-testid="view-btn"
+              title={view === "hoje" ? "Painel completo: telemetria, tarefas, clima, música e conversa" : "Só o que importa agora"}>
+              {view === "hoje" ? "▦ PAINEL" : "◷ HOJE"}
+            </button>
+          )}
         </div>
 
         <div className="hl-top-right">
@@ -1306,7 +1312,7 @@ export default function HudLayout({
             onClick={onExit}
             title="Bloquear a central (volta para a tela de bloqueio)"
           >
-            🔒 BLOQUEAR
+            <i aria-hidden="true">🔒</i> BLOQUEAR
           </button>
           {profileSlot}
         </div>
@@ -1412,7 +1418,7 @@ export default function HudLayout({
             </span>
           )}
         </div>
-        {hoje && <EstadoPill jarvisState={jarvisState} listening={listening} connected={connected} />}
+        {hoje && <EstadoPill jarvisState={jarvisState} listening={listening} heardAwake={heardAwake} connected={connected} gamer={gamerOn} silent={silent} />}
         {/* V7.4.1: atalhos logo ABAIXO do orbe (antes ficavam por cima, no meio dele). V9.6.3: na tela Hoje, estão no menu */}
         {!hoje && (onOpenGodsEye || onOpenAgents) && (
           <nav className="hl-orb-actions" aria-label="Atalhos da central">

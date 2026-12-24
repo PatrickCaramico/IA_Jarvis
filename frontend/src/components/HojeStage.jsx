@@ -1,12 +1,13 @@
 // V9.6.3: tela Hoje. O reator continua no centro, o estado fica escrito logo abaixo e, embaixo, de 3 a 5 cartões com o que
 // importa agora. Quem escolhe e filtra é o PC (modules/hoje.py): em visita, nada pessoal chega aqui.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { startPolling } from "../hooks/usePolling.js";
 import { stateView } from "../utils/hudCenter.js";
+import { umaPorVez } from "../utils/polling.js";
 import "../hoje.css";
 
-export function EstadoPill({ jarvisState, listening, connected }) {
-  const v = stateView({ state: jarvisState, listening, connected });
+export function EstadoPill({ jarvisState, ...resto }) {
+  const v = stateView({ state: jarvisState, ...resto });
   return (
     <div className="hj-estado" data-estado={v.id} role="status">
       <span className="hj-barras" aria-hidden="true"><i /><i /><i /></span>
@@ -19,20 +20,32 @@ export default function HojeStage({ api, onSay, onWrite, refresh }) {
   const [dados, setDados] = useState(null);
   const [falhou, setFalhou] = useState(false);
   const [aberto, setAberto] = useState("");
+  const [lido, setLido] = useState("");
+  const lerRef = useRef(() => {});
   useEffect(() => {
     let vivo = true;
-    const ler = () => api("/api/hoje", { timeout: 10000 })
-      .then((d) => { if (vivo) { setDados(d); setFalhou(false); } })
-      .catch(() => { if (vivo) setFalhou(true); });
+    // V9.6.3: uma leitura por vez (cada resposta do JARVIS recomeçava tudo e lia duas ou três vezes seguidas)
+    const ler = umaPorVez(() => api("/api/hoje", { timeout: 10000 })
+      .then((d) => { if (vivo) { setDados(d); setFalhou(false); setLido(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })); } })
+      .catch(() => { if (vivo) setFalhou(true); }));
+    lerRef.current = ler;
     const logo = setTimeout(ler, 4000); // na primeira vez, a agenda e o clima ainda estão chegando
     const parar = startPolling(ler, 60 * 1000);
     return () => { vivo = false; clearTimeout(logo); parar(); };
-  }, [api, refresh]);
+  }, [api]);
+  const primeira = useRef(true);
+  useEffect(() => {
+    if (primeira.current) { primeira.current = false; return undefined; }
+    const t = setTimeout(() => lerRef.current(), 600); // a resposta muda o que está em andamento
+    return () => clearTimeout(t);
+  }, [refresh]);
 
   const cartoes = dados?.cartoes || [];
   return (
     <section className="hj-root" aria-label="Hoje">
-      {dados?.modo && <p className="hj-modo">{dados.modo.rotulo}</p>}
+      {/* no Modo Gamer, o estado logo acima já diz */}
+      {dados?.modo && dados.modo.id !== "gamer" && <p className="hj-modo">{dados.modo.rotulo}</p>}
+      {falhou && cartoes.length > 0 && <p className="hj-velho" role="status">Não consegui atualizar agora. Isto é das {lido}.</p>}
       <div className="hj-cartoes">
         {cartoes.map((c) => (
           <article key={c.id} className={`hj-cartao${c.urgente ? " is-urgente" : ""}${aberto === c.id ? " is-aberto" : ""}`}>
@@ -40,6 +53,7 @@ export default function HojeStage({ api, onSay, onWrite, refresh }) {
               <small><span aria-hidden="true">{c.icone}</span> {c.titulo}</small>
               <strong>{c.valor}</strong>
               {c.detalhe && <em>{c.detalhe}</em>}
+              {c.velho && <span className="hj-velho">{c.velho}</span>}
             </button>
             {aberto === c.id && (
               <div className="hj-mais">

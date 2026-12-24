@@ -41,6 +41,7 @@ class FocusSession:
         self.sound_playing: bool = False
         self.tarefa: str = ""
         self.distracoes: int = 0
+        self.perfil: str = ""  # V9.6.3: de quem é a tarefa (não aparece na central de outra pessoa)
         self.sid: str = ""  # V9.6.3: qual sessão é esta (o desfazer de uma rotina só para a que ela começou)
 
     def status(self) -> dict:
@@ -53,6 +54,7 @@ class FocusSession:
             "break_duration": self.break_duration,
             "sound_playing": self.sound_playing,
             "tarefa": self.tarefa,
+            "perfil": self.perfil,
             "distracoes": self.distracoes,
             "guardados": sum(r["ctx"] == "foco" for r in atencao.retidos()),
         }
@@ -162,7 +164,10 @@ async def _run_session() -> None:
 def start_focus(minutes: int = 25, break_minutes: int = 5, tarefa: str = "") -> str:
     if session.active or session.sound_playing:
         stop_focus()
+    from modules import profiles
+
     session.tarefa = (tarefa or "").strip()[:60]
+    session.perfil = profiles.active_id()
     session.distracoes = 0
     session.sid = uuid.uuid4().hex[:10]
     session.active = True

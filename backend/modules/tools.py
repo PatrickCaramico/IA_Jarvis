@@ -394,6 +394,7 @@ def get_active_timers_list() -> list[dict]:
             "total_seconds": job.get("total_seconds", left),
             "label": job.get("label", ""),
             "paused": job.get("paused_left") is not None,  # V9.6.2
+            "perfil": job.get("perfil") or "dono",  # V9.6.3: o rótulo só aparece para quem criou
         })
     return sorted(result, key=lambda x: x["seconds_left"])
 

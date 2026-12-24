@@ -39,6 +39,15 @@ export function startPolling(fn, ms, { immediate = true, doc = globalThis.docume
   };
 }
 
+/** V9.6.3: não começa outra busca enquanto a anterior não voltou; quem pede no meio recebe a mesma. */
+export function umaPorVez(fn) {
+  let atual = null;
+  return () => {
+    atual ??= Promise.resolve(fn()).finally(() => { atual = null; });
+    return atual;
+  };
+}
+
 // V9.6.2: dado novo que um evento do WebSocket já traz (ex.: {"type": "water_updated", "data": {...}}), ou null.
 // Quem busca de tempos em tempos usa isto para atualizar na hora, sem esperar a próxima busca.
 export function wsData(msg, wsType) {

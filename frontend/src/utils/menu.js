@@ -20,7 +20,7 @@ const send = (text) => ({ type: "send", text });
 
 const OWN = [
   { group: "hoje", icon: "◷", label: "Tela Hoje", sub: "O que importa agora", run: { type: "view", id: "hoje" }, keywords: "inicio principal" },
-  { group: "hoje", icon: "▦", label: "Painel completo", sub: "Telemetria, tarefas, clima e conversa", run: { type: "view", id: "completo" }, keywords: "hud antigo colunas" },
+  { group: "hoje", icon: "▦", label: "Painel completo", sub: "Telemetria, tarefas, clima e conversa", run: { type: "view", id: "completo" }, keywords: "hud antigo colunas centro de controle" },
   { group: "hoje", icon: "✦", label: "Conversa", sub: "Escrever e ver as respostas", run: nav("chat"), keywords: "chat canal digitar" },
   { group: "hoje", icon: "☀", label: "Briefing", sub: "Agenda, e-mail e notícias", run: nav("briefing"), keywords: "bom dia resumo" },
   { group: "hoje", icon: "💧", label: "Hidratação", sub: "Índice diário de água", run: nav("water"), keywords: "agua beber" },
@@ -39,6 +39,7 @@ const OWN = [
   { group: "config", icon: "⚙", label: "Configurações", sub: "Voz, IA, áudio e perfil", run: nav("configuracoes"), keywords: "ajustes preferencias tema" },
   { group: "config", icon: "◎", label: "Saúde do PC", sub: "Processador, memória e disco", run: nav("monitoramento"), keywords: "monitoramento sistema cpu" },
   { group: "config", icon: "⬡", label: "Widgets", sub: "Organizar painéis", run: nav("hud"), keywords: "hud janelas" },
+  { group: "config", icon: "⚡", label: "Controles", sub: "Modos, som e atalhos num painel só", run: { type: "controls", id: "controls" }, keywords: "centro de controle central painel rapido" },
   { group: "config", icon: "⚡", label: "Habilidades", sub: "Tudo o que eu sei fazer", run: palette("skills"), keywords: "skills o que voce faz" },
   { group: "config", icon: "🛡", label: "Segurança", sub: "Quem tentou entrar", run: palette("security"), keywords: "relatorio intruso camera" },
   { group: "config", icon: "📱", label: "Parear celular", sub: "QR code", run: palette("qr"), keywords: "rede" },
@@ -57,7 +58,10 @@ const GRUPO = {
   "aumentar o volume": "casa", fan: "jogo", modofa: "jogo", gamer: "jogo", news: "mundo", agents: "mundo",
 };
 
-const title = (s) => (s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s);
+// "APP PARA WINDOWS" vira "App para Windows": siglas e nomes ficam como são (antes saía "Modo gamer" e "Restaurar hud")
+const NOMES = Object.fromEntries(["JARVIS", "HUD", "PC", "IA", "TV", "PDF", "QR", "Windows", "Spotify", "Gamer", "Fã", "Desk", "Book", "Android", "Wi-Fi"]
+  .map((n) => [n.toLowerCase(), n]));
+export const title = (s) => (s !== s.toUpperCase() ? s : s.toLowerCase().split(" ").map((w, i) => NOMES[w] || (i ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" "));
 
 /** Todos os itens do menu: { key, group, icon, label, sub, keywords, run }. */
 export function menuItems({ hide = [] } = {}) {

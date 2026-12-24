@@ -437,6 +437,9 @@ O arquivo `data/ausencia.json` guarda só horários e uma impressão do que já 
 - **Mesmo tipo de aviso:** fala no máximo uma vez por hora (Configurações › Bloqueio › Repetir o mesmo tipo de aviso). Crítico, com hora marcada e
   com a regra "sempre me interrompe" não têm limite.
 - "O que quebrou?" mostra quanto a câmera trabalhou na última hora e se ela está pesando.
+- **Tela Hoje, revisão (V9.6.3):** "Jarvis" ouvido já aparece como Ouvindo; parado, o estado diz "Modo Gamer, em silêncio" ou "Silencioso". Lembrete
+  vencido de outro dia mostra a data. Cartão cuja fonte parou de responder diz desde quando. No Modo Fã e no Modo Torcedor, os atalhos mudam.
+- **Menu:** "Controles" (ou "centro de controle") abre o painel de modos e som. Escolher qualquer item fecha a tela que estava aberta.
 - **Revisão (V9.6.3):** o limite de um aviso por hora vale também no celular e no "me avisa quando" (o mesmo aviso com outro número conta como o mesmo).
   O bloqueio por outra pessoa sozinha no PC tem a própria hora: uma tentativa comum não o cala.
 - **Resumo que esperou:** entrou no meio do jogo, da gravação, do foco ou com visita? Ele sai quando aquilo acaba, e só conta como dito se a voz saiu.

@@ -4176,8 +4176,10 @@ export default function App() {
             const { type, id, text } = item.run;
             if (type !== "nav") {
               setShowSideNav(false);
+              setScreensTab(null); // V9.6.3: a resposta ou o botão agiam por trás da tela que continuava aberta
               if (type === "send") send(text);
-              else if (type === "view") { setScreensTab(null); window.dispatchEvent(new CustomEvent("jarvis-view", { detail: id })); }
+              else if (type === "view") { window.dispatchEvent(new CustomEvent("jarvis-view", { detail: id })); }
+              else if (id === "controls") window.dispatchEvent(new CustomEvent("jarvis-open-controls"));
               else if (type === "control") window.dispatchEvent(new CustomEvent("jarvis-control", { detail: id }));
               else if (id === "godseye") openGodsEye();
               else runPaletteAction(id);
@@ -4265,6 +4267,8 @@ export default function App() {
         countdowns={countdowns}
         modoFa={appPrefs.modo_fa}
         gamerOn={Boolean(appPrefs.modo_gamer?.ativo)}
+        heardAwake={heardAwake}
+        silent={Boolean(appPrefs.silent_mode)}
         onModoFaPatch={(patch) => {
           // V9.6.2: checklist e ✕ do relógio da missão. Muda na hora e salva; se falhar, volta.
           const before = appPrefsRef.current?.modo_fa;
