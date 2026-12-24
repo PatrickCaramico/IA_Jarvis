@@ -260,7 +260,7 @@
   transition: all 160ms ease;
 }
 .hl-icon-btn:hover { background: rgba(31, 194, 245, 0.25); border-color: var(--hl-cy); color: #fff; }
-.hl-icon-btn:focus-visible, .hl-act:focus-visible { outline: 2px solid var(--hl-cy); outline-offset: 2px; }
+.hl-icon-btn:focus-visible { outline: 2px solid var(--hl-cy); outline-offset: 2px; }
 
 .hl-brand-name { display: flex; flex-direction: column; line-height: 1.05; min-width: 0; }
 .hl-brand-name strong { font-size: 1.15rem; }
@@ -289,10 +289,11 @@
 }
 .hl-status i { width: 7px; height: 7px; border-radius: 50%; background: var(--hl-ok); box-shadow: 0 0 8px var(--hl-ok); }
 .hl-status b { font-weight: 600; color: #e6fff9; }
-.hl-status em { font-style: normal; color: var(--hl-cy); }
-.hl-status em.hl-voice-speaking { color: #f59e0b; }
-.hl-status em.is-listening { color: #5eead4; }
-.hl-status-sep { color: rgba(201, 246, 255, 0.4); }
+/* V9.6.3: a cor acompanha o estado (as mesmas da tela Hoje) */
+.hl-status[data-estado="ouvindo"] { --e: #a7f3ff; }
+.hl-status[data-estado="pensando"], .hl-status[data-estado="calado"] { --e: #c0a0ff; }
+.hl-status[data-estado="falando"] { --e: #fbbf24; }
+.hl-status[data-estado]:not(.is-off) i { background: var(--e, var(--hl-ok)); box-shadow: 0 0 8px var(--e, var(--hl-ok)); }
 .hl-status.is-off { border-color: rgba(239, 68, 68, 0.5); }
 .hl-status.is-off i { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
 
@@ -300,38 +301,11 @@
 .hl-clockbox .hl-clock { padding: 0; font-size: 1.05rem; }
 .hl-clockbox small { margin-top: 2px; font-family: "JetBrains Mono", Consolas, monospace; font-size: 0.55rem; letter-spacing: 0.14em; color: rgba(201, 246, 255, 0.6); }
 
-/* ÁUDIO e SPOTIFY num grupo segmentado */
-.hl-actions { display: inline-flex; border: 1px solid var(--hl-line); border-radius: 8px; overflow: hidden; flex: none; }
-.hl-act {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
-  border: 0;
-  background: rgba(2, 8, 19, 0.6);
-  color: #c9f6ff;
-  font-family: "Orbitron", "Rajdhani", sans-serif;
-  font-size: 0.62rem;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-  transition: background 160ms ease, color 160ms ease;
-}
-.hl-act + .hl-act { border-left: 1px solid var(--hl-line); }
-.hl-act i { font-style: normal; color: var(--hl-cy); }
-.hl-act:hover { background: rgba(31, 194, 245, 0.22); color: #fff; }
-.hl-act.is-active { background: rgba(31, 194, 245, 0.35); color: #fff; }
 .hl-top-right .hl-btn-power { padding: 6px 12px; border-radius: 8px; }
 
 @media (max-width: 1440px) {
   .hl-hide-md { display: none !important; }
-  .hl-clockbox small, .hl-brand-name small { display: none; }
-}
-@media (max-width: 1440px) {
-  .hl-status b, .hl-status-sep { display: none; }
-}
-@media (max-width: 1180px) {
-  .hl-status em { display: none; }
-  .hl-act { padding: 6px 8px; }
+  .hl-brand-name small { display: none; }
 }
 
 /* ---------- colunas e painéis ---------- */
@@ -1396,11 +1370,6 @@
   .hl-center { min-height: min(420px, 62vh); }
   .hl-left-tab-trigger, .hl-right-tab-trigger { display: none !important; }
 }
-/* V8.6.1: cabeçalho em telas estreitas: quebra em linhas em vez de cortar o perfil e o BLOQUEAR */
-@media (max-width: 1000px) {
-  .hl-root > .hl-top { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; }
-  .hl-root > .hl-top > :last-child { grid-column: 1 / -1; justify-self: center; flex-wrap: wrap; justify-content: center; }
-}
 
 /* V8.7.0 (diagnóstico de travamento): com o Modo Desk aberto, a central por baixo dele parava de aparecer mas
    continuava desenhando (19 anéis do orbe girando e 8 painéis com desfoque, a cada quadro). Agora ela sai de cena. */
@@ -1501,9 +1470,7 @@ body:has(.dk-root:not(.is-embedded)) .hl-root { display: none !important; }
 .hl-stop:hover { background: rgba(248, 113, 113, 0.28); border-color: #fca5a5; color: #fff; }
 
 /* ---------- V8.13: botão VOZ (trocar a voz e a música de entrada) ---------- */
-.hl-act-wrap { position: relative; display: inline-flex; border-left: 1px solid var(--hl-line); }
-.hl-act-wrap + .hl-act { border-left: 1px solid var(--hl-line); }
-.hv-panel { position: fixed; z-index: 80; width: min(340px, calc(100vw - 32px)); padding: 12px; border: 1px solid rgba(79, 220, 255, 0.45); border-radius: 10px; background: linear-gradient(180deg, rgba(6, 22, 40, 0.97), rgba(2, 8, 19, 0.98)); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(31, 194, 245, 0.18); display: grid; gap: 10px; font-family: "Rajdhani", sans-serif; text-align: left; }
+.hv-panel { position: fixed; top: 72px; right: 16px; max-height: calc(100dvh - 88px); overflow-y: auto; z-index: 80; width: min(340px, calc(100vw - 32px)); padding: 12px; border: 1px solid rgba(79, 220, 255, 0.45); border-radius: 10px; background: linear-gradient(180deg, rgba(6, 22, 40, 0.97), rgba(2, 8, 19, 0.98)); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(31, 194, 245, 0.18); display: grid; gap: 10px; font-family: "Rajdhani", sans-serif; text-align: left; }
 .hv-head { font-family: "Orbitron", sans-serif; font-size: 0.6rem; letter-spacing: 0.18em; color: #e6faff; }
 .hv-styles { display: grid; gap: 5px; }
 .hv-style { display: grid; gap: 1px; padding: 6px 9px; border-radius: 7px; border: 1px solid rgba(31, 194, 245, 0.2); background: rgba(0, 0, 0, 0.3); color: #c9f6ff; text-align: left; cursor: pointer; }

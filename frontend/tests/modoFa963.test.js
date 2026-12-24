@@ -22,7 +22,7 @@ test("menu da central tem o botão MODO FÃ que liga e desliga por voz", () => {
   const hud = src("components/HudLayout.jsx") + src("utils/controls.js"); // V9.6.3: a lista saiu do HudLayout
   assert.match(hud, /id: "modofa"/);
   assert.match(hud, /modoFaOn \? "desliga o modo fã" : "liga o modo fã"/);
-  assert.match(hud, /modoFaOn=\{Boolean\(modoFa\?\.ativo\) && !modoFa\?\.assistido\}/);
+  assert.match(hud, /modoFaOn: Boolean\(modoFa\?\.ativo\) && !modoFa\?\.assistido/);
 });
 
 test("no bloqueio, o relógio da missão fica numa placa acima das runas", () => {

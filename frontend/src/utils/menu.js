@@ -55,7 +55,7 @@ const GRUPO = {
   reminder: "pendencias", ideas: "memoria", holo_saved: "memoria",
   "o que tem na lista de compras": "casa", "estou saindo": "casa", "modo cinema": "casa", "modo normal": "casa",
   "tocar spotify": "casa", "pausar spotify": "casa", "próxima no spotify": "casa", "silenciar o som": "casa", "diminuir o volume": "casa",
-  "aumentar o volume": "casa", fan: "jogo", modofa: "jogo", gamer: "jogo", news: "mundo", agents: "mundo",
+  "aumentar o volume": "casa", spotify: "casa", fan: "jogo", modofa: "jogo", gamer: "jogo", news: "mundo", agents: "mundo",
 };
 
 // "APP PARA WINDOWS" vira "App para Windows": siglas e nomes ficam como são (antes saía "Modo gamer" e "Restaurar hud")

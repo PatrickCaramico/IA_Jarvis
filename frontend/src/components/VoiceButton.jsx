@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DEFAULT_INTRO_SONG, SILENT_MUSIC_TEXT, VOICE_SAMPLE, VOICE_STYLES, musicErrorText, shouldPlayOnOpen } from "../utils/voiceStyles.js";
 
+// V9.6.3: sem botão próprio: o painel abre por CONTROLES > VOZ (evento "jarvis-open-voice"), também no celular.
 // V8.13: botão VOZ no topo da central, ao lado do ÁUDIO. Abre um painel para trocar a voz do JARVIS (toca um
 // exemplo com a voz nova) e, ao abrir, já solta a música de entrada: Back in Black, do AC/DC (a do Homem de Ferro).
 // A música toca pelo Spotify do usuário (busca na conta dele; nada de música embutida no JARVIS).
@@ -27,9 +28,12 @@ export default function VoiceButton({ api }) {
     volTimer.current = setTimeout(() => sendVolume(v), 250);
   };
   useEffect(() => () => clearTimeout(volTimer.current), []);
-  const wrapRef = useRef(null);
   const panelRef = useRef(null);
-  const [pos, setPos] = useState({ top: 64, right: 16 });
+  useEffect(() => {
+    const abrir = () => setOpen(true);
+    window.addEventListener("jarvis-open-voice", abrir);
+    return () => window.removeEventListener("jarvis-open-voice", abrir);
+  }, []);
 
   const song = prefs?.intro_song || DEFAULT_INTRO_SONG;
 
@@ -70,15 +74,8 @@ export default function VoiceButton({ api }) {
         setMusic({ state: "idle", text: SILENT_MUSIC_TEXT }); // antes ficava quieto sem dizer por quê
       }
     }).catch(() => setPrefs({}));
-    // o painel fica fora da barra do topo (portal): a barra corta o que sai dela (overflow hidden)
-    const place = () => {
-      const r = wrapRef.current?.getBoundingClientRect();
-      if (r) setPos({ top: Math.round(r.bottom + 8), right: Math.max(16, Math.round(window.innerWidth - r.right)) });
-    };
-    place();
-    window.addEventListener("resize", place);
     const onDown = (e) => {
-      if (wrapRef.current?.contains(e.target) || panelRef.current?.contains(e.target)) return;
+      if (panelRef.current?.contains(e.target)) return;
       setOpen(false);
     };
     const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
@@ -86,7 +83,6 @@ export default function VoiceButton({ api }) {
     document.addEventListener("keydown", onKey);
     return () => {
       alive = false;
-      window.removeEventListener("resize", place);
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
@@ -128,13 +124,9 @@ export default function VoiceButton({ api }) {
 
   const current = prefs?.voice_style || "natural";
   return (
-    <span className="hl-act-wrap" ref={wrapRef}>
-      <button type="button" className={`hl-act${open ? " is-active" : ""}`} onClick={() => setOpen((v) => !v)}
-        aria-expanded={open} aria-haspopup="dialog" title="Trocar a voz do JARVIS (e soltar a música de entrada)">
-        <i aria-hidden="true">◍</i>VOZ
-      </button>
+    <>
       {open && createPortal(
-        <div className="hv-panel" role="dialog" aria-label="Voz do JARVIS" ref={panelRef} style={{ top: pos.top, right: pos.right }}>
+        <div className="hv-panel" role="dialog" aria-label="Voz do JARVIS" ref={panelRef}>
           <div className="hv-head">VOZ DO JARVIS</div>
           <div className="hv-styles">
             {VOICE_STYLES.map(([key, label, desc]) => (
@@ -188,6 +180,6 @@ export default function VoiceButton({ api }) {
         </div>,
         document.body,
       )}
-    </span>
+    </>
   );
 }

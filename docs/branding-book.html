@@ -1078,8 +1078,8 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <use href="#nucleo" x="50" y="22" width="24" height="24" style="color:var(--core)" />
         <text x="80" y="34" style="font:700 10px var(--font-title);letter-spacing:2px;fill:#fff">JARVIS</text>
         <text class="svg-small" x="80" y="45" style="font-size:5.5px;letter-spacing:.8px;fill:var(--core)">ASSISTENTE PESSOAL · v4.4</text>
-        <rect x="166" y="23" width="68" height="22" rx="11" fill="none" stroke="var(--core)" stroke-opacity=".6" /><text class="svg-small" x="200" y="37" text-anchor="middle" style="font-size:7px;letter-spacing:1px;fill:var(--text)">⚡ CONTROLES</text>
-        <rect x="244" y="25" width="74" height="18" rx="9" fill="none" stroke="var(--green)" stroke-opacity=".5" /><circle cx="253" cy="34" r="2.5" fill="var(--green)" /><text class="svg-small" x="259" y="37" style="font-size:5.5px;letter-spacing:.4px;fill:var(--text)">ONLINE · VOZ LIVRE</text>
+        <rect x="166" y="23" width="68" height="22" rx="11" fill="none" stroke="var(--core)" stroke-opacity=".6" /><text class="svg-small" x="200" y="37" text-anchor="middle" style="font-size:7px;letter-spacing:1px;fill:var(--text)">● EM ESPERA</text>
+        <rect x="244" y="25" width="74" height="18" rx="9" fill="none" stroke="var(--green)" stroke-opacity=".5" /><circle cx="253" cy="34" r="2.5" fill="var(--green)" /><text class="svg-small" x="259" y="37" style="font-size:5.5px;letter-spacing:.4px;fill:var(--text)">⚡ CONTROLES</text>
         <text x="350" y="34" text-anchor="middle" style="font:600 9px var(--font-data);fill:#fff">07:42</text>
         <text class="svg-small" x="350" y="45" text-anchor="middle" style="font-size:5px;letter-spacing:.6px">QUA · 05 NOV</text>
         <!-- colunas laterais recolhendo -->
@@ -1115,20 +1115,20 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <li><b>Só o orbe:</b> depois da entrada, as duas colunas recolhem juntas em 10 s. Ficam o orbe, a frase do dia e a faixa DIGA:.</li>
         <li><b>Reabre por você:</b> a coluna da direita volta quando você fala ou envia um pedido, nunca a cada fala do JARVIS. As abas nas bordas abrem na mão.</li>
         <li><b>Tela limpa no briefing:</b> as colunas somem e o centro ocupa a largura toda.</li>
-        <li><b>Eixo central:</b> o orbe fica sempre no meio da tela, alinhado com CONTROLES. Nada na linha do orbe pode empurrá-lo.</li>
+        <li><b>Eixo central:</b> o orbe fica sempre no meio da tela, alinhado com o relógio. Nada na linha do orbe pode empurrá-lo.</li>
       </ul>
       <h3>Cabeçalho em três zonas</h3>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Zona</th><th>Conteúdo</th></tr></thead>
           <tbody>
-            <tr><td>Esquerda</td><td>☰, logo Núcleo, nome e <span class="mono">ASSISTENTE PESSOAL · v4.4</span></td></tr>
-            <tr><td>Centro</td><td>⚡ CONTROLES, no centro exato</td></tr>
-            <tr><td>Direita</td><td>"● SISTEMA ONLINE · VOZ LIVRE", relógio com data, ÁUDIO e SPOTIFY agrupados, SAIR e perfil</td></tr>
+            <tr><td>Esquerda: onde estou</td><td>☰, logo Núcleo, nome e PAINEL/HOJE</td></tr>
+            <tr><td>Centro: o que ele faz</td><td>O estado (o mesmo da tela Hoje, com a cor dele) e o relógio com data</td></tr>
+            <tr><td>Direita: o que eu posso fazer</td><td>⚡ CONTROLES, BLOQUEAR e perfil; ✕ CANCELAR e ⟳ ATUALIZAR só quando servem</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="muted">A voz no status troca para OUVINDO, PROCESSANDO ou FALANDO (em âmbar). Um filete de luz ciano marca a borda de baixo, verde no Modo Torcedor. Em telas estreitas somem primeiro a data e o subtítulo, depois os textos do status; nada se sobrepõe.</p>
+      <p class="muted">O estado é uma palavra: Em espera, Ouvindo, Pensando (roxo), Falando (âmbar), Silencioso ou Sem conexão (vermelho). Um filete de luz ciano marca a borda de baixo, verde no Modo Torcedor. Em telas estreitas somem primeiro o subtítulo e o texto do BLOQUEAR, depois o nome e a data; nada se sobrepõe nem quebra em duas linhas.</p>
       <div class="folio"><span>Central</span><span>p. 25</span></div>
     </div>
   </section>
@@ -1759,6 +1759,7 @@ td:first-child { font-weight: 600; white-space: nowrap; }
         <dt>9.6.2 · 08/12</dt><dd>O painel da ilha ficou útil: o Início virou o resumo do dia (data, frase do dia, clima, próximo compromisso, tarefas, hábitos e os próximos da agenda), com o microfone e o bloqueio em um toque; a conversa vazia sugere o que pedir, o painel não reabre mais num atalho de configuração sozinho na tela, e as outras seções ganham a pergunta rápida no rodapé.</dd>
         <dt>9.6.2 · 17/12</dt><dd>Modo Fã: o JARVIS entra no clima do filme e conta a missão até a sessão. Relógio digital verde-energia (dias, horas, minutos e segundos) na central e, compacto, no bloqueio; barra da missão, medidor de ameaça em 5 blocos que esquenta para âmbar e vermelho, checklist da sessão em chips e contagem final de 10 s. Avisos de 30 dias, 7 dias, 24 h, hora de sair, 1 h e na hora, no tom de central de comando. Com o modo ligado, a central inteira entra no tema Doomsday: fundo esmeralda quase preto com textura de ferro, barra de cima em ferro com filete dourado, orbe e colunas em esmeralda, nome e relógio em dourado envelhecido e o relógio da missão como placa de ferro com cantos dourados e título em serifa. Na tela de bloqueio, câmara escura com vinheta, anéis dourados parados atrás do reator, régua dourada na moldura e cartões de ferro. O selo de runas também gira no bloqueio, e o cartão da missão tem uma faixa de runas sob o título. O reator fica esmeralda dentro de um selo de runas que gira devagar, e o JARVIS fala num tom de juízo final (“Ninguém escapa do que já está escrito.”).</dd>
         <dt>9.6.3 · 22/12</dt><dd>Modo Família: selo 🏠 na tela de visitante e os cartões LISTA DA CASA, PARA VER JUNTOS e COMBINADOS, com quem pôs cada item; no HUD, só o bloco DA CASA. O cartão pessoal de quem mostrou o rosto some em 30 segundos.</dd>
+        <dt>9.6.3 · 23/12</dt><dd>Barra superior em três zonas, com um assunto cada; ÁUDIO, VOZ, SPOTIFY, FUNDO e ATUALIZAR foram para o CONTROLES.</dd>
         <dt>9.6.3 · 23/12</dt><dd>Modo Gamer: "sim" por voz só vale para pergunta ouvida ou lida; o alarme nunca apita com ele no PC.</dd>
         <dt>9.6.3 · 23/12</dt><dd>A volta: o resumo espera o foco, o silêncio e a noite, sai uma vez, separa o que venceu do que "conferi agora" e, se esperou demais, diz quantas novidades guardou.</dd>
         <dt>9.6.3 · 23/12</dt><dd>Tela Hoje: estado Silencioso e Modo Gamer, lembrete vencido com data, cartão que diz desde quando não atualiza e topo que não espreme.</dd>
