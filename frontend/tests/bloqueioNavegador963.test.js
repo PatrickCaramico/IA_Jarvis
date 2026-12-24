@@ -273,6 +273,19 @@ caso("alarme tocando ao bloquear: continua dando para parar, mas sem dizer para 
   assert.doesNotMatch(await p.ver("document.documentElement.outerHTML"), /ROTULO PRIVADO/);
 });
 
+caso("alarme que começa enquanto a central ainda pergunta por ele: a resposta atrasada não tira o PARAR", async () => {
+  await abre();
+  const antes = pediu("GET /api/alarms/ringing");
+  pc.demoraAlarme = 1200;
+  await entra();
+  while (pediu("GET /api/alarms/ringing") === antes) await espera(20);
+  pc.tocando = true;
+  pc.avisar({ type: "alarm", state: "ringing", id: 1, hora: "07:00", rotulo: "ROTULO", snooze_minutes: 9 });
+  await p.ate(`document.querySelector(".alarm-stop")`);
+  await espera(1500);
+  assert.ok(await p.ver(`Boolean(document.querySelector(".alarm-stop"))`));
+});
+
 caso("alarme: se o PC não responder depois de bloquear, o PARAR continua na tela", async () => {
   await abre();
   await entra();

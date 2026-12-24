@@ -7,7 +7,7 @@ import path from "node:path";
 const TIPOS = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".json": "application/json" };
 export const PIN = "4826";
 const NOVO = () => ({ face: "vazio", demoraRosto: 300, temPin: true, tentativas: 0, travado: null, aberta: false, semRede: false, tocando: false,
-  demoraPin: 0, demoraDigital: 0, semAlarme: false, naoBloqueia: 0, portaoFora: false, // portaoFora: quem responde é o caminho até o PC (502)
+  demoraPin: 0, demoraDigital: 0, semAlarme: false, demoraAlarme: 0, naoBloqueia: 0, portaoFora: false, // portaoFora: quem responde é o caminho até o PC (502)
   prefs: {}, pedidos: [], desconhecidas: new Set() });
 
 /** O arquivo pedido, sempre dentro da pasta. Página que não existe cai no index.html; caminho que sai da pasta, em nada. */
@@ -18,6 +18,9 @@ export function arquivoDe(pasta, pathname) {
   if (pedido !== raiz && !pedido.startsWith(raiz + path.sep)) return null;
   return existsSync(pedido) && statSync(pedido).isFile() ? pedido : path.join(raiz, "index.html");
 }
+
+/** A resposta é decidida na hora do pedido e chega depois. */
+const depois = (ms, r) => new Promise((ok) => setTimeout(() => ok(r), ms));
 
 export async function abrirServidor(pasta) {
   const pc = { ...NOVO(), zerar(mais = {}) { Object.assign(pc, NOVO(), mais); } };
@@ -58,7 +61,7 @@ export async function abrirServidor(pasta) {
     "/api/weather": () => [200, { temperature: 21, description: "nublado", place: "CIDADE PRIVADA" }],
     "/api/alarms/stop": () => [200, {}],
     "/api/alarms/snooze": () => [200, {}],
-    "/api/alarms/ringing": () => pc.semAlarme ? null : [200, pc.tocando ? { ringing: true, hora: "07:00", rotulo: "ROTULO PRIVADO", snooze_minutes: 9 } : { ringing: false }],
+    "/api/alarms/ringing": () => pc.semAlarme ? null : depois(pc.demoraAlarme, [200, pc.tocando ? { ringing: true, hora: "07:00", rotulo: "ROTULO PRIVADO", snooze_minutes: 9 } : { ringing: false }]),
     "/api/audio": () => [200, { outputs: [], inputs: [], output: "", input: "" }],
     "/api/auth/lock-key": () => [200, { enabled: false }],
     "/api/health": () => [200, { status: "ok", boot_id: "1", services: {} }],

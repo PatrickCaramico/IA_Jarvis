@@ -152,6 +152,7 @@ export default function App() {
   // V5.1: alarme tocando (evento "alarm" do backend): { id, hora, rotulo, snooze_minutes } ou null
   const [alarm, setAlarm] = useState(null);
   const alarmRef = useRef(null);
+  const alarmVezRef = useRef(0); // V9.6.3: muda a cada notícia do alarme; resposta pedida antes dela não vale mais
   alarmRef.current = alarm;
   // Botão ATUALIZAR: null | { message } enquanto baixa a versão nova e reinicia
   const [updating, setUpdating] = useState(null);
@@ -842,6 +843,7 @@ export default function App() {
         }
         break;
       case "alarm":
+        alarmVezRef.current += 1;
         setAlarm(msg.state === "ringing" ? { id: msg.id, hora: msg.hora, rotulo: msg.rotulo, snooze_minutes: msg.snooze_minutes } : null);
         break;
       case "market_stage": // V9.6.2
@@ -1661,15 +1663,18 @@ export default function App() {
   // V5.1: alarme. Ao abrir (ou reconectar), confere se já tem um tocando; os botões chamam o backend.
   useEffect(() => {
     if (screen === "boot") return;
-    api("/api/alarms/ringing")
-      .then((r) => setAlarm((cur) => (r.ringing ? cur || { hora: r.hora, rotulo: "", snooze_minutes: r.snooze_minutes } : null)))
+    const vez = ++alarmVezRef.current;
+    api("/api/alarms/ringing") // V9.6.3: o "não" pedido antes de o alarme tocar chegava depois e tirava o PARAR da tela
+      .then((r) => vez === alarmVezRef.current && setAlarm((cur) => (r.ringing ? cur || { hora: r.hora, rotulo: "", snooze_minutes: r.snooze_minutes } : null)))
       .catch(() => {});
   }, [screen]);
   const stopAlarm = useCallback(() => {
+    alarmVezRef.current += 1;
     setAlarm(null);
     api("/api/alarms/stop", { method: "POST" }).catch(() => {});
   }, []);
   const snoozeAlarm = useCallback(() => {
+    alarmVezRef.current += 1;
     setAlarm(null);
     api("/api/alarms/snooze", { method: "POST" }).catch(() => {});
   }, []);
