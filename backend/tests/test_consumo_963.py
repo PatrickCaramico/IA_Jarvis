@@ -564,6 +564,7 @@ def nativas(monkeypatch):
         return x
 
     monkeypatch.setattr(consumo, "_threads", le)
+    monkeypatch.setattr(consumo, "MARCO_VEZES", 1)  # aqui uma falha é a leitura que falhou de vez
     return fila
 
 
@@ -648,10 +649,15 @@ def test_python_de_32_bits_diz_a_causa_e_o_caminho(monkeypatch):
     monkeypatch.setattr(consumo.struct, "calcsize", lambda f: 4 if f == "P" else calc(f))
     monkeypatch.setattr(consumo, "FALHA", {"desde": 0.0, "proxima": 0.0, "espera": 0.0})
     assert consumo.foto(False) is None and consumo.degradada()
+    monkeypatch.setenv("PROCESSOR_ARCHITEW6432", "AMD64")
     causa, resolver = consumo.por_que_parcial()
-    assert "32 bits" in causa and "64 bits" in resolver and "venv" in resolver
+    assert "32 bits" in causa and "64 bits" in resolver and resolver.index("Parar-JARVIS") < resolver.index("venv")
     aviso = {"motivo": "longo", "ep": {"pc": 970, "n": 10, "ini": T0}, "causa": {"tipo": "sem_medida", "eu": 0}}
     assert "32 bits" in consumo.frase(aviso, T0 + 300)[0]
+    monkeypatch.delenv("PROCESSOR_ARCHITEW6432")  # o Windows também é de 32: trocar o Python não resolveria
+    causa, resolver = consumo.por_que_parcial()
+    assert "este Windows é de 32" in causa and "64 bits" not in resolver and "venv" not in resolver
+    assert "32 bits" not in consumo.frase(aviso, T0 + 300)[0]
 
 
 def test_nao_sei_quem_e_nao_cala_o_culpado_que_aparece_depois():
@@ -668,3 +674,99 @@ def test_sem_conseguir_medir_nao_diz_zero(real_skills, monkeypatch):
 
     monkeypatch.setattr(consumo, "agora_mesmo", lambda: {"pc": 0.0, "jarvis": 0.0, "partes": {}, "programas": [], "degradado": True})
     assert "Não consegui medir" in registry.get("peso_do_jarvis").handler(SkillContext(message="", norm="")).speech
+
+
+# ------------------------------------------------------------------ revisão do #242
+def test_credito_novo_de_outra_parte_nao_renova_a_divida_velha():
+    med, pago, fim = consumo.Medidor(), {}, int(consumo.DEVE_S // 15)
+    for i in range(fim * 3):  # uma varredura de 500 s creditada no começo, e um pouco de "sync" a cada leitura
+        out = med._dividir(1.0, {"varredura": 500.0} if i == 0 else {"sync": 0.1}, 1000.0 + 15 * i)  # noqa: SLF001
+        pago[i] = out.get("varredura", 0.0)
+    assert pago[fim - 1] > 0 and all(pago[i] == 0 for i in range(fim, fim * 3))
+    assert med._dividir(1.0, {}, 1000.0 + 15 * fim * 3).get("telas", 0) > 0.5  # noqa: SLF001
+
+
+def test_divida_paga_o_credito_mais_antigo_primeiro():
+    med = consumo.Medidor()
+    med._dividir(0.0, {"sync": 4.0}, 0.0)  # noqa: SLF001
+    med._dividir(3.0, {"sync": 4.0}, 100.0)  # noqa: SLF001
+    assert med.deve["sync"] == [(consumo.DEVE_S, pytest.approx(1.0)), (100.0 + consumo.DEVE_S, pytest.approx(4.0))]
+
+
+def test_falha_total_nao_fica_guardada_nem_vira_zero(monkeypatch):
+    monkeypatch.setattr(consumo.time, "sleep", lambda s: None)
+    monkeypatch.setitem(consumo.FALHA, "desde", time.time())
+    monkeypatch.setattr(consumo.Medidor, "medir", lambda self: 1 / 0)
+    assert consumo.agora_mesmo()["pc"] is None and consumo._caro["m"] is None  # noqa: SLF001
+    itens = {x["id"]: x for x in asyncio.run(autodiagnostico.ver_peso(True))}
+    assert itens["peso_pc"]["status"] == autodiagnostico.NAO_SEI and "0%" not in itens["peso_pc"]["detalhe"]
+    monkeypatch.setattr(consumo.Medidor, "medir", lambda self: m(70))
+    assert consumo.agora_mesmo()["pc"] == 70  # logo depois, sem esperar os 30 s
+
+
+def test_so_o_total_continua_dizendo_o_total(monkeypatch):
+    monkeypatch.setattr(consumo, "agora_mesmo", lambda: {"pc": 42.0, "jarvis": 0.0, "partes": {}, "programas": [], "degradado": True})
+    itens = {x["id"]: x for x in asyncio.run(autodiagnostico.ver_peso(True))}
+    assert itens["peso_pc"]["detalhe"] == "processador em 42%"
+
+
+def test_marco_que_falha_uma_vez_tenta_de_novo(nativas, monkeypatch):
+    monkeypatch.setattr(consumo, "MARCO_VEZES", 3)
+    nativas.extend([OSError("x"), {901: 5000.0}, OSError("x"), OSError("x"), {901: 5000.7}])
+    consumo.conta("camera")(lambda: None)()
+    assert not nativas and consumo._segundos["camera"] == pytest.approx(0.7, abs=0.05)  # noqa: SLF001
+
+
+def test_quem_comeca_depois_de_um_marco_perdido_marca_o_comeco(nativas):
+    nativas.extend([OSError("x"), {901: 5000.0}, {901: 5000.4}, {901: 5000.9}])
+    consumo.conta("camera")(consumo.conta("camera")(lambda: None))()
+    assert consumo._segundos["camera"] == pytest.approx(0.9, abs=0.05)  # noqa: SLF001
+
+
+def test_muitos_ao_mesmo_tempo_contam_as_nativas_uma_vez_so(monkeypatch):
+    """A thread nativa gasta 1 s a cada leitura: o total creditado é o que ela andou, com 8 trabalhos simultâneos."""
+    import threading
+
+    lido, largada = [], threading.Barrier(8)
+
+    def le():
+        lido.append({901: 5000.0 + len(lido)})
+        return lido[-1]
+
+    monkeypatch.setattr(consumo, "_threads", le)
+
+    @consumo.conta("camera")
+    def trabalho():
+        largada.wait(5)
+
+    ts = [threading.Thread(target=trabalho) for _ in range(8)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(10)
+    assert consumo._nativo["ativos"] == 0 and len(lido) == 9  # noqa: SLF001
+    assert consumo._segundos["camera"] == pytest.approx(8.0, abs=0.2)  # noqa: SLF001
+
+
+def test_perguntas_simultaneas_dividem_a_mesma_medida(monkeypatch):
+    import threading
+
+    fotos = []
+    monkeypatch.setitem(consumo.FALHA, "desde", time.time())
+    monkeypatch.setattr(consumo.Medidor, "medir", lambda self: fotos.append(1) or m(50))
+    respostas = []
+    ts = [threading.Thread(target=lambda: respostas.append(consumo.agora_mesmo(0.05))) for _ in range(5)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(10)
+    assert len(fotos) == 2 and len(respostas) == 5
+    respostas[0]["partes"].clear()
+    assert respostas[1]["partes"]  # cada um com a sua cópia
+
+
+def test_o_reset_limpa_a_medida_guardada_e_o_marco():
+    consumo._caro.update(em=time.monotonic(), m=m(1))  # noqa: SLF001
+    consumo._nativo.update(ativos=2, marco=({}, set()))  # noqa: SLF001
+    consumo.reset_for_tests()
+    assert consumo._caro["m"] is None and consumo._nativo == {"ativos": 0, "marco": None}  # noqa: SLF001

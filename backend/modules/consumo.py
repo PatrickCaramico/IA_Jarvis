@@ -183,7 +183,20 @@ def _threads() -> dict[int, float]:
             k.CloseHandle(atual)
 
 
+MARCO_VEZES, MARCO_PAUSA_S = 3, 0.002
+
+
 def _marco() -> Optional[tuple[dict[int, float], set[int]]]:
+    """O marco, com nova tentativa curta: a lista de threads falha quando uma delas termina no meio da leitura, e o trecho se perdia."""
+    for vez in range(MARCO_VEZES):
+        if vez:
+            time.sleep(MARCO_PAUSA_S)
+        if (lido := _ler_marco()) is not None:
+            return lido
+    return None
+
+
+def _ler_marco() -> Optional[tuple[dict[int, float], set[int]]]:
     """(segundos das threads vivas que não são do Python, números das que são). As do OpenCV ficam vivas entre um trabalho e outro.
 
     None = não deu para ler, que é diferente de "nenhuma" ({}). A lista do Python é lida antes e depois: uma thread que nasce ou
@@ -222,7 +235,7 @@ def conta(parte: str) -> Callable:
         @functools.wraps(fn)
         def dentro(*args: Any, **kw: Any) -> Any:
             with _lock:
-                if not _nativo["ativos"]:
+                if not _nativo["ativos"] or _nativo["marco"] is None:  # sem o começo de quem já trabalha: conta daqui em diante
                     _nativo["marco"] = _marco()
                 _nativo["ativos"] += 1
             thr, fora = time.thread_time(), getattr(_local, "fora", 0.0)
@@ -233,7 +246,7 @@ def conta(parte: str) -> Callable:
                 creditar(parte, meu - (getattr(_local, "fora", 0.0) - fora))
                 _local.fora = fora + meu
                 with _lock:
-                    _nativo["ativos"] -= 1
+                    _nativo["ativos"] = max(0, _nativo["ativos"] - 1)
                     agora = _marco()
                     if agora is not None:  # falhou agora: o marco antigo fica, e quem terminar depois conta este trecho
                         creditar(parte, _fora_do_python(_nativo["marco"], agora))
@@ -288,11 +301,18 @@ def python_32() -> bool:
     return os.name == "nt" and struct.calcsize("P") != 8
 
 
+def windows_64() -> bool:
+    """Um programa de 32 bits só recebe PROCESSOR_ARCHITEW6432 quando o Windows é de 64."""
+    return struct.calcsize("P") == 8 or bool(os.environ.get("PROCESSOR_ARCHITEW6432"))
+
+
 def por_que_parcial() -> tuple[str, str]:
     """(causa de verdade, o que o senhor pode fazer) da medição parcial."""
-    if python_32():
+    if python_32() and windows_64():
         return ("o Python deste JARVIS é de 32 bits e não lê a lista de programas do Windows de 64",
-                "Instale o Python 3.12 de 64 bits, apague a pasta backend\\venv e abra o Iniciar-JARVIS: ele monta tudo de novo.")
+                "Instale o Python 3.12 de 64 bits, feche o JARVIS pelo Parar-JARVIS, apague a pasta backend\\venv e abra o Iniciar-JARVIS: ele monta tudo de novo.")
+    if python_32():
+        return "este Windows é de 32 bits, e o medidor completo só lê o de 64", "Neste PC, o medidor fica só com o total."
     return "o Windows não está mostrando os programas ao vigia", "Reinicie o PC quando puder; enquanto isso, eu tento de novo sozinho."
 
 
@@ -461,7 +481,6 @@ class Medidor:
         self.antes: Optional[tuple] = None
         self.caro = caro
         self.deve: dict[str, float] = {}  # segundos creditados que não couberam no total da leitura
-        self.deve_ate = 0.0
 
     def _pc(self) -> tuple[float, float]:
         import psutil
@@ -471,14 +490,23 @@ class Medidor:
 
     def _dividir(self, total: float, novos: dict[str, float], agora: float) -> dict[str, float]:
         """O rateio em segundos, levando o que não coube para a leitura seguinte: um trabalho de um minuto é creditado de uma vez,
-        no fim, e quase tudo sumia da conta dele (ficava em "telas"). Depois de DEVE_S o resto é esquecido: já é passado demais
-        para explicar o peso de agora."""
-        velho = self.deve if agora < self.deve_ate else {}
-        gastos = {k: v for k in set(novos) | set(velho) if (v := max(0.0, novos.get(k, 0.0)) + velho.get(k, 0.0)) > 0}
-        out = ratear(total, gastos)
-        if any(v > 0 for v in novos.values()):
-            self.deve_ate = agora + DEVE_S
-        self.deve = {k: falta for k, v in gastos.items() if (falta := v - out.get(k, 0.0)) > 1e-6}
+        no fim, e quase tudo sumia da conta dele (ficava em "telas"). Cada crédito vale DEVE_S contados do dia dele, e o mais antigo é
+        pago primeiro: com um prazo só, qualquer crédito novo de outra parte renovava uma dívida que já não explica o peso de agora."""
+        lotes = {k: [x for x in v if agora < x[0]] for k, v in self.deve.items()}
+        for k, v in novos.items():
+            if v > 0:
+                lotes.setdefault(k, []).append((agora + DEVE_S, v))
+        out = ratear(total, {k: sum(v for _, v in xs) for k, xs in lotes.items() if xs})
+        self.deve = {}
+        for k, xs in lotes.items():
+            pago, resto = out.get(k, 0.0), []
+            for ate, v in xs:
+                usa = min(pago, v)
+                pago -= usa
+                if v - usa > 1e-6:
+                    resto.append((ate, v - usa))
+            if resto:
+                self.deve[k] = resto
         return out
 
     def medir(self) -> Optional[dict[str, Any]]:
@@ -758,7 +786,7 @@ def frase(a: dict[str, Any], agora: float, feito: str = "") -> tuple[str, Option
             return f"{texto} Desta vez sou eu, com {c['eu']}% somando tudo; a maior parte é {PARTES[c['parte']]}, com {c['parte_pct']}%.{feito} {REINICIE}, se incomodar.", None
         return f"{texto} Desta vez sou eu: {PARTES[c['parte']]}, com {c['parte_pct']}%.{feito} {acao_para(c['parte'])}, se incomodar.", None
     if c["tipo"] == "sem_medida":
-        if python_32():
+        if python_32() and windows_64():
             return texto + " Não consigo ver qual programa é, porque o meu Python é de 32 bits." + feito + " O autodiagnóstico diz como resolver.", None
         return texto + " Desta vez o Windows não me deixou ver qual programa é." + feito + " O Gerenciador de Tarefas mostra.", None
     if c["tipo"] == "programa":
@@ -801,7 +829,8 @@ def agora_mesmo(espera_s: float = 2.0) -> dict[str, Any]:
     """Uma medida na hora, para quem perguntou (bloqueante: duas fotos com uma pausa).
 
     Com a leitura direta fora do ar, cada foto passa pelo psutil e custa de 1 a 5 s de processador: aí a resposta vale por
-    CARO_VALE_S, e quem pergunta junto espera a mesma medida em vez de começar outra."""
+    CARO_VALE_S, e quem pergunta junto espera a mesma medida em vez de começar outra. "pc": None = não mediu nada; isso não fica
+    guardado (quem perguntar de novo tenta de novo) nem vira "0%"."""
     with _caro_trava:
         if degradada() and _caro["m"] is not None and time.monotonic() - _caro["em"] < CARO_VALE_S:
             return copy.deepcopy(_caro["m"])
@@ -813,7 +842,8 @@ def agora_mesmo(espera_s: float = 2.0) -> dict[str, Any]:
         except Exception:  # noqa: BLE001 - nem o psutil leu
             log.exception("Consumo: não consegui medir agora")
             m = None
-        m = m or {"pc": 0.0, "jarvis": 0.0, "partes": {}, "programas": [], "degradado": True}
+        if m is None:
+            return {"pc": None, "jarvis": 0.0, "partes": {}, "programas": [], "degradado": True}
         _caro.update(em=time.monotonic(), m=copy.deepcopy(m))
         return m
 
@@ -830,4 +860,6 @@ def reset_for_tests() -> None:
     _quem.clear()
     _vivo.clear()
     ULTIMA.update(em=0.0, m=None)
+    _caro.update(em=-1e9, m=None)
+    _nativo.update(ativos=0, marco=None)
     FALHA.update(desde=0.0, proxima=0.0, espera=0.0)
