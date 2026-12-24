@@ -65,6 +65,8 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   (há teste; frases em `tests/dados/emergencia_frases.json`).
 - `modules/so_no_pc.py` (V9.6.3, mobile): o que só este PC abre (saúde, memória, fontes, câmera, microfone). Vale para rota, skill, preferência e aviso ao vivo; rota nova com esse assunto
   entra em `ROTAS` (há teste que varre todas). Resposta privada vai com `"so_pc": True` no `broadcast`. Na tela, `TELA_REMOTA` (`utils/api.js`) e `SO_NO_PC` (`utils/menu.js`).
+- Nuvem e celular (V9.6.3, mobile): operação nova da nuvem entra em `apply` e em `describeOp` (`netlify/nuvem/core.mjs`, há teste) e, se puder não caber, em `_NAO_COUBE` (`modules/cloud_sync.py`): o celular mostra
+  o resultado de cada uma. A nuvem nunca manda no PC (`isPcCommand`). Sessão: 30 dias sem usar, na chave do aparelho (`device_access.SESSAO_DIAS`) e no token da nuvem (`TOKEN_DAYS`, com `geracao` para o "sair de todos").
 - `modules/consumo.py` (V9.6.3): quanto o JARVIS e o PC usam do processador, por parte (`PARTES`). Um vigia só (`system_guard.watch_loop`) mede e avisa: não crie outro.
   Serviço novo entra na conta sozinho pelo nome (`parte_do_servico`); trabalho que abre threads próprias leva `@consumo.conta("parte")`; ali a câmera conta a própria thread e as vivas que não são do Python; programa novo do JARVIS entra em `SCRIPTS` com o caminho dentro do projeto. Não use `psutil.process_iter` com
   tempos em laço: custa de 1 a 5 s de processador (a `foto()` custa 7 ms). Causa de aviso é sempre a medida; sem culpado claro, a frase diz isso. Medida que falhou inteira vem com `pc` None (nunca 0%); na leitura parcial, o autodiagnóstico sem conferir agora diz "só o total".

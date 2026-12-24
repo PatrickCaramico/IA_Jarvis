@@ -10,15 +10,17 @@ const TEXT = {
   refused: ["ACESSO RECUSADO", "O pedido foi recusado no PC."],
   expired: ["TEMPO ESGOTADO", "Ninguém aprovou no PC a tempo."],
   revoked: ["APARELHO REMOVIDO", "Este aparelho foi removido do JARVIS. Peça acesso de novo."],
+  vencido: ["ACESSO VENCIDO", "Este aparelho ficou 30 dias sem usar o JARVIS. Peça acesso de novo e permita no PC."],
   error: ["NÃO CONSEGUI PEDIR", "O PC não respondeu. Confira se o JARVIS está ligado."],
 };
 
 export default function DeviceGate({ reason = "new", onDone }) {
   const info = useRef(deviceInfo()).current;
-  const [phase, setPhase] = useState(reason === "revoked" ? "revoked" : "requesting");
+  const parado = reason === "revoked" || reason === "vencido"; // só pede quando a pessoa tocar
+  const [phase, setPhase] = useState(parado ? reason : "requesting");
   const [left, setLeft] = useState(0);
   const [detail, setDetail] = useState("");
-  const [round, setRound] = useState(reason === "revoked" ? 0 : 1);
+  const [round, setRound] = useState(parado ? 0 : 1);
 
   useEffect(() => {
     if (!round) return undefined;
@@ -58,7 +60,7 @@ export default function DeviceGate({ reason = "new", onDone }) {
       <div className={`dgt is-${phase}`}>
         <div className="dgt-shield" aria-hidden="true">
           {waiting && <i className="dgt-ring" />}
-          <span>{phase === "refused" || phase === "revoked" ? "✕" : phase === "error" || phase === "expired" ? "!" : "🛡"}</span>
+          <span>{phase === "refused" || phase === "revoked" ? "✕" : ["error", "expired", "vencido"].includes(phase) ? "!" : "🛡"}</span>
         </div>
         <small>SEGURANÇA DO JARVIS</small>
         <h2>{title}</h2>

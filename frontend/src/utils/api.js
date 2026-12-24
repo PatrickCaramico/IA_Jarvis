@@ -166,8 +166,8 @@ export async function api(path, { timeout, ...options } = {}) {
       window.dispatchEvent(new CustomEvent("jarvis_access_denied", { detail: data }));
     }
     // V7.6: chave do aparelho removida, ou a do QR não basta mais: o JARVIS pede a chave própria de novo
-    if (res.status === 401 && (data.code === "device_revoked" || data.code === "device_required")) {
-      if (data.code === "device_revoked") setDeviceToken("");
+    if (res.status === 401 && ["device_revoked", "device_expired", "device_required"].includes(data.code)) {
+      if (data.code !== "device_required") setDeviceToken(""); // V9.6.3 (mobile): removida ou vencida (30 dias sem usar)
       window.dispatchEvent(new CustomEvent("jarvis-device-access", { detail: data }));
     }
     const error = new Error(typeof data.detail === "string" ? data.detail : `Erro ${res.status}`);

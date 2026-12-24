@@ -222,6 +222,10 @@ async def security_middleware(request: Request, call_next):
                         "detail": "Este aparelho precisa da própria chave. Abra o JARVIS de novo para pedir acesso.",
                         "code": "device_required"})
             else:
+                if kind == "expired":  # V9.6.3 (mobile): 30 dias sem usar; não é tentativa suspeita
+                    return JSONResponse(status_code=401, content={
+                        "detail": "O acesso deste aparelho venceu por falta de uso. Peça de novo e permita no PC.",
+                        "code": "device_expired"})
                 if kind in ("invalid", "revoked"):
                     device_access.record_failure(ip, "aparelho removido" if kind == "revoked" else "chave errada")
                 return JSONResponse(status_code=401, content={

@@ -5,14 +5,13 @@
 // lembretes, alarmes, água, notícias e clima. O que só existe no PC (câmera, Spotify, controle do
 // Windows...) responde "precisa do notebook ligado".
 import { API_URL, WS_URL, clientId } from "./api.js";
-import { CLOUD_URL, change, cloud, cloudToken } from "./cloudApi.js";
+import { CLOUD_URL, change, cloud, cloudChanged, cloudToken } from "./cloudApi.js";
 import { APP_VERSION } from "./version.js";
-import { pcLine } from "./cloudStatus.js";
 import { cloudTrack } from "./nowPlaying.js";
 import { quickReply } from "./quickReply.js";
 import { volumeDaVoz } from "./sussurro.js";
 
-const NEEDS_PC = "Isso precisa do notebook ligado, senhor. No modo nuvem eu cuido de conversa, listas, lembretes, alarmes, água, notícias e clima.";
+const NEEDS_PC = "Isso eu só faço ligado direto ao PC, senhor: abra pelo Wi-Fi de casa ou pelo Tailscale. Pela nuvem, cuido de conversa, listas, lembretes, alarmes, água, notícias e clima.";
 const DAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
 let installed = false;
@@ -540,20 +539,8 @@ export function installCloudShim(info) {
     /* sem armazenamento */
   }
   document.documentElement.dataset.cloud = "1";
-  // aviso discreto no topo: a central é a de sempre, mas o acesso é pela nuvem (fora de casa ou PC desligado)
-  try {
-    const pill = document.createElement("div");
-    pill.className = "cloud-pill";
-    pill.setAttribute("role", "status");
-    document.body.appendChild(pill);
-    const paint = (st) => {
-      pill.textContent = `☁ ACESSO PELA NUVEM · ${pcLine(st)}`;
-    };
-    paint(status);
-    setInterval(() => cloud("/status").then(paint).catch(() => {}), 60000);
-  } catch {
-    /* sem DOM: segue sem o aviso */
-  }
+  // V9.6.3 (mobile): o aviso do topo virou o cartão components/CloudStatus.jsx (estado do PC, comandos e sessão)
+  window.dispatchEvent(new Event("jarvis-cloud-on"));
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, init = {}) => {
     const url = typeof input === "string" ? input : input.url;
@@ -568,6 +555,7 @@ export function installCloudShim(info) {
     }
     let res;
     try {
+      if (method !== "GET") setTimeout(cloudChanged, 1500); // hábito, missão, agente: também esperam o PC
       res = await route(method, u.pathname.replace(/\/+$/, ""), u.searchParams, body);
     } catch (err) {
       res = { status: err.status || 502, data: { detail: err.message || "Falha no modo nuvem." } };

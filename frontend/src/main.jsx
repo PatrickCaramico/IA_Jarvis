@@ -24,6 +24,7 @@ import { IS_JARVIS_APP, markDevice } from "./utils/device.js";
 import { startSlowSpin } from "./utils/slowSpin.js";
 import { startFrameWatch } from "./utils/frameWatch.js";
 import NetworkNotice from "./components/NetworkNotice.jsx";
+import CloudStatus from "./components/CloudStatus.jsx";
 import SecurityLayer from "./components/SecurityLayer.jsx";
 import "./mobile.css";
 import "./cloud.css";
@@ -57,5 +58,6 @@ ReactDOM.createRoot(document.getElementById("root")).render(isPacman ? <PacmanAp
     {IS_JARVIS_APP && !isPopout && <NetworkNotice />}
     {/* V7.6: chave por aparelho e aprovação de aparelho novo, por cima de qualquer tela */}
     {!isPopout && <SecurityLayer />}
+    {!isPopout && <CloudStatus />}
   </React.StrictMode>
 ));

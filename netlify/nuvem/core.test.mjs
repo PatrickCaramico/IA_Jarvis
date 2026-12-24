@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { apply, checkToken, EMERGENCY_REPLY, HEALTH_DIARY_REPLY, handle, loadState, makeToken, nextAlarm, parseReply, parseRss, receiveSnapshot, spNow, tick } from "./core.mjs";
+import { apply, checkToken, describeOp, EMERGENCY_REPLY, HEALTH_DIARY_REPLY, handle, isPcCommand, loadState, makeToken, nextAlarm, parseReply, parseRss, receiveSnapshot, spNow, tick } from "./core.mjs";
 
 function memStore() {
   const data = new Map();
@@ -535,4 +535,97 @@ test("V8.12.2: a música do PC chega à central do site (só campos conhecidos, 
   const st2 = (await call(store, "/state", { token })).data;
   assert.equal(st2.tocando.state, "error"); // estado desconhecido não passa
   assert.equal(st2.tocando.image, null); // capa de fora do Spotify não passa
+});
+
+// --------------------------------------------------------------------------- V9.6.3 (mobile): sessão e estado dos comandos
+const at = (dias) => new Date(NOW.getTime() + dias * 86400 * 1000);
+
+test("sessão: 30 dias sem usar vence; abrir renova", async () => {
+  const store = memStore();
+  const token = await login(store);
+  assert.equal((await call(store, "/state", { token }, { nowDate: at(29) })).status, 200);
+  assert.equal((await call(store, "/state", { token }, { nowDate: at(31) })).status, 401);
+  const novo = (await call(store, "/session/renew", { method: "POST", token }, { nowDate: at(29) })).data;
+  assert.equal(novo.vence, Math.floor(at(59).getTime() / 1000));
+  assert.equal((await call(store, "/state", { token: novo.token }, { nowDate: at(50) })).status, 200);
+  assert.equal((await call(store, "/session/renew", { method: "POST", token }, { nowDate: at(31) })).status, 401); // vencida não renova
+});
+
+test("sair de todos derruba quem já entrou, também a chave antiga; o PIN volta a dar acesso", async () => {
+  const store = memStore();
+  const a = await login(store);
+  const b = await login(store);
+  const exp = Math.floor(at(40).getTime() / 1000);
+  const { createHmac } = await import("node:crypto");
+  const antiga = `${exp}.${createHmac("sha256", ENV.JARVIS_NUVEM_CHAVE).update(`nuvem:${exp}`).digest("base64url")}`;
+  assert.equal((await call(store, "/state", { token: antiga })).status, 200);
+  assert.equal((await call(store, "/logout-all", { method: "POST", token: a })).status, 200);
+  for (const token of [a, b, antiga]) assert.equal((await call(store, "/state", { token })).status, 401);
+  const c = await login(store);
+  assert.equal((await call(store, "/state", { token: c })).status, 200);
+  // pelo PC, só com a chave do PC
+  assert.equal((await call(store, "/sync/logout-all", { method: "POST", token: c })).status, 401);
+  assert.equal((await call(store, "/sync/logout-all", { method: "POST", headers: { "X-Jarvis-Nuvem": ENV.JARVIS_NUVEM_CHAVE } })).status, 200);
+  assert.equal((await call(store, "/state", { token: c })).status, 401);
+});
+
+test("comando fora de casa: pendente, executado ou falhou, sem sumir", async () => {
+  const store = memStore();
+  const token = await login(store);
+  await call(store, "/change", { method: "POST", token, body: { op: "task_add", texto: "pagar a luz" } });
+  await call(store, "/change", { method: "POST", token, body: { op: "water_add", ml: 300 } });
+  let ops = (await call(store, "/ops", { token })).data;
+  assert.deepEqual(ops.itens.map((i) => [i.texto, i.estado]), [["Água: 300 ml", "pendente"], ["Tarefa: pagar a luz", "pendente"]]);
+  assert.equal(ops.pendentes, 2);
+  await receiveSnapshot(store, { ack: 2, snapshot: {}, results: [{ id: 1, ok: true }, { id: 2, ok: false, motivo: "Era a água de outro dia" }] }, spNow(NOW));
+  ops = (await call(store, "/ops", { token })).data;
+  assert.deepEqual(ops.itens.map((i) => i.estado), ["falhou", "executado"]);
+  assert.equal(ops.itens[0].motivo, "Era a água de outro dia");
+  assert.deepEqual([ops.pendentes, ops.falhas], [0, 1]);
+  ops = (await call(store, "/ops/seen", { method: "POST", token })).data;
+  assert.equal(ops.falhas, 0);
+  assert.equal(ops.itens.length, 2); // vista, mas continua no histórico
+  assert.equal((await call(store, "/ops")).status, 401);
+});
+
+test("fila cheia vira falha à vista, e comando dado durante a sincronização não se perde", async () => {
+  const store = memStore();
+  const token = await login(store);
+  const itens = Array.from({ length: 500 }, (_, i) => ({ op: "water_add", ml: 100, id: i + 1, at: "2026-11-13 09:00" }));
+  await store.set("ops", { seq: 500, items: itens });
+  await call(store, "/change", { method: "POST", token, body: { op: "task_add", texto: "a nova" } });
+  let ops = (await call(store, "/ops", { token })).data;
+  assert.equal(ops.falhas, 1);
+  assert.equal(ops.pendentes, 500);
+  // chega um comando entre a leitura da fila e a gravação da foto
+  const set = store.set;
+  let vez = false;
+  store.set = async (k, v) => {
+    await set(k, v);
+    if (k === "tarefas" && !vez) {
+      vez = true;
+      const log = await store.get("ops");
+      await set("ops", { seq: 502, items: [...log.items, { op: "task_add", texto: "no meio", id: 502, at: "2026-11-13 09:38" }] });
+    }
+  };
+  await receiveSnapshot(store, { ack: 501, snapshot: { tarefas: [] }, results: [] }, spNow(NOW));
+  ops = (await call(store, "/ops", { token })).data;
+  assert.equal(vez, true);
+  assert.deepEqual(ops.itens.filter((i) => i.estado === "pendente").map((i) => i.texto), ["Tarefa: no meio"]);
+});
+
+test("a nuvem não manda no PC: resposta fixa, sem IA", async () => {
+  for (const f of ["desliga o pc", "Jarvis, pode bloquear o computador?", "reinicia o notebook agora", "abre o Spotify no PC"]) assert.ok(isPcCommand(f), f);
+  for (const f of ["me lembra de desligar o pc", "qual o melhor notebook", "abre o youtube e pesquisa o preço do notebook", "liga a luz"]) assert.ok(!isPcCommand(f), f);
+  const store = memStore();
+  const token = await login(store);
+  const r = await call(store, "/chat", { method: "POST", token, body: { message: "desliga o pc" } }, { fetchFn: () => { throw new Error("não pode chamar a IA"); } });
+  assert.match(r.data.reply, /ligado direto ao seu PC/);
+});
+
+test("todo comando aceito tem um nome para o histórico", () => {
+  const src = readFileSync(new URL("./core.mjs", import.meta.url), "utf8");
+  const casos = [...src.slice(src.indexOf("export function apply("), src.indexOf("// V6.8: ofensiva")).matchAll(/case "(\w+)"/g)].map((m) => m[1]);
+  assert.ok(casos.length > 15);
+  for (const op of casos) assert.notEqual(describeOp({ op }), "Mudança nas listas", op);
 });

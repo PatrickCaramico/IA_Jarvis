@@ -77,8 +77,8 @@ nome da IA.
 ## Segurança
 
 - Entrar exige o PIN do modo nuvem. Depois de 8 PINs errados em 15 minutos, a entrada fica bloqueada.
-- O acesso dura 60 dias por aparelho (botão **SAIR** apaga). Para cortar todos os aparelhos, troque a
-  `JARVIS_NUVEM_CHAVE` no Netlify (e no `.env` do PC) e faça um deploy.
+- O acesso vence com 30 dias sem usar; abrir a central pela nuvem renova. Para cortar todos os aparelhos: aviso "NUVEM" >
+  **Sair de todos pela nuvem**, ou no PC, Configurações > Segurança > **Desconectar todos** (V9.6.3).
 - A sincronização exige a `JARVIS_NUVEM_CHAVE`, que nunca vai para o celular.
 - As chaves da IA ficam só nas variáveis do Netlify, nunca no código nem no navegador.
 

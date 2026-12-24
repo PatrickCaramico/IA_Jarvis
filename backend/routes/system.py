@@ -502,7 +502,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
             return
         if dev:
             device_access.touch(dev, ws.client.host if ws.client else "?")
-    await runtime.manager.connect(ws)
+    await runtime.manager.connect(ws, dev["id"] if not is_local and dev else "")
     await ws.send_json({"type": "state", "state": "processing" if session.busy else "idle"})
     if session.busy and session.doing:  # V9.1.2: central aberta no meio de um pedido demorado
         await ws.send_json({"type": "doing", "text": session.doing})

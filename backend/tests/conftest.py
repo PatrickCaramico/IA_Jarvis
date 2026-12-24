@@ -53,6 +53,7 @@ _WRITABLE = (
     ("tools", "_TIMERS_PATH", "timers.json"),  # V6.7.1
     ("agents", "_PATH", "lugares.json"),  # V6.8
     ("device_access", "_PATH", "aparelhos.json"),  # V7.6
+    ("cloud_sync", "_PATH", "nuvem_aplicadas.json"),  # V9.6.3 (mobile)
     ("tls", "_DIR", "tls"),  # V7.7
     ("agent_chat", "_PATH", "agentes_conversas.json"),  # V7.9
     ("fin_control", "_PATH", "financas_controle.json"),  # V7.10
@@ -224,6 +225,7 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
 
     diario_saude.fechar()  # V9.6.3 (Baymax): relato de dor aberto por outro teste
     device_access.reset_for_tests()  # V7.6: cache em memória dos aparelhos
+    monkeypatch.delenv("JARVIS_NUVEM_CHAVE", raising=False)  # V9.6.3 (mobile): "desconectar todos" nunca chega à nuvem de verdade
     from modules import acoes
 
     # V9.6.3: histórico de ações e a foto dos dados para o desfazer ficam na pasta temporária

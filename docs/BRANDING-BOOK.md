@@ -1061,6 +1061,13 @@ O celular é companheiro do PC, não uma porta para a casa. Diário de saúde, m
 têm botão nele, e o PC recusa o pedido com uma frase só: "Isso fica só no seu PC, senhor. Daqui eu não abro." Sem tela de
 erro e sem insistir. Sintoma contado pelo celular ouve que o diário fica no PC; emergência ouve o 192, sempre.
 
+### Celular: estado real e sessão (V9.6.3, 24/12)
+
+O aviso do topo é um botão, com palavra e cor: ciano "PC ligado", âmbar "PC sem sinal desde 15:09" ou "2 esperando o PC", vermelho
+"1 comando falhou". A falha vem sempre primeiro. O cartão que abre diz só o que se sabe: sem sinal pode ser desligado ou sem
+internet, e isso é dito. Comando nunca some: fica como Esperando o PC, Executado ou Falhou, com o motivo em palavras simples.
+A sessão mostra a data em que vence.
+
 ### Recuperação (V9.6.3, 24/12)
 
 - Parte que volta sozinha: um aviso só na tela, sem voz, dizendo qual parte e que o resto não parou. Nada de nome técnico.
