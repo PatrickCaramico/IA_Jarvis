@@ -273,8 +273,11 @@ def track(coro) -> asyncio.Task:
 
 
 def track_service(coro) -> asyncio.Task:
-    from modules import consumo
+    """Aceita a corrotina ou (V9.6.3) a função do laço: com a função, ele é religado se cair ou travar (modules/recuperacao.py)."""
+    from modules import consumo, recuperacao
 
+    if not asyncio.iscoroutine(coro):
+        coro = recuperacao.vigiar(coro.__name__, coro)
     ctx = contextvars.copy_context()  # V9.6.3: o medidor sabe de quem é o trabalho
     ctx.run(consumo.marcar, consumo.parte_do_servico(getattr(coro, "__name__", "")))
     task = asyncio.create_task(coro, context=ctx)

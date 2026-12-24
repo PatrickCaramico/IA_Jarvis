@@ -199,6 +199,10 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     consumo.reset_for_tests()
     from modules import modo_leve
 
+    from modules import recuperacao
+
+    recuperacao.reset_for_tests()
+    monkeypatch.setattr(recuperacao, "_pode_ligar_ouvido", lambda: False)  # nenhum teste abre o ouvido neste PC
     modo_leve.reset_for_tests()  # V9.6.3: a bateria, a fila e o tamanho deste PC não entram nos testes
     monkeypatch.setattr(modo_leve, "_na_bateria", lambda: False)
     monkeypatch.setattr(modo_leve, "_pc_fraco", lambda: False)

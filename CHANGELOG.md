@@ -27,6 +27,12 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - Conferências pesadas de fundo não começam mais no mesmo minuto, e backup, atualização, varredura e notícias não rodam no meio do jogo ou da gravação.
 - O aviso de processador conta quando o JARVIS já entrou no modo leve sozinho.
 
+**🔁 Recuperação sozinha**
+- Uma parte que cai ou trava é religada sem derrubar o JARVIS inteiro, com um aviso só por dia. Antes, várias tarefas de fundo morriam em silêncio até o próximo reinício.
+- O ouvido do microfone também é religado se parar ou pesar demais, até 3 vezes por hora.
+- Parte travada que não dá para encerrar: o resto continua, e o JARVIS oferece reiniciar. "Reinicia o JARVIS" agora funciona por voz, com confirmação.
+- O autodiagnóstico mostra as tarefas de fundo.
+
 **📊 Medidor de peso e aviso de processador**
 - "Quanto você está pesando?" mede o JARVIS parte por parte, separado dos outros programas. O autodiagnóstico mostra o mesmo.
 - Histórico dos picos dos últimos 7 dias, com horário, causa e o que o senhor fazia: "quais foram os picos do processador?".

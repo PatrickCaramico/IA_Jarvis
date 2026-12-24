@@ -64,6 +64,8 @@ _lock = threading.RLock()
 # ------------------------------------------------------------------ de quem é o trabalho dentro do backend
 _parte: contextvars.ContextVar[str] = contextvars.ContextVar("parte_do_consumo", default="telas")
 _segundos: dict[str, float] = {}
+_servico: contextvars.ContextVar[str] = contextvars.ContextVar("servico_do_consumo", default="")
+_por_servico: dict[str, float] = {}  # para o supervisor (modules/recuperacao.py) saber qual tarefa pesa
 _local = threading.local()
 
 
@@ -73,22 +75,32 @@ def creditar(parte: str, segundos: float) -> None:
             _segundos[parte] = _segundos.get(parte, 0.0) + segundos
 
 
-def marcar(parte: str) -> None:
-    """Daqui em diante, o que esta tarefa mandar para threads conta para esta parte."""
+def marcar(parte: str, servico: str = "") -> None:
+    """Daqui em diante, o que esta tarefa mandar para threads conta para esta parte (e para este serviço)."""
     _parte.set(parte)
+    _servico.set(servico)
+
+
+def segundos_do_servico(nome: str) -> float:
+    with _lock:
+        return _por_servico.get(nome, 0.0)
 
 
 def parte_do_servico(nome: str) -> str:
     return "camera" if nome in CAMERA else "sync" if nome in SYNC else "fundo"
 
 
-def _medida(parte: str, fn: Callable, *args: Any, **kw: Any) -> Any:
+def _medida(parte: str, servico: str, fn: Callable, *args: Any, **kw: Any) -> Any:
     ini, fora = time.thread_time(), getattr(_local, "fora", 0.0)
     try:
         return fn(*args, **kw)
     finally:
         dentro = getattr(_local, "fora", 0.0) - fora  # já creditado à câmera por conta()
-        creditar(parte, time.thread_time() - ini - dentro)
+        gasto = time.thread_time() - ini
+        creditar(parte, gasto - dentro)
+        if servico and gasto > 0:
+            with _lock:
+                _por_servico[servico] = _por_servico.get(servico, 0.0) + gasto
 
 
 def _threads() -> dict[int, float]:
@@ -168,7 +180,7 @@ class Executor(ThreadPoolExecutor):
     """O executor do asyncio.to_thread, anotando de qual parte é cada trabalho (o submit roda no contexto de quem pediu)."""
 
     def submit(self, fn: Callable, /, *args: Any, **kw: Any):
-        return super().submit(_medida, _parte.get(), fn, *args, **kw)
+        return super().submit(_medida, _parte.get(), _servico.get(), fn, *args, **kw)
 
 
 def instalar(loop: Any) -> None:

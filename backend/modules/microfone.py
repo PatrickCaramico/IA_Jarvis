@@ -126,7 +126,10 @@ async def avisar_telas(forcar: bool = False) -> dict:
         elif _aviso["parado_desde"] is None:
             _aviso["parado_desde"] = agora
         # sem notícia: espera um pouco. Ao ligar (ou religar) o JARVIS, o ouvido ainda vai contar que está ali
-        if not _aviso["dado"] and (s["ouvido"] or agora - _aviso["parado_desde"] >= SEM_NOTICIA_S):
+        from modules import recuperacao
+
+        # V9.6.3: parado, ele é religado sozinho primeiro; o aviso só sai se isso não resolver
+        if not _aviso["dado"] and (s["ouvido"] or (agora - _aviso["parado_desde"] >= SEM_NOTICIA_S and not recuperacao.cuidando_do_ouvido())):
             _aviso["dado"] = True  # antes de entregar: uma falha na entrega não vira repetição
             from core import watchers
 

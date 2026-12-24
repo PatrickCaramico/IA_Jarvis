@@ -79,37 +79,37 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(access.resume_after_restart)
     except Exception:  # noqa: BLE001 - na dúvida, liga bloqueado (como sempre)
         log.exception("Falha ao retomar o acesso depois da atualização")
-    runtime.track_service(reminders.reminder_worker_loop())
-    runtime.track_service(alarms.worker_loop())  # V5.1: alarmes (despertador)
-    runtime.track_service(watchers.fan_watcher_loop())
-    runtime.track_service(watchers.water_watcher_loop())
-    runtime.track_service(watchers.triggers_watcher_loop())
-    runtime.track_service(watchers.notifications_watcher_loop())
-    runtime.track_service(watchers.news_watcher_loop())  # V6.5: notícias novas no celular
-    runtime.track_service(cloud_sync.sync_loop())  # V6.6: modo nuvem (celular com o notebook desligado)
+    runtime.track_service(reminders.reminder_worker_loop)
+    runtime.track_service(alarms.worker_loop)  # V5.1: alarmes (despertador)
+    runtime.track_service(watchers.fan_watcher_loop)
+    runtime.track_service(watchers.water_watcher_loop)
+    runtime.track_service(watchers.triggers_watcher_loop)
+    runtime.track_service(watchers.notifications_watcher_loop)
+    runtime.track_service(watchers.news_watcher_loop)  # V6.5: notícias novas no celular
+    runtime.track_service(cloud_sync.sync_loop)  # V6.6: modo nuvem (celular com o notebook desligado)
     from modules import fin_control
 
-    runtime.track_service(fin_control.alerts_loop())  # V7.10: vencimentos (3 dias antes e no dia) e orçamento
+    runtime.track_service(fin_control.alerts_loop)  # V7.10: vencimentos (3 dias antes e no dia) e orçamento
     from modules import world_data
 
-    runtime.track_service(world_data.alerts_loop())  # V7.11: chuva forte, queimada/terremoto perto e ISS visível
+    runtime.track_service(world_data.alerts_loop)  # V7.11: chuva forte, queimada/terremoto perto e ISS visível
     from modules import desk
 
-    runtime.track_service(desk.habits_loop())  # V8.0: lembretes dos hábitos (Modo Desk)
-    runtime.track_service(desk.clipboard_loop())  # V8.0: Copiados (só no Windows)
+    runtime.track_service(desk.habits_loop)  # V8.0: lembretes dos hábitos (Modo Desk)
+    runtime.track_service(desk.clipboard_loop)  # V8.0: Copiados (só no Windows)
     from modules import auto_update
 
-    runtime.track_service(auto_update.auto_update_loop())  # V8.5.0: atualiza sozinho com o JARVIS parado
+    runtime.track_service(auto_update.auto_update_loop)  # V8.5.0: atualiza sozinho com o JARVIS parado
     from modules import always_on
 
-    runtime.track_service(always_on.always_on_loop())  # V8.12.3: liga com o Windows, PC acordado e guardião
+    runtime.track_service(always_on.always_on_loop)  # V8.12.3: liga com o Windows, PC acordado e guardião
     from modules import ligar_desligar
 
     # V9.6.2: "Sistema ligado, senhor" (só ao entrar no Windows, com a central bloqueada) e a despedida ao desligar
-    runtime.track_service(ligar_desligar.servico())
+    runtime.track_service(ligar_desligar.servico())  # espera o Windows desligar: não religa
     from modules import microfone
 
-    runtime.track_service(microfone.servico())  # V9.6.3: começa fechado; estado honesto e um aviso só
+    runtime.track_service(microfone.servico)  # V9.6.3: começa fechado; estado honesto e um aviso só
 
     async def back_to_normal_priority() -> None:  # V8.7.2: depois de ligado, o JARVIS volta à prioridade normal
         await asyncio.sleep(60)
