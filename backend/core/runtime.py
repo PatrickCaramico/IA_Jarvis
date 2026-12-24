@@ -137,6 +137,7 @@ class ConnectionManager:
 
         if modo_gamer.segura_evento(event):  # V9.6.3: nenhum aviso por cima do jogo; o celular continua recebendo
             targets = [ws for ws in targets if not self.is_local(ws)]
+        event = modo_gamer.sem_aviso_junto(event)
         if len(targets) == 1:
             return int(await self._send(targets[0], event))
         if targets:

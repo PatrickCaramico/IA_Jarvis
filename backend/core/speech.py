@@ -133,7 +133,10 @@ async def speak(text: str, release_busy: bool = True, idle_after: bool = True) -
     if prefs.is_silent_mode() or gamer:
         if gamer and release_busy:
             if confirm.pending():  # a pergunta que espera o "sim" não foi ouvida: avisa que existe, sem dizer qual
-                runtime.track(asyncio.to_thread(modo_gamer.notificar, "confirmação pendente"))
+                if await asyncio.to_thread(modo_gamer.central_na_frente):
+                    confirm.marcar_vista(text)
+                else:
+                    runtime.track(asyncio.to_thread(modo_gamer.notificar, "confirmação pendente", modo_gamer.COMO_OUVIR))
             runtime.track(asyncio.to_thread(modo_gamer.toque))  # V9.6.3: a confirmação mínima, se o senhor escolheu
         await runtime.manager.broadcast({"type": "step", "step": "tts", "status": "done"})
         if not canceled(turn):
@@ -182,6 +185,8 @@ async def speak(text: str, release_busy: bool = True, idle_after: bool = True) -
         raise  # cancelado pelo usuário: o /api/cancel já cuidou do estado da tela
     except Exception:  # noqa: BLE001
         ok = False
+        if modo_gamer.ligado():
+            confirm.nao_saiu(text)
         log.exception("Falha na síntese de voz")
         await runtime.manager.broadcast({"type": "step", "step": "tts", "status": "error"})
         # V7.4.2: mensagem em português (antes vinha o texto técnico da Microsoft, em inglês)
@@ -386,8 +391,13 @@ async def alarme_calado(a: dict) -> bool:
     if not modo_gamer.ligado() or not await asyncio.to_thread(modo_gamer.no_pc):
         return False
     rotulo = f": {a['rotulo']}" if a.get("rotulo") else ""
-    d = await asyncio.to_thread(atencao.receber, "timer", f"Alarme das {a['hora']}{rotulo}.")
-    return d["acao"] == "windows"
+    try:
+        await asyncio.to_thread(atencao.receber, "timer", f"Alarme das {a['hora']}{rotulo}.")
+    except Exception:  # noqa: BLE001
+        log.exception("Modo Gamer: o alarme não entrou na central de atenção")
+    # antes, só calava se "timers" estivesse na lista de avisos: fora dela, os bipes tocavam em cima da partida.
+    # Agora fora da lista ele espera o resumo da saída, como os outros
+    return True
 
 
 alarms.configure(broadcast=runtime.manager.broadcast, speak=falar_alarme, is_restricted=access.is_restricted,

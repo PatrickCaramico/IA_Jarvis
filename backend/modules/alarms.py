@@ -204,6 +204,9 @@ async def _ring_loop(a: dict) -> None:
                 log.info("Alarme %s desligado sozinho depois de %s s.", a["id"], RING_LIMIT_SECONDS)
                 await _finish("timeout")
                 return
+            if _calado and await _calado(a):  # V9.6.3: o senhor voltou ao PC (ou ligou o Modo Gamer) com ele tocando
+                await _finish("gamer")
+                return
             player()
             if elapsed - last_speech >= SPEAK_EVERY_SECONDS:
                 last_speech = elapsed

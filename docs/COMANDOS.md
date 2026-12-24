@@ -451,7 +451,10 @@ O arquivo `data/ausencia.json` guarda só horários e uma impressão do que já 
 - **Avisa pelo Windows:** timers, alarmes, lembretes, remédios, compromissos e segurança (dá para mudar em Configurações › Modo Gamer), e o que
   tiver a regra "sempre me interrompe". A notificação traz só o tipo e a hora, nunca o texto. O Windows pode escondê-la com o jogo em tela cheia; aí
   o aviso entra no resumo falado da saída.
-- **Alarme:** vira notificação só com o senhor no PC (jogando ou mexendo há menos de 10 minutos). Longe do PC, toca normalmente.
+- **Alarme:** com o senhor no PC (jogando, com um jogo na frente ou mexendo há menos de 10 minutos), nunca apita: vira notificação ou, com "timers" fora
+  da lista de avisos, espera o resumo. Se já estava tocando e o senhor voltou ao PC, ele para. Longe do PC, toca normalmente.
+- **"Sim" por voz:** só vale se o senhor ouviu a pergunta ou se a central estava na frente. Senão, a notificação ensina: "Jarvis, sim, em voz alta" fala a
+  pergunta, e o próximo "sim" confirma. Pelo botão e pelo teclado não muda nada.
 - **Janelas:** o que já está aberto é aproveitado e nada toma o foco. Com o jogo na frente, nada novo abre (abrir tiraria o jogo da tela): diga "modo
   gamer" antes de entrar no jogo, ou de novo na área de trabalho para completar. Com um monitor só, nada abre.
 - Esquecido ligado, acaba sozinho depois de 12 horas.

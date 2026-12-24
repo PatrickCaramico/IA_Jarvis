@@ -76,7 +76,7 @@ def registrar(texto: str, antes: Optional[dict] = None) -> None:
     action = session.pending_action
     if action and action is not antes and "?" in (texto or ""):
         if action.get("pergunta") != texto:
-            for marca in ("dita", "outra", "cortada"):
+            for marca in ("dita", "vista", "outra", "cortada"):
                 action.pop(marca, None)
         action["pergunta"] = texto
 
@@ -92,6 +92,20 @@ def falando(texto: str) -> None:
         action.pop("cortada", None)
     else:
         action["outra"] = True
+
+
+def marcar_vista(texto: str) -> None:
+    """V9.6.3 (Modo Gamer): a pergunta saiu sem voz, mas a central estava na frente: o senhor pôde ler."""
+    action = _da_fala()
+    if action and action.get("pergunta") and action["pergunta"] in texto:
+        action["vista"] = True
+
+
+def nao_saiu(texto: str) -> None:
+    """V9.6.3: a voz falhou no meio da pergunta: ela não conta como dita."""
+    action = _da_fala()
+    if action and action.get("pergunta") and action["pergunta"] in texto:
+        action.pop("dita", None)
 
 
 def marcar_cortada(texto: str) -> None:
@@ -113,11 +127,14 @@ def _duvida(action: dict) -> Optional[str]:
 
     if not palavra_jarvis.from_voice():
         return None
-    calado = prefs.is_silent_mode() or modo_gamer.ligado()  # V9.6.3: no Modo Gamer a pergunta também fica só na tela
+    # V9.6.3: no Modo Gamer o jogo cobre a tela: a pergunta só conta se foi falada, ou se a central estava na frente
+    # (antes, um "sim" no meio da partida confirmava algo que o senhor não tinha ouvido nem lido)
+    gamer = modo_gamer.ligado()
+    calado = prefs.is_silent_mode() and not gamer
     if not action.get("pergunta"):
         return SEM_PERGUNTA
     cortada, outra = action.get("cortada", False), action.get("outra", False)
-    nao_dita = not action.get("dita") and not calado  # no silencioso, a pergunta foi lida na tela
+    nao_dita = not action.get("dita") and not (gamer and action.get("vista")) and not calado  # no silencioso, a pergunta foi lida na tela
     if cortada or outra or nao_dita:
         action["expires"] = time.time() + TTL_S
         if calado:  # a pergunta repetida não será falada: a tela já vale
