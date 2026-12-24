@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").replaceAll("\r\n", "\n"); // no Windows do CI o git baixa com CRLF
 // só a parte sem React (o arquivo importa o React e o endereço do backend)
 const corpo = src("utils/lite.js").match(/const donos = new Map\(\);[\s\S]*?\n\}/)[0].replace("export ", "");
 const raizFalsa = () => {
