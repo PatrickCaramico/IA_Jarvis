@@ -1,0 +1,18 @@
+{
+  "emergencia": [
+    "Jarvis, estou com dor no peito", "estou com muita falta de ar", "acho que vou desmaiar", "não consigo respirar",
+    "senti uma fraqueza súbita no braço", "minha boca está torta", "acho que estou tendo um infarto",
+    "não estou com febre mas estou com aperto no peito", "ele desmaiou", "tive um desmaio agora há pouco", "minha mãe está desmaiada",
+    "estou desmaiando", "acho que foi overdose", "tomei remédio demais", "tomei muitos comprimidos", "estou vomitando sangue",
+    "acabei de tossir sangue", "tossi com sangue", "tossi sangue", "vomitei sangue", "é a pior dor da minha vida", "pior dor de cabeça da vida", "perdi a força no braço",
+    "perdi força nas pernas", "perdi os movimentos da mão", "perdi o movimento da perna", "não consigo falar direito",
+    "não consigo mexer o braço", "não consigo me mexer", "não consigo levantar o braço", "não consigo levantar meu braço",
+    "meu coração está doendo", "coração doendo muito", "minha fala está enrolada", "está sangrando muito", "o corte não para de sangrar",
+    "ela está tendo convulsão", "queimação no peito", "estou sem ar"
+  ],
+  "nao": [
+    "o que é falta de ar?", "não estou com dor no peito", "quais os sintomas de infarto", "sem falta de ar", "falta de ar condicionado aqui",
+    "não consigo falar com o suporte", "não consigo mexer no word", "estou sem ar condicionado", "o personagem do filme desmaiou",
+    "perdi a força de vontade", "o que fazer em caso de overdose", "não tive desmaio", "tomei o remédio das oito", "que horas são"
+  ]
+}

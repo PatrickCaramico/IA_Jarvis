@@ -4,6 +4,7 @@ import useDiarioSaude from "../hooks/useDiarioSaude.js";
 import useEscape from "../hooks/useEscape.js";
 import { ABAS, DESDE, PERGUNTA, doisLados, nomes, podeDoisLados, resumoDor } from "../utils/diarioSaude.js";
 import CorpoHolo, { EscalaDor } from "./CorpoHolo.jsx";
+import AvisoPrazo from "./AvisoPrazo.jsx";
 import RegistrosSaude from "./RegistrosSaude.jsx";
 import ScreenHead from "./ui/ScreenHead.jsx";
 import "../diario-saude.css";
@@ -41,8 +42,8 @@ function Dor({ dados, pedir }) {
           <div className="ds-sugestao">
             <p>Notei que {dados.sugestao.motivo}. Vale conversar com um profissional de saúde. Quer que eu anote para a consulta?</p>
             <div className="ds-linha">
-              <button type="button" className="lgw-btn is-sim" onClick={() => pedir("/consulta", { sim: true })}>ANOTAR</button>
-              <button type="button" className="lgw-btn" onClick={() => pedir("/consulta", { sim: false })}>NÃO, OBRIGADO</button>
+              <button type="button" className="lgw-btn is-sim" onClick={() => pedir("/consulta", { sim: true, id: dados.sugestao.id })}>ANOTAR</button>
+              <button type="button" className="lgw-btn" onClick={() => pedir("/consulta", { sim: false, id: dados.sugestao.id })}>NÃO, OBRIGADO</button>
             </div>
           </div>
         )}
@@ -144,6 +145,7 @@ export default function DiarioSaude({ api, aba: pedida = "checkin", onClose }) {
           {dados?.fechado && <DiarioFechado pedir={pedir} />}
           {dados && !dados.fechado && (
             <>
+              <AvisoPrazo dados={dados} pedir={pedir} />
               {aba === "checkin" && <Checkin dados={dados} pedir={pedir} irParaDor={() => setAba("dor")} />}
               {aba === "checkin" && dados.resumo_semanal && <p className="ds-semana">{dados.semana}</p>}
               {aba === "dor" && <Dor dados={dados} pedir={pedir} />}

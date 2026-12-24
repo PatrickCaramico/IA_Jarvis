@@ -82,4 +82,7 @@ export function abreAqui(msg, meuId, noPc) {
   return msg.client_id ? msg.client_id === meuId : noPc;
 }
 
+/** O que a prévia mostrou, com a versão de cada registro: se algum mudou depois, o backend recusa e nada muda. */
+export const versoesDe = (registros) => Object.fromEntries(registros.map((r) => [r.id, r.versao]));
+
 export const quando = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");

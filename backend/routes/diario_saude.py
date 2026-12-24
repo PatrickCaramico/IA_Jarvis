@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -44,12 +44,19 @@ class RegistroIn(DorIn):
 
 
 class LoteIn(BaseModel):
-    ids: list[str]
+    """versoes: {id: versão que a prévia mostrou}. Registro corrigido depois da prévia tem outra versão."""
+    versoes: dict[str, str] = Field(max_length=5000)
     confirmar: int
+
+
+class PrazoIn(BaseModel):
+    versoes: dict[str, str] = Field(min_length=1, max_length=5000)
+    acao: Literal["avisado", "guardar", "pode_sair"]
 
 
 class SimIn(BaseModel):
     sim: bool
+    id: str
 
 
 async def _faz(fn: Callable[..., Any], *args: Any) -> Any:
@@ -76,17 +83,18 @@ def _tudo() -> dict:
     try:
         d = ds.ler()
     except ds.DiarioFechado:
-        return {**base, "fechado": True, "dor": None, "checkin": "", "registros": [], "semana": "", "sugestao": None, "nao_sugerir": []}
+        return {**base, "fechado": True, "dor": None, "checkin": "", "registros": [], "a_vencer": [], "semana": "", "sugestao": None, "nao_sugerir": []}
     from datetime import date
 
     c = d["checkin"]
     hoje = c.get("data") == date.today().isoformat()
-    s = d.get("sugestao")
+    s = ds.sugestao_atual(d)
     return {**base,
             "dor": {k: a[k] for k in ("regioes", "nivel", "desde", "tomou", "passo", "sem_lado")} if a else None,
             "emergencia": ds.EMERGENCIA if a and "peito" in a["regioes"] else "",
             "checkin": c.get("estado", "") if hoje else "", "resumo_semanal": bool(prefs.get_all().get("saude_resumo_semanal")) and date.today().weekday() == 6,
-            "registros": ds.registros(d), "semana": ds.semana(), "sugestao": {"motivo": s["motivo"]} if s else None,
+            "registros": ds.registros(d), "a_vencer": ds.a_vencer(d), "semana": ds.semana(),
+            "sugestao": {"id": s["id"], "motivo": s["motivo"]} if s else None,
             "nao_sugerir": [{"id": g, "nome": ds.CORPO[g][0]} for g in d["nao_sugerir"] if g in ds.CORPO]}
 
 
@@ -105,6 +113,8 @@ async def ver() -> dict:
 async def checkin(req: CheckinIn) -> dict:
     from skills import diario_saude as skill
 
+    if not req.nao and not req.estado and not (req.dia or "").strip():
+        raise HTTPException(status_code=400, detail="Escolha uma resposta, escreva uma frase ou pule. Nada mudou.")
     r = {"nao": "1"} if req.nao else {"estado": req.estado} if req.estado else {"dia": req.dia or ""}
     if req.estado and req.estado not in ds.ESTADOS:
         raise HTTPException(status_code=400, detail="Não conheço essa resposta.")
@@ -170,7 +180,8 @@ async def consulta(req: SimIn) -> dict:
     from skills import diario_saude as skill
 
     skill.esquecer_confirmacao()
-    await _faz(ds.responder_sugestao, req.sim)
+    if not await _faz(ds.responder_sugestao, req.sim, req.id):
+        raise HTTPException(status_code=409, detail=ds.SUGESTAO_VENCEU)
     return await _faz(_tudo)
 
 
@@ -188,12 +199,18 @@ async def corrigir(ident: str, req: RegistroIn) -> dict:
 
 @router.post("/registros/apagar-lote")
 async def apagar(req: LoteIn) -> dict:
-    """Só apaga se a prévia ainda vale: a quantidade confirmada bate e todos continuam lá."""
-    ids = set(req.ids)
-    if not ids or req.confirmar != len(ids):
+    """Só apaga se a prévia ainda vale: a quantidade bate, todos continuam lá e nenhum mudou desde que ela apareceu."""
+    if not req.versoes or req.confirmar != len(req.versoes):
         raise HTTPException(status_code=400, detail="Veja a prévia e confirme quantos registros vão ser apagados.")
-    n = await _faz(ds.apagar, ids)
+    n = await _faz(ds.apagar, req.versoes)
     return {"apagados": n, **(await _faz(_tudo))}
+
+
+@router.post("/registros/prazo")
+async def prazo(req: PrazoIn) -> dict:
+    """O aviso de que registros vão sair: foi mostrado, o senhor quer guardar sem prazo, ou pode sair na data."""
+    await _faz(ds.prazo, req.versoes, req.acao)
+    return await _faz(_tudo)
 
 
 @router.post("/recomecar")

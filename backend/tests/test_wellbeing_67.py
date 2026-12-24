@@ -71,3 +71,6 @@ def test_cloud_has_the_same_safety_text():
     assert joined == wellbeing.CRISIS_REPLY
     trecho = js[js.index("export const EMERGENCY_REPLY"):js.index(";", js.index("export const EMERGENCY_REPLY"))]
     assert "".join(re.findall(r'"([^"]*)"', trecho)) == diario_saude.EMERGENCIA
+    # V9.6.3 (revisão do #226): as expressões também. Antes a nuvem não conhecia overdose, sangue nem "perdi a força"
+    for nome, rx in (("SIGNS", diario_saude._SINAIS), ("FICTION", diario_saude._FICCAO), ("INFO", diario_saude._INFORMACAO), ("PERSON", diario_saude._PESSOA), ("DENIED", diario_saude._NEGADO)):  # noqa: SLF001
+        assert f"const {nome} = /{rx.pattern}/" in js, f"{nome} mudou no PC e não na nuvem"

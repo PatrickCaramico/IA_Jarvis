@@ -518,7 +518,7 @@ conversa, da busca, dos logs, do desfazer, da nuvem e de toda IA. A voz faz as p
 
 | Exemplo | O que faz |
 | --- | --- |
-| (no horário escolhido, 20:00 de início) | "Como você está se sentindo hoje, senhor?" Uma vez por dia, só com o senhor livre no PC. Passadas 4 h, fica para amanhã. |
+| (no horário escolhido, 20:00 de início) | "Como você está se sentindo hoje, senhor?" Uma vez por dia, só com o senhor livre no PC. Só conta como perguntado quando a voz termina: se ela falhar, tenta de novo 11 minutos depois. Passadas 4 h, fica para amanhã. |
 | "Estou bem" / "cansado" / "com dor" (`saude_responder_checkin`) | Vale por 10 minutos depois da pergunta. Depois vem "Como foi seu dia?", que dá para pular. |
 | "Hoje não" | Encerra o dia. Três recusas seguidas: a cada três dias. Cinco: pergunta uma vez se quer pausar. |
 | "Abre o check-in" (`saude_checkin`) | Abre a qualquer hora. |
@@ -532,9 +532,13 @@ conversa, da busca, dos logs, do desfazer, da nuvem e de toda IA. A voz faz as p
 - **Emergência:** dor no peito, falta de ar, desmaio, fraqueza súbita e parecidos recebem na hora "Ligue 192, o SAMU", mesmo com a central
   bloqueada, com visita ou no Modo Gamer. Nada é perguntado nem guardado.
 - **Dor que volta:** três dias em duas semanas, ou nível subindo em três relatos, e ele sugere um profissional e oferece anotar para a consulta. "Não" encerra
-  aquele assunto (dá para reativar em Registros).
+  aquele assunto (dá para reativar em Registros). Sem resposta, a sugestão vence em 24 h; antes de anotar, a conta é refeita e, se mudou, nada é anotado.
 - **Nunca** diz causa, diagnóstico, remédio ou dose. Com visita ou no Modo Família, o diário não abre nem anota.
-- Dor sai sozinha depois de 1 ano; check-in, depois de 120 dias. PC formatado ou trocado: o diário não abre mais.
+- **Prazo:** dor sai sozinha depois de 1 ano; check-in, depois de 120 dias. O diário avisa 15 dias antes, com GUARDAR SEM PRAZO e PODEM SAIR. O que ainda não foi avisado
+  não sai.
+- **Apagar:** se um registro mudou depois da prévia, nada é apagado e ele pede para escolher de novo.
+- **Fora de casa:** a nuvem reconhece os mesmos sinais de emergência do PC, sem IA e sem guardar a frase.
+- PC formatado ou trocado: o diário não abre mais.
 
 ### Treinador de inglês de 2 minutos (V9.6.3, skill `treinador_ingles`)
 

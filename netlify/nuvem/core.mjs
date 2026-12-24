@@ -684,7 +684,19 @@ const GROUNDING = "Vamos trazer a atenção para o agora, senhor. Olhe em volta 
 
 // V9.6.3 (Baymax): dor, humor e emergência não passam por IA nenhuma, nem aqui. O diário fica cifrado só no PC, então fora
 // de casa ele não anota: antes a nota do humor ia para a IA da nuvem. Mesmo texto de backend/modules/diario_saude.py (há teste).
-const EMERGENCY = /(?<!\b(?:sem|nao estou com|nao to com|nao tenho|nao sinto) )\b(?:dor (?:\w+ )?no (?:meu )?peito|(?:aperto|pressao|pontada) no peito|peito (?:\w+ )?(?:doendo|apertad[oa])|falta de ar(?! cond)|nao (?:consigo|estou conseguindo|to conseguindo) respirar|desmaiei|desmaiou|desmaiando|fraqueza (?:subita|repentina|de repente|de um lado)|(?:rosto|boca) (?:\w+ )?tort[oa]|fala enrolada|convuls\w+|(?:tendo|ter) um (?:infarto|avc|derrame)|(?:sangrando|sangramento) (?:muito|demais)|nao para de sangrar)\b/;
+// Cópia exata das expressões do PC (o teste do backend compara uma por uma; mudou lá, copie aqui). O texto chega sem acento nem pontuação.
+const SIGNS = /\b(?:dor(?:es)?\s+(?:\w+\s+){0,2}?(?:no|do|em)\s+(?:meu\s+)?peito|peito\s+(?:\w+\s+){0,2}?(?:doendo|doi|apertad\w|apertando)|doi\s+(?:\w+\s+)?(?:o|no)\s+(?:meu\s+)?peito|(?:aperto|pressao|pontada|queimacao)\s+no\s+peito|falta\s+de\s+ar(?!\s+cond)|(?:estou|to|tou|fiquei|ficando)\s+sem\s+ar(?!\s+(?:cond|de\s+))|nao\s+(?:consigo|estou\s+conseguindo|to\s+conseguindo|estou\s+conseguindo)\s+respirar|desmai\w+|(?:fraqueza|dormencia)\s+(?:subita|repentina|de\s+repente|de\s+um\s+lado|(?:em|num)\s+(?:um\s+)?lado)|perdi\s+(?:(?:a\s+|as\s+)?forcas?(?!\s+de)|(?:o|os)\s+movimentos?)|(?:rosto|boca|cara)\s+(?:\w+\s+)?tort[oa]|(?:fala|voz)\s+(?:\w+\s+)?enrolada|nao\s+consigo\s+(?:falar|me\s+mexer|mexer)(?=\s+(?:direito|nada|(?:o|a|os|as|um|uma)\s+(?:meu\s+|minha\s+)?(?:braco|perna|mao|lado|rosto|boca|bracos|pernas))\b|\s*$)|nao\s+consigo\s+levantar\s+(?:(?:o|os|um|meu|meus)\s+)+bracos?|coracao\s+(?:esta\s+|ta\s+)?(?:doendo|doi)|convuls\w+|(?:tendo|sofrendo|ter)\s+(?:um\s+)?(?:infarto|avc|derrame)|infartando|(?:sangrando|sangramento)\s+(?:muito|demais|que\s+nao\s+para|sem\s+parar)|nao\s+para\s+de\s+sangrar|(?:vomit|tossi|cuspi)\w*\s+(?:com\s+|muito\s+)?sangue|pior\s+dor\s+(?:de\s+cabeca\s+)?da\s+(?:minha\s+)?vida|overdose|tomei\s+(?:\w+\s+){0,2}(?:remedios?|comprimidos?)\s+demais|tomei\s+(?:muitos?|varios)\s+(?:remedios?|comprimidos?))\b/g;
+const FICTION = /\b(?:filme|serie|jogo|personagem|livro|novela|episodio|pneus?|carro|moto|motor|roteiro|video)\b/;
+const INFO = /^(?:jarvis\s+)?(?:o\s+que|qual|quais|como|por\s*que|pesquis\w+|explic\w+|me\s+(?:fala|explica)|significado|quando)\b/;
+const PERSON = /\b(?:eu|estou|to|tou|meu|minha|senti|sinto|sentindo|tive|tenho|comigo|me)\b/;
+const DENIED = /\b(?:nao\s+(?:estou|to|tou|tenho|tive|sinto|senti|e|foi|teve)|sem|nem)\s*(?:(?:mais|com|a|o|uma|um|nenhuma|sentindo)\s*)*$/;
+
+/** Mesma regra de diario_saude.emergencia: na dúvida orienta. */
+export function isEmergency(n) {
+  const sign = [...n.matchAll(SIGNS)].some((m) => !DENIED.test(n.slice(0, m.index)));
+  if (!sign || (FICTION.test(n) && !/\b(?:estou|to|tou|senti|sinto)\b/.test(n))) return false;
+  return !(INFO.test(n) && !PERSON.test(n.replace(/^(?:jarvis\s+)?me\s+/, ""))); // "o que é falta de ar?" é pergunta, não relato
+}
 export const EMERGENCY_REPLY = "Senhor, isso precisa de ajuda agora. Ligue 192, o SAMU, ou vá ao pronto-socorro mais perto, sem dirigir. "
   + "Se houver alguém por perto, chame e não fique sozinho.";
 const HEALTH_DIARY = /^(?:jarvis )?(?:hoje |agora |eu )?(?:(?:estou|to|tou|acordei|continuo) (?:\w+ ){0,2}?com (?:\w+ ){0,3}?(?:dor|dores|enxaqueca|colica|colicas)\b|(?:o|a) (?:meu|minha) \w+(?: \w+)? (?:esta |ta )?(?:doendo|doi)\b|(?:meu|minha) \w+(?: \w+)? (?:esta |ta )?(?:doendo|doi)\b)|\bhumor (?:de )?(?:hoje )?(?:e|esta|ta|foi) (?:um )?[1-5]\b|\b(?:me sentindo|estou|to) (?:um )?[1-5] de 5\b/;
@@ -693,7 +705,7 @@ export const HEALTH_DIARY_REPLY = "Sinto muito não poder anotar daqui, senhor: 
 export function wellbeingReply(text) {
   const n = norm(text).replace(/[^\w\s]/g, " ").replace(/\s+/g, " ").trim();
   if (CRISIS.test(n)) return CRISIS_REPLY;
-  if (EMERGENCY.test(n) && !/^(?:jarvis )?(?:o que|qual|como|por ?que)\b/.test(n)) return EMERGENCY_REPLY;
+  if (isEmergency(n)) return EMERGENCY_REPLY;
   if (HEALTH_DIARY.test(n)) return HEALTH_DIARY_REPLY;
   if (/\b(?:respiracao|respirar|respira)\b/.test(n)
       && (/\b(?:exercicio|exercicios|guiada|guia|ajuda|ajude|vamos|bora|me ensina|faz|faca|fazer|quero|preciso)\b/.test(n) || n.split(" ").length <= 4)) {

@@ -12,6 +12,8 @@ export default function useDiarioSaude(api) {
       return d;
     } catch (e) {
       setErro(e.message || "Não consegui falar com o JARVIS.");
+      // a mudança foi recusada: mostra a lista como está agora, para escolher de novo, sem apagar a explicação
+      if (corpo !== undefined) setDados(await api("/api/diario-saude").catch(() => null) || ((d) => d));
       return null;
     }
   }, [api]);

@@ -1,6 +1,7 @@
 """V9.6.3 (Atualização Baymax): check-in, recusa, dor com holograma, sigilo, emergência, corrigir e apagar."""
 import asyncio
 import json
+from pathlib import Path
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -13,12 +14,14 @@ from routes import diario_saude as rota
 from skills import diario_saude as skill
 
 pytestmark = pytest.mark.usefixtures("real_skills")
+FRASES = json.loads((Path(__file__).parent / "dados" / "emergencia_frases.json").read_text(encoding="utf-8"))  # a nuvem usa a mesma lista
 NOITE = datetime.combine(date.today(), datetime.min.time()).replace(hour=20, minute=5)
 
 
 @pytest.fixture(autouse=True)
 def mundo(monkeypatch):
-    e = {"tela": [], "voz": [], "socorro": [], "avisos": [], "livre": True, "presente": True}
+    e = {"tela": [], "voz": [], "socorro": [], "avisos": [], "livre": True, "presente": True, "voz_sai": True}
+    skill._tentou.clear()  # noqa: SLF001
 
     async def mostra(ev):
         e["tela"].append(ev)
@@ -35,9 +38,11 @@ def mundo(monkeypatch):
 
     async def aviso(kind, texto, **k):
         e["avisos"].append((kind, texto, k))
-        if k.get("pergunta"):
+        if k.get("pergunta") and e["voz_sai"]:
             confirm.offer(*k["pergunta"])
             confirm.registrar(texto)
+        k["ao_falar"](e["voz_sai"])
+        return "falar"
 
     monkeypatch.setattr(runtime.manager, "broadcast", mostra)
     monkeypatch.setattr(speech, "speak", fala)
@@ -164,6 +169,62 @@ def test_dor_repetida_oferece_anotar_e_o_nao_encerra():
     assert any(r["tipo"] == "consulta" for r in ds.registros())
 
 
+def _tres_dores():
+    agora = datetime.now()
+    for i in (2, 1, 0):
+        s = relata(4, "cabeca", agora - timedelta(days=i))["sugestao"]
+    return s
+
+
+def test_sugestao_ignorada_vence_e_nao_anota_nada():
+    s = _tres_dores()
+    depois = datetime.now() + ds.SUGESTAO_VALE + timedelta(minutes=5)
+    assert ds.sugestao_atual(ds.ler()) and ds.sugestao_atual(ds.ler(), depois) is None
+    assert ds.responder_sugestao(True, s["id"], depois) is False
+    assert ds.ler()["consulta"] == [] and "sugestao" not in ds.ler()
+
+
+def test_sugestao_de_outra_dor_ou_com_dado_mudado_nao_anota():
+    s = _tres_dores()
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(rota.consulta(rota.SimIn(sim=True, id="outra")))
+    assert e.value.status_code == 409 and ds.ler()["consulta"] == []
+    d = ds.ler()
+    d["dores"].pop(0)  # as dores já não são as que ele viu
+    ds.gravar(d)
+    assert ds.responder_sugestao(True, s["id"]) is False and ds.ler()["consulta"] == []
+
+
+def test_sim_por_voz_so_anota_a_sugestao_que_foi_perguntada():
+    agora = datetime.now()
+    for i in (2, 1):
+        relata(4, "cabeca", agora - timedelta(days=i))
+    for troca in (True, False):
+        ds.relatar("")
+        ds.ajustar({"nivel": 4, "regioes": ["cabeca"], "desde": "", "tomou": ""})
+        assert "consulta" in asyncio.run(skill.guardar())
+        if troca:
+            d = ds.ler()
+            d["sugestao"]["id"] = "outra"
+            ds.gravar(d)
+        fala = diz("sim")
+        assert (fala == ds.SUGESTAO_VENCEU, len(ds.ler()["consulta"])) == ((True, 0) if troca else (False, 1))
+
+
+def test_relato_novo_descarta_a_sugestao_anterior():
+    _tres_dores()
+    assert relata(3, "nuca", datetime.now())["sugestao"] is None
+    assert "sugestao" not in ds.ler() and ds.responder_sugestao(True) is False
+
+
+def test_sugestao_antiga_sem_data_nao_vale():
+    _tres_dores()
+    d = ds.ler()
+    d["sugestao"] = {k: d["sugestao"][k] for k in ("grupo", "motivo", "dores")}
+    ds.gravar(d)
+    assert asyncio.run(rota.ver())["sugestao"] is None and ds.responder_sugestao(True) is False
+
+
 def test_nivel_subindo_sugere_e_a_voz_nao_diz_dado():
     agora = datetime.now()
     for i, n in enumerate((2, 4)):
@@ -192,17 +253,14 @@ def test_nao_de_outra_pergunta_nao_encerra_o_checkin():
 
 
 # ------------------------------------------------------------------ emergência
-@pytest.mark.parametrize("frase", ["Jarvis, estou com dor no peito", "estou com muita falta de ar", "acho que vou desmaiar", "não consigo respirar",
-                                   "senti uma fraqueza súbita no braço", "minha boca está torta", "acho que estou tendo um infarto",
-                                   "não estou com febre mas estou com aperto no peito", "ele desmaiou"])
+@pytest.mark.parametrize("frase", FRASES["emergencia"])
 def test_emergencia_orienta_na_hora_e_nao_guarda(mundo, frase):
     assert "192" in diz(frase)
     assert mundo["socorro"] and not ds.aberto() and ds.ler()["dores"] == []
     assert session.history == []
 
 
-@pytest.mark.parametrize("frase", ["o que é falta de ar?", "não estou com dor no peito", "quais os sintomas de infarto", "sem falta de ar",
-                                   "falta de ar condicionado aqui", "não consigo falar com o suporte", "não consigo mexer no word", "estou sem ar condicionado", "o personagem do filme desmaiou"])
+@pytest.mark.parametrize("frase", FRASES["nao"])
 def test_nao_e_emergencia(frase):
     assert ds.emergencia(frase) is None
 
@@ -240,6 +298,94 @@ def test_contexto_calado_espera_e_depois_fica_para_amanha(mundo):
     mundo["presente"] = True
     assert pergunta(NOITE.replace(hour=23, minute=58)) == "como"
     assert ds.hora_de_perguntar(NOITE.replace(hour=1), "20:00") == "" and mundo["avisos"][0][2]["evento"] is False
+
+
+def test_voz_que_falha_nao_gasta_o_dia_e_tenta_de_novo_na_janela(mundo, monkeypatch):
+    mundo["voz_sai"] = False
+    assert pergunta() == "" and len(mundo["avisos"]) == 1
+    assert ds.ler()["checkin"] == {} and not ds.checkin_pendente(NOITE) and mundo["tela"] == []
+    assert pergunta(NOITE + timedelta(minutes=1)) == "" and len(mundo["avisos"]) == 1  # não insiste a cada meio minuto
+    mundo["voz_sai"] = True
+    agora = skill.time.monotonic()
+    monkeypatch.setattr(skill.time, "monotonic", lambda: agora + skill.TENTA_DE_NOVO_S + 1)
+    assert pergunta(NOITE + timedelta(minutes=12)) == "como" and ds.checkin_pendente(NOITE)
+
+
+def test_voz_fora_do_ar_a_noite_toda_nao_conta_como_recusa(mundo):
+    mundo["voz_sai"] = False
+    pergunta()
+    assert ds.hora_de_perguntar(NOITE + timedelta(days=1), "20:00") == "como"
+    assert int(ds.ler()["checkin"].get("recusas") or 0) == 0
+
+
+def test_aviso_que_a_central_segurou_nao_marca(mundo, monkeypatch):
+    async def segurou(*a, **k):
+        return "resumo"
+
+    monkeypatch.setattr(watchers, "deliver_alert", segurou)
+    assert pergunta() == "" and ds.ler()["checkin"] == {}
+
+
+def test_pausa_nao_ouvida_continua_valendo(mundo):
+    d = ds.ler()
+    d["checkin"] = {"recusas": 5}
+    ds.gravar(d)
+    mundo["voz_sai"] = False
+    assert pergunta() == "" and ds.hora_de_perguntar(NOITE, "20:00") == "pausa" and not confirm.pending()
+
+
+def test_aviso_agrupado_e_pergunta_tambem_dizem_se_a_voz_saiu(monkeypatch):
+    ouvi = []
+
+    async def muda(*a, **k):
+        return False
+
+    async def roda():
+        for fila, voz in (([("A", "a")], None), ([("A", "a"), ("B", "b"), ("C", "c"), ("D", "d")], None), ([("A", "a")], muda)):
+            if voz:
+                monkeypatch.setattr(speech, "say_quietly", voz)
+            monkeypatch.setitem(watchers._voz, "ultima", 0.0)  # noqa: SLF001
+            monkeypatch.setitem(watchers._voz, "fila", [{"kind": "checkin", "fala": f, "texto": f, "id": "", "ao_falar": lambda s, i=i: ouvi.append((i, s))} for f, i in fila])  # noqa: SLF001
+            monkeypatch.setattr(watchers, "AGRUPA_VOZ_S", 0)
+            await watchers._falar_agrupados()  # noqa: SLF001
+        monkeypatch.setattr(speech, "dizer_aviso", muda)
+        await watchers._perguntar("", "x", False, {}, None, lambda s: ouvi.append(("p", s)))  # noqa: SLF001
+
+    monkeypatch.setattr(atencao, "rever", lambda cat: ("falar", "", "livre"))
+    monkeypatch.setattr(access, "is_restricted", lambda: False)
+    asyncio.run(roda())
+    assert ouvi == [("a", True), ("a", True), ("b", True), ("c", True), ("d", False), ("a", False), ("p", False)]
+
+
+def test_pergunta_segurada_nao_vai_para_o_resumo(monkeypatch):
+    monkeypatch.setattr(atencao, "_decidir_agora", lambda cat: ("resumo", "", "foco", False))
+    atencao.receber("checkin", ds.PERGUNTA)
+    assert atencao._fila()["retidos"] == []  # noqa: SLF001
+
+
+def test_quem_respondeu_na_tela_durante_a_fala_nao_perde_a_resposta(mundo, monkeypatch):
+    async def aviso(kind, texto, **k):
+        ds.responder("bem", NOITE, segunda=False)
+        k["ao_falar"](True)
+        return "falar"
+
+    monkeypatch.setattr(watchers, "deliver_alert", aviso)
+    assert pergunta() == "" and ds.ler()["checkin"]["estado"] == "respondido"
+
+
+@pytest.mark.parametrize("corpo", [{}, {"dia": ""}, {"dia": "   "}, {"estado": ""}])
+def test_corpo_vazio_nao_fecha_o_checkin(corpo):
+    ds.marcar_perguntado()
+    for passo in ("como", "dia"):
+        with pytest.raises(HTTPException) as e:
+            asyncio.run(rota.checkin(rota.CheckinIn(**corpo)))
+        assert e.value.status_code == 400 and ds.checkin_aberto() == passo
+        if passo == "como":
+            ds.responder("bem")
+    asyncio.run(skill.responder({}))
+    assert ds.checkin_aberto() == "dia"
+    asyncio.run(rota.checkin(rota.CheckinIn(nao=True)))  # pular fecha sem texto e não é recusa
+    assert ds.ler()["checkin"]["estado"] == "respondido" and ds.ler()["checkin"]["recusas"] == 0
 
 
 def test_desligado_ou_com_visita_nao_pergunta(monkeypatch):
@@ -385,17 +531,31 @@ def test_modo_gamer_mostra_a_emergencia_e_fala(mundo, monkeypatch):
 
 
 # ------------------------------------------------------------------ corrigir e apagar
+def v(*ids):
+    return {r["id"]: r["versao"] for r in ds.registros() if r["id"] in ids}
+
+
+def test_registro_mudado_depois_da_previa_nao_apaga_nenhum():
+    a, b = relata(5, "cabeca", datetime.now())["id"], relata(6, "nuca", datetime.now())["id"]
+    previa = v(a, b)
+    ds.corrigir(a, {"nivel": 9})
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(rota.apagar(rota.LoteIn(versoes=previa, confirmar=2)))
+    assert e.value.status_code == 409 and "escolha de novo" in e.value.detail and len(ds.registros()) == 2
+    assert asyncio.run(rota.apagar(rota.LoteIn(versoes=v(a, b), confirmar=2)))["apagados"] == 2
+
+
 def test_corrige_e_apaga_com_previa():
     a, b = relata(5, "cabeca", datetime.now())["id"], relata(6, "nuca", datetime.now())["id"]
     asyncio.run(rota.corrigir(a, rota.RegistroIn(nivel=3)))
     assert next(r for r in ds.registros() if r["id"] == a)["nivel"] == 3
     with pytest.raises(HTTPException) as e:
-        asyncio.run(rota.apagar(rota.LoteIn(ids=[a], confirmar=2)))
+        asyncio.run(rota.apagar(rota.LoteIn(versoes=v(a), confirmar=2)))
     assert e.value.status_code == 400
     with pytest.raises(HTTPException) as e:
-        asyncio.run(rota.apagar(rota.LoteIn(ids=[a, "dor-sumiu"], confirmar=2)))
+        asyncio.run(rota.apagar(rota.LoteIn(versoes={**v(a), "dor-sumiu": "x"}, confirmar=2)))
     assert e.value.status_code == 409 and len(ds.registros()) == 2
-    assert asyncio.run(rota.apagar(rota.LoteIn(ids=[a], confirmar=1)))["apagados"] == 1
+    assert asyncio.run(rota.apagar(rota.LoteIn(versoes=v(a), confirmar=1)))["apagados"] == 1
     assert [r["id"] for r in ds.registros()] == [b]
 
 
@@ -403,13 +563,51 @@ def test_apagar_a_dor_tira_da_consulta():
     agora = datetime.now()
     ids = {relata(4, "cabeca", agora - timedelta(days=i))["id"] for i in (2, 1, 0)}
     ds.responder_sugestao(True)
-    ds.apagar(ids)
+    ds.apagar(v(*ids))
     assert ds.registros() == [] and ds.ler()["consulta"] == []
 
 
-def test_registro_vence():
-    relata(5, "cabeca", datetime.now() - timedelta(days=ds.GUARDA_DOR_DIAS + 2))
+def _depois(monkeypatch, dias):
+    class Data(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 1, 1) + timedelta(days=dias)
+    monkeypatch.setattr(ds, "date", Data)
+
+
+def test_nada_sai_sem_aviso_e_depois_do_aviso_sai_no_prazo(monkeypatch):
+    _depois(monkeypatch, 0)
+    a = relata(5, "cabeca", datetime(2026, 1, 1, 10))["id"]
+    b = relata(5, "nuca", datetime(2026, 1, 20, 10))["id"]
+    _depois(monkeypatch, ds.GUARDA_DOR_DIAS - ds.AVISA_DIAS - 1)
+    assert ds.a_vencer(ds.ler()) == []
+    _depois(monkeypatch, ds.GUARDA_DOR_DIAS + 40)  # passou do prazo com a tela fechada: fica, e avisa
+    ds.gravar(ds.ler())
+    assert set(ds.a_vencer(ds.ler())) == {a, b}
+    ds.prazo(v(a, b), "avisado")
+    _depois(monkeypatch, ds.GUARDA_DOR_DIAS + 40 + ds.AVISA_DIAS)
+    ds.gravar(ds.ler())
+    assert len(ds.registros()) == 2
+    _depois(monkeypatch, ds.GUARDA_DOR_DIAS + 41 + ds.AVISA_DIAS)
+    ds.gravar(ds.ler())
     assert ds.registros() == []
+
+
+def test_guardar_sem_prazo_e_pode_sair(monkeypatch):
+    _depois(monkeypatch, 0)
+    a = relata(5, "cabeca", datetime(2026, 1, 1, 10))["id"]
+    ds.responder("bem", datetime(2026, 1, 2, 20), segunda=False)
+    _depois(monkeypatch, 355)
+    r = asyncio.run(rota.ver())
+    assert set(r["a_vencer"]) == {a, "dia-2026-01-02"}
+    with pytest.raises(HTTPException):
+        asyncio.run(rota.prazo(rota.PrazoIn(versoes={a: "velha"}, acao="guardar")))
+    asyncio.run(rota.prazo(rota.PrazoIn(versoes=v(a), acao="guardar")))
+    r = asyncio.run(rota.prazo(rota.PrazoIn(versoes=v("dia-2026-01-02"), acao="pode_sair")))
+    assert r["a_vencer"] == []
+    _depois(monkeypatch, 2000)
+    ds.gravar(ds.ler())
+    assert [(x["id"], x["vale_ate"], x["guardado"]) for x in ds.registros()] == [(a, "", True)]
 
 
 def test_resumo_da_semana_so_na_tela(mundo):
