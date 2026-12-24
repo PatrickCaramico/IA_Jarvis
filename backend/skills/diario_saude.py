@@ -93,7 +93,8 @@ async def guardar() -> str:
     await avisar_tela("dor")
     if not r["sugestao"]:
         confirm.offer("skill", {"name": "saude_rever", "args": {}, "message": "", "saude": "rever"})
-        return REVER
+        antes = await asyncio.to_thread(ds.rever_marcado)
+        return f"{REVER} Isso troca o que combinamos para as {antes}." if antes else REVER
     confirm.offer("skill", {"name": "saude_consulta", "args": {"sugestao": r["sugestao"]["id"]}, "message": "", "saude": "consulta"})
     return f"Anotado, senhor. {CONSULTA}"
 
@@ -213,7 +214,8 @@ async def saude_rever(ctx: SkillContext) -> SkillResult:
     feito = await asyncio.to_thread(ds.marcar_rever)
     ds.encerrar()
     await avisar_tela()
-    return _r(f"Combinado, senhor. Pergunto em {ds.REVER_H} horas, só se o senhor estiver livre." if feito else "Esse registro já não está mais aqui, senhor. Não marquei nada.", feito)
+    trocou = " Esse vale no lugar do anterior." if feito == "trocou" else ""
+    return _r(f"Combinado, senhor. Pergunto em {ds.REVER_H} horas, só se o senhor estiver livre.{trocou}" if feito else "Esse registro já não está mais aqui, senhor. Não marquei nada.", bool(feito))
 
 
 async def recusar(o_que: str, norm: str) -> str:

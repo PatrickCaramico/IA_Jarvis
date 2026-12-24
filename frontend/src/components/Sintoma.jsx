@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DESDE, HORAS_REVER, PERGUNTA, doisLados, nomes, podeDoisLados, resumoDor, temHolograma } from "../utils/diarioSaude.js";
+import { DESDE, HORAS_REVER, PERGUNTA, doisLados, lados, nomes, podeDoisLados, resumoDor, temHolograma } from "../utils/diarioSaude.js";
 import CorpoHolo, { EscalaDor } from "./CorpoHolo.jsx";
 import Escreve from "./ui/Escreve.jsx";
 
@@ -17,7 +17,7 @@ function Fecho({ dados, pedir }) {
     <div className="ds-sugestao">
       <p className="ds-ok" role="status">Anotado. Fica cifrado, só neste PC.</p>
       <Comparacao c={dados.comparacao} />
-      <p>Se quiser, posso lembrar de rever. Pergunto só com o senhor livre, sem dizer o assunto.</p>
+      <p>Se quiser, posso lembrar de rever. Pergunto só com o senhor livre, sem dizer o assunto.{dados.rever && ` Já combinamos às ${dados.rever}: escolher outro horário troca esse por este.`}</p>
       <div className="ds-linha">{HORAS_REVER.map((h) => <button key={h} type="button" className="lgw-btn" onClick={() => pedir("/rever", { horas: h })}>EM {h} HORAS</button>)}</div>
       <div className="ds-linha">
         {dados.fecho.consulta ? <b>✓ Anotado para a consulta</b> : <button type="button" className="lgw-btn" onClick={() => pedir("/fecho/consulta", {})}>ANOTAR PARA A CONSULTA</button>}
@@ -48,7 +48,13 @@ function Pergunta({ s, tipo, dados, mudar, varios, setVarios }) {
       {s.passo === "qual" && <><Escreve rotulo="Em poucas palavras" limite={60} onEnviar={(qual) => mudar({ qual })} /><div className="ds-linha">{pular({ qual: "" })}</div></>}
       {tipo.nivel && ["nivel", "confirmar"].includes(s.passo) && <EscalaDor valor={s.nivel} onEscolher={(nivel) => mudar({ nivel })} />}
       {s.passo === "nivel" && <div className="ds-linha">{pular({ pulou: "nivel" })}</div>}
-      {temHolograma(s) && (
+      {s.passo === "lado" && (
+        <div className="ds-linha">
+          {lados(s).map(([nome, regioes]) => <button key={nome} type="button" className="lgw-btn" onClick={() => mudar({ regioes })}>{nome}</button>)}
+          {pular({ pulou: "lado" })}
+        </div>
+      )}
+      {temHolograma(s) && s.passo !== "lado" && (
         <div className="ds-linha">
           {s.passo !== "confirmar" && <b className="ds-onde">{nomes(s.regioes, dados.regioes) || "Nenhum lugar marcado"}</b>}
           {podeDoisLados(s.regioes) && <button type="button" className="lgw-btn" onClick={() => mudar({ regioes: doisLados(s.regioes) })}>DOS DOIS LADOS</button>}
@@ -97,7 +103,7 @@ export default function Sintoma({ dados, pedir, onSemSintoma }) {
         )}
         {fechando && <Fecho dados={dados} pedir={pedir} />}
         {dados.rever && (
-          <div className="ds-linha"><span className="ds-nota">Combinado: pergunto de novo às {dados.rever.slice(11, 16)}.</span>
+          <div className="ds-linha"><span className="ds-nota">Combinado: pergunto de novo às {dados.rever}.</span>
             <button type="button" className="lgw-btn" onClick={() => pedir("/rever", null, "DELETE")}>NÃO PRECISA MAIS</button></div>
         )}
         {!tipo && !fechando && <Escolha dados={dados} mudar={mudar} cancelar={cancelar} doCheckin={s?.checkin} />}

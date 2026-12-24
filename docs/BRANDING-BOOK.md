@@ -1078,7 +1078,8 @@ Cuidado sem consultório. O JARVIS pergunta uma vez por dia, aceita "hoje não" 
 - **Modo Sintoma:** seis botões grandes (dor, cansaço, enjoo, tontura, febre, outro), uma pergunta por vez e PULAR em todas. O corpo só aparece quando o
   sintoma tem lugar; o resto usa a escala numa coluna só.
 - **Comparação com fonte:** faixa lilás com o fato em cima ("Terceira vez em 7 dias, nível maior que o da última.") e, embaixo, os registros de onde veio. Só na tela, sem causa.
-- **Fechamento:** uma caixa só, com rever em 2, 4 ou 8 horas, anotar para a consulta e PRONTO. Nada é marcado sem toque ou "sim".
+- **Fechamento:** uma caixa só, com rever em 2, 4 ou 8 horas, anotar para a consulta e PRONTO. Nada é marcado sem toque ou "sim". Se já havia um rever, a caixa diz que ele será trocado; se cair em outro dia, mostra a data.
+- **De que lado?:** DIREITO, ESQUERDO, DOS DOIS LADOS e PULAR, com o corpo ao lado. Pulou, fica sem lugar: o JARVIS não supõe.
 - **Corpo em holograma:** desenho próprio, frente e costas lado a lado, do ciano (alto) ao roxo (pés), com D e E marcando os lados da pessoa. A região
   pulsa de leve, só na opacidade, e para com "menos movimento".
 - **Escala de 0 a 10:** ciano 0, verde 1 a 3, amarelo 4 a 6, laranja 7 e 8, vermelho 9 e 10. O número está sempre escrito: a cor nunca é a única pista. Sem nível ainda, lilás.

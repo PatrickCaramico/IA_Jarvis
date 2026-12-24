@@ -283,7 +283,7 @@ def grupos(x: dict[str, Any]) -> list[str]:
 def nome_grupo(g: str) -> str:
     if g in CORPO:
         return f"dor ({CORPO[g][0]})"
-    return (g[6:] or "outro sintoma") if g.startswith("outro:") else TIPOS.get(g, (g,))[0]
+    return (g[6:] or "outro sintoma") if g.startswith("outro:") else "dor sem lugar marcado" if g == "dor" else TIPOS.get(g, (g,))[0]
 
 
 def oque(x: dict[str, Any]) -> str:
@@ -449,10 +449,14 @@ def _livre(n: str) -> bool:
     return 0 < len(n.split()) <= 12 and not _ORDEM.match(n) and not _OUTRA_CONVERSA.search(n)
 
 
-def _pular(passo: str, a: dict[str, Any]) -> dict[str, Any]:
-    if passo in {"nivel", "onde"}:
+_SOBRA = re.compile(r"\b(?:o|a|os|as|no|na|nos|nas|em|de|do|da|e|meu|minha|aqui|lado|dois|duas|ambos|direit[oa]s?|esquerd[oa]s?)\b")
+PULAVEIS = {"nivel", "onde", "lado"}
+
+
+def _pular(passo: str) -> dict[str, Any]:
+    if passo in PULAVEIS:
         return {"pulou": passo}
-    return {"lado": {"regioes": [f"{a['sem_lado']}_d", f"{a['sem_lado']}_e"]}, "qual": {"qual": ""}, "desde": {"desde": ""}, "tomou": {"tomou": ""}}.get(passo, {})
+    return {"qual": {"qual": ""}, "desde": {"desde": ""}, "tomou": {"tomou": ""}}.get(passo, {})
 
 
 def interpretar(texto: str) -> Optional[dict[str, Any]]:
@@ -473,15 +477,13 @@ def interpretar(texto: str) -> Optional[dict[str, Any]]:
             return None  # frase completa: abre o relato inteiro
         tipo = tipo_na_frase(n)
         onde, lado = onde_na_frase(n)
-        if tipo in {"", "dor"} and (onde or lado):
-            return {"tipo": "dor", "regioes": onde, "sem_lado": lado} if lado or onde else None
+        if (onde or lado) and (tipo == "dor" or (not tipo and not _SOBRA.sub(" ", _ONDE.sub(" ", n)).strip())):
+            return {"tipo": "dor", "regioes": onde, "sem_lado": lado}  # só o lugar ("cabeça"): é onde dói; "coceira no braço" é outro
         if tipo or n in {"outro", "outra coisa", "outro sintoma"}:
             return {"tipo": tipo or "outro"}
         return {"tipo": "outro", "qual": _limpo(texto, 60)} if _livre(n) else None
     if n in _PULA and passo in {"nivel", "onde", "lado", "qual"}:
-        if passo == "lado":
-            return {"aviso": "Diga direito, esquerdo ou nos dois, senhor. Ou toque na tela."}
-        return _pular(passo, a)
+        return _pular(passo)
     if passo == "qual":
         return {"qual": _limpo(re.sub(r"^\s*(?:jarvis[\s,]*)?(?:(?:eu\s+)?(?:estou|tô|to|sinto|sentindo|tenho)\s+(?:com\s+)?(?:uma?\s+)?)?", "", texto, flags=re.I), 60)} if _livre(n) else None
     if v is None and passo == "nivel" and (m := _SO_NIVEL.match(n)):
@@ -501,7 +503,7 @@ def interpretar(texto: str) -> Optional[dict[str, Any]]:
             return {"tomou": "não"}
         if re.match(r"^(?:sim|tomei|ja|so|usei|passei)\b", n) or (a["tipo"] != "dor" and _livre(n)):
             return {"tomou": _limpo(texto)}
-    return _corrigir(a, n) if a["tipo"] == "dor" or a["regioes"] else None
+    return _corrigir(a, n) if a["tipo"] == "dor" or a["regioes"] or a["sem_lado"] else None
 
 
 def ajustar(mudanca: dict[str, Any]) -> dict[str, Any]:
@@ -517,11 +519,13 @@ def ajustar(mudanca: dict[str, Any]) -> dict[str, Any]:
                 campos["nivel"] = None
     if mudanca.get("qual") is not None:
         campos["qual"] = _limpo(str(mudanca["qual"]), 60)
-        campos["regioes"], _ = onde_na_frase(_norm(campos["qual"]))  # "coceira no braço direito": aí o holograma ajuda
+        campos["regioes"], campos["sem_lado"] = onde_na_frase(_norm(campos["qual"]))  # "coceira no braço direito": aí o holograma ajuda
     if mudanca.get("pulou"):
-        if mudanca["pulou"] not in {"nivel", "onde"}:
+        if mudanca["pulou"] not in PULAVEIS:
             raise ValueError("Essa pergunta não se pula assim.")
         campos["pulou"] = tuple({*a.get("pulou", ()), mudanca["pulou"]})
+        if mudanca["pulou"] == "lado":  # sem saber o lado, o lugar fica em branco: nunca os dois, que ele não disse
+            campos.update(sem_lado="", pulou=(*campos["pulou"], "onde"))
     if mudanca.get("nivel") is not None:
         v = mudanca["nivel"]
         if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 10:
@@ -667,18 +671,29 @@ def para_consulta(ident: str, agora: Optional[datetime] = None) -> None:
             gravar(d)
 
 
-def marcar_rever(ident: str = "", horas: int = REVER_H, agora: Optional[datetime] = None) -> bool:
-    """Um lembrete por vez, dentro do diário cifrado (o lembrete comum aparece na tela e no celular, e contaria do que se trata)."""
+def quando_rever(iso: str, agora: Optional[datetime] = None) -> str:
+    """"15:03", ou "01:30 de amanhã (25/12)" quando já é outro dia."""
+    return iso[11:16] + ("" if iso[:10] == (agora or datetime.now()).date().isoformat() else f" de amanhã ({_dia(iso)})")
+
+
+def rever_marcado() -> str:
+    r = ler().get("rever")
+    return quando_rever(r["em"]) if r else ""
+
+
+def marcar_rever(ident: str = "", horas: int = REVER_H, agora: Optional[datetime] = None) -> str:
+    """"marcou", "trocou" (havia outro: quem chama diz) ou "" (o registro sumiu). Um lembrete por vez, dentro do diário cifrado (o lembrete comum aparece na tela e no celular, e contaria do que se trata)."""
     if not 1 <= horas <= 24:
         raise ValueError("Escolha de 1 a 24 horas.")
     with _lock:
         d = ler()
         ident = ident or fecho()
         if not any(x["id"] == ident for x in d["dores"]):
-            return False
+            return ""
+        antes = d.get("rever")
         d["rever"] = {"id": ident, "em": ((agora or datetime.now()) + timedelta(hours=horas)).isoformat(timespec="minutes")}
         gravar(d)
-        return True
+        return "trocou" if antes else "marcou"
 
 
 def esquecer_rever() -> None:
