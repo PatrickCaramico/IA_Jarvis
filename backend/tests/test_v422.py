@@ -151,18 +151,16 @@ def test_parse_now_playing():
     assert spotify.parse_now_playing(200, {**payload, "is_playing": False})["state"] == "paused"
 
 
-def test_track_route_respects_lock_card(client):
+def test_track_route_is_closed_when_locked(client):
+    """V9.6.3: bloqueada, a música atual não sai nem com o cartão antigo do Spotify ligado."""
     from modules import access, lock_pin
 
-    client.patch("/api/prefs", json={"lock_cards": ["clock", "weather"]})
+    client.patch("/api/prefs", json={"lock_cards": ["clock", "weather", "spotify"]})
     lock_pin.set_pin("4821")
     access.lock("test")
     assert client.get("/api/integrations/spotify/track").status_code == 403
     access.unlock("test")
-    client.patch("/api/prefs", json={"lock_cards": ["clock", "weather", "spotify"]})
-    access.lock("test")
-    r = client.get("/api/integrations/spotify/track")
-    assert r.status_code == 200 and r.json()["state"] in {"off", "idle", "error", "playing", "paused"}
+    assert client.get("/api/integrations/spotify/track").status_code == 200
 
 
 def test_spotify_card_migration_runs_once(isolated_data):

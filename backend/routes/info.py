@@ -116,19 +116,27 @@ async def agenda_next(limit: int = 3) -> dict:
 @router.get("/api/weather")
 async def get_weather(city: str | None = Query(default=None, max_length=80)) -> dict:
     """Retorna dados estruturados para o widget de clima."""
-    requested_city = (city or settings.WEATHER_CITY).strip()
+    from modules import access
+
+    bloqueada = access.is_restricted()
+    requested_city = ((None if bloqueada else city) or settings.WEATHER_CITY).strip()
     if not requested_city:
         raise HTTPException(status_code=400, detail="Informe uma cidade para consultar o clima.")
     try:
         result = await asyncio.to_thread(tools._fetch_weather, requested_city)
     except Exception as exc:
-        log.warning("Falha ao consultar clima para %s: %s", requested_city, exc)
+        log.warning("Falha ao consultar clima: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="Não consegui consultar o clima agora.") from exc
     if result is None:
+        if bloqueada:
+            raise HTTPException(status_code=502, detail="Não consegui consultar o clima agora.")
         raise HTTPException(status_code=404, detail=f"Não encontrei a cidade {requested_city}.")
     data, place = result["data"], result["place"]
     current, daily = data.get("current", {}), data.get("daily", {})
     try:
+        if bloqueada:  # V9.6.3: cidade, coordenadas e hora do sol dizem onde a pessoa mora
+            return {"temperature": round(current["temperature_2m"]), "code": current.get("weather_code"),
+                    "description": tools._WMO.get(current.get("weather_code"), "tempo variável")}
         probability = (daily.get("precipitation_probability_max") or [None])[0]
         return {
             "place": place,

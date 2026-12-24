@@ -267,7 +267,7 @@ def test_nao_e_emergencia(frase):
 
 def test_emergencia_vale_bloqueado_com_visita_e_ocupado(mundo):
     r = asyncio.run(sentinel.classify_and_answer("estou com dor no peito", "locked"))
-    assert r["public"] and r["sigilo"] and "192" in r["reply"] and "peito" not in json.dumps(r["card"], ensure_ascii=False)
+    assert r["public"] and r["sigilo"] and "192" in r["reply"] and "peito" not in json.dumps(r, ensure_ascii=False)
     session.busy = True
     assert "192" in asyncio.run(turns.handle_turn("estou com falta de ar", routine=False))["response"]
 

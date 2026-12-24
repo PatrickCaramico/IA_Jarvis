@@ -79,10 +79,10 @@ async def handle_restricted_turn(message: str) -> dict:
                 break
     if session.busy or access.em_pedido():
         reply = "Um instante, senhor. Ainda estou terminando o pedido anterior."
-        await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "question": diario_saude.para_registro(message), "card": None,
+        await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply,
                                          "requires_unlock": False, "access": access.effective_state()})
         return {"status": "busy", "response": reply, "cards": [], "source": "sentinel", "public": True,
-                "requires_unlock": False, "action": None, "card": None}
+                "requires_unlock": False, "action": None}
     state = access.effective_state()
     session.busy = True
     try:
@@ -98,8 +98,6 @@ async def handle_restricted_turn(message: str) -> dict:
         log.exception("Falha ao responder no modo bloqueado")
         raise HTTPException(status_code=500, detail="Não consegui responder agora.")
     reply = result["reply"]
-    # V9.6.3: no modo família há mais gente vendo a tela; o pedido pessoal (uma surpresa, por exemplo) não é repetido nela
-    pergunta = "" if (access.familia() and not result["public"]) or result.get("sigilo") or diario_saude.privada(message) else message
     event_log.add(
         "command",
         "[bloqueado] pedido " + ("público" if result["public"] else "protegido"),
@@ -108,8 +106,7 @@ async def handle_restricted_turn(message: str) -> dict:
         {
             "type": "sentinel_reply",
             "text": reply,
-            "question": pergunta,
-            "card": result.get("card"),  # V6.5.8: mini janela da resposta
+            # V9.6.3: nem a pergunta nem um cartão vão para as telas: bloqueada, o que a pessoa disse não aparece
             "requires_unlock": result["requires_unlock"],
             "access": state,
         }
@@ -131,7 +128,6 @@ async def handle_restricted_turn(message: str) -> dict:
         "public": result["public"],
         "requires_unlock": result["requires_unlock"],
         "action": result.get("action"),
-        "card": result.get("card"),
     }
 
 

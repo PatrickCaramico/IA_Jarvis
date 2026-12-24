@@ -4,23 +4,21 @@ import { rearmDelay } from "./security.js";
 /** Cada estado do núcleo: a palavra e a cor (r, g, b). Sempre os dois, para ninguém depender só da cor. */
 export const ESTADOS = {
   bloqueado: { palavra: "BLOQUEADO", cor: "103, 232, 249" },
-  reconhecendo: { palavra: "RECONHECENDO", cor: "192, 132, 252" },
+  reconhecendo: { palavra: "RECONHECENDO", cor: "96, 165, 250" },
   reconhecido: { palavra: "RECONHECIDO", cor: "74, 222, 128" },
-  pin: { palavra: "DIGITE O PIN", cor: "251, 191, 36" },
+  pin: { palavra: "DIGITE O PIN", cor: "192, 132, 252" }, // roxo, como no Branding Book
   erro: { palavra: "NÃO RECONHECIDO", cor: "251, 113, 133" },
 };
 
-const PIN_ERRO = { incorreto: "PIN INCORRETO", bloqueado: "PIN BLOQUEADO" };
+const PIN_ERRO = { incorreto: "PIN INCORRETO", bloqueado: "PIN BLOQUEADO", rede: "SEM RESPOSTA", falhou: "NÃO DEU CERTO", digital: "DIGITAL RECUSADA", aberta: "NÃO BLOQUEOU" };
+const FALHA = { semrosto: "NÃO VI SEU ROSTO", camera: "SEM CÂMERA", rosto: ESTADOS.erro.palavra, rede: "SEM RESPOSTA", digital: "DIGITAL RECUSADA", aberta: "NÃO BLOQUEOU" };
 
-/** O estado do núcleo. `motivo`: "rosto" (não bateu), "semrosto", "camera" ou "" (outro erro). */
+/** O estado do núcleo. `motivo`: "rosto" (não bateu), "semrosto", "camera", "rede", "digital" ou "" (outro erro). */
 export function estadoDoNucleo({ phase = "ready", motivo = "", pinErro = "" } = {}) {
   if (phase === "scanning") return { id: "reconhecendo", ...ESTADOS.reconhecendo };
   if (phase === "verified") return { id: "reconhecido", ...ESTADOS.reconhecido };
   if (phase === "pin") return PIN_ERRO[pinErro] ? { id: "erro", ...ESTADOS.erro, palavra: PIN_ERRO[pinErro] } : { id: "pin", ...ESTADOS.pin };
-  if (phase === "failed") {
-    const palavra = motivo === "semrosto" ? "NÃO VI SEU ROSTO" : motivo === "camera" ? "SEM CÂMERA" : motivo === "rosto" ? ESTADOS.erro.palavra : "NÃO DEU CERTO";
-    return { id: "erro", ...ESTADOS.erro, palavra };
-  }
+  if (phase === "failed") return { id: "erro", ...ESTADOS.erro, palavra: FALHA[motivo] || "NÃO DEU CERTO" };
   return { id: "bloqueado", ...ESTADOS.bloqueado };
 }
 
@@ -73,16 +71,46 @@ export function depoisDoRosto(data, { trigger = "button", hasPin = false, semRos
 
 /** A verificação nem chegou a responder. Falha da câmera (5xx) oferece o PIN na hora e nunca tenta de novo sozinha. */
 export function depoisDoErro(err, { trigger = "button", hasPin = false } = {}) {
-  const status = Number(err?.status) || 0;
+  const status = semResposta(err) ? 0 : Number(err.status);
   if (status >= 500) {
     if (trigger === "auto") return { phase: "ready", message: hasPin ? "A câmera não abriu. Entre com o PIN." : "A câmera não abriu.", motivo: "" };
     return hasPin
       ? { phase: "pin", message: "A câmera não abriu. Digite o PIN.", motivo: "camera" }
       : { phase: "failed", message: "A câmera não abriu. Veja se outro programa está com ela.", motivo: "camera" };
   }
-  if (!status) return { phase: "failed", message: "O PC não respondeu. Tente de novo.", motivo: "" };
-  return { phase: "failed", message: err?.message || "Tente de novo.", motivo: "" };
+  if (!status) return { phase: "failed", message: SEM_RESPOSTA, motivo: "rede" };
+  return { phase: "failed", message: semTecnico(err.message), motivo: "" };
 }
+
+/** Nem chegou ao PC: sem rede, prazo vencido, ou quem respondeu foi o caminho até ele (408, 502 a 504, 520 a 530 do túnel). */
+const semResposta = (err) => {
+  const s = Number(err?.status) || 0;
+  return !s || s === 408 || (s >= 502 && s <= 504) || (s >= 520 && s <= 530);
+};
+const semTecnico = (texto) => (texto && !/^Erro \d|https?:|[<>{}]|backend|error|fetch/i.test(texto) ? texto : "Tente de novo.");
+const SEM_RESPOSTA = "O PC não respondeu. Tente de novo.";
+/** O PIN ou a digital não chegaram a uma resposta: a palavra de erro e o próximo passo (antes ficava "DIGITE O PIN" e um texto técnico). */
+export function erroDaEntrada(err) {
+  return semResposta(err) || err.status >= 500 ? { erro: "rede", message: SEM_RESPOSTA } : { erro: "falhou", message: semTecnico(err.message) };
+}
+
+/** Teclado físico com o PIN aberto: o que a tecla faz. "" = não é do PIN (há uma janela por cima, ou a pessoa está num campo). */
+export function teclaDoPin(e, janelaPorCima = false) {
+  const tag = e.target?.tagName;
+  if (janelaPorCima || e.ctrlKey || e.altKey || e.metaKey || ["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return "";
+  if (/^\d$/.test(e.key)) return e.repeat ? "nada" : "digito";
+  if (e.key === "Backspace") return "apagar";
+  if (e.key === "Escape") return "voltar";
+  if (e.key === "Enter" || e.code === "Space") {
+    if (tag === "BUTTON") return "botao"; // chegou nele com o Tab: a tecla aperta o botão
+    return e.key === "Enter" && !e.repeat ? "entrar" : "nada";
+  }
+  return "";
+}
+
+/** PIN aberto e ninguém mexe: avisa aos 45 s e fecha aos 60 s (antes fechava calado e os números sumiam). */
+export const PIN_AVISO_MS = 45_000;
+export const PIN_FECHA_MS = 60_000;
 
 /** Número digitado na tela parada abre o PIN já com ele. Com a tecla de acesso ligada, não (o número pode ser a tecla). */
 export function digitoAbrePin(e, { phase, hasPin, keyGate }) {

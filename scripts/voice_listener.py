@@ -459,6 +459,11 @@ def _get(path: str, timeout: float = 3) -> Optional[dict]:
 
 def _post(path: str, payload: dict, timeout: float) -> int:
     """POST no backend. Devolve o código HTTP (0 = backend fora do ar)."""
+    return _post_json(path, payload, timeout)[0]
+
+
+def _post_json(path: str, payload: dict, timeout: float) -> tuple[int, dict]:
+    """POST no backend: o código HTTP e o que ele respondeu ({} sem resposta)."""
     req = urllib.request.Request(
         BACKEND + path,
         data=json.dumps(payload).encode("utf-8"),
@@ -467,13 +472,18 @@ def _post(path: str, payload: dict, timeout: float) -> int:
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            resp.read()
-            return int(resp.status)
+            corpo = resp.read()
+            status = int(resp.status)
     except urllib.error.HTTPError as exc:
-        return int(exc.code)
+        return int(exc.code), {}
     except Exception as exc:  # noqa: BLE001
         log.warning("Backend não respondeu a %s: %s", path, exc)
-        return 0
+        return 0, {}
+    try:
+        dados = json.loads(corpo.decode("utf-8")) if corpo else {}
+    except ValueError:
+        dados = {}
+    return status, dados if isinstance(dados, dict) else {}
 
 
 def send_command(text: str) -> bool:
@@ -716,7 +726,8 @@ class Gate:
                 data = prefs.get("prefs", prefs)
                 if data.get("voice_listener_enabled") is False:
                     self.mode = "botao"
-                self.device = str(data.get("voice_input_device") or "")
+                if "voice_input_device" in data:  # V9.6.3: bloqueada, quem diz é a resposta do relato (Estado)
+                    self.device = str(data.get("voice_input_device") or "")
             if isinstance(wake, dict):
                 self.min_conf = float(wake.get("min_conf") or WAKE_MIN_CONF)
                 # V9.6.2: a confiança sem o acréscimo da música (vale para o "Jarvis" repetido; ver WakeSpotter)
@@ -734,9 +745,10 @@ class Estado:
     """V9.6.3: conta ao JARVIS o que o microfone está fazendo (na hora em que muda e a cada 10 s, com o peso no
     processador). Só estado e motivo: nunca o que foi ouvido."""
 
-    def __init__(self) -> None:
+    def __init__(self, gate: Optional[Gate] = None) -> None:
         self.atual = ("fechado", "")
         self.nome = ""
+        self.gate = gate
         self._mudou = threading.Event()
 
     def start(self) -> "Estado":
@@ -758,8 +770,14 @@ class Estado:
                 peso = round((time.process_time() - cpu) / (agora - relogio) * 100, 1)
                 cpu, relogio = time.process_time(), agora
             estado, motivo = self.atual
-            _post("/api/voice/mic/ouvido", {"estado": estado, "motivo": motivo, "cpu": peso, "nome": self.nome}, 3)
+            self.relata(estado, motivo, peso)
             peso = None
+
+    def relata(self, estado: str, motivo: str, peso: Optional[float]) -> None:
+        """A resposta traz o microfone escolhido: com a central bloqueada, as preferências não dizem mais qual é."""
+        _, r = _post_json("/api/voice/mic/ouvido", {"estado": estado, "motivo": motivo, "cpu": peso, "nome": self.nome}, 3)
+        if self.gate is not None and isinstance(r.get("aparelho"), str):
+            self.gate.device = r["aparelho"]
 
 
 class Ordens:
@@ -947,9 +965,11 @@ def run(test: bool) -> int:
         return rec
 
     audio: "queue.Queue[bytes]" = queue.Queue(maxsize=200)
-    gate, estado = Gate(), Estado()
+    gate = Gate()
+    estado = Estado(gate)
     ordens = Ordens(gate)
     gate.poll()  # o primeiro estado antes de abrir o microfone (modo e microfone escolhido)
+    estado.relata("fechado", "", None)
     if test:
         _listen_wake(True, sd, model, gate, _sender(), new_stop_recognizer, audio, estado, ordens)
         return 0

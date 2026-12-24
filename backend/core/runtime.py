@@ -156,7 +156,9 @@ class ConnectionManager:
         if modo_gamer.segura_evento(event):  # V9.6.3: nenhum aviso por cima do jogo; o celular continua recebendo
             targets = [ws for ws in targets if not self.is_local(ws)]
         event = modo_gamer.sem_aviso_junto(event)
-        from modules import so_no_pc
+        from modules import prefs, so_no_pc
+
+        event = prefs.evento_publico(event)
 
         fora = so_no_pc.para_fora(event, so_neste_pc())
         envios = [(ws, event if self.is_local(ws) else fora) for ws in targets]

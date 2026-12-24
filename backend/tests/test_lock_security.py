@@ -163,6 +163,14 @@ def test_profile_photo_change_locked_only_without_pin(isolated_data):
     assert not access.is_allowed("POST", "/api/profile", access.LOCKED)
 
 
+def test_quem_ja_tem_rosto_nao_troca_a_foto_bloqueado(isolated_data, monkeypatch):
+    """V9.6.3: sem PIN, qualquer pessoa punha o próprio rosto no lugar do dono."""
+    from modules import face
+
+    monkeypatch.setattr(face, "has_profile", lambda: True)
+    assert not access.is_allowed("POST", "/api/profile", access.LOCKED)
+
+
 def test_public_prefs_have_no_personal_keys(isolated_data):
     data = prefs.get_all()
     pub = prefs.public_view(data)

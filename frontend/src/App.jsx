@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import ArcReactorHUD from "./components/ArcReactorHUD.jsx";
 import LockScreen from "./components/LockScreen.jsx";
 import BlueprintStamp from "./components/BlueprintStamp.jsx";
-import { depoisDoErro, depoisDoRosto, digitoAbrePin, mexeuChamaRosto, tempoDaLegenda } from "./utils/bloqueio.js";
+import { depoisDoErro, depoisDoRosto, digitoAbrePin, erroDaEntrada, mexeuChamaRosto, tempoDaLegenda } from "./utils/bloqueio.js";
 import CommandBar from "./components/CommandBar.jsx";
 import ProfileMenu from "./components/ProfileMenu.jsx";
 import TodoWidget from "./components/TodoWidget.jsx";
@@ -152,6 +152,7 @@ export default function App() {
   // V5.1: alarme tocando (evento "alarm" do backend): { id, hora, rotulo, snooze_minutes } ou null
   const [alarm, setAlarm] = useState(null);
   const alarmRef = useRef(null);
+  const alarmVezRef = useRef(0); // V9.6.3: muda a cada notícia do alarme; resposta pedida antes dela não vale mais
   alarmRef.current = alarm;
   // Botão ATUALIZAR: null | { message } enquanto baixa a versão nova e reinicia
   const [updating, setUpdating] = useState(null);
@@ -339,7 +340,7 @@ export default function App() {
   const [summaryActive, setSummaryActive] = useState(false);
   const [godsEyeOpen, setGodsEyeOpen] = useState(false);
   const [godsEyeLayer, setGodsEyeLayer] = useState(null);
-  const [audioOpen, setAudioOpen] = useState(false); // V6.5.8: som do PC, pelo ⚙ Mais do bloqueio
+  const [audioOpen, setAudioOpen] = useState(false); // V6.5.8: som do PC (CONTROLES › Música e som)
   const [notice, setNotice] = useState("");
   // V6.8.2: câmera do aparelho (null | { auto })
   const [cameraWin, setCameraWin] = useState(null);
@@ -471,8 +472,13 @@ export default function App() {
   }, []);
   useEffect(() => {
     const open = () => setDiagOpen(true);
+    const som = () => setAudioOpen(true); // V9.6.3: "Som do PC" saiu do bloqueio (trocava o som sem desbloquear) e veio para o CONTROLES
     window.addEventListener("jarvis-open-diagnostic", open);
-    return () => window.removeEventListener("jarvis-open-diagnostic", open);
+    window.addEventListener("jarvis-open-audio", som);
+    return () => {
+      window.removeEventListener("jarvis-open-diagnostic", open);
+      window.removeEventListener("jarvis-open-audio", som);
+    };
   }, []);
   useEffect(() => {
     const openBranding = () => setBrandingOpen(true);
@@ -696,7 +702,7 @@ export default function App() {
     applyTheme(data.theme_colors);
     applyBackground(data.background_style);
     applyAccessibility(data);
-    const isFan = Boolean(data.fan_mode_enabled);
+    const isFan = Boolean(data.fan_mode_enabled && data.fan_team); // V9.6.3: bloqueado, o PC não diz o time
     const team = data.fan_team || "palmeiras";
     setFanModeEnabled(isFan);
     setFanTeam(team);
@@ -837,6 +843,7 @@ export default function App() {
         }
         break;
       case "alarm":
+        alarmVezRef.current += 1;
         setAlarm(msg.state === "ringing" ? { id: msg.id, hora: msg.hora, rotulo: msg.rotulo, snooze_minutes: msg.snooze_minutes } : null);
         break;
       case "market_stage": // V9.6.2
@@ -1082,7 +1089,7 @@ export default function App() {
         if (msg.modo_fa && typeof msg.modo_fa === "object") setAppPrefs((p) => ({ ...p, modo_fa: msg.modo_fa }));
         if (msg.modo_gamer && typeof msg.modo_gamer === "object") setAppPrefs((p) => ({ ...p, modo_gamer: msg.modo_gamer })); // V9.6.3
 
-        if (msg.fan_mode_enabled !== undefined) {
+        if (msg.fan_mode_enabled !== undefined && (msg.fan_team || !msg.fan_mode_enabled)) {
           const enabled = Boolean(msg.fan_mode_enabled);
           const team = msg.fan_team || fanTeam;
           setFanModeEnabled(enabled);
@@ -1128,6 +1135,51 @@ export default function App() {
   // ---- Verificação facial ----
   // mode "login": tela de bloqueio. mode "recheck": reverificação com a central aberta (seção 16).
   // trigger: "button" | "auto" | "wake" | "key" (só para o registro de tentativas).
+  const scanVezRef = useRef(0);
+  const recusou = useCallback(({ erro, message }) => { // V9.6.3: a palavra de erro aparece com o teclado do PIN aberto ou fechado
+    setPinState((cur) => ({ ...cur, busy: false }));
+    if (screenRef.current !== "lock" || entradaRef.current.entrou) return; // já entrou: a recusa atrasada não mexe na tela
+    setPinState((cur) => ({ ...cur, erro, message }));
+    setLockMotivo({ motivo: erro === "falhou" ? "" : erro, quieto: false });
+    setLockMessage(message);
+    setLockPhase((p) => (["pin", "scanning", "verified"].includes(p) ? p : "failed"));
+  }, []);
+  // V9.6.3: quem está tentando entrar agora. lendo: a leitura do rosto que vale; pin: PINs ou digitais esperando resposta;
+  // entrou: a entrada valeu; travar: o rosto cancelado confirmou e o PC precisa voltar a bloquear.
+  const entradaRef = useRef({ lendo: 0, pin: 0, entrou: false, travar: false, rodando: false, pedido: null });
+  const travarDeNovo = useCallback(async () => {
+    const e = entradaRef.current;
+    if (e.rodando) return;
+    e.rodando = true;
+    try {
+      for (const espera of [0, 500, 1500, 3000]) {
+        if (espera) await new Promise((r) => setTimeout(r, espera));
+        e.travar = !e.entrou;
+        if (e.entrou || e.lendo || e.pin) return; // entrou de verdade: fica aberta. Tentando entrar: resolve quando a resposta chegar
+        e.pedido = api("/api/access/lock", { method: "POST", timeout: 5000 });
+        const ok = await e.pedido.then((s) => { setAccessInfo(s); return true; }, () => false);
+        e.pedido = null;
+        if (ok) { e.travar = false; return; }
+      }
+    } finally {
+      e.rodando = false;
+    }
+    recusou({ erro: "aberta", message: "O PC pode ter ficado aberto. Entre e bloqueie de novo." });
+  }, [recusou]);
+  /** A resposta de uma tentativa de entrar chegou. `campo`: "lendo" ou "pin". */
+  const fechaTentativa = useCallback((campo, valeu) => {
+    const e = entradaRef.current;
+    e[campo] = campo === "pin" ? Math.max(0, e.pin - 1) : 0;
+    if (valeu && !pinResetRef.current) Object.assign(e, { entrou: true, travar: false });
+    else if (e.travar) travarDeNovo();
+  }, [travarDeNovo]);
+  const cancelScan = useCallback(() => { // V9.6.3: câmera travada ou engano: volta a BLOQUEADO na hora, com ou sem PIN
+    scanVezRef.current += 1;
+    entradaRef.current.lendo = 0;
+    setFaceScan({ status: "idle" });
+    setLockMessage("");
+    setLockPhase("ready");
+  }, []);
   const verify = useCallback(async ({ mode = "login", trigger = "button", key = "" } = {}) => {
     // V9.4: com a tecla de acesso ligada, voz, clique e a verificação rápida ao abrir não ligam a câmera
     if (mode === "login" && lockKeyRef.current && trigger !== "key") {
@@ -1171,6 +1223,8 @@ export default function App() {
       }
       return;
     }
+    const vez = ++scanVezRef.current;
+    entradaRef.current.lendo = vez;
     setScreen("lock");
     setLockPhase("scanning");
     setLockMessage("");
@@ -1178,7 +1232,13 @@ export default function App() {
     // V9.6.3: a resposta vira estado por regras puras (utils/bloqueio.js). Quem abriu o PIN no meio da leitura continua
     // nele: só o rosto confirmado tira de lá.
     const mostrar = (r) => {
-      if (r.phase !== "verified" && lockPhaseRef.current === "pin") {
+      if (vez !== scanVezRef.current) { // V9.6.3: a pessoa cancelou. Se o rosto confirmar depois, o PC volta a bloquear
+        if (r.phase === "verified") travarDeNovo(); // menos se, depois do cancelamento, alguém entrou de verdade
+        return;
+      }
+      const jaEntrou = entradaRef.current.entrou;
+      fechaTentativa("lendo", r.phase === "verified");
+      if (r.phase !== "verified" && (jaEntrou || lockPhaseRef.current === "pin")) {
         setFaceScan({ status: "idle" });
         return;
       }
@@ -1192,6 +1252,7 @@ export default function App() {
     };
     const apply = (data) => {
       const r = depoisDoRosto(data, { trigger, hasPin: hasPinRef.current, semRosto: semRostoRef.current });
+      if (vez !== scanVezRef.current) { mostrar(r); return; }
       semRostoRef.current = r.semRosto;
       if (data.verified) setName(data.name ?? "");
       mostrar(r);
@@ -1199,8 +1260,10 @@ export default function App() {
     };
     const falhou = (err) => mostrar(depoisDoErro(err, { trigger, hasPin: hasPinRef.current }));
     try {
+      await entradaRef.current.pedido?.catch(() => {}); // o bloqueio que está a caminho chega antes desta leitura
       apply(await api("/api/auth/verify", { method: "POST", body }));
     } catch (err) {
+      if (vez !== scanVezRef.current) return; // cancelada: não tenta de novo
       if (err.message && err.message.includes("ocupado")) {
         try {
           await api("/api/cancel", { method: "POST" });
@@ -1213,18 +1276,19 @@ export default function App() {
       }
       falhou(err);
     }
-  }, []);
+  }, [armAuto, fechaTentativa, travarDeNovo]);
 
   useEffect(() => {
     if (!autoArmed || screen !== "lock") return undefined;
     const go = (e) => {
       setAutoArmed(false);
+      if (document.querySelector(".bl-menu")) { armAuto(3000); return; } // V9.6.3: com o ⚙ Mais aberto, a câmera espera (o menu sumia da mão)
       if (mexeuChamaRosto(e, { phase: lockPhaseRef.current, hasPin: hasPinRef.current, keyGate: lockKeyRef.current })) verify({ trigger: "auto" });
     };
     const events = ["pointermove", "keydown"];
     events.forEach((ev) => window.addEventListener(ev, go, { once: true, passive: true }));
     return () => events.forEach((ev) => window.removeEventListener(ev, go));
-  }, [autoArmed, screen, verify]);
+  }, [autoArmed, screen, verify, armAuto]);
 
   const loadPinStatus = useCallback(() => api("/api/auth/pin/status")
     .then((d) => {
@@ -1599,19 +1663,24 @@ export default function App() {
   // V5.1: alarme. Ao abrir (ou reconectar), confere se já tem um tocando; os botões chamam o backend.
   useEffect(() => {
     if (screen === "boot") return;
-    api("/api/alarms/ringing")
-      .then((r) => setAlarm((cur) => (r.ringing ? cur || { hora: r.hora, rotulo: "", snooze_minutes: r.snooze_minutes } : null)))
+    const vez = ++alarmVezRef.current;
+    api("/api/alarms/ringing") // V9.6.3: o "não" pedido antes de o alarme tocar chegava depois e tirava o PARAR da tela
+      .then((r) => vez === alarmVezRef.current && setAlarm((cur) => (r.ringing ? cur || { hora: r.hora, rotulo: "", snooze_minutes: r.snooze_minutes } : null)))
       .catch(() => {});
   }, [screen]);
   const stopAlarm = useCallback(() => {
+    alarmVezRef.current += 1;
     setAlarm(null);
     api("/api/alarms/stop", { method: "POST" }).catch(() => {});
   }, []);
   const snoozeAlarm = useCallback(() => {
+    alarmVezRef.current += 1;
     setAlarm(null);
     api("/api/alarms/snooze", { method: "POST" }).catch(() => {});
   }, []);
-  const alarmOverlay = <AlarmOverlay alarm={alarm} onStop={stopAlarm} onSnooze={snoozeAlarm} />;
+  // V9.6.3: fora da central, o alarme toca e para, mas não diz para que é
+  const alarmeNaTela = useMemo(() => (alarm && screen !== "main" ? { ...alarm, rotulo: "" } : alarm), [alarm, screen]);
+  const alarmOverlay = <AlarmOverlay alarm={alarmeNaTela} onStop={stopAlarm} onSnooze={snoozeAlarm} />;
 
   // ---- Cadastro da foto de perfil ----
   const saveProfile = async (nameValue, photo) => {
@@ -1632,6 +1701,21 @@ export default function App() {
     }
   };
 
+  // V9.6.3: bloquear e entrar passam por aqui: a central abre sempre na tela Hoje, sem a aba, a área limpa ou a janela de antes.
+  const fecharJanelas = useCallback(() => {
+    clearTimeout(recheckTimerRef.current);
+    [setShowSettings, setShowBioScan, setRecheckOpen].forEach((fechar) => fechar(false));
+    [setDeviceTest, setUpdateSoon].forEach((fechar) => fechar(null)); // o aviso de versão nova que chegou bloqueado também não fica por cima
+    [setLogsOpen, setIdeasOpen, setReminderOpen, setReactorOpen, setPaletteOpen, setShowMonitorPanel, setShowLogReport, setShowNetworkQr,
+      setShowSideNav, setGodsEyeOpen, setAgentsOpen, setBrandingOpen, setOptimizerOpen, setDiagOpen, setDesktopDl, setShowMicrophoneSelect, setAudioOpen,
+      setZenMode, setShowWidgetWorkspace, setShowAudioWidget, setShowOnboarding, setBioOffer, setPhotoDrag].forEach((fechar) => fechar(false));
+    [setNotesOpen, setPhotoWin, setPdfWin, setCrcWin, setPcScan, setSecurity, setHolo, setDeepSearchData, setSearchModePromptData, setCameraWin,
+      setScreensTab, setMarketStage, setBriefing, setBriefingAsk, setQuickCard, setBrowserChoice, setShareItem, setAgentLink, setFanEvent].forEach((fechar) => fechar(null));
+    setSaudeAba("");
+    setActiveSection("chat");
+    setFloatingWindows([]);
+  }, []);
+
   // ---- Entrar na tela principal ----
   // options.skipSummary: usado quando há um pedido pendente do Modo Sentinela (executa direto).
   // options.resume (V5.2): reabrindo uma sessão ainda liberada — sem "Em que posso ajudar?" nem resumo.
@@ -1639,6 +1723,7 @@ export default function App() {
     setMicrophoneId(selectedMicrophoneId);
     if (selectedMicrophoneId) localStorage.setItem("jarvis.microphone.id", selectedMicrophoneId);
     rememberLogin();
+    Object.assign(entradaRef.current, { lendo: 0, entrou: true, travar: false });
     // V5.4: em silêncio: a fala da entrada vem do briefing/saudação abaixo (antes saíam duas falas juntas)
     if (!options.resume) api("/api/enter", { method: "POST", body: JSON.stringify({ silent: true }) }).catch(() => {});
     setSteps({});
@@ -1647,7 +1732,8 @@ export default function App() {
     setUserText("");
     setSessionStartedAt(Date.now());
     setSessionElapsed(0);
-    setFloatingWindows([]); // motivação, clima, relógio e tarefas agora ficam dentro do HUD
+    if (options.resume) setFloatingWindows([]); // motivação, clima, relógio e tarefas agora ficam dentro do HUD
+    else fecharJanelas();
     setFaceScan({ status: "idle" });
     setSentinelReply("");
     setScreen("main");
@@ -1851,21 +1937,27 @@ export default function App() {
     try {
       const res = await api("/api/auth/pin/reset", { method: "POST", body: JSON.stringify({ new_pin: pin }) });
       setPinReset(null);
+      Object.assign(entradaRef.current, { entrou: true, travar: false });
       setPinState({ busy: false, message: "", erro: "", lockedUntil: null, initial: "" });
       setLockMessage(res.weak ? "PIN novo salvo. Dica: evite PINs fáceis como 1234." : "PIN novo salvo.");
       setLockPhase("verified");
     } catch (err) {
       setPinReset(null);
-      setPinState({ busy: false, message: err.message, lockedUntil: null });
+      setPinState({ busy: false, lockedUntil: null, ...erroDaEntrada(err) });
+      travarDeNovo(); // o rosto já tinha aberto o PC para trocar o PIN
     }
-  }, []);
+  }, [travarDeNovo]);
 
   const pinEnteredRef = useRef(false);
   const submitPin = useCallback(async (pin) => {
     setPinState((cur) => ({ ...cur, busy: true, message: "", erro: "" }));
+    entradaRef.current.pin += 1;
+    let valeu = false;
     try {
+      await entradaRef.current.pedido?.catch(() => {});
       const data = await api("/api/auth/pin", { method: "POST", body: JSON.stringify({ pin }) });
       if (data.verified) {
+        valeu = true;
         if (IS_JARVIS_APP) pinEnteredRef.current = true; // V6.0: oferece ativar a digital depois de entrar
         setPinState({ busy: false, message: "", erro: "", lockedUntil: null, initial: "" });
         setName(data.name ?? "");
@@ -1875,9 +1967,11 @@ export default function App() {
         setPinState({ busy: false, message: data.message, erro: data.locked_until ? "bloqueado" : "incorreto", lockedUntil: data.locked_until || null, initial: "" });
       }
     } catch (err) {
-      setPinState((cur) => ({ ...cur, busy: false, message: err.message }));
+      setPinState((cur) => ({ ...cur, busy: false, ...erroDaEntrada(err) }));
+    } finally {
+      fechaTentativa("pin", valeu);
     }
-  }, []);
+  }, [fechaTentativa]);
 
   const pinLiberado = useCallback(() => setPinState((cur) => ({ ...cur, message: "", erro: "", lockedUntil: null })), []);
 
@@ -2567,15 +2661,10 @@ export default function App() {
     }
     cancelMic();
     busyRef.current = false;
-    setShowBioScan(false);
-    setDeviceTest(null);
-    setShowSettings(false);
-    // V9.6.3: a central volta sempre na tela Hoje. Janela que estava aberta não reaparece por cima ao desbloquear
-    [setLogsOpen, setIdeasOpen, setReminderOpen, setReactorOpen, setPaletteOpen, setShowMonitorPanel, setShowLogReport, setShowNetworkQr,
-      setShowSideNav, setGodsEyeOpen, setAgentsOpen, setBrandingOpen, setOptimizerOpen, setDiagOpen].forEach((fechar) => fechar(false));
-    [setNotesOpen, setPhotoWin, setPdfWin, setCrcWin, setPcScan, setSecurity, setHolo, setDeepSearchData, setSearchModePromptData, setCameraWin].forEach((fechar) => fechar(null));
+    fecharJanelas();
+    Object.assign(entradaRef.current, { lendo: 0, entrou: false, travar: false });
+    setAlarm((a) => a && { ...a, rotulo: "" }); // continua na tela com PARAR, sem dizer para que é (antes sumia se o PC não respondesse)
     semRostoRef.current = 0;
-    setRecheckOpen(false);
     setFaceScan({ status: "idle" });
     setRelockWarning(null);
     setSummaryActive(false);
@@ -2811,6 +2900,7 @@ export default function App() {
         if (screen === "main") handleCancel();
         return;
       }
+      if (screen === "lock" && document.querySelector('[aria-modal="true"]')) return; // V9.6.3: o Diagnóstico aberto cuida das próprias teclas
       if (alarmRef.current) return; // alarme tocando: ENTER/ESC/S ficam com o cartão do alarme
       // V9.4: TECLA DE ACESSO. O PC confere a tecla antes de ligar a câmera; a certa começa o rosto e entra sozinho
       if (screen === "lock" && lockKeyRef.current && (lockPhaseRef.current === "ready" || lockPhaseRef.current === "failed")) {
@@ -3165,23 +3255,27 @@ export default function App() {
 
   const unlockWithDevice = useCallback(async (secret) => {
     setPinState((cur) => ({ ...cur, busy: true, message: "", erro: "" }));
+    entradaRef.current.pin += 1;
+    let valeu = false;
     try {
+      await entradaRef.current.pedido?.catch(() => {});
       const data = await api("/api/auth/device/unlock", { method: "POST", body: JSON.stringify({ secret }) });
       if (data.verified) {
+        valeu = true;
         setPinState({ busy: false, message: "", erro: "", lockedUntil: null, initial: "" });
         setName(data.name ?? "");
         setLockMessage(data.message ?? "");
         setLockPhase("verified");
       } else {
         try { window.JarvisApp?.forgetBiometric?.(); } catch { /* app antigo */ }
-        setPinState((cur) => ({ ...cur, busy: false, message: data.message }));
-        setLockMessage(data.message ?? ""); // V9.6.3: a recusa da digital aparece mesmo sem o teclado do PIN aberto
+        recusou({ erro: "digital", message: data.message ?? "" });
       }
     } catch (err) {
-      setPinState((cur) => ({ ...cur, busy: false, message: err.message }));
-      setLockMessage(err.message);
+      recusou(erroDaEntrada(err));
+    } finally {
+      fechaTentativa("pin", valeu);
     }
-  }, []);
+  }, [recusou, fechaTentativa]);
 
   useEffect(() => {
     if (!IS_JARVIS_APP) return undefined;
@@ -3203,7 +3297,10 @@ export default function App() {
       const d = e.detail || {};
       if (d.action === "unlock" && d.secret) unlockWithDevice(d.secret);
       else if (d.action === "saved") setNotice(d.message || "Digital ativada.");
-      else if (d.action === "error" && d.message) setPinState((cur) => ({ ...cur, message: d.message }));
+      else if (d.action === "error" && d.message) {
+        if (screenRef.current === "lock") recusou({ erro: "digital", message: d.message });
+        else setPinState((cur) => ({ ...cur, message: d.message }));
+      }
     };
     window.addEventListener("jarvis-app-listen", onListen);
     window.addEventListener("jarvis-app-say", onSay);
@@ -3215,7 +3312,7 @@ export default function App() {
       window.removeEventListener("jarvis-app-share", onShare);
       window.removeEventListener("jarvis-app-biometric", onBio);
     };
-  }, [runAppCmd, unlockWithDevice]);
+  }, [runAppCmd, unlockWithDevice, recusou]);
 
   // Entrou na central: roda o atalho que estava esperando e, se entrou pelo PIN no app, oferece a digital
   useEffect(() => {
@@ -3426,7 +3523,6 @@ export default function App() {
     return (
       <>
         {alarmOverlay}
-        {desktopDl && <DesktopDownload api={api} onClose={() => setDesktopDl(false)} />}
         <LockScreen
           api={api}
           prefs={appPrefs}
@@ -3438,17 +3534,18 @@ export default function App() {
           hasPin={hasPin}
           onFace={handleLockContinue}
           onPin={openPin}
+          onCancelScan={cancelScan}
           pin={pinReset ? {
             title: pinReset.step === "confirm" ? "Repita o PIN novo" : "PIN novo",
             onSubmit: submitNewPin,
-            onCancel: () => { setPinReset(null); setLockPhase("ready"); },
+            onCancel: () => { setPinReset(null); setLockPhase("ready"); travarDeNovo(); }, // o rosto já tinha aberto o PC
             busy: pinState.busy,
             message: pinState.message,
           } : {
             onSubmit: submitPin,
-            onCancel: () => setLockPhase("ready"),
+            onCancel: cancelScan, // Voltar cancela também a leitura do rosto que estiver por trás
             onUnlock: pinLiberado,
-            onIdle: () => setLockPhase((p) => (p === "pin" ? "ready" : p)),
+            onIdle: () => { if (lockPhaseRef.current === "pin") cancelScan(); },
             busy: pinState.busy,
             message: pinState.message,
             erro: pinState.erro,
@@ -3468,30 +3565,14 @@ export default function App() {
           caption={sentinelReply}
           micStatus={IS_JARVIS_APP ? null : <MicStatus mic={mic} connected={connected} listening={listening} remoto={TELA_REMOTA} soVer />}
           onGuest={appPrefs.lock_guest_enabled ? enterGuest : null}
-          onNewProfile={TELA_REMOTA ? null : () => setScreen("newprofile")}
-          onChangePhoto={TELA_REMOTA ? null : () => {
-            setEnrollError("");
-            setScreen("enroll");
-          }}
+          onNewProfile={TELA_REMOTA || !hasPin ? null : () => setScreen("newprofile")} // sem PIN do dono, só com a central aberta
           onUpdate={IS_JARVIS_APP ? updateApp : BACKEND_ON_THIS_PC ? updateJarvis : null}
           updateCount={updateInfo?.available ? updateInfo.count : 0}
           updateNote={appUpdateNote}
           updateProgress={appUpdatePct}
-          onAudio={() => setAudioOpen(true)}
           deskOn={deskMode}
           silent={Boolean(appPrefs.silent_mode)}
         />
-        {showMicrophoneSelect && (
-          <MicrophoneSelectModal
-            onConfirm={(selectedId) => {
-              setShowMicrophoneSelect(false);
-              enterMain(selectedId);
-            }}
-            onClose={() => setShowMicrophoneSelect(false)}
-          />
-        )}
-        {audioOpen && <AudioSettingsModal api={api} onClose={() => setAudioOpen(false)} onMicChange={setMicrophoneId} />}
-        {updateSoon && <UpdateSoon api={api} soon={updateSoon} onClose={() => setUpdateSoon(null)} />}
         {diagOpen && <DiagnosticPanel api={api} connected={connected} onClose={() => setDiagOpen(false)} />}
       </>
     );
@@ -3596,6 +3677,7 @@ export default function App() {
         {pcScan && <PcScanPanel key={pcScan.at} api={api} initial={pcScan.data} onClose={() => setPcScan(null)} />}
       <RecordingBadge onStop={(t) => send(t)} /* V9.4: ⏺ GRAVANDO do modo gravar */ />
       <MissionCard onCommand={(t) => send(t)} /* V9.6.2: passos e progresso da Missão */ />
+      {audioOpen && <AudioSettingsModal api={api} onClose={() => setAudioOpen(false)} onMicChange={setMicrophoneId} />}
       {updateSoon && <UpdateSoon api={api} soon={updateSoon} onClose={() => setUpdateSoon(null)} /* V9.4.1 */ />}
       <ReminderDue api={api} items={remindersDue} onDone={doneReminder} /* V9.5.6 */ />
       {logsOpen && <LogsWindow api={api} onClose={() => setLogsOpen(false)} />}

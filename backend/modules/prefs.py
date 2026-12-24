@@ -160,14 +160,13 @@ A11Y_TEXT_SCALES = (100, 115, 130)
 # Chaves que a tela de bloqueio pode ler sem acesso liberado (nada pessoal).
 PUBLIC_KEYS = {
     "ai_name", "color_theme", "background_style", "theme_colors", "available_themes", "silent_mode",
-    "fan_mode_enabled", "fan_team", "fan_team_info",
+    "fan_mode_enabled",  # V9.6.3: só se está ligado; o time é gosto do dono e saiu
     "clap_wake_enabled", "clap_sensitivity", "clap_auto_enter", "clap_scope", "clap_relock_on_fail",
     "lock_cards", "lock_avatar_enabled", "lock_intro_sound", "lock_daily_summary", "lock_unlock_greeting", "lock_auto_relock_minutes", "lock_guest_enabled",
     "sentinel_enabled", "sentinel_wake_words", "sentinel_show_clock", "sentinel_night_dim",
     "water_vessel", "sfx_volume", "sfx_mode",
     "a11y_text_scale", "a11y_high_contrast", "a11y_reduce_motion",
     "voice_listener_enabled",  # V6.3: o ouvido offline lê sem a chave (nada pessoal)
-    "audio_output_device", "voice_input_device",  # V6.5.8: botão de áudio do bloqueio
     "lock_mic_on",  # V6.5.20
     "lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_motion",  # V9.6.2 (a frase é texto do senhor: V9.6.3, não sai bloqueado)
     "modo_fa",  # V9.6.2: só o resumo (public_view tira cinema, sala, assento e checklist)
@@ -193,6 +192,16 @@ def public_view(data: dict[str, Any]) -> dict[str, Any]:
 
         out["modo_fa"] = modo_fa.public(out["modo_fa"])
     return out
+
+
+def evento_publico(evento: dict[str, Any]) -> dict[str, Any]:
+    """V9.6.3: o aviso ao vivo de preferência segue a mesma regra da rota: com a central bloqueada, só as chaves públicas (o time e o
+    "Hoje tem Palmeiras" ficavam na tela). Ao entrar, a tela lê tudo de novo."""
+    if evento.get("type") != "prefs_updated":
+        return evento
+    from modules import access
+
+    return {"type": "prefs_updated", **public_view(evento)} if access.is_restricted() else evento
 
 
 def validate_patch(patch: dict[str, Any]) -> Optional[str]:
@@ -385,6 +394,13 @@ def _load() -> dict[str, Any]:
             merged["camera_guard_enabled"] = True
             merged["lock_save_failed_photo"] = True
             merged["_v962_vigia"] = True
+            _save(merged)
+        # V9.6.3: quem escondia o relógio no Modo Sentinela ("sentinel_show_clock") continua sem ele na tela única.
+        # Uma vez só, e nunca por cima de um relógio que a pessoa já escolheu na aparência.
+        if not merged.get("_v963_relogio"):
+            if data.get("sentinel_enabled") and data.get("sentinel_show_clock") is False and data.get("lock_clock_style", "grande") == "grande":
+                merged["lock_clock_style"] = "escondido"
+            merged["_v963_relogio"] = True
             _save(merged)
         return merged
     except (OSError, ValueError) as exc:

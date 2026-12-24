@@ -201,6 +201,15 @@ def check_security(now: datetime | None = None) -> dict:
     return _item("security", "Segurança", OK, "; ".join(parts) + ". Nenhuma tentativa suspeita em 24 h.")
 
 
+def sem_detalhes(relatorio: dict) -> dict:
+    """V9.6.3: com a central bloqueada, só o nome e a situação de cada item. O texto trazia a última mensagem de erro,
+    nomes de aparelhos, de arquivos e alertas de segurança."""
+    itens = [{**_item(i["id"], i["label"], i["status"],
+                      "Tudo certo." if i["status"] == OK else "Precisa de atenção. Desbloqueie para ver os detalhes.")}
+             for i in relatorio["items"]]
+    return {**relatorio, "items": itens}
+
+
 async def run() -> dict:
     started = time.monotonic()
     ai, voice, internet = await asyncio.gather(check_ai(), check_voice(), asyncio.to_thread(check_internet))

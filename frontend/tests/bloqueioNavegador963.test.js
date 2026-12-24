@@ -1,0 +1,605 @@
+// V9.6.3 (revisão da tela de bloqueio): o App de verdade num navegador de verdade, contra um PC de mentira.
+// Teclado, foco, tamanho e tempo são reais; câmera, celular e PC, não.
+import { after, before, beforeEach, afterEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { abrirNavegador, espera, programa } from "./navegador/navegador.mjs";
+import { PIN, abrirServidor, arquivoDe } from "./navegador/servidor.mjs";
+
+const RAIZ = fileURLToPath(new URL("..", import.meta.url));
+// sem navegador a máquina de quem desenvolve pula; no CI, faltar navegador é falha
+const opcoes = programa() || process.env.CI ? {} : { skip: "sem Edge nem Chrome neste computador" };
+const caso = (nome, fn) => test(nome, { timeout: 60_000, ...opcoes }, fn);
+
+let pasta, pc, nav, p;
+before(async () => {
+  if (opcoes.skip) return;
+  pasta = mkdtempSync(path.join(tmpdir(), "jarvis-tela-"));
+  pc = await abrirServidor(pasta);
+  await promisify(execFile)(process.execPath, [path.join(RAIZ, "node_modules/vite/bin/vite.js"), "build", "--outDir", pasta, "--emptyOutDir", "--minify", "false"],
+    { cwd: RAIZ, env: { ...process.env, NODE_ENV: "production", VITE_API_URL: pc.url }, maxBuffer: 1e8 });
+  nav = await abrirNavegador();
+}, { timeout: 180_000 });
+after(async () => {
+  await nav?.fechar();
+  await pc?.fechar();
+  if (pasta) rmSync(pasta, { recursive: true, force: true, maxRetries: 5 });
+});
+beforeEach(() => pc?.zerar());
+afterEach(async () => { await p?.fechar().catch(() => {}); p = null; });
+
+const H1 = `document.querySelector(".bl-estado h1")?.textContent`;
+const PALAVRA = (t) => `${H1} === ${JSON.stringify(t)}`;
+const FOCO = `(document.activeElement?.className || "") + "|" + (document.activeElement?.textContent || "").trim()`;
+const BOLINHAS = `document.querySelectorAll(".pp-dots span").length`;
+const abre = async (mais, tela) => {
+  pc.zerar(mais);
+  p = await nav.pagina(pc.url, tela);
+  // a primeira leitura do rosto (sozinha) termina sem ver ninguém
+  await p.ate(`document.querySelector(".bl-root")`);
+  if (!tela?.app) for (let i = 0; i < 200 && !pc.pedidos.includes("POST /api/auth/verify"); i += 1) await espera(25);
+  await espera(tela?.app ? 300 : pc.demoraRosto + 100);
+  await p.ate(PALAVRA("BLOQUEADO"));
+  // a tela só aceita números depois de saber que há PIN
+  if (pc.temPin) await p.ate(`[...document.querySelectorAll(".bl-btn")].some((b) => b.textContent === "Digitar o PIN")`);
+  pc.pedidos.length = 0;
+};
+const entra = async () => {
+  await p.digita(PIN);
+  await p.tecla("Enter");
+  await p.ate(`document.querySelector(".hl-root, .dk-root")`);
+};
+const pediu = (r) => pc.pedidos.filter((x) => x === r).length;
+
+// ------------------------------------------------------------------ PIN pelo teclado
+caso("PIN: o primeiro número já conta, o foco vai para o teclado e Enter entra", async () => {
+  await abre();
+  await p.tecla(PIN[0]);
+  await p.ate(PALAVRA("DIGITE O PIN"));
+  assert.match(await p.ver(FOCO), /^pp-root/);
+  assert.equal(await p.ver(BOLINHAS), 1);
+  assert.equal(await p.ver(`document.querySelector(".pp-conta").getAttribute("aria-live") + ":" + document.querySelector(".pp-conta").textContent`), "polite:1 número digitado");
+  await p.digita(PIN.slice(1));
+  await p.tecla("Enter");
+  await p.ate(PALAVRA("RECONHECIDO"));
+  const t = Date.now();
+  await p.ate(`document.querySelector(".hl-root.hl-hoje")`);
+  assert.ok(Date.now() - t < 2500, "abre direto depois do meio segundo de RECONHECIDO");
+  assert.equal(pediu("POST /api/auth/pin"), 1);
+});
+
+caso("PIN: curto não gasta tentativa, Apagar tira um, o teto é 8", async () => {
+  await abre();
+  await p.digita("482");
+  await p.tecla("Enter");
+  await p.ate(`document.querySelector('.pp-msg[role="alert"]')?.textContent === "O PIN tem de 4 a 8 números."`);
+  assert.equal(pc.tentativas, 0);
+  await p.tecla("Backspace");
+  assert.equal(await p.ver(BOLINHAS), 2);
+  await p.clica("Apagar");
+  await p.ate(`${BOLINHAS} === 1`);
+  assert.match(await p.ver(FOCO), /^pp-root/); // clique do mouse devolve o foco ao grupo
+  await p.digita("1234567890");
+  assert.equal(await p.ver(BOLINHAS), 8);
+});
+
+caso("PIN: Enter e Espaço no botão focado apertam o botão; Espaço fora dele não liga a câmera", async () => {
+  await abre();
+  await p.clica("Digitar o PIN");
+  await p.ate(`document.activeElement?.className === "pp-root"`);
+  await p.tecla(" ");
+  assert.equal(await p.ver(BOLINHAS), 0);
+  await p.tecla("Tab");
+  assert.match(await p.ver(FOCO), /\|1$/);
+  await p.tecla(" ");
+  await p.ate(`${BOLINHAS} === 1`);
+  await p.tecla("Enter");
+  await p.ate(`${BOLINHAS} === 2`);
+  assert.equal(pediu("POST /api/auth/verify"), 0);
+  assert.equal(pc.tentativas, 0);
+});
+
+caso("PIN: Esc e Voltar devolvem o foco ao botão do rosto", async () => {
+  await abre();
+  await p.digita("48");
+  await p.tecla("Escape");
+  await p.ate(PALAVRA("BLOQUEADO"));
+  await p.ate(`(${FOCO}).includes("Entrar com o rosto")`);
+  await p.clica("Digitar o PIN");
+  await p.ate(PALAVRA("DIGITE O PIN"));
+  assert.equal(await p.ver(BOLINHAS), 0); // os números de antes não ficam
+  await p.clica("Voltar");
+  await p.ate(`(${FOCO}).includes("Entrar com o rosto")`);
+});
+
+caso("PIN: cinco erros travam o teclado, com o tempo na tela, e ele volta sozinho", async () => {
+  await abre();
+  for (let i = 1; i <= 5; i += 1) {
+    await p.digita("1111");
+    await p.tecla("Enter");
+    while (pc.tentativas < i) await espera(20); // enquanto confere, o teclado não aceita números
+    await p.ate(i < 5 ? `${PALAVRA("PIN INCORRETO")} && !document.querySelector(".pp-ok").disabled` : PALAVRA("PIN BLOQUEADO"));
+  }
+  assert.match(await p.ver(`document.querySelector('.pp-msg[role="alert"]').textContent`), /Tente em [45]:\d\d/);
+  await p.digita("4826");
+  assert.equal(await p.ver(BOLINHAS), 0);
+  assert.ok(await p.ver(`[...document.querySelectorAll(".pp-grid button")].every((b) => b.disabled)`));
+  await p.ver(`__acelerar(200)`);
+  await p.ate(PALAVRA("DIGITE O PIN"));
+});
+
+caso("PIN: sem resposta do PC aparece a palavra de erro, em alerta e sem texto técnico", async () => {
+  await abre({ semRede: true });
+  await p.digita(PIN);
+  await p.tecla("Enter");
+  await p.ate(`document.querySelector('.bl-estado[role="alert"] h1')?.textContent === "SEM RESPOSTA"`);
+  assert.equal(await p.ver(`document.querySelector('.pp-msg[role="alert"]').textContent`), "O PC não respondeu. Tente de novo.");
+  assert.doesNotMatch(await p.ver("document.body.innerText"), /http|backend/i);
+});
+
+caso("PIN: parado, avisa antes de fechar; mexer cancela o aviso e guarda os números", async () => {
+  await abre();
+  await p.digita("48");
+  await p.ver(`__acelerar(20)`);
+  await p.ate(`document.querySelector(".pp-msg")?.textContent.startsWith("Ainda está aí? Os números somem em 15 segundos")`);
+  await p.mouse(200, 200);
+  await p.ate(`document.querySelector(".pp-msg")?.textContent === ""`);
+  assert.equal(await p.ver(BOLINHAS), 2);
+  await p.ate(PALAVRA("BLOQUEADO")); // sem mexer mais, fecha
+  assert.equal(pc.tentativas, 0);
+});
+
+caso("PIN: com um campo focado ou uma janela por cima, as teclas não são dele", async () => {
+  await abre();
+  await p.tecla("4");
+  await p.ate(PALAVRA("DIGITE O PIN"));
+  await p.ver(`(() => { const i = document.createElement("input"); i.id = "campo"; document.body.append(i); i.focus(); })()`);
+  await p.digita("12");
+  assert.equal(await p.ver(BOLINHAS), 1);
+  assert.equal(await p.ver(`document.getElementById("campo").value`), "12");
+  await p.ver(`document.getElementById("campo").remove()`);
+  pc.avisar({ type: "alarm", state: "ringing", id: 1, hora: "07:00", rotulo: "ROTULO PRIVADO", snooze_minutes: 9 });
+  await p.ate(`document.querySelector(".alarm-stop")`);
+  await p.digita("99");
+  assert.equal(await p.ver(BOLINHAS), 1);
+  await p.tecla("Enter"); // é do PARAR
+  await p.ate(`!document.querySelector(".alarm-stop")`);
+  assert.equal(pc.tentativas, 0);
+});
+
+// ------------------------------------------------------------------ rosto
+caso("rosto: Espaço começa, Esc cancela na hora, e a resposta atrasada não abre a central", async () => {
+  await abre({ temPin: false });
+  Object.assign(pc, { face: "ok", demoraRosto: 1200 });
+  await p.tecla(" ");
+  await p.ate(PALAVRA("RECONHECENDO"));
+  assert.ok(await p.ver(`[...document.querySelectorAll("button")].some((b) => b.textContent.startsWith("Cancelar"))`)); // sem PIN também dá para sair
+  await p.tecla("Escape");
+  await p.ate(PALAVRA("BLOQUEADO"));
+  await p.ate(`(${FOCO}).includes("Entrar com o rosto")`);
+  await espera(1500);
+  assert.equal(await p.ver(H1), "BLOQUEADO");
+  assert.equal(pc.aberta, false); // o rosto confirmou depois do cancelamento: a tela mandou bloquear de novo
+});
+
+caso("rosto: câmera com erro abre o PIN; sem PIN, explica em alerta", async () => {
+  await abre();
+  pc.face = "erro";
+  await p.tecla(" ");
+  await p.ate(PALAVRA("DIGITE O PIN"));
+  assert.match(await p.ver(`document.querySelector(".pp-msg").textContent`), /câmera não abriu/);
+  await p.fechar();
+  await abre({ temPin: false });
+  pc.face = "erro";
+  await p.tecla(" ");
+  await p.ate(`document.querySelector('.bl-estado[role="alert"] h1')?.textContent === "SEM CÂMERA"`);
+});
+
+caso("digital: recusa e falta de resposta aparecem como erro, em alerta, com o PIN fechado", async () => {
+  await abre({}, { largura: 390, altura: 844, app: true });
+  const digital = (detail) => p.ver(`window.dispatchEvent(new CustomEvent("jarvis-app-biometric", { detail: ${JSON.stringify(detail)} }))`);
+  await digital({ action: "unlock", secret: "x" });
+  await p.ate(`document.querySelector('.bl-estado[role="alert"] h1')?.textContent === "DIGITAL RECUSADA"`);
+  assert.equal(await p.ver(`document.querySelector(".bl-estado p").textContent`), "Digital não aceita.");
+  pc.semRede = true;
+  await digital({ action: "unlock", secret: "x" });
+  await p.ate(PALAVRA("SEM RESPOSTA"));
+  assert.equal(pediu("POST /api/auth/verify"), 0); // do celular, a câmera da casa não liga
+});
+
+// ------------------------------------------------------------------ entrada e janelas
+caso("entrar abre na tela Hoje mesmo vindo de outra tela, sem a janela de antes", async () => {
+  await abre();
+  await entra();
+  await p.ver(`window.dispatchEvent(new CustomEvent("jarvis-view", { detail: "completo" }))`);
+  await p.ate(`!document.querySelector(".hl-hoje")`);
+  for (const ev of ["jarvis-desktop-download", "jarvis-open-audio", "jarvis-open-diagnostic", "jarvis-open-logs"]) await p.ver(`window.dispatchEvent(new CustomEvent("${ev}"))`);
+  pc.avisar({ type: "update_soon", version: "99.0", in_s: 100, notes: ["NOTA"] });
+  await p.ate(`document.querySelector(".dd-overlay") && document.querySelector(".dg-overlay") && document.querySelector(".au-opt") && document.querySelector(".upd-soon")`);
+  pc.bloquear();
+  await p.ate(PALAVRA("BLOQUEADO"));
+  assert.equal(await p.ver(`document.querySelectorAll('.dd-overlay, .dg-overlay, .au-opt, .upd-soon, .jm-backdrop, [aria-modal="true"]').length`), 0);
+  await entra();
+  await p.ate(`document.querySelector(".hl-root.hl-hoje")`);
+  await espera(300);
+  assert.equal(await p.ver(`document.querySelectorAll(".dd-overlay, .dg-overlay, .au-opt, .upd-soon").length`), 0);
+});
+
+caso("aviso de versão nova que chega bloqueado não fica por cima da tela Hoje", async () => {
+  await abre();
+  pc.avisar({ type: "update_soon", version: "99.0", in_s: 100, notes: ["NOTA"] });
+  await espera(200);
+  await entra();
+  await p.ate(`document.querySelector(".hl-root.hl-hoje")`);
+  await espera(300);
+  assert.equal(await p.ver(`document.querySelector(".upd-soon")`), null);
+});
+
+caso("CONTROLES › Saída de som abre a escolha da caixa, só pelos botões", async () => {
+  await abre();
+  await entra();
+  await p.ver(`window.dispatchEvent(new CustomEvent("jarvis-view", { detail: "completo" }))`);
+  await p.ate(`[...document.querySelectorAll("button")].some((b) => b.textContent.includes("CONTROLES"))`);
+  await p.clica("CONTROLES");
+  await p.ate(`document.querySelector(".hl-controls-panel")`);
+  await p.clica("SAÍDA DE SOM");
+  await p.ate(`document.querySelector(".au-opt")`);
+  assert.ok(pediu("GET /api/audio") >= 1);
+});
+
+caso("entrar com o Modo Desk ligado abre o Modo Desk", async () => {
+  await abre();
+  await p.clica("Mais");
+  await p.clica("Modo Desk: desligado");
+  await p.tecla("Escape");
+  await entra();
+  await p.ate(`document.querySelector(".dk-root:not(.is-embedded)")`);
+});
+
+caso("alarme tocando ao bloquear: continua dando para parar, mas sem dizer para que é", async () => {
+  await abre();
+  await entra();
+  pc.tocando = true;
+  pc.avisar({ type: "alarm", state: "ringing", id: 1, hora: "07:00", rotulo: "ROTULO PRIVADO", snooze_minutes: 9 });
+  await p.ate(`document.querySelector(".alarm-label")?.textContent === "ROTULO PRIVADO"`);
+  pc.bloquear();
+  await p.ate(PALAVRA("BLOQUEADO"));
+  await p.ate(`document.querySelector(".alarm-stop")`);
+  assert.doesNotMatch(await p.ver("document.documentElement.outerHTML"), /ROTULO PRIVADO/);
+});
+
+caso("alarme que começa enquanto a central ainda pergunta por ele: a resposta atrasada não tira o PARAR", async () => {
+  await abre();
+  const antes = pediu("GET /api/alarms/ringing");
+  pc.demoraAlarme = 1200;
+  await entra();
+  while (pediu("GET /api/alarms/ringing") === antes) await espera(20);
+  pc.tocando = true;
+  pc.avisar({ type: "alarm", state: "ringing", id: 1, hora: "07:00", rotulo: "ROTULO", snooze_minutes: 9 });
+  await p.ate(`document.querySelector(".alarm-stop")`);
+  await espera(1500);
+  assert.ok(await p.ver(`Boolean(document.querySelector(".alarm-stop"))`));
+});
+
+caso("alarme: se o PC não responder depois de bloquear, o PARAR continua na tela", async () => {
+  await abre();
+  await entra();
+  pc.tocando = true;
+  pc.avisar({ type: "alarm", state: "ringing", id: 1, hora: "07:00", rotulo: "ROTULO PRIVADO", snooze_minutes: 9 });
+  await p.ate(`document.querySelector(".alarm-label")`);
+  pc.semAlarme = true;
+  pc.bloquear();
+  await p.ate(PALAVRA("BLOQUEADO"));
+  await espera(500);
+  assert.ok(await p.ver(`Boolean(document.querySelector(".alarm-stop"))`));
+  assert.doesNotMatch(await p.ver("document.documentElement.outerHTML"), /ROTULO PRIVADO/);
+});
+
+// ------------------------------------------------------------------ rosto cancelado que confirma depois
+const cancela = async (demora) => {
+  Object.assign(pc, { face: "ok", demoraRosto: demora });
+  await p.tecla(" ");
+  await p.ate(PALAVRA("RECONHECENDO"));
+  while (!pediu("POST /api/auth/verify")) await espera(20);
+  await p.tecla("Escape");
+  await p.ate(PALAVRA("BLOQUEADO"));
+};
+const NA_CENTRAL = `Boolean(document.querySelector(".hl-root"))`;
+
+caso("cancelado: a resposta antiga não tranca quem já entrou pelo PIN", async () => {
+  await abre();
+  await cancela(2500);
+  await entra();
+  await espera(2500);
+  assert.ok(pc.aberta && await p.ver(NA_CENTRAL));
+  assert.equal(pediu("POST /api/access/lock"), 0);
+});
+
+caso("cancelado: com o PIN ainda conferindo, espera a resposta dele antes de trancar", async () => {
+  await abre();
+  await cancela(900);
+  pc.demoraPin = 1500;
+  await entra();
+  await espera(300);
+  assert.ok(pc.aberta && await p.ver(NA_CENTRAL));
+  assert.equal(pediu("POST /api/access/lock"), 0);
+});
+
+caso("cancelado: se o PIN digitado estava errado, o PC volta a bloquear", async () => {
+  await abre();
+  await cancela(900);
+  pc.demoraPin = 1500;
+  await p.digita("1111");
+  await p.tecla("Enter");
+  await p.ate(PALAVRA("PIN INCORRETO"));
+  for (let i = 0; i < 100 && pc.aberta; i += 1) await espera(20);
+  assert.equal(pc.aberta, false);
+});
+
+caso("cancelado: a leitura nova que confirma entra, e a antiga não a derruba", async () => {
+  await abre();
+  await cancela(1200);
+  pc.demoraRosto = 1800;
+  await p.tecla(" ");
+  await p.ate(NA_CENTRAL);
+  await espera(300);
+  assert.ok(pc.aberta && await p.ver(NA_CENTRAL));
+  assert.equal(pediu("POST /api/access/lock"), 0);
+});
+
+caso("cancelado: o bloqueio que falha é tentado de novo", async () => {
+  await abre();
+  pc.naoBloqueia = 1;
+  await cancela(700);
+  while (pediu("POST /api/access/lock") < 2) await espera(20);
+  await espera(200);
+  assert.equal(pc.aberta, false);
+  assert.equal(await p.ver(H1), "BLOQUEADO");
+});
+
+caso("cancelado: se nem insistindo o PC bloquear, a tela avisa em alerta", async () => {
+  await abre();
+  pc.naoBloqueia = 99;
+  await cancela(700);
+  await p.ver(`__acelerar(4)`);
+  await p.ate(`document.querySelector('.bl-estado[role="alert"] h1')?.textContent === "NÃO BLOQUEOU"`);
+  assert.equal(await p.ver(`document.querySelector(".bl-estado p").textContent`), "O PC pode ter ficado aberto. Entre e bloqueie de novo.");
+});
+
+caso("PIN aberto durante a leitura: Voltar cancela as duas coisas", async () => {
+  await abre();
+  Object.assign(pc, { face: "ok", demoraRosto: 1200 });
+  await p.tecla(" ");
+  await p.ate(PALAVRA("RECONHECENDO"));
+  await p.tecla("4");
+  await p.ate(PALAVRA("DIGITE O PIN"));
+  await p.clica("Voltar");
+  await p.ate(PALAVRA("BLOQUEADO"));
+  await espera(1500);
+  assert.equal(await p.ver(H1), "BLOQUEADO");
+  assert.equal(pc.aberta, false);
+});
+
+caso("digital: a recusa que chega depois de entrar pelo PIN não mexe na tela nem fica para o próximo bloqueio", async () => {
+  await abre({}, { largura: 390, altura: 844, app: true });
+  pc.demoraDigital = 3000;
+  await p.ver(`window.dispatchEvent(new CustomEvent("jarvis-app-biometric", { detail: { action: "unlock", secret: "x" } }))`);
+  await espera(100);
+  await p.digita(PIN);
+  await p.tecla("Enter");
+  await p.ate(`!document.querySelector(".bl-root")`);
+  await espera(3000);
+  assert.equal(await p.ver(`document.querySelector(".bl-root")`), null);
+  pc.bloquear();
+  await p.ate(PALAVRA("BLOQUEADO"));
+  await espera(200);
+  assert.equal(await p.ver(H1), "BLOQUEADO");
+});
+
+caso("PIN: erro do caminho até o PC (502) vira SEM RESPOSTA, sem texto técnico", async () => {
+  await abre({ portaoFora: true });
+  await p.digita(PIN);
+  await p.tecla("Enter");
+  await p.ate(PALAVRA("SEM RESPOSTA"));
+  assert.doesNotMatch(await p.ver("document.body.innerText"), /502|gateway|upstream|erro \d/i);
+});
+
+// ------------------------------------------------------------------ privacidade
+caso("bloqueada ou reconhecida, nada privado aparece; a legenda some sozinha", async () => {
+  await abre();
+  await p.ate(`document.querySelector(".bl-relogio p")?.textContent.includes("21°")`);
+  pc.avisar({ type: "sentinel_reply", text: "São 19 graus.", question: "PERGUNTA PRIVADA", card: { title: "CARTAO PRIVADO" } });
+  await p.ate(`document.querySelector(".bl-fala").textContent === "São 19 graus."`);
+  const limpo = async () => assert.doesNotMatch(await p.ver("document.documentElement.outerHTML"), /PRIVAD[AO]/);
+  await limpo();
+  await p.ver(`__acelerar(10)`);
+  await p.ate(`document.querySelector(".bl-fala").textContent === ""`);
+  await p.ver(`__acelerar(1)`);
+  Object.assign(pc, { face: "ok" });
+  pc.avisar({ type: "sentinel_reply", text: "Um instante." });
+  await p.tecla(" ");
+  await p.ate(PALAVRA("RECONHECIDO"));
+  assert.equal(await p.ver(`document.querySelector(".bl-estado p").textContent`), "Olá, Teste.");
+  await limpo();
+});
+
+caso("nada na tela de bloqueio liga o microfone nem mexe no som do PC", async () => {
+  await abre();
+  await p.clica("Mais");
+  const botoes = await p.ver(`[...document.querySelectorAll(".bl-root button")].map((b) => b.textContent.trim())`);
+  for (const b of botoes) assert.doesNotMatch(b, /microfone|falar|Som do PC|Trocar a foto/i, b);
+  await p.tecla("Escape");
+  await p.clica("Digitar o PIN");
+  await p.tecla("Escape");
+  assert.deepEqual(pc.pedidos.filter((x) => /voice\/mic\/(espera|falar)|\/api\/audio|POST \/api\/profile/.test(x)), []);
+});
+
+// ------------------------------------------------------------------ menu Mais
+caso("⚙ Mais: o foco entra, dá a volta sem sair e volta ao botão no Esc", async () => {
+  await abre();
+  await p.clica("Mais");
+  await p.ate(`document.activeElement?.closest(".bl-menu")`);
+  const n = await p.ver(`document.querySelectorAll(".bl-mais button").length`);
+  for (let i = 0; i < n + 1; i += 1) {
+    await p.tecla("Tab");
+    assert.ok(await p.ver(`Boolean(document.activeElement?.closest(".bl-mais"))`), `Tab ${i}`);
+  }
+  for (let i = 0; i < n + 1; i += 1) {
+    await p.tecla("Tab", { shift: true });
+    assert.ok(await p.ver(`Boolean(document.activeElement?.closest(".bl-mais"))`), `Shift+Tab ${i}`);
+  }
+  await p.tecla("Escape");
+  await p.ate(`!document.querySelector(".bl-menu")`);
+  assert.match(await p.ver(FOCO), /Mais/);
+});
+
+const NA = (s) => `Boolean(document.activeElement?.closest(${JSON.stringify(s)}))`;
+caso("⚙ Mais › Diagnóstico: o Tab fica na janela de cima, e Esc fecha só ela", async () => {
+  await abre();
+  await p.clica("Mais");
+  await p.clica("Diagnóstico");
+  await p.ate(`document.querySelector(".dg-overlay")`);
+  for (let i = 0; i < 6; i += 1) {
+    await p.tecla("Tab");
+    assert.ok(await p.ver(NA(".dg-overlay")), `Tab ${i}`);
+  }
+  await p.tecla("Escape");
+  await p.ate(`!document.querySelector(".dg-overlay")`);
+  assert.ok(await p.ver(NA(".bl-mais")));
+  await p.tecla("Escape");
+  await p.ate(`!document.querySelector(".bl-menu")`);
+});
+
+caso("⚙ Mais com o alarme tocando: o foco vai para o PARAR, e a SONECA obedece ao ENTER", async () => {
+  await abre();
+  await p.clica("Mais");
+  await p.ate(NA(".bl-menu"));
+  pc.avisar({ type: "alarm", state: "ringing", id: 1, hora: "07:00", rotulo: "", snooze_minutes: 9 });
+  await p.ate(NA(".alarm-stop"));
+  await p.tecla("Tab");
+  assert.ok(await p.ver(NA(".alarm-snooze")));
+  await p.tecla("Tab");
+  assert.ok(await p.ver(NA(".alarm-stop")));
+  await p.tecla("Tab");
+  await p.tecla("Enter");
+  await p.ate(`!document.querySelector(".alarm-back")`);
+  await espera(100);
+  assert.deepEqual([pediu("POST /api/alarms/snooze"), pediu("POST /api/alarms/stop")], [1, 0]);
+});
+
+caso("⚙ Mais aberto e um número: abre o PIN, e Esc volta ao botão do rosto", async () => {
+  await abre();
+  await p.clica("Mais");
+  await p.ate(NA(".bl-menu"));
+  await p.tecla("4");
+  await p.ate(PALAVRA("DIGITE O PIN"));
+  assert.equal(await p.ver(BOLINHAS), 1);
+  await p.tecla("Escape");
+  await p.ate(PALAVRA("BLOQUEADO"));
+  await p.ate(`(${FOCO}).includes("Entrar com o rosto")`);
+  assert.equal(await p.ver(`document.querySelector(".bl-menu")`), null);
+});
+
+caso("o PIN que fecha sozinho não tira o foco do alarme", async () => {
+  await abre();
+  await p.tecla("4");
+  await p.ate(PALAVRA("DIGITE O PIN"));
+  pc.avisar({ type: "alarm", state: "ringing", id: 1, hora: "07:00", rotulo: "", snooze_minutes: 9 });
+  await p.ate(NA(".alarm-stop"));
+  await p.ver(`__acelerar(40)`);
+  await p.ate(PALAVRA("BLOQUEADO"));
+  assert.ok(await p.ver(NA(".alarm-stop")));
+});
+
+// ------------------------------------------------------------------ movimento e relógio
+const MOVENDO = `document.getAnimations().filter((a) => a.playState === "running" && a.effect?.target?.closest?.(".bl-nucleo")).length`;
+caso("animação leve nunca se move, nem reconhecendo", async () => {
+  await abre({ prefs: { lock_motion: "leve" } });
+  assert.equal(await p.ver(MOVENDO), 0);
+  pc.demoraRosto = 1500;
+  await p.tecla(" ");
+  await p.ate(PALAVRA("RECONHECENDO"));
+  await p.mouse(300, 300);
+  assert.equal(await p.ver(MOVENDO), 0);
+});
+
+const TREMOR = `(() => { const t = document.createElement("span"); t.className = "bl-tecla is-errada"; document.querySelector(".bl-root").append(t);
+  const nome = getComputedStyle(t).animationName; t.remove(); return nome; })()`;
+for (const [nome, prefs, tela, esperado] of [["normal", {}, {}, "ls-key-shake"], ["leve", { lock_motion: "leve" }, {}, "none"], ["reduzir movimento do Windows", {}, { semMovimento: true }, "none"]]) {
+  caso(`tecla de acesso errada, ${nome}: ${esperado === "none" ? "não treme" : "treme"}`, async () => {
+    await abre({ prefs }, tela);
+    assert.equal(await p.ver(TREMOR), esperado);
+    if (esperado === "none") assert.equal(await p.ver(MOVENDO), 0);
+  });
+}
+
+caso("animação normal para sem ninguém mexer e volta quando mexem", async () => {
+  await abre();
+  await p.mouse(100, 100);
+  await p.ate(`${MOVENDO} > 0`);
+  await p.ver(`__acelerar(10)`);
+  await p.ate(`document.querySelector(".bl-root.is-parada")`);
+  assert.equal(await p.ver(MOVENDO), 0);
+  await p.mouse(400, 300);
+  await p.ate(`${MOVENDO} > 0`);
+});
+
+caso("o relógio vira no minuto", async () => {
+  await abre();
+  await p.ver(`__hora(10, 41, 57)`);
+  await p.ver(`document.dispatchEvent(new Event("visibilitychange"))`);
+  assert.equal(await p.ver(`document.querySelector(".bl-relogio time").textContent`), "10:41");
+  await p.ate(`document.querySelector(".bl-relogio time").textContent === "10:42"`);
+});
+
+// ------------------------------------------------------------------ tamanhos
+const CABE = `(() => { const r = document.querySelector(".bl-root"); const fora = [...r.querySelectorAll("button, h1, time, p")].filter((e) => {
+  const b = e.getBoundingClientRect(); return b.width && (b.left < -0.5 || b.right > innerWidth + 0.5); }).map((e) => e.textContent);
+  return { fora, larga: r.scrollWidth - r.clientWidth }; })()`;
+for (const [nome, tela] of [["320 px", { largura: 320, altura: 568 }], ["celular deitado", { largura: 667, altura: 375 }], ["zoom de 200%", { largura: 1280, altura: 800, zoom: 2 }],
+  ["zoom de 400%", { largura: 1280, altura: 1024, zoom: 4 }]]) {
+  caso(`cabe na largura em ${nome}, com o PIN aberto e fechado, e tudo se alcança`, async () => {
+    await abre({}, tela);
+    assert.deepEqual(await p.ver(CABE), { fora: [], larga: 0 });
+    await p.clica("Digitar o PIN");
+    await p.ate(PALAVRA("DIGITE O PIN"));
+    assert.deepEqual(await p.ver(CABE), { fora: [], larga: 0 });
+    assert.ok(await p.ver(`[...document.querySelectorAll(".pp-grid button")].every((b) => { const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })`));
+    await p.clica("Entrar"); // rolando, se precisar, o último botão é alcançado
+    await p.ate(`document.querySelector('.pp-msg[role="alert"]')`);
+  });
+}
+
+caso("sem relógio e sem clima, o núcleo continua no meio e o rodapé embaixo", async () => {
+  await abre({ prefs: { lock_clock_style: "escondido", lock_cards: [] } });
+  const [meio, pe, alto] = await p.ver(`[".bl-meio", ".bl-pe"].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return s === ".bl-pe" ? r.bottom : r.top + r.height / 2; }).concat(innerHeight)`);
+  assert.equal(await p.ver(`document.querySelector(".bl-relogio")`), null);
+  assert.ok(Math.abs(meio - alto / 2) < alto * 0.12, `${meio} de ${alto}`);
+  assert.ok(alto - pe < 40, `${pe} de ${alto}`);
+});
+
+// ------------------------------------------------------------------ os próprios testes
+test("sem navegador, o erro diz o que falta", async () => {
+  await assert.rejects(abrirNavegador(null), /Não achei o Edge nem o Chrome/);
+});
+
+test("o PC de mentira não sai da pasta dele nem finge conhecer uma rota", async () => {
+  const raiz = path.join(RAIZ, "src");
+  for (const fora of ["/../package.json", "/..%2f..%2fpackage.json", "/..\\package.json", "/%2e%2e/package.json"]) {
+    const a = arquivoDe(raiz, fora);
+    assert.ok(a === null || a.startsWith(raiz + path.sep), `${fora}: ${a}`);
+  }
+  assert.equal(arquivoDe(raiz, "/%"), null);
+  assert.equal(arquivoDe(raiz, "/main.jsx"), path.join(raiz, "main.jsx"));
+  const s = await abrirServidor(raiz);
+  try {
+    assert.equal((await fetch(`${s.url}/api/rota/que/nao/existe`)).status, 404);
+  } finally {
+    await s.fechar();
+  }
+});

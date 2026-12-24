@@ -63,7 +63,7 @@ Se `curl` não responder, o JARVIS provavelmente está desligado: use o `Iniciar
 | Tecla | O que faz |
 | --- | --- |
 | **Espaço** (tela principal) | Liga ou desliga o microfone. Na tela de entrada, confirma a entrada. |
-| **Espaço** (tela de bloqueio) | Começa a ler o rosto. Um **número** já abre o PIN com ele digitado; **Esc** volta (V9.6.3). |
+| **Espaço** (tela de bloqueio) | Começa a ler o rosto. Um **número** já abre o PIN com ele digitado; **Esc** volta, ou cancela a leitura do rosto (V9.6.3). |
 | **Esc** | Cancela a fala e a resposta em andamento. Se as configurações estiverem abertas, fecha as configurações. |
 | **Setas esquerda e direita** | Trocam de tela quando o painel de telas está aberto. |
 | **Ctrl + F5** | Recarrega o painel sem cache (bom depois de uma atualização). |
@@ -81,6 +81,7 @@ Fale naturalmente; os exemplos abaixo são modelos, não frases exatas.
 | "Bom dia" / "Resumo do dia" | Briefing em etapas: abertura (há algo urgente?), clima, agenda, e-mails, notícias (tecnologia, IA, política) e saúde sob demanda, um card por assunto, e uma recomendação do dia no fim. **→** ou PRÓXIMO ▸ pula o assunto; Esc ou ✕ CANCELAR interrompe. |
 | Na tela de bloqueio: "Jarvis, como está o clima?" (V9.6.3) | Responde falando, com a frase curta no rodapé por alguns segundos. Contas, timers e outras perguntas públicas também. O que é do senhor pede para desbloquear. |
 | Na tela de bloqueio: "Jarvis, abre o clima" (V9.6.3) | Fala a previsão de agora. "Abre o mercado", "mostra a água" e "mostra os sistemas" pedem o rosto ou o PIN: os cartões saíram do bloqueio. |
+| Na tela de bloqueio: "Jarvis, toca uma música" / "pausa" (V9.6.3) | Obedece sem dizer o nome da música. "O que está tocando?" pede o rosto ou o PIN. O clima vem sem a cidade, a não ser que você diga qual ("clima em Santos"). |
 | Tela "Reconectando" (JARVIS do PC fora do ar): **⟳ ATUALIZAR E LIGAR** (V9.5.3) | O PC baixa a versão mais nova e liga. Precisa do botão LIGAR instalado (Instalar-Botao-Ligar.bat); o atalho se ajusta sozinho na primeira vez que o JARVIS ligar na 9.5.3. Se o JARVIS cair ao ligar, o PC confere o motivo, instala o que faltar e, havendo versão corrigida, baixa e religa sozinho (registro em `logs\ligar.log` e `logs\backend-erro.log`). |
 | Só o nome: "YouTube", "Netflix", "vai no YouTube", "entra no Netflix" (V6.5.14) | Abre como "abra o YouTube" (o reconhecimento às vezes corta o "abre"). Nomes mal ouvidos ("iutubi", "espotifai", "netflx") também são entendidos. |
 | "Abra o YouTube" / "Abra o Google" (V6.5.8) | Abre numa janela média do navegador, no canto da tela, que dá para arrastar. |
@@ -799,7 +800,7 @@ ouvindo a palavra de ativação mesmo bloqueado.
 
 - **PIN:** se o rosto falhar, use o teclado na tela. 5 erros travam por 5 minutos.
 - **Esqueci o PIN (V5.1):** no teclado do PIN, "Esqueci o PIN" lê o seu rosto e, se for você, pede o PIN novo duas vezes. Também em Configurações > Bloqueio > ESQUECI O PIN. Sem câmera, rode o `Redefinir-PIN.bat` (apaga o PIN do dono, com cópia em `data\lock_pin.antigo.json`).
-- **Modo visitante** (se ligado em Configurações > Bloqueio): relógio, clima, música e perguntas públicas, sem acesso a nada pessoal. Sair exige rosto ou PIN.
+- **Modo visitante** (se ligado em Configurações > Bloqueio): relógio, clima, música e perguntas públicas, sem acesso a nada pessoal. A visita ouve a cidade do clima e o nome da música que está tocando (V9.6.3: bloqueada, sem visita, não). Sair exige rosto ou PIN.
 - **Bloqueio por ausência:** depois do tempo escolhido sem uso (1, 2, 5, 10, 15 ou 30 minutos), avisa "Bloqueando em 10 s" e bloqueia (mexa o mouse para cancelar). O botão BLOQUEAR e o "Jarvis, bloquear" trocam a tela na hora (V8.13.1).
 
 ### Automação (4.2)

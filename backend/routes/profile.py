@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ValidationError
 from modules import about, face, prefs, deep_search_quota, fan_mode, sports_provider
-from modules import access, lock_pin
+from modules import access
 from services.llm_orchestrator import get_quota_cooldown
 from fastapi import APIRouter
 from core import speech
@@ -59,7 +59,7 @@ async def save_profile(req: ProfileRequest) -> dict:
         image_bytes = base64.b64decode(req.photo.split(",", 1)[-1])
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=400, detail="Foto inválida.") from exc
-    if face.has_profile() and access.is_restricted() and lock_pin.has_pin():
+    if access.is_restricted():  # V9.6.3: com ou sem PIN
         raise HTTPException(
             status_code=403,
             detail="Para trocar a foto facial, entre primeiro com o rosto ou o PIN.",

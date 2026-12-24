@@ -5,8 +5,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   DESCANSO_MS, ESTADOS, ateOProximoMinuto, climaGeral, depoisDoErro, depoisDoRosto, dicaDoEstado, digitoAbrePin, mexeuChamaRosto, estadoDoJarvis, estadoDoNucleo,
-  paradaEm, tempoDaLegenda,
+  erroDaEntrada, paradaEm, teclaDoPin, tempoDaLegenda,
 } from "../src/utils/bloqueio.js";
+import { ACCENTS } from "../src/utils/lockAppearance.js";
 
 const ler = (p) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const app = ler("../src/App.jsx");
@@ -131,7 +132,7 @@ test("PIN: digitar um número já abre com ele; com a tecla de acesso, campo de 
   assert.equal(mexeuChamaRosto(t("7"), { ...pronto, hasPin: false }), true);
   assert.equal(mexeuChamaRosto({ type: "pointermove" }, pronto), true);
   assert.equal(mexeuChamaRosto({ type: "pointermove" }, { ...pronto, phase: "pin" }), false);
-  assert.match(app, /r\.phase !== "verified" && lockPhaseRef\.current === "pin"/); // o rosto que falha não fecha o PIN aberto
+  assert.match(app, /r\.phase !== "verified" && \(jaEntrou \|\| lockPhaseRef\.current === "pin"\)/); // o rosto que falha não fecha o PIN aberto
 });
 
 test("privacidade: nada pessoal chega ao desenho, mesmo com tudo salvo nas preferências", () => {
@@ -181,12 +182,12 @@ test("parada: a animação para depois de uns segundos; leve nem começa; o rel�
   assert.equal(paradaEm("normal"), 10_000);
   assert.equal(paradaEm("leve"), 0);
   assert.match(desenha({ prefs: { lock_motion: "leve" } }), /is-parada/);
-  assert.doesNotMatch(desenha({ phase: "scanning", prefs: { lock_motion: "leve" } }), /is-parada/);
+  assert.match(desenha({ phase: "scanning", prefs: { lock_motion: "leve" } }), /is-parada/); // leve: nem reconhecendo
   assert.equal(ateOProximoMinuto(60_000 * 5 + 59_000), 1020);
   const src = ler("../src/components/LockScreen.jsx");
   assert.doesNotMatch(src, /setInterval|requestAnimationFrame|useNow/);
   assert.match(src, /30 \* 60_000\)/); // clima: de 30 em 30 min
-  assert.match(css, /html\.is-leve \.bl-nucleo > \*/); // modo leve do PC
+  assert.match(css, /html\.is-leve :is\(\.bl-nucleo > \*, \.bl-tecla\)/); // modo leve do PC
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /backdrop-filter|filter:/);
   for (const [, quadros] of css.matchAll(/@keyframes [\w-]+ \{(.*)\}/g)) assert.doesNotMatch(quadros, /(?:width|height|left|top|box-shadow|background)\s*:/);
 });
@@ -197,4 +198,32 @@ test("estado do Jarvis e tempo da legenda", () => {
   assert.equal(estadoDoJarvis({}).texto, "Jarvis ativo");
   assert.equal(tempoDaLegenda("Ligue agora para o 192."), 60_000);
   assert.equal(tempoDaLegenda("São 19 graus."), 8000);
+});
+
+test("cores: cada estado longe dos outros, e nenhum destaque parecido com um estado", () => {
+  const cor = (t) => t.split(",").map(Number);
+  const longe = (a, b) => Math.hypot(...cor(a).map((v, i) => v - cor(b)[i]));
+  const estados = Object.entries(ESTADOS);
+  for (const [i, [x, a]] of estados.entries()) for (const [y, b] of estados.slice(i + 1)) assert.ok(longe(a.cor, b.cor) > 60, `${x} e ${y}`);
+  for (const [nome, a] of Object.entries(ACCENTS)) {
+    for (const [e, { cor: c }] of estados) if (e !== "bloqueado") assert.ok(longe(a.nucleo || a.rgb, c) > 60, `destaque ${nome} e ${e}`);
+  }
+});
+
+test("PIN: de quem é cada tecla", () => {
+  const t = (key, target = "DIV", mais = {}) => teclaDoPin({ key, code: key === " " ? "Space" : key, target: { tagName: target }, ...mais });
+  assert.deepEqual(["7", "Backspace", "Escape", "Enter", " ", "a"].map((k) => t(k)), ["digito", "apagar", "voltar", "entrar", "nada", ""]);
+  assert.deepEqual([t("Enter", "BUTTON"), t(" ", "BUTTON"), t("7", "BUTTON")], ["botao", "botao", "digito"]);
+  assert.deepEqual([t("7", "INPUT"), t("Enter", "SELECT"), t("7", "DIV", { ctrlKey: true })], ["", "", ""]);
+  assert.deepEqual([t("7", "DIV", { repeat: true }), t("Enter", "DIV", { repeat: true })], ["nada", "nada"]);
+  assert.equal(teclaDoPin({ key: "7", target: { tagName: "DIV" } }, true), "");
+});
+
+test("entrada: sem resposta do PC e recusa têm palavras diferentes", () => {
+  assert.equal(erroDaEntrada(new TypeError("Failed to fetch")).erro, "rede");
+  assert.deepEqual(erroDaEntrada({ status: 409, message: "O JARVIS está ocupado." }), { erro: "falhou", message: "O JARVIS está ocupado." });
+  for (const status of [408, 500, 502, 503, 504, 522, 530]) assert.equal(erroDaEntrada({ status, message: "Bad Gateway" }).erro, "rede", String(status));
+  for (const t of ["Erro 404", "<html>x</html>", "Internal error"]) assert.equal(erroDaEntrada({ status: 404, message: t }).message, "Tente de novo.");
+  assert.equal(depoisDoErro({ status: 502, message: "Erro 502" }, { hasPin: true }).motivo, "rede"); // caminho fora do ar não é câmera
+  assert.equal(depoisDoErro({ status: 500 }, { hasPin: true }).motivo, "camera");
 });

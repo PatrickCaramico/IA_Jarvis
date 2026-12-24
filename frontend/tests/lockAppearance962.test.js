@@ -34,7 +34,7 @@ test("atributos e variáveis do invólucro", () => {
 test("V9.6.3: quem tinha uma foto de fundo cai no fundo padrão, sem endereço de imagem nenhum", () => {
   const p = lockLookProps({ lock_background: "foto", lock_background_v: 3 });
   assert.equal(p["data-lk-bg"], "padrao");
-  assert.deepEqual(Object.keys(p.style), ["--lk-rgb"]);
+  assert.deepEqual(Object.keys(p.style), ["--lk-rgb", "--lk-nucleo"]);
 });
 
 test("temas prontos: válidos e reconhecidos", () => {

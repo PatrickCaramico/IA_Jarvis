@@ -49,6 +49,7 @@ export const CONTROL_SECTIONS = [
       { id: "spotify", icon: "◉", label: "SPOTIFY", sub: "Janela da música" },
       { id: "voice", icon: "◍", label: "VOZ", sub: "Trocar a voz" },
       { id: "audio", icon: "♫", label: "ÁUDIO", sub: "Visualizador" },
+      { id: "audio_pc", icon: "🎧", label: "SAÍDA DE SOM", sub: "Caixa e microfone do PC" }, // V9.6.3: era o "Som do PC" do bloqueio
     ],
   },
   {

@@ -42,6 +42,7 @@ test("botão DESLIGAR: no navegador, pede ao backend", async () => {
   assert.equal(r, "backend");
   assert.equal(calls[0][0], "/api/system/power-off");
   assert.equal(calls[0][1].method, "POST");
+  assert.deepEqual(JSON.parse(calls[0][1].body), { confirm: true }); // V9.6.3: a mesma trava do ATUALIZAR
 });
 
 test("botão DESLIGAR: erro do backend chega ao botão", async () => {

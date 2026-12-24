@@ -52,7 +52,7 @@ def fake_stop(monkeypatch, tmp_path):
 
 def test_pelo_proprio_pc_desliga(client, monkeypatch, fake_stop):
     monkeypatch.setattr("core.runtime.is_local_conn", lambda conn: True)
-    r = client.post("/api/system/power-off")
+    r = client.post("/api/system/power-off", json={"confirm": True})
     assert r.status_code == 200 and r.json()["ok"] is True
     for _ in range(100):  # a tarefa roda no laço do servidor de teste, logo depois da resposta
         if fake_stop:
@@ -63,14 +63,14 @@ def test_pelo_proprio_pc_desliga(client, monkeypatch, fake_stop):
 
 def test_outro_aparelho_nao_desliga(client, monkeypatch, fake_stop):
     monkeypatch.setattr("core.runtime.is_local_conn", lambda conn: False)
-    assert client.post("/api/system/power-off").status_code in (401, 403)
+    assert client.post("/api/system/power-off", json={"confirm": True}).status_code in (401, 403)
     assert fake_stop == []
 
 
 def test_sem_o_parar_avisa(client, monkeypatch, tmp_path):
     monkeypatch.setattr("core.runtime.is_local_conn", lambda conn: True)
     monkeypatch.setattr(desligar_tudo, "STOP_BAT", tmp_path / "nao-existe.bat")
-    assert client.post("/api/system/power-off").status_code == 501
+    assert client.post("/api/system/power-off", json={"confirm": True}).status_code == 501
 
 
 def test_vale_com_a_central_travada():

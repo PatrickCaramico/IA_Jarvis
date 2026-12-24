@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import useEscape from "../hooks/useEscape.js";
+import usePrendeFoco from "../hooks/usePrendeFoco.js";
 import { BACKEND_ON_THIS_PC } from "../utils/api.js";
 import { IS_JARVIS_APP } from "../utils/device.js";
 import { measureFps } from "../utils/perfMode.js";
@@ -68,6 +69,7 @@ export default function DiagnosticPanel({ api, connected = true, onClose }) {
   const [copied, setCopied] = useState(false);
   const [meta, setMeta] = useState("");
   useEscape(onClose);
+  const ref = usePrendeFoco();
 
   const run = useCallback(async () => {
     setBusy(true);
@@ -102,7 +104,7 @@ export default function DiagnosticPanel({ api, connected = true, onClose }) {
   };
 
   return createPortal(
-    <div className="dg-overlay" role="dialog" aria-modal="true" aria-label="Diagnóstico do JARVIS" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="dg-overlay" ref={ref} role="dialog" aria-modal="true" aria-label="Diagnóstico do JARVIS" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dg">
         <ScreenHead icon="🩺" title="Diagnóstico" sub={meta} onClose={onClose} />
         <div className={`dg-verdict is-${tone}`}>

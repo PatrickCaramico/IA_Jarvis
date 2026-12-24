@@ -27,7 +27,7 @@ async def lock_info() -> dict:
     owner_has_pin = (profiles._base(profiles.OWNER_ID) / "lock_pin.json").exists()  # noqa: SLF001
     return {
         "count": profiles.count(),
-        "can_create": profiles.count() < profiles.MAX_PROFILES,
+        "can_create": profiles.count() < profiles.MAX_PROFILES and (owner_has_pin or not access.is_restricted()),
         "owner_pin_required": owner_has_pin and not (access.get_state() == access.UNLOCKED and profiles.is_owner_active()),
     }
 
@@ -42,6 +42,9 @@ async def list_all() -> dict:
 async def create_profile(req: NewProfileRequest) -> dict:
     """Cria o perfil de uma pessoa nova, entra com ele e libera a central para a configuração inicial."""
     owner_inside = access.get_state() == access.UNLOCKED and profiles.is_owner_active()
+    if not owner_inside and access.is_restricted() and not (profiles._base(profiles.OWNER_ID) / "lock_pin.json").exists():  # noqa: SLF001
+        # V9.6.3: sem PIN não havia o que conferir, e a pessoa nova entrava pela tela bloqueada
+        raise HTTPException(status_code=403, detail="Para criar outra pessoa, desbloqueie a central primeiro.")
     if not owner_inside and not await asyncio.to_thread(profiles.owner_pin_ok, req.owner_pin):
         lock_log.add("profile", "fail")
         raise HTTPException(status_code=403, detail="PIN do perfil principal incorreto.")
