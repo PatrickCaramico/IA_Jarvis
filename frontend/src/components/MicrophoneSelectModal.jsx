@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
+import ScreenHead from "./ui/ScreenHead.jsx";
+import useEscape from "../hooks/useEscape.js";
 
 export default function MicrophoneSelectModal({ onConfirm, onClose }) {
+  useEscape(onClose);
   const [microphones, setMicrophones] = useState([]);
   const [selectedId, setSelectedId] = useState(() => localStorage.getItem("jarvis.microphone.id") || "");
   const [status, setStatus] = useState("Solicitando acesso aos microfones…");
@@ -39,15 +42,9 @@ export default function MicrophoneSelectModal({ onConfirm, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[75] flex items-center justify-center bg-void/85 p-4 backdrop-blur-sm">
-      <section className="hud-panel w-full max-w-md p-6 shadow-arc" role="dialog" aria-modal="true" aria-label="Escolher microfone">
-        <div className="mb-5 flex items-start justify-between">
-          <div>
-            <h2 className="font-display text-sm tracking-widest text-arc-100">ESCOLHA SEU MICROFONE</h2>
-            <p className="mt-1 text-xs text-arc-300/70">O JARVIS usará esta opção para ouvir seus comandos.</p>
-          </div>
-          <button type="button" onClick={onClose} className="text-arc-300/70 hover:text-arc-100" aria-label="Fechar">✕</button>
-        </div>
+    <div className="jm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="jm" role="dialog" aria-modal="true" aria-label="Escolher microfone">
+        <ScreenHead icon="🎙" title="Microfone" sub="Por onde o JARVIS vai ouvir os seus comandos" onClose={onClose} />
 
         <div className="space-y-2">
           {microphones.map((microphone, index) => (

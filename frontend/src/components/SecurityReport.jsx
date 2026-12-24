@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import useEscape from "../hooks/useEscape.js";
 import { openPcScan } from "../utils/pcScan.js";
 import { AUTO_CLOSE_S, KIND_ICON, intruderHero, whenText } from "../utils/security.js";
+import ScreenHead from "./ui/ScreenHead.jsx";
 
 // V9.6.2: autoClose = abriu sozinho ao entrar na central; fecha em AUTO_CLOSE_S segundos (o mouse em cima pausa).
 export default function SecurityReport({ api, initial = null, onClose, autoClose = false }) {
@@ -74,13 +75,8 @@ export default function SecurityReport({ api, initial = null, onClose, autoClose
     <div className="sec-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="sec" role="dialog" aria-modal="true" aria-label="Relatório de segurança"
         onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
-        <header className="sec-head">
-          <div>
-            <h2>🛡️ SEGURANÇA</h2>
-            <span>{report ? (report.unseen ? `${report.unseen} ${report.unseen === 1 ? "novidade" : "novidades"} desde a última vez` : "Nenhuma novidade") : "Carregando…"}</span>
-          </div>
-          <button type="button" className="sp-close" onClick={close} aria-label="Fechar">✕</button>
-        </header>
+        <ScreenHead icon="🛡️" title="Segurança" onClose={close}
+          sub={report ? (report.unseen ? `${report.unseen} ${report.unseen === 1 ? "novidade" : "novidades"} desde a última vez` : "Nenhuma novidade") : "Carregando…"} />
 
         <div className="sec-guards" role="group" aria-label="Vigias">
           <button type="button" disabled={busy || (!guard.camera && !guard.has_face)} className={`sec-chip${guard.camera ? " is-on" : ""}`}

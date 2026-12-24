@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import useEscape from "../hooks/useEscape.js";
 import { clearBrowserCaches, isLite, measureFps, score, setLite } from "../utils/perfMode.js";
+import ScreenHead from "./ui/ScreenHead.jsx";
 
 // V7.2: ⚡ OTIMIZAR. Mede e arruma o que dá para arrumar neste aparelho e no PC:
 // 1) resposta do JARVIS (ping), 2) fluidez da tela (quadros por segundo), 3) caches do navegador,
@@ -83,10 +84,7 @@ export default function OptimizerPanel({ api, onClose }) {
   return createPortal(
     <div className="opt-overlay" role="dialog" aria-modal="true" aria-label="Otimizar o JARVIS" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="opt">
-        <header className="opt-head">
-          <span>⚡ OTIMIZAR</span>
-          <button type="button" className="opt-x" onClick={onClose} aria-label="Fechar">✕</button>
-        </header>
+        <ScreenHead icon="⚡" title="Otimizar" sub="Medir e deixar o JARVIS mais rápido neste aparelho" onClose={onClose} />
         <div className={`opt-gauge${result ? " is-done" : ""}`} style={{ "--pct": result ? result.score : 0 }}>
           <div>
             <strong>{result ? result.score : "…"}</strong>

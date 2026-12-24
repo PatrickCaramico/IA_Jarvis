@@ -7,6 +7,7 @@ import SkillsPanel from "./SkillsPanel.jsx";
 import HealthPanel from "./HealthPanel.jsx";
 import HistoryPanel from "./HistoryPanel.jsx";
 import BrainPanel from "./BrainPanel.jsx";
+import ScreenHead from "./ui/ScreenHead.jsx";
 
 const SKILLS_TAB = "habilidades"; // V8.11: aba das Skills (não é um agente de conversa)
 const HEALTH_TAB = "saude"; // V9.6.2: aba 🩺 SAÚDE (ligou com o Windows? ficou de pé? está rápido?)
@@ -158,11 +159,7 @@ export default function AgentsHub({ api, onClose, onOpenHolo, onSend, initialAge
   return createPortal(
     <div className="agh-overlay" role="dialog" aria-modal="true" aria-label="Central de Agentes" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="agh">
-        <header className="agh-head">
-          <span>🤖 CENTRAL DE AGENTES</span>
-          <small>Fale direto com cada um. No campo de conversa, use @nome.</small>
-          <button type="button" className="agh-x" onClick={onClose} aria-label="Fechar">✕</button>
-        </header>
+        <ScreenHead icon="🤖" title="Central de Agentes" sub="Fale direto com cada um. No campo de conversa, use @nome." onClose={onClose} />
 
         <nav className="agh-tabs" role="tablist" aria-label="Agentes">
           {agents.map((a) => (

@@ -603,10 +603,7 @@
 }
 @keyframes hs-in { from { opacity: 0; transform: scale(0.99); } to { opacity: 1; transform: none; } }
 
-.hs-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
-.hs-head > strong { font-family: "Orbitron", "Rajdhani", sans-serif; font-size: 1.1rem; letter-spacing: 0.3em; color: #c9f6ff; }
 .hs-tabs { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
-.hs-head-actions { display: flex; gap: 8px; }
 
 .hs-tabs button, .hs-subtabs button {
   border: 1px solid var(--hl-line);
@@ -1220,9 +1217,6 @@
 /* Central de Agentes */
 .agh-overlay { position: fixed; inset: 0; z-index: 94; display: grid; place-items: center; padding: 12px; background: rgba(2, 6, 14, 0.72); backdrop-filter: blur(4px); }
 .agh { width: min(980px, 100%); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; border: 1px solid rgba(34, 211, 238, 0.45); background: rgba(5, 14, 32, 0.96); color: #e0fbff; box-shadow: 0 0 40px rgba(34, 211, 238, 0.22); }
-.agh-head { display: flex; align-items: center; gap: 10px; font: 600 0.85rem "Orbitron", sans-serif; letter-spacing: 0.12em; color: #67e8f9; }
-.agh-head small { flex: 1; font: 0.72rem system-ui, sans-serif; letter-spacing: 0; color: rgba(224, 251, 255, 0.6); }
-.agh-x { border: 1px solid rgba(201, 246, 255, 0.3); background: transparent; color: #e0fbff; border-radius: 8px; width: 30px; height: 30px; cursor: pointer; }
 .agh-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; min-height: 0; flex: 1; }
 .agh-col { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; }
 .agh-card { padding: 12px; border-radius: 12px; border: 1px solid rgba(34, 211, 238, 0.25); background: rgba(3, 10, 24, 0.7); }
@@ -1340,12 +1334,10 @@
 @media (max-width: 760px) { .fp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .agh-grid.is-fin { grid-template-columns: 1fr; } }
 /* V7.10: abas não encolhem; no celular nada passa da largura da tela */
 .agh-tabs { flex: none; }
-.agh-head { flex: none; }
 .agh-grid, .agh-grid.is-fin { min-width: 0; }
 .agh-col, .agh-chat, .fp, .fp-sec { min-width: 0; }
 @media (max-width: 760px) {
   .agh-grid, .agh-grid.is-fin { grid-template-columns: minmax(0, 1fr) !important; }
-  .agh-head small { display: none; }
   .fp-list li { grid-template-columns: 44px minmax(0, 1fr) auto; }
   .fp-list li > button, .fp-list li > .fp-ok { grid-column: 2 / -1; justify-self: end; }
   .fp-compare { grid-template-columns: minmax(0, 1fr); }

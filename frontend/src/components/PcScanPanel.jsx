@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import useEscape from "../hooks/useEscape.js";
 import { barTone } from "../utils/pcScan.js";
+import ScreenHead from "./ui/ScreenHead.jsx";
 
 // V8.10.0 (ideia 13): VARREDURA DO PC LENTO. Abre quando você diz "meu note está lento" (o PC já manda o
 // resultado) ou pelo botão. Mostra barras (CPU, memória, disco), os programas mais pesados e o que encontrou.
@@ -75,11 +76,7 @@ export default function PcScanPanel({ api, initial = null, onClose }) {
   return createPortal(
     <div className="dg-overlay" role="dialog" aria-modal="true" aria-label="Varredura do PC" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dg pcs">
-        <header className="dg-head">
-          <span>🔎 VARREDURA DO PC</span>
-          <small>{data?.at ? `às ${data.at}` : ""}</small>
-          <button type="button" className="dg-x" onClick={onClose} aria-label="Fechar">✕</button>
-        </header>
+        <ScreenHead icon="🔍" title="Varredura do PC" sub={data?.at ? `às ${data.at}` : ""} onClose={onClose} />
         <div className={`dg-verdict is-${tone === "run" ? "run" : tone}`}>
           <i aria-hidden="true">{busy ? <span className="dg-spin" /> : ICON[tone] || "✓"}</i>
           <div>

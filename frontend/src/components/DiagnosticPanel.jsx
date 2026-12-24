@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import useEscape from "../hooks/useEscape.js";
 import { measureFps } from "../utils/perfMode.js";
 import { APP_VERSION } from "../utils/version.js";
+import ScreenHead from "./ui/ScreenHead.jsx";
 
 // V7.4: 🩺 DIAGNÓSTICO. Junta os testes do PC (/api/system/health-check: IA, voz, internet, nuvem, disco,
 // dados, erros) com os deste aparelho (conexão, tempo real, versão, microfone, câmera, fluidez).
@@ -100,11 +101,7 @@ export default function DiagnosticPanel({ api, connected = true, onClose }) {
   return createPortal(
     <div className="dg-overlay" role="dialog" aria-modal="true" aria-label="Diagnóstico do JARVIS" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dg">
-        <header className="dg-head">
-          <span>🩺 DIAGNÓSTICO</span>
-          <small>{meta}</small>
-          <button type="button" className="dg-x" onClick={onClose} aria-label="Fechar">✕</button>
-        </header>
+        <ScreenHead icon="🩺" title="Diagnóstico" sub={meta} onClose={onClose} />
         <div className={`dg-verdict is-${tone}`}>
           <i aria-hidden="true">{busy ? <span className="dg-spin" /> : ICON[tone]}</i>
           <div>

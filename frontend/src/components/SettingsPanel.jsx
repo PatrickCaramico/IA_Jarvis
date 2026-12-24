@@ -13,6 +13,8 @@ import AutomationSettings from "./settings/AutomationSettings.jsx";
 import PeopleSettings from "./settings/PeopleSettings.jsx";
 import AccessibilitySettings from "./settings/AccessibilitySettings.jsx";
 import SitesSettings from "./settings/SitesSettings.jsx";
+import ScreenHead from "./ui/ScreenHead.jsx";
+import useEscape from "../hooks/useEscape.js";
 import JarvisScreenSettings from "./settings/JarvisScreenSettings.jsx"; // V9.6.2: tela do JARVIS
 import PerfilSettings from "./settings/PerfilSettings.jsx"; // V9.6.2: "O que eu sei de você" (perfil vivo)
 import ModoFaSettings from "./settings/ModoFaSettings.jsx"; // V9.6.2: Modo Fã
@@ -55,6 +57,7 @@ const THEME_PREVIEWS = {
 };
 
 export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicrophone }) {
+  useEscape(onClose); // V9.6.3: o Esc não fechava as configurações
   const [prefs, setPrefs] = useState(null);
   const [aiName, setAiName] = useState("");
   const [theme, setTheme] = useState("blue");
@@ -238,13 +241,8 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
       {/* V9.1: janela de vidro (glassmorphism) com as seções num menu lateral. Antes: caixa estreita com 13 abas
           numa grade de 4 colunas e cantos táticos. */}
       <div className="sp-glass" role="dialog" aria-modal="true" aria-label="Configurações">
-        <header className="sp-head">
-          <div>
-            <h2>CONFIGURAÇÕES</h2>
-            <span>{SETTINGS_TABS.find(([key]) => key === tab)?.[2]} {SETTINGS_TABS.find(([key]) => key === tab)?.[1]}</span>
-          </div>
-          <button type="button" className="sp-close" onClick={onClose} aria-label="Fechar as configurações">✕</button>
-        </header>
+        <ScreenHead icon="⚙" title="Configurações" onClose={onClose} closeLabel="Fechar as configurações"
+          sub={`${SETTINGS_TABS.find(([key]) => key === tab)?.[2] || ""} ${SETTINGS_TABS.find(([key]) => key === tab)?.[1] || ""}`.trim()} />
 
         <div className="sp-body">
           <nav className="sp-nav" aria-label="Seções das configurações">

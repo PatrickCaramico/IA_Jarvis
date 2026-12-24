@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import useEscape from "../hooks/useEscape.js";
 import { creationText, shortWhen } from "../utils/pdfReader.js";
 import "../pdf-reader.css";
+import ScreenHead from "./ui/ScreenHead.jsx";
 
 // V9.6.2: CRIAÇÕES. O que o JARVIS cria com base num livro da biblioteca ("cria um personagem com base no livro de
 // RPG"): seções, as páginas do livro que ele usou (tocar abre o livro ali) e as versões. "Melhora o personagem" /
@@ -104,14 +105,8 @@ export default function CriacoesWindow({ api, initial, onClose, onOpenBook }) {
   return createPortal(
     <div className="pdfr-backdrop" role="dialog" aria-modal="true" aria-label="Criações">
       <div className="pdfr-win crc-win">
-        <header className="pdfr-head">
-          <span className="pdfr-tag">✦ CRIAÇÕES</span>
-          <div className="pdfr-title">
-            <b>{ver?.titulo || "Criações"}</b>
-            <small>{sel ? `${ver?.tipo || "criação"} · com base em ${sel.nome_livro}` : "Diga: cria um personagem com base no livro"}</small>
-          </div>
-          <button type="button" className="pdfr-x" onClick={onClose} title="Fechar (Esc)" aria-label="Fechar">✕</button>
-        </header>
+        <ScreenHead icon="✦" title={ver?.titulo || "Criações"} onClose={onClose}
+          sub={sel ? `${ver?.tipo || "criação"} · com base em ${sel.nome_livro}` : "Diga: cria um personagem com base no livro"} />
 
         <div className="pdfr-main-area">
           <aside className="pdfr-side crc-list" aria-label="Lista de criações">

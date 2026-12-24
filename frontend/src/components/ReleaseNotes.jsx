@@ -4,6 +4,7 @@ import useEscape from "../hooks/useEscape.js";
 import CHANGELOG from "../../../CHANGELOG.md?raw";
 import { inlineParts, matches, parseChangelog } from "../utils/changelog.js";
 import { APP_VERSION } from "../utils/version.js";
+import ScreenHead from "./ui/ScreenHead.jsx";
 
 // V7.3: 📝 NOTAS DA VERSÃO. Cada versão do JARVIS e o que mudou nela (o mesmo CHANGELOG.md do projeto).
 // Lista de versões com busca à esquerda; detalhes à direita. No celular, uma coluna só.
@@ -31,11 +32,7 @@ export default function ReleaseNotes({ onClose, highlight = "" }) {
   return createPortal(
     <div className="rn-overlay" role="dialog" aria-modal="true" aria-label="Notas da versão" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`rn${showList ? " show-list" : ""}`}>
-        <header className="rn-head">
-          <span>📝 NOTAS DA VERSÃO</span>
-          <small>{versions.length} versões · instalada: {APP_VERSION}</small>
-          <button type="button" className="rn-x" onClick={onClose} aria-label="Fechar as notas">✕</button>
-        </header>
+        <ScreenHead icon="📝" title="Notas da versão" sub={`${versions.length} versões · instalada: ${APP_VERSION}`} onClose={onClose} />
         <div className="rn-body">
           <aside className="rn-list" aria-label="Versões">
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar (ex.: câmera, trânsito, voz)" aria-label="Buscar nas notas" />

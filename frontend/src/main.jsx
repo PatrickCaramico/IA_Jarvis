@@ -28,6 +28,7 @@ import SecurityLayer from "./components/SecurityLayer.jsx";
 import "./mobile.css";
 import "./cloud.css";
 import "./briefing-video.css"; // V9.6.2: briefing no modelo do vídeo (foco, fileira, Leitura JARVIS)
+import "./telas.css"; // V9.6.3: moldura e cabeçalho iguais em todas as janelas (por último)
 
 initialBackground(); // V4.4: fundo blueprint/clássico antes do primeiro desenho
 initialAccessibility(); // V4.5: texto maior, alto contraste e menos movimento já na primeira tela

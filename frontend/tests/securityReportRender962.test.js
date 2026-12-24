@@ -49,7 +49,7 @@ globalThis.document = globalThis.document || { body: {} };
 test("monta sem novidade e sem fechar sozinho", async () => {
   const SecurityReport = await loadReport();
   const html = renderToString(createElement(SecurityReport, { api, onClose() {}, initial: { events: [], unseen: 0, guard: {} } }));
-  assert.match(html, /SEGURANÇA/);
+  assert.match(html, /<h2>Segurança<\/h2>/);
   assert.doesNotMatch(html, /Fecha sozinho/);
 });
 

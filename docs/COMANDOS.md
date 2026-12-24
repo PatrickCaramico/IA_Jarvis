@@ -422,6 +422,7 @@ cifrada que só abre neste PC, no seu usuário do Windows.
 - **▦ PAINEL**, no topo, abre o painel completo de antes; **◷ HOJE** volta. A conversa abre na aba da direita ou em "Escrever".
 - **Barra do topo em três zonas:** à esquerda, o menu e PAINEL/HOJE; no meio, o estado e a hora; à direita, CONTROLES, BLOQUEAR e o perfil. ÁUDIO, VOZ,
   SPOTIFY, FUNDO e ATUALIZAR foram para o **⚡ CONTROLES** (e estão na busca do menu). O ⟳ ATUALIZAR só aparece no topo quando há versão nova.
+- **Janelas:** todas têm o mesmo cabeçalho (nome, o que mostra, ações e ✕) e fecham com Esc, Configurações, Widgets e Monitores inclusive.
 - **⚡ CONTROLES é o painel rápido:** oito botões do dia a dia, o som (com a barra de volume do PC) e, em "Mais", o resto recolhido por assunto.
   "Buscar qualquer função" abre o menu.
 - **Perfil (o avatar):** um menu curto com Memória, Fontes de dados, Segurança, Modo Família, Microfone, Monitores, Parear celular, Configurações,
