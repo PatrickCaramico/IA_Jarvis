@@ -162,6 +162,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     message = message.strip()
     if not message:
         raise HTTPException(status_code=400, detail="Mensagem vazia.")
+    runtime.comecar_turno()  # V9.6.3 (mobile)
     # V5.1: alarme tocando: "parar" / "soneca" valem até com a central bloqueada
     if alarms.is_ringing():
         alarm_reply = await alarms.handle_ringing_voice(quick_replies._norm(message))
@@ -207,6 +208,9 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     session.current_stop = stop
     runtime.track(speech.filler_loop(stop))
 
+    def marca() -> dict:  # V9.6.3 (mobile): a troca fica guardada, mas marcada: não volta num pedido de outro aparelho
+        return {"so_pc": True} if runtime.so_neste_pc() else {}
+
     async def finish_local(reply: str, extra_cards: list | None = None, speak: bool = True, guardar: str = "",
                            privado: bool = False) -> dict:
         """Resposta pronta (sem IA): mostra, guarda no histórico e fala.
@@ -228,6 +232,8 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         # "notícia" buscava o clima/as manchetes ANTES de aparecer no chat. Agora espera no máximo
         # CARDS_WAIT_SECONDS (como a resposta da IA) e o resto chega depois, em "response_cards".
         if privado:  # V9.6.3: dado de saúde: responde, mas a troca não entra na conversa, na busca nem no contexto da IA
+            if not voice_route.is_remote():
+                runtime.marcar_so_neste_pc()
             await runtime.manager.broadcast({"type": "reset"})
             await runtime.manager.broadcast({"type": "response", "text": reply, "cards": merge([]), "local": True,
                                              "so_pc": not voice_route.is_remote()})
@@ -255,11 +261,11 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             cards = merge([])
         session.history.extend(
             [
-                {"role": "user", "content": message},
-                {"role": "assistant", "content": guardar or reply},
+                {"role": "user", "content": message, **marca()},
+                {"role": "assistant", "content": guardar or reply, **marca()},
             ]
         )
-        memory.add_conversation(message, guardar or reply)
+        memory.add_conversation(message, guardar or reply, **marca())
         del session.history[:-MAX_HISTORY]
         await runtime.manager.broadcast({"type": "reset"})
         await runtime.manager.broadcast({"type": "response", "text": reply, "cards": cards, "local": True})
@@ -603,7 +609,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         "aprofundar",
     }:
         last_assistant_turn = next(
-            (h["content"] for h in reversed(session.history) if h.get("role") == "assistant"),
+            (h["content"] for h in reversed(session.conversa()) if h.get("role") == "assistant"),
             None,
         )
         if last_assistant_turn:
@@ -768,7 +774,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
 
     # Verifica se a IA está em período de cooldown (erro 429) antes de chamar a API
     in_cooldown, remaining = get_quota_cooldown()
-    if in_cooldown and rota_ia.decidir(message, list(session.history)).rota == "rapida":  # V9.6.3: a pausa é da IA gratuita
+    if in_cooldown and rota_ia.decidir(message, session.conversa()).rota == "rapida":  # V9.6.3: a pausa é da IA gratuita
         session.busy = False
         cooldown_msg = (
             f"Senhor, a API da inteligência artificial ainda está em resfriamento temporário. "
@@ -796,7 +802,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         text = await generate_jarvis_response(
             message,
             on_step,
-            history=list(session.history),
+            history=session.conversa(),
             routine=routine,
             deep=force_deep,
             web=web_search,
@@ -880,8 +886,8 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         log.debug("Cartões da resposta falharam", exc_info=True)
         cards = []
     cards = list(cards) + take_skill_cards()  # V8.11: cartões das Skills que a IA chamou
-    session.history.extend([{"role": "user", "content": message}, {"role": "assistant", "content": text}])
-    memory.add_conversation(message, text)
+    session.history.extend([{"role": "user", "content": message, **marca()}, {"role": "assistant", "content": text, **marca()}])
+    memory.add_conversation(message, text, **marca())
     del session.history[:-MAX_HISTORY]
     # V6.7.3: aprende sozinho fatos duradouros da frase (em segundo plano, não atrasa a resposta)
     from modules import memory_learn

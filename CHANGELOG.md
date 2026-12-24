@@ -15,6 +15,11 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O JARVIS abre sempre na central, não mais no Modo Desk.
 
 **📱 App do celular**
+- **O que é só do PC não escapa mais por outra porta.** A resposta sobre a memória pedida no PC não aparece nem é lida pelo celular, nem por "mais detalhes" ou "repete". Continua na conversa guardada do PC.
+- O celular não liga a câmera da casa (nem para entrar: ali é com PIN), não muda microfone, câmera, bloqueio ou memória e não recebe o endereço secreto da agenda.
+- "Não guarda mais isso" só no PC. "Anota..." pelo celular apenas confirma.
+- Para a nuvem vão só gostos e rotina: saúde, dinheiro, família e memória privada ficam no PC.
+- Corrigido: SALVAR nas Configurações do celular era recusado inteiro.
 - **Tela Hoje no celular**, em casa e pela nuvem: próximo compromisso, conta vencendo, lembretes e clima, com o estado do PC. PAINEL, no topo, abre o resto. O menu é o mesmo do PC, por grupos.
 - Com o PC sem sinal, cada cartão que veio dele diz de quando é.
 - **Segure o microfone para falar e solte para enviar.** O toque rápido continua valendo. Nada fica ouvindo sozinho.

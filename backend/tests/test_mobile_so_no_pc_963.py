@@ -12,6 +12,8 @@ from core import confirm, runtime, session, turns, voice_route
 from core.skills import registry
 from modules import access, cloud_sync, device_access, diario_saude, hoje, memory, perfil_vivo, prefs, so_no_pc
 
+from tests.test_access_routes import _all_routes  # noqa: E402
+
 CELULAR = "192.168.0.77"
 
 
@@ -43,16 +45,26 @@ LIBERADAS = {
     "/api/profile": "nome e foto", "/api/profile/photo": "nome e foto", "/api/profiles": "", "/api/profiles/lock-info": "",
     "/api/profiles/{profile_id}": "",
     "/api/health": "o app confere se o PC está no ar", "/api/health/autodiagnostico": "saúde do JARVIS, não da pessoa",
+    "/api/acoes": "sem as linhas privadas (so_no_pc.acao)", "/api/acoes/config": "só quantos dias guardar",
+    "/api/acoes/{ident}/desfazer": "recusa as privadas", "/api/audio": "só a caixa de som; o microfone é recusado",
+    "/api/audio/test": "fala uma frase fixa", "/api/desk/island": "sem resposta privada e sem microfone",
+    "/api/desk/lockface": "aparência", "/api/diagnostics": "estado do JARVIS", "/api/presence": "quantas telas estão abertas",
+    "/api/skills": "nomes", "/api/skills/{name}/run": "recusa outro aparelho", "/api/skills/{name}/toggle": "recusa as privadas",
+    "/api/setup/proteger-chaves": "recusa outro aparelho", "/api/mobile/notifications": "a fila do celular pareado",
+    **{f"/api/biblioteca/{r}": "a biblioteca de PDFs" for r in ("criacoes", "criacoes/{cid}", "criacoes/{cid}/mudar", "criacoes/{cid}/versao",
+                                                               "marcacoes", "marcacoes/{mark_id}")},
     "/api/health/report": "saúde do JARVIS, não da pessoa", "/api/system/health-check": "saúde do PC",
 }
-_PRIVADO = re.compile(r"saude|health|memor|perfil|about|notas|clips|mic\b|wake|camera|webcam|datasources|brain|/logs|voice|profile")
+_PRIVADO = re.compile(r"saude|health|memor|perfil|about|notas|clips|mic\b|wake|camera|webcam|face|verify|datasources|brain|/logs|voice|profile"
+                      r"|notifications|island|acoes|audio|skills|presence|ics|cofre|chaves|key")
 
 
 def test_toda_rota_com_assunto_privado_foi_decidida():
     """Rota nova de saúde, memória, câmera ou microfone precisa entrar na lista do que fica no PC (ou aqui, com o motivo)."""
-    faltam = [r.path for r in main.app.routes
-              if getattr(r, "methods", None) and _PRIVADO.search(r.path) and r.path not in LIBERADAS
-              and not so_no_pc.recusa_rota("POST", r.path)]
+    # as rotas ficam aninhadas nos roteadores: olhar só main.app.routes via 4 delas, e este teste passava vazio
+    rotas = {r.path for r in _all_routes(main.app.routes) if getattr(r, "methods", None)}
+    assert len(rotas) > 200
+    faltam = sorted(p for p in rotas if _PRIVADO.search(p) and p not in LIBERADAS and not so_no_pc.recusa_rota("POST", p))
     assert faltam == []
 
 

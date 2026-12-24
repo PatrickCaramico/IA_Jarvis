@@ -192,14 +192,20 @@ async def get_prefs() -> dict:
 
     Com a central bloqueada ou no modo visitante, devolve só as chaves públicas.
     """
+    from core import voice_route
+    from modules import so_no_pc
+
     data = prefs.get_all()
+    if voice_route.is_remote():  # V9.6.3 (mobile): o celular não lê o que não pode mudar (e o endereço da agenda é segredo)
+        data = so_no_pc.prefs_para_fora(data)
     if access.is_restricted():
         return {
             **prefs.public_view(data),
             "restricted": True,
             "access": access.snapshot(),
         }
-    data["camera_index"] = prefs.get_camera_index()
+    if not voice_route.is_remote():
+        data["camera_index"] = prefs.get_camera_index()
     data["deep_search_quota"] = deep_search_quota.get_status()
     in_cooldown, remaining = get_quota_cooldown()
     data["ai_cooldown"] = {"active": in_cooldown, "remaining": remaining}
@@ -214,7 +220,7 @@ async def update_prefs(req: PrefsRequest) -> dict:
     from modules import so_no_pc
 
     if voice_route.is_remote() and so_no_pc.preferencias(patch):  # V9.6.3 (mobile)
-        raise HTTPException(status_code=403, detail="Câmera, microfone e diário de saúde só se ajustam no próprio PC, senhor.")
+        raise HTTPException(status_code=403, detail="Câmera, microfone, bloqueio, memória e diário de saúde só se ajustam no próprio PC, senhor.")
     if "color_theme" in patch and patch["color_theme"] not in prefs.THEMES:
         raise HTTPException(
             status_code=400,
@@ -312,7 +318,7 @@ async def update_prefs(req: PrefsRequest) -> dict:
         )
     if "lock_backend_enforce" in patch:
         await speech.broadcast_access()
-    return updated
+    return so_no_pc.prefs_para_fora(updated) if voice_route.is_remote() else updated
 
 
 # ---------------------------------------------------------------- V4.2.2: exportar e importar ajustes

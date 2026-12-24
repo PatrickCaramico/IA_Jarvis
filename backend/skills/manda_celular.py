@@ -120,6 +120,8 @@ def manda_pro_celular(ctx: SkillContext, texto: str = "", titulo: str = "") -> S
     from modules import memory
 
     last = memory.last_exchange()
+    if (last or {}).get("so_pc"):  # V9.6.3 (mobile)
+        return SkillResult(ok=False, speech="Essa resposta fica só no seu PC, senhor. Não mandei para o celular.")
     age = _age_s((last or {}).get("at", ""))
     answer = plain((last or {}).get("assistant", ""))
     if not last or not answer or age is None or age > MAX_AGE_S:

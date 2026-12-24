@@ -39,7 +39,9 @@ class Parar(BaseModel):
 
 @router.get("/api/voice/mic")
 async def estado(request: Request) -> dict:
-    return {**microfone.situacao(), "neste_pc": runtime.is_local_conn(request)}  # a tela sabe se o 🎙 daqui é o do PC
+    aqui = runtime.is_local_conn(request)
+    s = microfone.situacao()
+    return {**(s if aqui else microfone.para_fora(s)), "neste_pc": aqui}  # a tela sabe se o 🎙 daqui é o do PC
 
 
 @router.post("/api/voice/mic/ouvido", dependencies=[Depends(so_neste_pc)])

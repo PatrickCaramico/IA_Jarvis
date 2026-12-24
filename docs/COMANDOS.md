@@ -864,6 +864,14 @@ Diário de saúde, memória, caderno, copiados, fontes de dados, registros, câm
 ou outro computador são recusados no servidor (`backend/modules/so_no_pc.py`). Do celular ainda valem: "anota sobre mim...",
 "desliga o microfone" (só fecha), listas, lembretes, água, agenda, clima, música e as ações de sempre, com as mesmas confirmações.
 
+### Celular: o que só o PC faz (V9.6.3)
+
+| Pelo celular | O que acontece |
+|---|---|
+| "não guarda mais isso", "o que você sabe de mim", "esquece que..." | Recusa: só no PC. |
+| "anota que..." e "anota no assunto..." | Anota e só confirma. |
+| Mudar câmera, microfone, bloqueio, memória ou check-in | Recusa: só no PC. |
+
 ### Celular: tela Hoje e microfone (V9.6.3)
 
 | Onde | O que faz |

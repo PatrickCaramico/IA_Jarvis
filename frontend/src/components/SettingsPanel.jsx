@@ -17,6 +17,7 @@ import SitesSettings from "./settings/SitesSettings.jsx";
 import ScreenHead from "./ui/ScreenHead.jsx";
 import useEscape from "../hooks/useEscape.js";
 import { TELA_REMOTA } from "../utils/api.js";
+import { ABAS_SO_NO_PC } from "../utils/menu.js";
 import JarvisScreenSettings from "./settings/JarvisScreenSettings.jsx"; // V9.6.2: tela do JARVIS
 import PerfilSettings from "./settings/PerfilSettings.jsx"; // V9.6.2: "O que eu sei de você" (perfil vivo)
 import ModoFaSettings from "./settings/ModoFaSettings.jsx"; // V9.6.2: Modo Fã
@@ -43,7 +44,7 @@ const SETTINGS_TABS = [
   ["acessibilidade", "Acessível", "♿"],
 ];
 
-const SO_NO_PC = ["camera", "microfone", "perfil", "checkin"]; // V9.6.3 (mobile): o servidor recusa fora do PC
+const visivel = (aba) => !TELA_REMOTA || !ABAS_SO_NO_PC.includes(aba); // V9.6.3 (mobile): o servidor recusa fora do PC
 
 const THEME_NAMES = {
   blue: "Azul (Núcleo)",
@@ -68,7 +69,7 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
   const [theme, setTheme] = useState("blue");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [tab, setTab] = useState(initialTab); // "geral" | "multimidia" | "camera" | "atalhos" | "sites"
+  const [tab, setTab] = useState(visivel(initialTab) ? initialTab : "geral"); // "geral" | "multimidia" | "camera" | "atalhos" | "sites"
   const [shortcuts, setShortcuts] = useState({});
   const [sites, setSites] = useState([]);
   const [newName, setNewName] = useState("");
@@ -109,7 +110,7 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
       .then((data) => setSites(data.sites ?? []))
       .catch(() => {});
 
-    loadCameras();
+    if (!TELA_REMOTA) loadCameras();
   }, [api]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Preenche o formulário com as preferências (ao abrir e depois de importar um backup)
@@ -185,7 +186,7 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
         body: JSON.stringify({
           ai_name: finalName,
           color_theme: theme,
-          camera_index: selectedCamera,
+          ...(TELA_REMOTA ? {} : { camera_index: selectedCamera }), // V9.6.3 (mobile): ia junto, e o PC recusava o SALVAR inteiro
           llm_provider: provider,
           personality_mode: personality,
           search_mode: searchMode,
@@ -202,8 +203,9 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
       setSaved(true);
       speakFeedback(`Configurações salvas. Meu nome agora é ${finalName}.`);
       setTimeout(() => setSaved(false), 2000);
-    } catch {
-      /* ignora */
+    } catch (err) {
+      setPatchStatus(`Não salvei: ${err.message}`); // antes a falha não aparecia
+      setTimeout(() => setPatchStatus(""), 4000);
     } finally {
       setSaving(false);
     }
@@ -251,7 +253,7 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
 
         <div className="sp-body">
           <nav className="sp-nav" aria-label="Seções das configurações">
-            {SETTINGS_TABS.filter(([key]) => !TELA_REMOTA || !SO_NO_PC.includes(key)).map(([key, label, icon]) => (
+            {SETTINGS_TABS.filter(([key]) => visivel(key)).map(([key, label, icon]) => (
               <button
                 key={key}
                 type="button"

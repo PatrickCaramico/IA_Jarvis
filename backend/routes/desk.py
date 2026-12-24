@@ -235,17 +235,19 @@ async def island() -> dict:
     """V8.0: a ilha do JARVIS.exe (estado, última resposta recente, hora e aparência)."""
     from datetime import datetime
 
-    from core import runtime
+    from core import runtime, voice_route
     from modules import microfone, modo_gamer, modo_leve
 
     st = runtime.ISLAND
     gamer = modo_gamer.ligado()  # V9.6.3: a ilha fica recolhida e não mostra resposta por cima do jogo
-    fresh = not gamer and time.time() - float(st.get("resposta_em") or 0) < 25
+    fora = voice_route.is_remote()  # V9.6.3 (mobile): outro aparelho não lê a resposta privada nem o microfone por aqui
+    fresh = not gamer and not (fora and st.get("so_pc")) and time.time() - float(st.get("resposta_em") or 0) < 25
     cfg = desk.config()
     return {"estado": runtime.island_state(), "resposta": st.get("resposta", "") if fresh else "",
             "hora": datetime.now().strftime("%H:%M"), "avatar": cfg["avatar"], "cor": cfg["cor"], "gamer": gamer,
             "ilha": {**cfg["ilha"], "ocultar": True} if gamer else cfg["ilha"], "tema": cfg.get("tema"),
-            "desempenho": cfg["desempenho"], "leve_agora": await asyncio.to_thread(modo_leve.estado), "microfone": microfone.situacao()}
+            "desempenho": cfg["desempenho"], "leve_agora": await asyncio.to_thread(modo_leve.estado),
+            **({} if fora else {"microfone": microfone.situacao()})}
 
 
 # --------------------------------------------------------------------------- V8.1: missões e ofensiva

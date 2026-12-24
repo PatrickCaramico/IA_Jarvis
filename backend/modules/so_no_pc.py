@@ -7,6 +7,9 @@ recusa AQUI, no servidor. Quem é "este PC" vem da conexão (runtime.is_local_co
 
 Quatro portas usam este arquivo: as rotas (main.py), as habilidades (core/skills/executor.py), os avisos pela conexão ao vivo
 (core/runtime.py) e as preferências (routes/profile.py).
+
+São duas coisas diferentes: "não transmitir" (a resposta de uma habilidade daqui aparece só neste PC, mas entra na conversa
+guardada, marcada com `so_pc`) e "não guardar" (dado de saúde, `privado`: nem na conversa). Quem liga a primeira é o executor.
 """
 from __future__ import annotations
 
@@ -41,18 +44,50 @@ ROTAS: tuple[tuple[str, str], ...] = (
     ("/api/webcam", "A câmera do PC"),
     ("/api/voice/wake", "O microfone do PC"),
     ("/api/lock/mic", "O microfone do PC"),
+    ("/api/face", "A câmera do PC"),
+    ("/api/auth/verify", "A câmera do PC"),  # ligava a câmera da casa a pedido do celular; ali a entrada é pelo PIN
+    ("/api/notifications", "Os avisos do Windows"),
+    ("/api/auth/lock-key", "A tecla de acesso"),
 )
 # do microfone, o celular só lê o estado (GET /api/voice/mic): nunca liga, nunca ouve
-_SO_LEITURA = (("/api/voice/mic", "O microfone do PC"),)
+_SO_LEITURA = (("/api/voice/mic", "O microfone do PC"), ("/api/lock/background", "O fundo do bloqueio"), ("/api/lock/log", "O registro do bloqueio"))
 
 # Todas as habilidades destes módulos, menos as que só anotam, param algo ou dizem um estado
 MODULOS = ("skills.diario_saude", "skills.memoria_controle", "skills.memoria_busca", "skills.perfil", "skills.segundo_cerebro",
            "skills.copiados", "skills.microfone")
 HABILIDADES = {"vigia_da_camera", "pendencias_esquecidas"}
-LIBERADAS = {"anotar_sobre_mim", "nao_guardar_mais", "cerebro_anotar", "parar_de_ouvir", "estado_microfone"}
+# "nao_guardar_mais" saiu daqui: ela apaga e diz em voz alta o que estava anotado
+LIBERADAS = {"anotar_sobre_mim", "cerebro_anotar", "parar_de_ouvir", "estado_microfone"}
 
 EVENTOS = {"diario_saude", "health_telemetry_updated"}
-_PREFS = ("mic_", "wake_", "camera_", "checkin_", "saude_", "lock_mic")
+# o que ainda sai enquanto a resposta é só deste PC: sem isto a tela do celular ficava presa em "Pensando"
+_NEUTROS = {"state", "reset", "step", "speech_stop", "access_state", "devices"}
+
+# Preferências que só este PC muda. Lista por nome, de propósito: por prefixo, "voice_listener_enabled" (o ouvido inteiro) passava.
+# Chave nova precisa ser classificada (tests/test_mobile_ajustes_privacidade_963.py)
+PREFS_SO_PC = frozenset({
+    # microfone e ouvido
+    "voice_listener_enabled", "voice_input_device", "hands_free_enabled", "follow_up_enabled", "mic_push_to_talk", "mic_mode", "lock_mic_on",
+    "wake_sensitivity", "wake_pause_meeting", "wake_pause_game", "wake_pause_recording",
+    "clap_wake_enabled", "clap_sensitivity", "clap_auto_enter", "clap_scope", "clap_relock_on_fail",
+    "sentinel_enabled", "sentinel_wake_words", "sentinel_show_clock", "sentinel_night_dim",
+    # câmera, tela e segurança
+    "camera_index", "camera_guard_enabled", "camera_guard_auto_lock", "camera_guard_away_minutes", "camera_guard_lock_windows",
+    "usb_alert_enabled", "screen_assist_enabled", "screen_time_enabled", "notifications_enabled", "notifications_read_content",
+    # bloqueio
+    "lock_daily_summary", "lock_unlock_greeting", "lock_cards", "lock_auto_relock_minutes", "lock_presence_check", "lock_save_failed_photo",
+    "lock_avatar_enabled", "lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_phrase", "lock_motion",
+    "lock_intro_sound", "lock_intro_playlist_uri", "lock_backend_enforce", "lock_guest_enabled",
+    # saúde, memória e fontes
+    "checkin_saude", "checkin_saude_hora", "checkin_saude_dia", "saude_resumo_semanal", "saude_cartao_hoje",
+    "memory_auto_learn", "calendar_ics_url", "skills_disabled",
+})
+# destas, a aparência: a própria tela de bloqueio do celular precisa ler para se desenhar
+PREFS_LEITURA = frozenset({
+    "lock_cards", "lock_avatar_enabled", "lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_phrase",
+    "lock_motion", "lock_intro_sound", "lock_guest_enabled", "lock_auto_relock_minutes", "lock_daily_summary", "lock_unlock_greeting",
+    "sentinel_enabled", "sentinel_show_clock", "sentinel_night_dim",
+})
 
 
 def _dentro(caminho: str, raiz: str) -> bool:
@@ -80,16 +115,40 @@ def habilidade(sk: Any) -> bool:
 
 
 def preferencias(chaves: Iterable[str]) -> list[str]:
-    """As que mexem na câmera, no microfone ou no diário de saúde: antes, um PATCH do celular ligava o microfone do PC."""
-    return sorted(k for k in chaves if k.startswith(_PREFS))
+    """As que só este PC muda: antes, um PATCH do celular ligava o microfone do PC."""
+    return sorted(set(chaves) & PREFS_SO_PC)
 
 
-def para_fora(evento: Any) -> Any:
-    """O aviso da conexão ao vivo como os outros aparelhos o recebem. None = não sai deste PC."""
+def prefs_para_fora(dados: dict[str, Any]) -> dict[str, Any]:
+    """As preferências como outro aparelho as lê. Antes iam todas, até o endereço secreto da agenda."""
+    return {k: v for k, v in dados.items() if k not in PREFS_SO_PC or k in PREFS_LEITURA}
+
+
+def acao(entrada: dict[str, Any]) -> bool:
+    """True = esta linha do histórico de ações não aparece em outro aparelho (traz a frase dita no PC)."""
+    from core.skills import registry
+    from modules import rota_ia
+
+    sk = registry.get(entrada.get("skill") or "")
+    return bool(sk and habilidade(sk)) or rota_ia.tem_dado_pessoal(f"{entrada.get('frase') or ''} {entrada.get('titulo') or ''}")
+
+
+def para_fora(evento: Any, so_aqui: bool = False) -> Any:
+    """O aviso da conexão ao vivo como os outros aparelhos o recebem. None = não sai deste PC.
+    so_aqui = o pedido em andamento é de uma habilidade que só responde neste PC (runtime.so_neste_pc)."""
     if not isinstance(evento, dict):
         return evento
+    if so_aqui and evento.get("type") not in _NEUTROS:
+        return None
     if evento.get("so_pc") or evento.get("type") in EVENTOS or (evento.get("type") == "alert" and evento.get("trigger") == "checkin"):
         return None
+    tipo = evento.get("type")
+    if tipo == "microfone":
+        from modules import microfone
+
+        return {"type": tipo, **microfone.para_fora(evento)}
+    if tipo == "prefs_updated":
+        return prefs_para_fora(evento)
     if evento.get("readiness"):  # os números do relógio no fim do briefing
         return {**evento, "readiness": None}
     return evento

@@ -49,7 +49,6 @@ applyPerf(); // V7.2: modo leve escolhido neste aparelho
 
 // V6.3: tela longe do PC (app do celular, ou navegador por túnel/rede): a câmera do PC não vê quem está
 // usando, então a entrada é pelo PIN (e a digital, no app) em vez da verificação do rosto.
-const REMOTE_SCREEN = TELA_REMOTA;
 import useJarvisSocket from "./hooks/useJarvisSocket.js";
 import useSearchIndicator from "./hooks/useSearchIndicator.js";
 import WaterAutoClose from "./components/WaterAutoClose.jsx";
@@ -668,7 +667,7 @@ export default function App() {
   // V9.4: tecla de acesso (a câmera só começa depois da tecla certa) e widgets recém-fixados por voz no bloqueio
   const [lockKeyOn, setLockKeyOn] = useState(false);
   const lockKeyRef = useRef(false);
-  lockKeyRef.current = lockKeyOn && !REMOTE_SCREEN;
+  lockKeyRef.current = lockKeyOn && !TELA_REMOTA;
   const [keyShake, setKeyShake] = useState(0);
   const [freshLockCards, setFreshLockCards] = useState([]);
   const recheckTimerRef = useRef(null);
@@ -1214,6 +1213,12 @@ export default function App() {
       return;
     }
 
+    if (TELA_REMOTA) { // V9.6.3 (mobile): daqui a câmera da casa não liga; sem PIN, a entrada é no PC
+      setScreen("lock");
+      setLockPhase("ready");
+      setLockMessage("Pelo celular a entrada é com PIN. Crie o seu no PC, em Configurações › Bloqueio.");
+      return;
+    }
     setScreen("lock");
     setLockPhase("scanning");
     setLockMessage("");
@@ -1311,7 +1316,7 @@ export default function App() {
         // No app do celular a câmera seria a do PC, então lá continua pelo PIN.
         // V9.4.5: recarregou por atualização: o bloqueio fica pronto, sem ligar a câmera sozinho
         if (afterUpdate) wakeHandledRef.current = true;
-        if (!wakeHandledRef.current && !REMOTE_SCREEN) {
+        if (!wakeHandledRef.current && !TELA_REMOTA) {
           wakeHandledRef.current = true;
           quickEnterRef.current = true;
           verify({ trigger: "auto" }); // V9.6.3: "auto" só liga a câmera com alguém mexendo no PC
@@ -1817,7 +1822,7 @@ export default function App() {
 
   const handleLockContinue = useCallback(() => {
     // V4.5: no app do celular o rosto usaria a webcam do PC, então a entrada é pelo PIN
-    if (REMOTE_SCREEN && hasPin && (lockPhase === "ready" || lockPhase === "failed")) {
+    if (TELA_REMOTA && hasPin && (lockPhase === "ready" || lockPhase === "failed")) {
       loadPinStatus();
       setPinState((cur) => ({ ...cur, message: "", busy: false }));
       setLockPhase("pin");
@@ -2721,7 +2726,7 @@ export default function App() {
     { id: "zen", icon: "🧘", label: "Modo zen", keywords: "foco limpar tela" },
     { id: "mic", icon: "🎙️", label: "Falar com o JARVIS", keywords: "microfone ouvir voz" },
     { id: "lock", icon: "🔒", label: "Bloquear a central", keywords: "trancar sentinela sair" },
-  ].filter((a) => !REMOTE_SCREEN || !["memory", "datasources", "logs"].includes(a.id)) // V9.6.3 (mobile): só no PC
+  ].filter((a) => !TELA_REMOTA || !["memory", "datasources", "logs"].includes(a.id)) // V9.6.3 (mobile): só no PC
     .map((a) => ({ ...a, kind: "acao", run: { type: "action", id: a.id } })), []);
 
   const runPaletteAction = useCallback((id) => {
@@ -3120,7 +3125,7 @@ export default function App() {
       }
       if (st.relockWarning != null || relockCheckingRef.current) return;
       if (Date.now() - lastActivityRef.current < minutes * 60_000) return;
-      if (appPrefsRef.current.lock_presence_check) {
+      if (appPrefsRef.current.lock_presence_check && !TELA_REMOTA) {
         relockCheckingRef.current = true;
         const seen = async () => {
           try { return Boolean((await api("/api/face/present")).face_seen); } catch { return false; }
@@ -3497,12 +3502,12 @@ export default function App() {
             setScreen("enroll");
           }}
           liveScan={faceScan.mode === "recheck" ? null : faceScan}
-          mic={!IS_JARVIS_APP ? { listening, opening, onToggle: toggleMic, status: <MicStatus mic={mic} connected={connected} listening={listening} remoto={REMOTE_SCREEN} /> } : null}
+          mic={!IS_JARVIS_APP ? { listening, opening, onToggle: toggleMic, status: <MicStatus mic={mic} connected={connected} listening={listening} remoto={TELA_REMOTA} /> } : null}
           autoEntering={autoEntering}
           cards={{ list: appPrefs.lock_cards || [], api, fanModeEnabled, fanRefresh }}
           avatarUrl={appPrefs.lock_avatar_enabled ? `${API_URL}/api/lock/avatar?v=${photoVersion}${photoToken}` : null}
           freshCards={freshLockCards}
-          lockKeyOn={lockKeyOn && !REMOTE_SCREEN}
+          lockKeyOn={lockKeyOn && !TELA_REMOTA}
           keyShake={keyShake}
           hasPin={hasPin}
           failCount={failCount}
@@ -3523,12 +3528,12 @@ export default function App() {
           }}
           guestEnabled={Boolean(appPrefs.lock_guest_enabled)}
           onGuest={enterGuest}
-          onNewProfile={REMOTE_SCREEN ? null : () => setScreen("newprofile")}
+          onNewProfile={TELA_REMOTA ? null : () => setScreen("newprofile")}
           onUpdate={IS_JARVIS_APP ? updateApp : BACKEND_ON_THIS_PC ? updateJarvis : null}
           updateCount={updateInfo?.available ? updateInfo.count : 0}
           updateNote={appUpdateNote}
           updateProgress={appUpdatePct}
-          phoneApp={REMOTE_SCREEN}
+          phoneApp={TELA_REMOTA}
           lockStyle={lockStyle}
           deskOn={deskMode}
           onLockStyle={changeLockStyle}
@@ -4152,7 +4157,7 @@ export default function App() {
         heardAwake={heardAwake}
         mic={mic}
         micOpening={opening}
-        remoto={REMOTE_SCREEN}
+        remoto={TELA_REMOTA}
         silent={Boolean(appPrefs.silent_mode)}
         onModoFaPatch={(patch) => {
           // V9.6.2: checklist e ✕ do relógio da missão. Muda na hora e salva; se falhar, volta.

@@ -45,7 +45,7 @@ def only_speaking() -> bool:
 
 # V9.6.3 (interromper falando): o que está sendo falado agora, para o "Jarvis" cortar e para "repete a última coisa".
 _falando: list[dict] = []
-_ultima: dict = {"texto": "", "fim": 0.0, "inicio": 0.0}
+_ultima: dict = {"texto": "", "fim": 0.0, "inicio": 0.0, "so_pc": False}
 ECO_S = 2.5  # na voz do celular: o microfone do PC ainda pode estar devolvendo o fim da fala
 _NOME = re.compile(r"\b(?:jarvis|jarbas)\b", re.I)
 
@@ -61,11 +61,16 @@ def _dizendo(texto: str, turno: bool, aparelho: bool = False) -> Iterator[None]:
     finally:
         _falando.remove(fala)
         if texto != ESPERA:
-            _ultima.update(texto=texto, fim=time.monotonic(), aparelho=aparelho)
+            _ultima.update(texto=texto, fim=time.monotonic(), aparelho=aparelho, so_pc=runtime.so_neste_pc())
 
 
 def ultima_fala() -> str:
-    return _ultima["texto"]
+    # V9.6.3 (mobile): "repete" pelo celular não conta o que foi dito só no PC
+    return "" if _ultima.get("so_pc") and voice_route.is_remote() else _ultima["texto"]
+
+
+def ultima_so_do_pc() -> bool:
+    return bool(_ultima.get("so_pc"))
 
 
 def _eco() -> bool:
