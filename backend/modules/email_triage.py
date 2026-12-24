@@ -85,9 +85,20 @@ def summarize(headers: list[dict]) -> dict:
 @contextmanager
 def conectar():
     """Conexão IMAP com prazo (a mesma para o briefing e para modules/caixa_entrada.py)."""
-    conn = imaplib.IMAP4_SSL(settings.EMAIL_IMAP_HOST, timeout=12)
+    from modules import servicos
+
     try:
-        conn.login(settings.EMAIL_IMAP_USER, settings.EMAIL_IMAP_PASSWORD)
+        conn = imaplib.IMAP4_SSL(settings.EMAIL_IMAP_HOST, timeout=12)
+    except Exception as exc:
+        servicos.anotar("email", exc)  # V9.6.3: a página Fontes de dados diz se o e-mail responde
+        raise
+    try:
+        try:
+            conn.login(settings.EMAIL_IMAP_USER, settings.EMAIL_IMAP_PASSWORD)
+        except Exception as exc:
+            servicos.anotar("email", exc)
+            raise
+        servicos.anotar("email")
         yield conn
     finally:
         try:

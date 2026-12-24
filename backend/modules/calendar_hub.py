@@ -49,8 +49,17 @@ def _fetch(url: str, force: bool = False) -> bytes:
     hit = _cache.get(url)
     if hit and not force and now - hit[0] < CACHE_SECONDS:
         return hit[1]
-    res = requests.get(url, timeout=15, headers={"User-Agent": "JARVIS-agenda/1.0"})
-    res.raise_for_status()
+    limpo = None
+    try:
+        res = requests.get(url, timeout=15, headers={"User-Agent": "JARVIS-agenda/1.0"})
+        res.raise_for_status()
+    except requests.RequestException as exc:
+        # V9.6.3: o texto do erro traz o endereço secreto da agenda, e quem registra a falha o gravava no log
+        status = getattr(exc.response, "status_code", None)
+        motivo = f"HTTP {status}" if status else "timed out" if isinstance(exc, requests.Timeout) else "cannot connect"
+        limpo = type(exc)(f"A agenda iCal não respondeu ({motivo}).", response=exc.response)
+    if limpo is not None:
+        raise limpo  # fora do except: sem o erro original pendurado
     if b"BEGIN:VCALENDAR" not in res.content[:2000]:
         raise ValueError("O endereço não devolveu uma agenda no formato iCal.")
     _cache[url] = (now, res.content)

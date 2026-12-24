@@ -2338,7 +2338,14 @@ export default function App() {
       keepHubClean();
       setUserText(text);
       setScreensTab("datasources");
-      speakLocal("Abrindo catálogo de fontes de dados, senhor.");
+      speakLocal("Abrindo as fontes de dados, senhor.");
+      return;
+    }
+    if (/\b(?:abr(?:ir|e|a)|mostr(?:ar|a|e))\s+(?:a\s+)?(?:pagina\s+(?:de\s+|da\s+)?|tela\s+(?:de\s+|da\s+)?)?(?:sua\s+)?memoria$/.test(normalized)) {
+      keepHubClean();
+      setUserText(text);
+      setScreensTab("memory");
+      speakLocal("Abrindo a memória, senhor.");
       return;
     }
     if (/\b(abrir|mostrar|exibir)\b.*\bmonitoramento\b|\bmonitoramento\b.*\b(abrir|mostrar)\b/.test(normalized)) {
@@ -2704,6 +2711,7 @@ export default function App() {
     { id: "briefing", icon: "☀️", label: "Briefing do dia", keywords: "bom dia resumo noticias" },
     { id: "finance", icon: "💰", label: "Finanças", keywords: "dinheiro gastos cotacao" },
     { id: "system", icon: "🛡️", label: "Sistema do PC", keywords: "cpu memoria disco processos" },
+    { id: "memory", icon: "🧠", label: "Memória", keywords: "o que voce sabe de mim fatos esquecer corrigir" },
     { id: "datasources", icon: "🔌", label: "Fontes de dados", keywords: "integracoes agenda" },
     { id: "water", icon: "💧", label: "Água", keywords: "hidratacao beber" },
     { id: "logs", icon: "📜", label: "Relatório de logs", keywords: "erros eventos diagnostico" },
@@ -2715,7 +2723,7 @@ export default function App() {
   ].map((a) => ({ ...a, kind: "acao", run: { type: "action", id: a.id } })), []);
 
   const runPaletteAction = useCallback((id) => {
-    const tabs = { briefing: "briefing", finance: "finance", system: "system", datasources: "datasources" };
+    const tabs = { briefing: "briefing", finance: "finance", system: "system", datasources: "datasources", memory: "memory" };
     if (tabs[id]) { setScreensTab(tabs[id]); return; }
     ({
       settings: () => setShowSettings(true),
@@ -4171,6 +4179,7 @@ export default function App() {
               hud: "Projetando interface de widgets e telemetria.",
               water: "Acessando controle de hidratação.",
               briefing: "Carregando briefing diário e notícias.",
+              memoria: "Abrindo a memória.",
               fontes: "Abrindo fontes de dados e conexões.",
               financeiro: "Acessando painel do mercado financeiro.",
               monitoramento: "Telemetria de sensores e diagnóstico.",
@@ -4198,6 +4207,9 @@ export default function App() {
             } else if (section === "fontes") {
               setShowSideNav(false);
               setScreensTab("datasources");
+            } else if (section === "memoria") {
+              setShowSideNav(false);
+              setScreensTab("memory");
             } else if (section === "financeiro") {
               setShowSideNav(false);
               setScreensTab("finance");

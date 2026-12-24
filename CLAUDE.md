@@ -52,6 +52,8 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   `frontend/src/utils/menu.js`; botão novo do CONTROLES (`utils/controls.js`) entra nele sozinho (diga o grupo em `GRUPO`; há teste).
 - `modules/ausencia.py` (V9.6.3): quanto tempo o JARVIS ficou sem rodar (PC desligado, suspenso ou ele parado) e o que já foi contado na volta. Resumo automático
   passa por `o_que_perdi._so_novos`. O "bom dia" curto (padrão) é montado por `briefing._curto`; assunto novo entra lá só se for importante.
+- `modules/fontes.py` (V9.6.3): página Fontes de dados. O estado vem do autodiagnóstico ou do último uso (`servicos.anotar`/`@servicos.anotado("nome")` em quem fala
+  com o serviço). Fonte nova: entra em `INFO` com o que usa e o que se perde sem ela, e em `utils/dataSources.js` (`CONSENT`) se precisar conectar.
 - `modules/espera_rosto.py` (V9.6.3): diz se a câmera pode ligar para reconhecer (alguém mexendo no PC, espera crescente depois de falha). Tentativa de
   acesso avisa por `seguranca.avisar_celular` (1x por hora) e é contada uma vez por `seguranca.resumo_da_volta`; nunca em voz com a central travada.
 - `modules/modo_gamer.py` (V9.6.3): com o Modo Gamer ligado, `atencao.contexto()` é "gamer" e nada fala nem aparece no PC. Evento novo que

@@ -387,6 +387,18 @@ Para o canal. O JARVIS não publica nada.
 | "Títulos para o vídeo da tier list" (`estudio_titulos`) | A IA sugere 5 títulos, a descrição e as tags; copia tudo (ação: troca a área de transferência). O canal é só entretenimento de games: nada sobre vida profissional, carreira, tecnologia, desenvolvimento ou suporte técnico. |
 | "Checklist de publicação" (`estudio_checklist`) | Miniatura, título, descrição, capítulos, tags, legenda, tela final e comentário fixado. |
 
+### Memória e Fontes de dados (V9.6.3, `modules/fontes.py`, `utils/dataSources.js`)
+
+- **Memória** (☰ › Memória, Ctrl+K ou "abre a memória"): a mesma lista de Configurações › O que sei de você, em tela cheia. Cada memória mostra de
+  onde veio, até quando vale e se é privada. Filtros: todas, vencidas, a confirmar e privadas.
+- **Privada fica coberta** até "MOSTRAR AS PRIVADAS"; a busca não a denuncia, e ela não aparece no widget de memória.
+- **Apagar** uma ou várias abre a prévia do conjunto exato e só vale com "SIM, APAGAR". Se a lista mudou nesse meio-tempo, nada é apagado.
+- **Fontes de dados** (☰ › Fontes de dados ou "abrir fontes"): internet, IA, voz, agenda, e-mail, Spotify, nuvem, backup, clima, notícias e cotações.
+  Cada cartão diz se responde, quando foi a última conferência, o que eu uso dela e o que o senhor perde se cair. "CONFERIR AGORA" testa uma por uma.
+- **Conectar** mostra antes o que vou ler, o que não faço e como desfazer. Senha e chave nunca são pedidas nesta tela.
+- **Privacidade:** as duas páginas ficam fechadas para visita e com a central travada. Cada perfil vê só a própria memória; e-mail, nuvem e backup só
+  aparecem para o dono do PC.
+
 ### Enquanto o senhor esteve fora e briefing curto (V9.6.3, `modules/ausencia.py`, skills `enquanto_desligado` e `briefing_ajuste`)
 
 | Exemplo | O que faz |

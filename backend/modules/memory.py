@@ -50,11 +50,11 @@ def limpar_listas_antigas() -> None:
     _save(data)
 
 
-def get_memory() -> dict[str, Any]:
+def get_memory(com_privadas: bool = True) -> dict[str, Any]:
     """A conversa recente (daqui) e os fatos (do perfil vivo), no formato de sempre."""
     from modules import perfil_vivo
 
-    fatos = perfil_vivo.facts()
+    fatos = [f for f in perfil_vivo.facts() if com_privadas or not f.get("privada")]
     data = _load()
 
     def item(f: dict) -> dict:

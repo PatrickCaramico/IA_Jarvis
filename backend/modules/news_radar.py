@@ -7,6 +7,7 @@ import time
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlencode
+from modules import servicos
 from services import http_client
 
 
@@ -50,13 +51,18 @@ def fetch_news_by_query(query: str, limit: int = 8) -> list[dict]:
     )
 
 
+@servicos.anotado("noticias")
+def _baixar(url: str) -> bytes:
+    return http_client.get_bytes(url, timeout=10)
+
+
 def _fetch(key: str, url: str, limit: int) -> list[dict]:
     limit = max(1, min(int(limit), 20))
     cached = _cache.get(key)
     if cached and time.monotonic() - cached[0] < _CACHE_TTL_SECONDS:
         return _shield(cached[1])[:limit]
 
-    content = http_client.get_bytes(url, timeout=10)
+    content = _baixar(url)
     root = ET.fromstring(content)
     items: list[dict] = []
     for item in root.iter("item"):

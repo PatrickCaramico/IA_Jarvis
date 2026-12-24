@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Note, Section, Toggle } from "./SettingsControls.jsx";
 import {
-  VOICE_HINTS, WIPE_WORDS, confidenceLabel, countFacts, filterGroups, originText, pendingStatus, saidWhen, validateFact,
+  SHOW, VOICE_HINTS, WIPE_WORDS, confidenceLabel, countFacts, filterGroups, originText, pendingStatus, picked, saidWhen, showGroups,
+  shownText, validateFact,
   validityPatch, validityText,
 } from "../../utils/perfilVivo.js";
 
@@ -21,6 +22,10 @@ export default function PerfilSettings({ api }) {
   const [newCat, setNewCat] = useState("");
   const [dating, setDating] = useState(null); // V9.6.3: id do fato que está escolhendo a data de validade
   const [wipe, setWipe] = useState("");
+  const [show, setShow] = useState("todas"); // V9.6.3: filtro, privadas à vista, escolhidas e a prévia do que vai sair
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState([]);
+  const [preview, setPreview] = useState(null);
   const [asking, setAsking] = useState(null); // id do fato que pede confirmação de "não guardar mais"
 
   const call = async (path, opts) => {
@@ -39,7 +44,7 @@ export default function PerfilSettings({ api }) {
   const load = () => call("/api/perfil");
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const groups = useMemo(() => filterGroups(data?.grupos, query, category), [data, query, category]);
+  const groups = useMemo(() => showGroups(filterGroups(data?.grupos, query, category, open), show), [data, query, category, open, show]);
   const total = data?.total ?? 0;
   const shown = countFacts(groups);
 
@@ -58,7 +63,17 @@ export default function PerfilSettings({ api }) {
     const res = await call("/api/perfil", { method: "POST", body: JSON.stringify({ texto: newText, categoria: newCat || null }) });
     if (res) setNewText("");
   };
-  const del = (id) => call(`/api/perfil/${encodeURIComponent(id)}`, { method: "DELETE" });
+  // V9.6.3: apagar não tem volta: uma ou várias, sempre com a prévia do conjunto exato antes
+  const askDelete = (ids) => { setNotice(""); setPreview(picked(data?.grupos, ids)); };
+  const toggleSel = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const deletePreview = async () => {
+    const ids = preview.map((f) => f.id);
+    const res = await call("/api/perfil/apagar-lote", { method: "POST", body: JSON.stringify({ ids, confirmar: ids.length }) });
+    setPreview(null);
+    setSel([]);
+    if (res) setNotice(res.apagadas === 1 ? "Uma memória apagada." : `${res.apagadas} memórias apagadas.`);
+    else load().then(() => setError("Não apaguei nada: a lista mudou ou eu não respondi. Escolha de novo."));
+  };
   const ok = (id) => call(`/api/perfil/${encodeURIComponent(id)}/confirmar`, { method: "POST" });
   const block = async (id) => { await call(`/api/perfil/${encodeURIComponent(id)}/bloquear`, { method: "POST" }); setAsking(null); };
   const unblock = (id) => call(`/api/perfil/bloqueios/${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -109,6 +124,25 @@ export default function PerfilSettings({ api }) {
             {cats.map((c) => <option key={c.id} value={c.id}>{c.icone} {c.rotulo}</option>)}
           </select>
         </div>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <select value={show} onChange={(e) => setShow(e.target.value)} aria-label="Quais memórias mostrar" className={input}>
+            {Object.entries(SHOW).map(([id, s]) => <option key={id} value={id}>{s.label}</option>)}
+          </select>
+          <button type="button" onClick={() => setOpen(!open)} aria-pressed={open} className={`${BTN} border-cyan-500/40 text-cyan-200`}>{open ? "COBRIR AS PRIVADAS" : "MOSTRAR AS PRIVADAS"}</button>
+          <button type="button" onClick={() => askDelete(sel)} disabled={!sel.length} className={`${BTN} border-rose-400/50 text-rose-200 disabled:opacity-40`}>APAGAR ESCOLHIDAS ({sel.length})</button>
+        </div>
+        {preview && (
+          <div role="alertdialog" aria-label="Confirmar o que vai ser apagado" className="mt-2 rounded border border-rose-400/60 bg-black/50 p-2 space-y-1">
+            <div className="text-xs text-rose-200">{preview.length === 1 ? "Esta memória vai ser apagada" : `Estas ${preview.length} memórias vão ser apagadas`}. Não tem volta.</div>
+            <ul className="space-y-0.5 text-xs text-cyan-100" style={{ maxHeight: 180, overflowY: "auto" }}>
+              {preview.map((f) => <li key={f.id}>• {shownText(f, open)}{f.privada && !open ? ` (${originText({ origem: { ...f.origem, frase: "" } })})` : ""}</li>)}
+            </ul>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button type="button" onClick={deletePreview} disabled={!preview.length} className={`${BTN} border-rose-400/70 text-rose-200`}>SIM, APAGAR</button>
+              <button type="button" onClick={() => setPreview(null)} className={`${BTN} border-cyan-500/40 text-cyan-200`} autoFocus>NÃO</button>
+            </div>
+          </div>
+        )}
         {!data && !error && <Note>Carregando…</Note>}
         {data && total === 0 && <Note>Ainda não sei nada do senhor. Diga “anota que eu gosto de…” ou escreva abaixo.</Note>}
         {data && total > 0 && shown === 0 && <Note>Nada encontrado com essa busca.</Note>}
@@ -135,22 +169,26 @@ export default function PerfilSettings({ api }) {
                     <button type="button" onClick={() => setEditing(null)} className={`${BTN} border-cyan-500/40 text-cyan-200`}>CANCELAR</button>
                   </div>
                 ) : (
-                  <div className="text-sm text-cyan-100">{f.texto}</div>
+                  <label className="flex items-start gap-2 text-sm text-cyan-100">
+                    <input type="checkbox" className="mt-1" checked={sel.includes(f.id)} onChange={() => toggleSel(f.id)} aria-label={`Escolher: ${shownText(f, open)}`} />
+                    <span>{shownText(f, open)}</span>
+                  </label>
                 )}
                 <div className="text-[10px] text-cyan-400/70">
-                  <span className={TONE[conf.tone]}>{conf.text}</span> · {originText(f)}
+                  <span className={TONE[conf.tone]}>{conf.text}</span> · {originText(f.privada && !open ? { origem: { ...f.origem, frase: "" } } : f)}
                   {f.aniversario && <span> · 🎂 aviso uns dias antes</span>}
                   {validityText(f) && <span className={f.vencida ? "text-amber-200" : ""}> · {validityText(f)}</span>}
-                  {f.privada && <span> · 🔒 privada</span>}
+                  <span> · {f.privada ? "🔒 privada" : "🔓 normal"}</span>
                 </div>
                 {!isEditing && (
                   <div className="flex flex-wrap gap-1 pt-0.5">
                     {(!f.confirmado_em || f.vencida) && (
                       <button type="button" onClick={() => ok(f.id)} className={`${BTN} border-emerald-400/50 text-emerald-200`}>{f.vencida ? "✓ AINDA VALE" : "✓ ESTÁ CERTO"}</button>
                     )}
-                    <button type="button" onClick={() => setEditing({ id: f.id, texto: f.texto, categoria: f.categoria })}
+                    <button type="button" disabled={f.privada && !open} title={f.privada && !open ? "Mostre as privadas para corrigir" : undefined}
+                      onClick={() => setEditing({ id: f.id, texto: f.texto, categoria: f.categoria })}
                       className={`${BTN} border-cyan-500/40 text-cyan-200`}>EDITAR</button>
-                    <button type="button" onClick={() => del(f.id)} className={`${BTN} border-cyan-500/40 text-cyan-200 hover:border-rose-400/70`}>APAGAR</button>
+                    <button type="button" onClick={() => askDelete([f.id])} className={`${BTN} border-cyan-500/40 text-cyan-200 hover:border-rose-400/70`}>APAGAR</button>
                     <select value={f.tipo} onChange={(e) => adjust(f.id, { tipo: e.target.value })} aria-label="Tipo da memória"
                       className={`${BTN} border-cyan-500/40 bg-black/60 text-cyan-200`}>
                       {types.map((t) => <option key={t.id} value={t.id}>{t.rotulo}</option>)}

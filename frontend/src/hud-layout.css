@@ -989,6 +989,26 @@
   .hl-speak { width: 34px; height: 28px; font-size: 0.85rem; }
 }
 
+/* V9.6.3: Fontes de dados com o estado de verdade. A palavra sempre acompanha a cor. */
+.fd-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.fd-top p { margin: 0; font-size: 0.95rem; color: #d8f8ff; }
+.fd-group { margin: 6px 0 8px; font-family: "Orbitron", sans-serif; font-size: 0.68rem; letter-spacing: 0.16em; color: var(--hl-cy2); }
+.fd-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.fd-grid:has(.hs-ics) { align-items: start; } /* com a permissão aberta, os outros cartões não esticam */
+.fd-card { justify-content: flex-start; }
+.fd-card .hl-panel-body { flex: 1; display: flex; flex-direction: column; justify-content: flex-start; }
+.fd-card .hs-ds-meta { margin-top: auto; }
+.fd-card .hl-panel-head em { white-space: nowrap; }
+.fd-card.is-ok .hl-panel-head em { color: #5eead4; }
+.fd-card.is-warn { border-color: rgba(251, 191, 36, 0.55); }
+.fd-card.is-warn .hl-panel-head em { color: #fbbf24; }
+.fd-card.is-down { border-color: rgba(248, 113, 113, 0.6); }
+.fd-card.is-down .hl-panel-head em { color: #fca5a5; }
+.fd-now { margin: 0 0 8px; font-size: 0.92rem; color: #fff; }
+.fd-impact { margin: 0 0 8px; font-size: 0.88rem; color: #fde68a; }
+.fd-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mem-page { max-width: 980px; width: 100%; margin: 0 auto; }
+
 /* V5.6: agenda por iCal (Fontes de Dados) */
 .hs-ics { margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(201, 246, 255, 0.2); }
 .hs-ics-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

@@ -27,7 +27,7 @@ test("toda ação do Ctrl+K continua no menu", () => {
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
   const bloco = app.slice(app.indexOf("const paletteActions"), app.indexOf("const runPaletteAction"));
   const ids = [...bloco.matchAll(/\{ id: "([a-z]+)"/g)].map((m) => m[1]);
-  const outro = { settings: "nav:configuracoes", briefing: "nav:briefing", finance: "nav:financeiro", system: "nav:monitoramento", datasources: "nav:fontes",
+  const outro = { settings: "nav:configuracoes", briefing: "nav:briefing", finance: "nav:financeiro", system: "nav:monitoramento", datasources: "nav:fontes", memory: "nav:memoria",
     water: "nav:water", logs: "nav:logs", agents: "control:agents", desk: "control:desk", zen: "control:zen", lock: "control:lock" };
   assert.ok(ids.length > 10);
   for (const id of ids) assert.ok(keys.has(`palette:${id}`) || keys.has(outro[id]), id);
