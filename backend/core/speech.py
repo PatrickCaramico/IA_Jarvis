@@ -241,6 +241,20 @@ async def say_quietly(text: str, forcar: bool = False) -> bool:
         return False
 
 
+async def falar_socorro(text: str) -> bool:
+    """V9.6.3 (Baymax): a orientação de emergência sai mesmo no modo silencioso, no sussurro e no Modo Gamer."""
+    alto = tts_module.falar_alto(True)
+    try:
+        with _dizendo(text, turno=False):
+            await generate_and_play_speech(text)
+        return True
+    except Exception:  # noqa: BLE001
+        log.exception("Falha ao falar a orientação de emergência")
+        return False
+    finally:
+        tts_module.reset_alto(alto)
+
+
 VOZ_FALHOU = "a voz não saiu, então ficou só na tela"
 
 

@@ -78,6 +78,8 @@ import UpdateSoon from "./components/UpdateSoon.jsx";
 import ReminderDue from "./components/ReminderDue.jsx";
 import LogsWindow from "./components/LogsWindow.jsx";
 import IdeasPad from "./components/IdeasPad.jsx";
+import DiarioSaude from "./components/DiarioSaude.jsx"; // V9.6.3 (Baymax)
+import { abreAqui } from "./utils/diarioSaude.js";
 import ReminderModal from "./components/ReminderModal.jsx";
 import ReactorOrb from "./components/ReactorOrb.jsx";
 import ReactorStudio from "./components/ReactorStudio.jsx";
@@ -154,6 +156,7 @@ export default function App() {
   const [updateSoon, setUpdateSoon] = useState(null);
   const [logsOpen, setLogsOpen] = useState(false); // V9.4.2: janela 📜 LOGS
   const [ideasOpen, setIdeasOpen] = useState(false); // V9.5.6: 💡 BLOCO DE IDEIAS
+  const [saudeAba, setSaudeAba] = useState(""); // V9.6.3 (Baymax): aba aberta do diário de saúde ("" = fechado)
   const [reminderOpen, setReminderOpen] = useState(false); // V9.4.2: NOVO LEMBRETE
   const [remindersDue, setRemindersDue] = useState([]); // V9.5.6: avisos "⏰ LEMBRETE" esperando OK/ADIAR
   const doneReminder = useCallback((key) => setRemindersDue((list) => list.filter((r) => r.key !== key)), []);
@@ -933,6 +936,9 @@ export default function App() {
       case "speak_on_device":
         // V5.7: a resposta a um pedido DESTE aparelho: a voz toca aqui (o PC ficou em silêncio)
         if (msg.client_id && msg.client_id === clientId() && msg.text) enqueueHere(msg.text, msg.say_id, Boolean(msg.alto));
+        break;
+      case "diario_saude": // V9.6.3 (Baymax): o aviso não traz dado nenhum; a janela busca o que mostra
+        if (screenRef.current === "main" && abreAqui(msg, clientId(), BACKEND_ON_THIS_PC)) setSaudeAba(msg.aba);
         break;
       case "ingles": // V9.6.3: o microfone ouve em inglês só a resposta do desafio, e volta sozinho ao português
         clearTimeout(englishTimerRef.current);
@@ -2932,7 +2938,7 @@ export default function App() {
   reloadCalmRef.current = {
     state: jarvisState,
     listening,
-    windowOpen: Boolean(pdfWin || crcWin || photoWin || holo || showSettings || agentsOpen || paletteOpen || ideasOpen || notesOpen),
+    windowOpen: Boolean(pdfWin || crcWin || photoWin || holo || showSettings || agentsOpen || paletteOpen || ideasOpen || notesOpen || saudeAba),
   };
   useEffect(() => {
     let lastInput = Date.now();
@@ -3070,6 +3076,8 @@ export default function App() {
     window.addEventListener("jarvis_access_denied", onDenied);
     return () => window.removeEventListener("jarvis_access_denied", onDenied);
   }, [returnToWaiting]);
+
+  useEffect(() => { if (screen !== "main") setSaudeAba(""); }, [screen]); // V9.6.3: bloqueou ou chegou visita: o diário fecha e não reabre sozinho
 
   // ================= Seção 17.5: bloqueio por ausência =================
   const lastActivityRef = useRef(Date.now());
@@ -3693,6 +3701,7 @@ export default function App() {
       <ReminderDue api={api} items={remindersDue} onDone={doneReminder} /* V9.5.6 */ />
       {logsOpen && <LogsWindow api={api} onClose={() => setLogsOpen(false)} />}
       {ideasOpen && <IdeasPad api={api} onClose={() => setIdeasOpen(false)} /* V9.5.6 */ />}
+      {saudeAba && <DiarioSaude api={api} aba={saudeAba} onClose={() => setSaudeAba("")} /* V9.6.3 (Baymax) */ />}
       {reactorOpen && <ReactorStudio onClose={() => setReactorOpen(false)} />}
       {reminderOpen && (
         <ReminderModal api={api} onClose={() => setReminderOpen(false)}

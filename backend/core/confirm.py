@@ -190,6 +190,11 @@ async def answer(norm: str) -> Optional[str]:
 
         session.pending_action = None
         return ingles.adiar()
+    if data.get("saude") and norm in NO:  # V9.6.3: "não" às perguntas do diário de saúde
+        from skills import diario_saude
+
+        session.pending_action = None
+        return await diario_saude.recusar(data["saude"], norm)
     if norm in NO:
         session.pending_action = None
         if kind == "mission":  # V9.6.2: "não" a um passo da Missão (pula o opcional ou para a missão)

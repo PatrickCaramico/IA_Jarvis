@@ -64,6 +64,7 @@ export const GROUPS = {
   remedios: { label: "Remédios e pausas", icon: "💊", order: 38 }, // V9.6.3: "já tomei" e pausas de tela
   assinaturas: { label: "Assinaturas", icon: "🔁", order: 39 }, // V9.6.3: total por mês, aumento e aviso de renovação
   sono: { label: "Sono", icon: "🌙", order: 40 }, // V9.6.3: horário-alvo, lembrete e registro ao acordar
+  diario_saude: { label: "Check-in e diário de saúde", icon: "♡", order: 40.5 }, // V9.6.3 (Baymax)
   foco: { label: "Modo Foco", icon: "🎯", order: 41 }, // V9.6.3: guardião da atenção
   hud: { label: "HUD do segundo monitor", icon: "🖥", order: 41.5 }, // V9.6.3
   estudio: { label: "Estúdio do canal", icon: "🎬", order: 42 }, // V9.6.3: modo estúdio, ideias de vídeo e títulos

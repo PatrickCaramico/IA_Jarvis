@@ -12,6 +12,7 @@ import logging
 import time
 
 from core import runtime, session
+from modules.diario_saude import para_registro
 
 log = logging.getLogger("jarvis.turn_queue")
 
@@ -37,7 +38,7 @@ def cancel_all() -> None:
 
 async def _announce(message: str) -> None:
     try:
-        await runtime.manager.broadcast({"type": "queued", "text": message[:120], "waiting": len(_waiting)})
+        await runtime.manager.broadcast({"type": "queued", "text": para_registro(message)[:120], "waiting": len(_waiting)})
     except Exception:  # noqa: BLE001 - o aviso na tela nunca atrapalha a fila
         log.debug("Aviso de fila não foi para a tela", exc_info=True)
 
@@ -58,7 +59,7 @@ async def wait_turn(message: str) -> str:
                 return "canceled"
             if _waiting and _waiting[0] == ticket and not session.busy:
                 _waiting.pop(0)
-                log.info("Pedido da fila liberado: %s", message[:80])
+                log.info("Pedido da fila liberado: %s", para_registro(message)[:80])
                 return "ok"
             if time.monotonic() >= deadline:
                 return "timeout"

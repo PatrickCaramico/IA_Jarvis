@@ -270,14 +270,6 @@ export function apply(state, op, now = spNow()) {
       op.endereco = endereco;
       return { keys: [], result: { nome, endereco } };
     }
-    case "mood_set": {
-      // V6.7: humor do dia (1 a 5); a nuvem só repassa ao PC (data/humor.json)
-      const score = Math.round(Number(op.score));
-      if (!(score >= 1 && score <= 5)) throw new HttpError(400, "Humor de 1 a 5.");
-      op.score = score;
-      op.date ||= now.date;
-      return { keys: [], result: score };
-    }
     case "fin_action": // V7.10: anotação financeira; só o PC aplica (a nuvem guarda só o resumo)
       return { keys: [], result: op.acao };
     case "habit_toggle": // V8.0: hábito marcado fora de casa (o PC aplica; o resumo da nuvem já mostra marcado)
@@ -690,9 +682,19 @@ const GROUNDING = "Vamos trazer a atenção para o agora, senhor. Olhe em volta 
   + "Agora, quatro coisas que você consegue tocar. Três sons que você ouve. Duas coisas que você sente o cheiro. "
   + "E uma coisa que você sente o gosto, ou algo bom sobre você. Respire fundo. Você está aqui, e está seguro.";
 
+// V9.6.3 (Baymax): dor, humor e emergência não passam por IA nenhuma, nem aqui. O diário fica cifrado só no PC, então fora
+// de casa ele não anota: antes a nota do humor ia para a IA da nuvem. Mesmo texto de backend/modules/diario_saude.py (há teste).
+const EMERGENCY = /(?<!\b(?:sem|nao estou com|nao to com|nao tenho|nao sinto) )\b(?:dor (?:\w+ )?no (?:meu )?peito|(?:aperto|pressao|pontada) no peito|peito (?:\w+ )?(?:doendo|apertad[oa])|falta de ar(?! cond)|nao (?:consigo|estou conseguindo|to conseguindo) respirar|desmaiei|desmaiou|desmaiando|fraqueza (?:subita|repentina|de repente|de um lado)|(?:rosto|boca) (?:\w+ )?tort[oa]|fala enrolada|convuls\w+|(?:tendo|ter) um (?:infarto|avc|derrame)|(?:sangrando|sangramento) (?:muito|demais)|nao para de sangrar)\b/;
+export const EMERGENCY_REPLY = "Senhor, isso precisa de ajuda agora. Ligue 192, o SAMU, ou vá ao pronto-socorro mais perto, sem dirigir. "
+  + "Se houver alguém por perto, chame e não fique sozinho.";
+const HEALTH_DIARY = /^(?:jarvis )?(?:hoje |agora |eu )?(?:(?:estou|to|tou|acordei|continuo) (?:\w+ ){0,2}?com (?:\w+ ){0,3}?(?:dor|dores|enxaqueca|colica|colicas)\b|(?:o|a) (?:meu|minha) \w+(?: \w+)? (?:esta |ta )?(?:doendo|doi)\b|(?:meu|minha) \w+(?: \w+)? (?:esta |ta )?(?:doendo|doi)\b)|\bhumor (?:de )?(?:hoje )?(?:e|esta|ta|foi) (?:um )?[1-5]\b|\b(?:me sentindo|estou|to) (?:um )?[1-5] de 5\b/;
+export const HEALTH_DIARY_REPLY = "Sinto muito não poder anotar daqui, senhor: dor e humor ficam só no diário do seu PC. Me conte quando estiver nele.";
+
 export function wellbeingReply(text) {
   const n = norm(text).replace(/[^\w\s]/g, " ").replace(/\s+/g, " ").trim();
   if (CRISIS.test(n)) return CRISIS_REPLY;
+  if (EMERGENCY.test(n) && !/^(?:jarvis )?(?:o que|qual|como|por ?que)\b/.test(n)) return EMERGENCY_REPLY;
+  if (HEALTH_DIARY.test(n)) return HEALTH_DIARY_REPLY;
   if (/\b(?:respiracao|respirar|respira)\b/.test(n)
       && (/\b(?:exercicio|exercicios|guiada|guia|ajuda|ajude|vamos|bora|me ensina|faz|faca|fazer|quero|preciso)\b/.test(n) || n.split(" ").length <= 4)) {
     return n.includes("quadrad") ? BREATH_BOX : BREATH_478;
@@ -745,7 +747,6 @@ const FORMAT = (
   + '{"tipo":"alarme_add","hora":"HH:MM","dias":[0,1,2,3,4],"rotulo":""} (dias: 0=segunda..6=domingo; vazio = uma vez), '
   + '{"tipo":"alarme_remover","hora":"HH:MM"}, '
   + '{"tipo":"agua_add","ml":250} (um copo = 250 ml, uma garrafa = 500 ml), {"tipo":"agua_desfazer"}, {"tipo":"agua_meta","ml":2500}, '
-  + '{"tipo":"humor","nota":4} (quando o usuário disser como está de 1 a 5, ex.: "meu humor hoje é 4"), '
   + '{"tipo":"rota","destino":"trabalho ou um endereço","modo":"carro"|"a pe"|"onibus"|"bicicleta"} (abre o Google Maps com a rota saindo de onde ele está; use o nome do lugar salvo quando houver), '
   + '{"tipo":"lugar_salvar","nome":"trabalho","endereco":"Av. Paulista, 1000"} (quando ele disser onde fica um lugar), '
   + '{"tipo":"youtube","busca":"..."} (abre a pesquisa no YouTube), '
@@ -1337,7 +1338,6 @@ const ACTION_TO_OP = {
   agua_add: (a) => ({ op: "water_add", ml: a.ml }),
   agua_desfazer: () => ({ op: "water_undo" }),
   agua_meta: (a) => ({ op: "water_goal", goal_ml: a.ml }),
-  humor: (a) => ({ op: "mood_set", score: a.nota ?? a.score }),
   lugar_salvar: (a) => ({ op: "place_set", nome: a.nome, endereco: a.endereco }),
 };
 
@@ -1399,6 +1399,8 @@ export async function chat({ store, env, fetchFn, message, now = spNow(), canMus
   if (!text) throw new HttpError(400, "Mensagem vazia.");
   // V6.7: bem-estar com respostas fixas (as mesmas do PC, modules/wellbeing.py). A de segurança vem antes de tudo.
   const fixed = wellbeingReply(text);
+  // V9.6.3 (Baymax): crise, emergência, dor e humor não ficam na conversa guardada (ela é o contexto da próxima pergunta à IA)
+  if ([CRISIS_REPLY, EMERGENCY_REPLY, HEALTH_DIARY_REPLY].includes(fixed)) return { reply: fixed, actions: [] };
   if (fixed) {
     const history = ((await store.get("conversa")) || []).slice(-MAX_HISTORY);
     history.push({ role: "user", text, at: now.stamp }, { role: "assistant", text: fixed, at: now.stamp });
@@ -1704,7 +1706,7 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
     if (path === "/change" && method === "POST") {
       const op = await body(req);
       const allowed = ["shopping_add", "shopping_set", "shopping_remove", "shopping_clear", "task_add", "task_done", "task_remove",
-        "reminder_add", "reminder_remove", "alarm_add", "alarm_remove", "water_add", "water_undo", "water_goal", "mood_set", "place_set"];
+        "reminder_add", "reminder_remove", "alarm_add", "alarm_remove", "water_add", "water_undo", "water_goal", "place_set"];
       if (!allowed.includes(op.op)) throw new HttpError(400, "Operação desconhecida.");
       const { result } = await change(store, op, now);
       if (op.op === "place_set") { // V6.8.3: lugar salvo pela Central de Agentes fora de casa

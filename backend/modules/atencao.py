@@ -87,6 +87,7 @@ CATEGORIAS: dict[str, Categoria] = {
     "email_resumo": Categoria("resumo do e-mail", "normal", 12, False, r"resumo\s+do\s+e\s?mail"),
     "familia": Categoria("itens escondidos da casa", "normal", 72, False, r"itens?\s+escondidos?"),  # V9.6.3
     "ingles": Categoria("desafio de inglês", "normal", 1, False, r"(?:desafio\s+de\s+)?ingles"),  # V9.6.3
+    "checkin": Categoria("check-in do dia", "normal", 1, False, r"check\s*ins?"),  # V9.6.3 (Baymax)
     "sessao_jogo": Categoria("resumo da partida", "baixa", 12, False, r"resumo\s+da\s+partida"),  # V9.6.3
     "gasto_ia": Categoria("gasto com IA", "normal", 48, False, r"gastos?\s+(?:com|de|da)\s+ia"),  # V9.6.3
     "falha": Categoria("falhas do JARVIS", "alta", 24, False, r"falhas?\s+do\s+jarvis|falhas?\s+suas?"),

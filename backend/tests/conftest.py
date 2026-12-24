@@ -207,6 +207,9 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     from modules import microfone
 
     microfone.reset_for_tests()  # V9.6.3
+    from modules import diario_saude
+
+    diario_saude.fechar()  # V9.6.3 (Baymax): relato de dor aberto por outro teste
     device_access.reset_for_tests()  # V7.6: cache em memória dos aparelhos
     from modules import acoes
 

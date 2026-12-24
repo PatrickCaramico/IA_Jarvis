@@ -133,7 +133,7 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
 
     # V9.6.3: histórico de ações. Antes da ação, uma foto dos dados (para o "desfaz a última coisa" de verdade).
     registra = ctx.depth == 0 and not sk.module.startswith("skills.historico")
-    antes = await asyncio.to_thread(acoes.foto) if registra and sk.permission is not Permission.READ else None
+    antes = await asyncio.to_thread(acoes.foto) if registra and sk.permission is not Permission.READ and not sk.sensivel else None
     marca = acoes.vigiar_registro() if registra else {}
     from core import confirm, session
 
@@ -161,7 +161,7 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
         _log_event("Habilidade demorou demais", f"{name}: passou de {sk.timeout:.0f} s")
         if registra:
             await _registrar(sk, title, clean, ctx, "falha", antes, f"passou de {sk.timeout:.0f} s")
-        return SkillResult(ok=False, speech=f"{title.capitalize()} demorou demais e eu interrompi, senhor.")
+        return SkillResult(ok=False, speech=f"{title.capitalize()} demorou demais e eu interrompi, senhor.", privado=sk.sensivel)
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -171,13 +171,14 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
         _log_event("Falha em uma habilidade", f"{name}: {type(exc).__name__}: {exc}")
         if registra:
             await _registrar(sk, title, clean, ctx, "falha", antes, type(exc).__name__)
-        return SkillResult(ok=False, speech=f"Não consegui concluir {title} agora, senhor. O detalhe ficou no log.")
+        return SkillResult(ok=False, speech=f"Não consegui concluir {title} agora, senhor. O detalhe ficou no log.", privado=sk.sensivel)
 
+    result.privado = result.privado or sk.sensivel  # V9.6.3
     ms = int((time.monotonic() - started) * 1000)
     registry.record(name, True, ms)
     if registra and not result.pending and not marca["feito"]:  # V9.6.3: falhou (ok=False) entra como falha, nunca como sucesso
         await _registrar(sk, title, clean, ctx, "sucesso" if result.ok else "falha", antes)
-    if ctx.depth == 0 and result.ok and not result.pending:  # V9.4: só o que o usuário pediu (não as subchamadas)
+    if ctx.depth == 0 and result.ok and not result.pending and not sk.sensivel:  # V9.4: só o que o usuário pediu (não as subchamadas)
         # V9.6: com a url aberta, para o "manda isso pro celular" levar o link junto
         notify({"kind": "skill", "name": name, "args": clean, "message": ctx.message, "origin": ctx.origin,
                 "url": result.url or "", "acao": marca.get("id")})
@@ -203,8 +204,8 @@ async def _registrar(sk, title: str, args: dict, ctx: SkillContext, resultado: s
         if ctx.origin == "llm" and rota is not None and sk.nivel_acao != "leitura":  # V9.6.3: a IA pediu: qual, e por que rota
             detalhe = f"{detalhe} IA: {rota_ia.NOMES.get(rota.ia, rota.ia)}, rota {rota_ia.ROTULOS[rota.rota]}".strip()
         await asyncio.to_thread(lambda: acoes.registrar(
-            titulo=title, nivel=sk.nivel_acao, resultado=resultado, origem=ctx.origin, frase=ctx.message,
-            skill=sk.name, args=args, alteracoes=alteracoes, detalhe=detalhe))
+            titulo=title, nivel=sk.nivel_acao, resultado=resultado, origem=ctx.origin, frase="" if sk.sensivel else ctx.message,
+            skill=sk.name, args={} if sk.sensivel else args, alteracoes=alteracoes, detalhe=detalhe))
     except Exception:  # noqa: BLE001
         log.exception("Histórico: não registrei %s", sk.name)
 

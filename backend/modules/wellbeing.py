@@ -6,22 +6,22 @@ O que faz (sem IA, respostas fixas e testadas):
   bloqueada. Não depende da IA e não grava o texto.
 - "Jarvis, exercício de respiração" -> respiração guiada 4-7-8 (ou quadrada: "respiração quadrada").
 - "Jarvis, me ajuda a me acalmar" / "aterramento" -> técnica 5-4-3-2-1.
-- "Jarvis, meu humor hoje é 3" / "estou me sentindo 4 de 5" -> registra o humor do dia (1 a 5).
-- "Jarvis, como foi meu humor essa semana?" -> média e tendência dos últimos 7 dias.
+- "Jarvis, meu humor hoje é 3" / "estou me sentindo 4 de 5" -> anota no diário de saúde (V9.6.3), sem repetir a nota.
+- "Jarvis, como foi meu humor essa semana?" -> resumo na tela (skills/diario_saude.py).
 
 O resto (desabafos, conversa) vai para a IA, que recebe as orientações de escuta ativa em
-services/llm_orchestrator.SYSTEM_PROMPT e o humor recente em prompt_context().
-Um arquivo por pessoa (data/humor.json, apontado por modules/profiles.py).
+services/llm_orchestrator.SYSTEM_PROMPT. V9.6.3: o humor anotado não vai mais para IA nenhuma.
+Um arquivo cifrado por pessoa (data/humor.json, apontado por modules/profiles.py; formato em modules/diario_saude.py).
 """
 from __future__ import annotations
 
-import json
+import asyncio
 import logging
 import re
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Optional
 
-from config import settings
+from config import cofre, settings
 from modules.quick_replies import _norm
 
 log = logging.getLogger("jarvis.wellbeing")
@@ -82,70 +82,17 @@ _MOOD_NUM = re.compile(r"\bhumor\b(?:\s+(?:de\s+)?hoje)?\s+(?:e|esta|ta|foi|como
                        r"|\b(?:nota|dou)\s+([1-5])\s+(?:pro|para o|pra|ao)\s+(?:meu\s+)?(?:dia|humor)\b")
 _MOOD_WORD = re.compile(r"\b(?:registra|registre|anota|anote|marca|marque)\s+(?:o\s+)?meu humor\s+(?:como\s+|de hoje como\s+)?"
                         r"(pessimo|horrivel|mal|ruim|mais ou menos|ok|normal|bem|bom|otimo|excelente|maravilhoso)\b")
-_MOOD_SUMMARY = re.compile(r"\b(?:como (?:foi|esta|ta|anda)|resumo d[oa]|historico d[oa])\s+(?:o\s+)?meu humor\b")
-_LABEL = {1: "muito baixo", 2: "baixo", 3: "neutro", 4: "bom", 5: "ótimo"}
 
 
-def _load() -> dict:
-    if not _PATH.exists():
-        return {"days": {}}
-    try:
-        data = json.loads(_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) and isinstance(data.get("days"), dict) else {"days": {}}
-    except (OSError, ValueError):
-        return {"days": {}}
+def log_mood(score: int, when: Optional[datetime] = None) -> None:
+    """V9.6.3 (Baymax): a nota vai para o diário de saúde (cifrado, só neste PC). Antes ficava em texto puro e ia para a IA."""
+    from modules import diario_saude
+
+    diario_saude.anotar_nota(max(1, min(5, int(score))), when)
 
 
-def _save(data: dict) -> None:
-    _PATH.parent.mkdir(parents=True, exist_ok=True)
-    # guarda só os últimos 120 dias
-    keep = (datetime.now() - timedelta(days=120)).strftime("%Y-%m-%d")
-    data["days"] = {d: v for d, v in data["days"].items() if d >= keep}
-    _PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-
-
-def log_mood(score: int, note: str = "", when: Optional[datetime] = None) -> dict:
-    score = max(1, min(5, int(score)))
-    when = when or datetime.now()
-    data = _load()
-    entry = {"score": score, "at": when.strftime("%H:%M")}
-    if note:
-        entry["note"] = note[:120]
-    data["days"][when.strftime("%Y-%m-%d")] = entry
-    _save(data)
-    return entry
-
-
-def recent(days: int = 7, now: Optional[datetime] = None) -> list[tuple[str, int]]:
-    now = now or datetime.now()
-    start = (now - timedelta(days=days - 1)).strftime("%Y-%m-%d")
-    data = _load()["days"]
-    return sorted((d, int(v.get("score", 3))) for d, v in data.items() if d >= start)
-
-
-def summary(now: Optional[datetime] = None) -> str:
-    items = recent(7, now)
-    if not items:
-        return "Ainda não tenho registros do seu humor, senhor. Quando quiser, diga: meu humor hoje é 4, de 1 a 5."
-    avg = sum(s for _, s in items) / len(items)
-    text = f"Nos últimos sete dias, o senhor registrou o humor {len(items)} {'vez' if len(items) == 1 else 'vezes'}, com média {avg:.1f} de 5"
-    if len(items) >= 3:
-        first = sum(s for _, s in items[: len(items) // 2]) / (len(items) // 2)
-        last = sum(s for _, s in items[len(items) // 2:]) / (len(items) - len(items) // 2)
-        if last - first >= 0.7:
-            text += ", e melhorando nos últimos dias"
-        elif first - last >= 0.7:
-            text += ", e um pouco mais baixo nos últimos dias. Se quiser conversar sobre isso, estou aqui"
-    return text + "."
-
-
-def prompt_context() -> str:
-    """Humor recente para a IA (só números e a data; ela ajusta o tom e não precisa citar)."""
-    items = recent(7)
-    if not items:
-        return ""
-    return ("Humor que o usuário registrou nos últimos dias (1 a 5; use só para ajustar o tom, sem citar se ele não perguntar): "
-            + ", ".join(f"{d[8:10]}/{d[5:7]}={s}" for d, s in items))
+def e_humor(norm: str) -> bool:
+    return _mood_from(norm) is not None
 
 
 def _mood_from(norm: str) -> Optional[int]:
@@ -160,23 +107,28 @@ async def handle_voice(message: str) -> Optional[str]:
     norm = _norm(message or "")
     reply = crisis_reply(message)
     if reply:
-        log.info("Bem-estar: resposta de segurança (CVV) enviada.")
-        return reply
+        return reply  # V9.6.3: sem registro: nem o fato de ter pedido ajuda fica no log
     if _BREATH.search(norm) and (_BREATH_ASK.search(norm) or len(norm.split()) <= 4):
         return BREATH_BOX if "quadrad" in norm else BREATH_478
     if _GROUND.search(norm):
         return GROUNDING
-    if _MOOD_SUMMARY.search(norm):
-        return summary()
     score = _mood_from(norm)
     if score:
-        log_mood(score)
-        follow = {
-            1: "Sinto muito que o dia esteja difícil. Quer me contar o que aconteceu, ou prefere um exercício de respiração?",
-            2: "Obrigado por dividir. Quer conversar sobre isso? Às vezes ajuda colocar para fora.",
-            3: "Um dia neutro também conta. Se precisar de algo, estou aqui.",
-            4: "Que bom, senhor. Vamos manter o ritmo.",
-            5: "Excelente! Fico feliz em saber.",
-        }[score]
-        return f"Registrei seu humor de hoje: {score} de 5, {_LABEL[score]}. {follow}"
+        return await _anotar(score)
     return None
+
+
+async def _anotar(score: int) -> str:
+    """V9.6.3: guarda sem repetir a nota em voz alta (antes dizia "3 de 5, neutro" para quem estivesse por perto)."""
+    from modules import diario_saude
+
+    if diario_saude.com_visita():
+        return "Isso é só seu, senhor. Fica para quando o Modo Família estiver desligado."
+    try:
+        await asyncio.to_thread(log_mood, score)
+    except (diario_saude.DiarioFechado, cofre.CofreErro, OSError):
+        log.exception("Bem-estar: não guardei o humor")
+        return "Não consegui guardar com segurança, senhor, então não guardei nada."
+    if score <= 2:
+        return "Anotado, senhor, e obrigado por dividir. Quer conversar sobre isso, ou prefere um exercício de respiração?"
+    return "Anotado, senhor."

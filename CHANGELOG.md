@@ -17,6 +17,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 **📱 App do celular**
 - Quando o PC muda de endereço na Wi-Fi de casa, o app procura o JARVIS sozinho e guarda o endereço novo. Antes ele passava a achar que o JARVIS estava desligado. Os avisos do celular também procuram o PC.
 
+**♡ Atualização Baymax: check-in e diário de saúde**
+- Uma vez por dia, no horário escolhido e só com o senhor livre: "Como você está se sentindo hoje, senhor?". "Hoje não" encerra sem insistir.
+- "Estou com dor de cabeça": nível de 0 a 10, onde, desde quando e o que tomou, com o ponto num corpo em holograma que se corrige tocando ou falando.
+- Sinal de emergência (dor no peito, falta de ar, desmaio) recebe na hora a orientação de ligar 192.
+- O registro de humor passou a ser cifrado neste Windows e saiu da IA e da nuvem. Antes a nota ficava em texto puro, ia para a IA e era dita em voz alta.
+- Ver, corrigir e apagar com prévia, na janela e na página Memória. Com visita, nada aparece.
+
 **🎙 Microfone como a Alexa**
 - Começa desligado. Fala pelo 🎙, pelo espaço, pela tecla do app ou pelo P no bloqueio, ou ligue a espera: ele só reconhece "Jarvis", no próprio PC, e escuta depois do chamado.
 - Indicador em todas as telas: desligado, esperando, ouvindo, pausado ou com erro (e o motivo).

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { CheckinSettings } from "./settings/SaudeSettings.jsx";
 import MicModeSection from "./settings/MicModeSection.jsx"; // V9.6.3: aba Microfone (no lugar da Palmas)
 import LockSettings from "./settings/LockSettings.jsx";
 import SecuritySettings from "./settings/SecuritySettings.jsx";
@@ -34,6 +35,7 @@ const SETTINGS_TABS = [
   ["automacao", "Automação", "🤖"],
   ["pessoas", "Pessoas", "👥"],
   ["perfil", "O que sei de você", "🧠"], // V9.6.2: perfil vivo
+  ["checkin", "Check-in", "♡"], // V9.6.3 (Baymax)
   ["torcedor", "Torcedor", "⚽"],
   ["modofa", "Modo Fã", "🎬"], // V9.6.2
   ["gamer", "Modo Gamer", "🎮"], // V9.6.3
@@ -269,6 +271,7 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
         {tab === "automacao" && prefs && <AutomationSettings api={api} prefs={prefs} onPatch={patchPrefs} />}
         {tab === "pessoas" && <PeopleSettings api={api} />}
         {tab === "perfil" && <PerfilSettings api={api} />}
+        {tab === "checkin" && prefs && <CheckinSettings prefs={prefs} onPatch={patchPrefs} />}
         {tab === "acessibilidade" && prefs && <AccessibilitySettings prefs={prefs} onPatch={patchPrefs} />}
         {tab === "modofa" && prefs && <ModoFaSettings prefs={prefs} onPatch={patchPrefs} />}
         {tab === "gamer" && prefs && <ModoGamerSettings prefs={prefs} onPatch={patchPrefs} onCommand={async (message) => {

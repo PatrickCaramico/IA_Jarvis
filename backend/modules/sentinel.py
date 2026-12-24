@@ -160,7 +160,12 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
 
     crisis = wellbeing.crisis_reply(message)
     if crisis:
-        return public(crisis, card=answer_card(message, crisis))
+        return {**public(crisis, card=answer_card("Ajuda agora", crisis)), "sigilo": True}
+    from modules import diario_saude
+
+    socorro = diario_saude.emergencia(message)  # V9.6.3 (Baymax): vale para qualquer pessoa, e a frase não fica na tela
+    if socorro:
+        return {**public(socorro, card=answer_card("Ajuda agora", socorro)), "sigilo": True}
 
     if familia:  # antes do clima e da música: "a gente combinou praia, se o tempo ajudar" é um combinado
         from core.skills import router as casa_router

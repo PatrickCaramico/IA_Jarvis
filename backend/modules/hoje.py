@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Callable, Optional
 
 log = logging.getLogger("jarvis.hoje")
@@ -149,6 +149,27 @@ def _casa() -> Optional[dict]:
     return _cartao("casa", "⌂", "Casa", valor, b["plano"] if b["n"] else "", pedir="o que tem na lista da casa?")
 
 
+def _saude() -> Optional[dict]:
+    """V9.6.3 (Baymax): só diz que há um check-in ou um registro; o que é fica na tela do diário."""
+    from modules import diario_saude, prefs
+
+    if diario_saude.com_visita():
+        return None
+    p = prefs.get_all()
+    try:
+        diario_saude.ler()
+    except diario_saude.DiarioFechado:
+        return None  # a página Memória explica; aqui, um erro por minuto só encheria o log
+    if p.get("checkin_saude") and diario_saude.checkin_pendente():
+        return _cartao("checkin", "♡", "Check-in", "Como você está?", "leva dez segundos", pedir="abre o check-in")
+    if p.get("saude_cartao_hoje"):
+        ontem = (datetime.now() - timedelta(days=1)).isoformat()
+        n = sum(1 for r in diario_saude.registros() if r["em"] >= ontem)
+        if n:
+            return _cartao("checkin", "♡", "Seu diário", "1 registro recente" if n == 1 else f"{n} registros recentes", pedir="abre meu diário de saúde")
+    return None
+
+
 def _tenta(fn: Callable[[], Optional[dict]]) -> Optional[dict]:
     try:
         return fn()
@@ -166,9 +187,9 @@ def montar() -> dict[str, Any]:
     if estado != access.UNLOCKED:
         return {"acesso": "visita" if estado == access.GUEST else "travada", "modo": None, "cartoes": [c for c in (_tenta(_clima),) if c], "atalhos": []}
     ctx = atencao.contexto()
-    cartoes = [c for c in (_tenta(f) for f in (_agora, _pendencia, _compromisso, _lembretes, _clima)) if c]
+    cartoes = [c for c in (_tenta(f) for f in (_agora, _pendencia, _compromisso, _lembretes, _saude, _clima)) if c]
     # o que já venceu vem antes de tudo; depois, a agenda antes da pendência que ainda pode esperar
-    ordem = {"agora": 1, "compromisso": 2, "pendencia": 3, "lembretes": 4, "clima": 5}
+    ordem = {"agora": 1, "compromisso": 2, "pendencia": 3, "lembretes": 4, "checkin": 5, "clima": 6}
     cartoes.sort(key=lambda c: 0 if c["urgente"] else ordem[c["id"]])
     return {"acesso": "aberto", "modo": {"id": ctx, "rotulo": MODOS[ctx]} if ctx in MODOS else None, "cartoes": cartoes[:MAX_CARTOES],
             "atalhos": _atalhos(ATALHOS.get(ctx) or _do_modo())}

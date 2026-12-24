@@ -58,6 +58,9 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   com o serviço). Fonte nova: entra em `INFO` com o que usa e o que se perde sem ela, e em `utils/dataSources.js` (`CONSENT`) se precisar conectar.
 - `modules/espera_rosto.py` (V9.6.3): diz se a câmera pode ligar para reconhecer (alguém mexendo no PC, espera crescente depois de falha). Tentativa de
   acesso avisa por `seguranca.avisar_celular` (1x por hora) e é contada uma vez por `seguranca.resumo_da_volta`; nunca em voz com a central travada.
+- `modules/diario_saude.py` (V9.6.3, Atualização Baymax): check-in, dor e humor, cifrados em `data/humor.json` (`config/cofre.py`). Nada dele vai para IA, log, conversa, nuvem ou voz:
+  em `turns.py` a frase `privada()` vai direto para a skill, e texto do pedido que vai para log ou tela passa por `para_registro()`. Skill que lida com dado de saúde leva `sensivel=True`.
+  Aviso pela conexão ao vivo diz só "releia"; a tela busca em `/api/diario-saude`. Emergência (`emergencia()`) tem texto fixo, igual em `netlify/nuvem/core.mjs` (há teste).
 - `modules/modo_gamer.py` (V9.6.3): com o Modo Gamer ligado, `atencao.contexto()` é "gamer" e nada fala nem aparece no PC. Evento novo que
   apareça sozinho na tela entra em `SEGURA`; a notificação do Windows (`notificar`) leva só o nome da categoria.
 - `core/confirm.py`: ações que esperam "sim" (`offer(kind, data)` / `answer(norm)`).

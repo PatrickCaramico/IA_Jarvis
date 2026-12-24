@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 
 from config import settings
-from modules import prefs
+from modules import diario_saude, prefs
 
 log = logging.getLogger("jarvis.palavra")
 
@@ -689,7 +689,7 @@ async def _conferir_e_fazer(message: Optional[str], na_familia: bool = False, pe
         else:
             log.info("Verificação facial por voz recusada: %s", getattr(exc, "detail", exc))
         reply = _verify_error_reply(exc)
-        await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "question": message or "",
+        await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "question": diario_saude.para_registro(message or ""),
                                          "card": None, "requires_unlock": False})
         await speech.speak(reply)
         return False
@@ -745,7 +745,7 @@ async def restricted_reply(message: str, norm: str) -> Optional[dict]:
             await check_face_and_resume(pending, pergunta)
 
         runtime.track(look_then_verify())
-    await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "question": message, "card": None,
+    await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "question": diario_saude.para_registro(message), "card": None,
                                      "requires_unlock": False})
     return {"status": "ok", "response": reply, "cards": [], "source": "sentinel", "public": True,
             "requires_unlock": False, "action": "face_offer_" + answer, "card": None}
