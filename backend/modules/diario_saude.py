@@ -729,9 +729,14 @@ def a_vencer(d: dict[str, Any]) -> list[str]:
     return [i for i in falta if i in mostra]
 
 
+def _perto(sai: Optional[date]) -> bool:
+    return sai is not None and (sai - date.today()).days <= AVISA_JUNTO
+
+
 def consultas_junto(d: dict[str, Any], ids: list[str]) -> list[str]:
-    """As anotações para a consulta que somem se estes registros saírem: ela é feita das dores, e sem nenhuma não sobra nada."""
-    saem = set(ids) | {x["id"] for x in d["dores"] if x.get("pode_sair") and not x.get("guardado")}
+    """As anotações para a consulta que somem se estes registros saírem: ela é feita das dores, e sem nenhuma não sobra nada.
+    As dores já liberadas só contam se também estão de saída (_perto): uma que ainda fica meses segura a anotação."""
+    saem = set(ids) | {x["id"] for x in d["dores"] if x.get("pode_sair") and _perto(_sai_em(x, x["em"], GUARDA_DOR_DIAS))}
     return [r["texto"] for r in registros(d) if r["tipo"] == "consulta" and set(ids) & set(r["dores"]) and set(r["dores"]) <= saem]
 
 
@@ -760,6 +765,10 @@ def prazo(versoes: dict[str, str], acao: str) -> None:
         _conferir(d, versoes)
         if set(versoes) - set(orig):
             raise ValueError("A anotação da consulta não tem prazo próprio.")
+        # liberada com meses de folga, a dor sairia sem outro aviso, e a anotação da consulta junto, em silêncio
+        vale = {r["id"]: r["vale_ate"] for r in registros(d)}
+        if acao == "pode_sair" and any(vale[i] and not _perto(date.fromisoformat(vale[i])) for i in versoes):
+            raise ValueError("Ainda falta muito para esse registro sair. Eu aviso quando estiver perto.")
         for i in versoes:
             for k in ("guardado", "pode_sair"):
                 orig[i].pop(k, None)
