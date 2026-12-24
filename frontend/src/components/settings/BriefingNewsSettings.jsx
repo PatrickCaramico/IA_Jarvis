@@ -53,10 +53,8 @@ export default function BriefingNewsSettings({ api }) {
     <Section title="BRIEFING DO DIA">
       <Toggle label="Briefing curto" checked={ajuste.briefing_curto} onChange={(v) => mudar({ briefing_curto: v })}
         hint="Agenda, pendência, e-mail que pede ação, conta e clima. Desligado: todos os assuntos." />
-      {ajuste.briefing_curto && (
-        <Toggle label="Notícias no briefing curto" checked={ajuste.briefing_noticias} onChange={(v) => mudar({ briefing_noticias: v })}
-          hint="Uma manchete de cada um dos 2 primeiros temas abaixo." />
-      )}
+      <Toggle label="Notícias no bom dia" checked={ajuste.briefing_noticias} onChange={(v) => mudar({ briefing_noticias: v })}
+        hint={ajuste.briefing_curto ? "Uma manchete de cada um dos 2 primeiros temas abaixo." : "Os temas abaixo, na quantidade de cada um."} />
       <div className="space-y-2">
         {themes.map((t, i) => (
           <div key={i} className="flex flex-wrap items-center gap-1.5 rounded border border-cyan-500/15 bg-black/30 p-1.5">

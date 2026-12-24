@@ -245,6 +245,15 @@ def novos() -> list[dict]:
         return _montar(conn, [u for u in _uids(conn, "UID", f"{ultimo + 1}:*") if int(u) > ultimo][:MAX_NOVOS])
 
 
+def anotar_importantes(msgs: list[dict]) -> None:
+    """V9.6.3: hora de chegada dos importantes, para o "enquanto o senhor esteve fora" contar e-mail sem abrir a internet.
+    Só o número e a hora: sem remetente nem assunto."""
+    antes = {int(i["uid"]): i for i in estado().get("importantes") or []}
+    novos_ = {int(m["uid"]): {"uid": int(m["uid"]), "ts": float(m.get("ts") or 0)} for m in msgs if int(m["uid"]) not in antes}
+    if novos_:
+        anotar_estado(importantes=sorted({**antes, **novos_}.values(), key=lambda i: i["uid"])[-40:])
+
+
 def vistos(msgs: list[dict]) -> None:
     if msgs:
         anotar_estado(ultimo=max(m["uid"] for m in msgs))

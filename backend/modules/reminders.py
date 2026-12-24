@@ -156,6 +156,11 @@ async def check_pending_reminders() -> None:
         profiles.ORIGEM.reset(token)
 
 
+def identidade(rid, venceu: str) -> str:
+    """V9.6.3: um lembrete numa data. O diário de ontem e o de hoje são dois fatos; o mesmo aviso em duas fontes é um só."""
+    return f"lembrete:{rid}:{str(venceu)[:16]}"
+
+
 async def _check_pending(caminho) -> None:
     """Verifica e dispara lembretes agendados cuja data e hora já chegaram."""
     rems = _load_reminders()
@@ -167,6 +172,8 @@ async def _check_pending(caminho) -> None:
             try:
                 alvo = datetime.strptime(r["data_hora"], "%Y-%m-%d %H:%M")
                 if agora >= alvo:
+                    # V9.6.3: o que se repete ganha a data nova já aqui, e o "venceu enquanto eu estava desligado" sumia do resumo
+                    r["venceu_em"] = venceu = alvo.strftime("%Y-%m-%d %H:%M")
                     if r.get("recorrencia") == "semanal" and r.get("dias"):
                         # V5.1: reagenda para o próximo dia da semana escolhido
                         r["data_hora"] = when.next_on_days(
@@ -189,7 +196,7 @@ async def _check_pending(caminho) -> None:
                     msg = due_message(r["texto"], alvo, agora)
                     if _due_hook:  # V9.5.6: o aviso na tela vem antes da fala (que pode demorar ou falhar)
                         try:
-                            await _due_hook({"id": r.get("id"), "texto": r["texto"], "hora": alvo.strftime("%H:%M"),
+                            await _due_hook({"id": r.get("id"), "texto": r["texto"], "hora": alvo.strftime("%H:%M"), "venceu": venceu,
                                              "atrasado": agora - alvo > timedelta(minutes=LATE_AFTER_MIN), "fala": msg})
                         except Exception:  # noqa: BLE001
                             log.exception("Falha ao mostrar o aviso do lembrete")

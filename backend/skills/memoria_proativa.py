@@ -192,17 +192,18 @@ def parar_sugestoes(ctx: SkillContext, tipo: str = "") -> SkillResult:
         return SkillResult(speech="Certo, senhor. Não faço mais sugestões por conta própria. Para voltar, diga pode voltar a sugerir.")
     if not tipo:  # V9.6.3: "isso" é a última pergunta que fiz, mesmo que ela já tenha saído da tela
         from core import watchers
-
-        fala = watchers.recusar_ultima_sugestao()
-        if fala:
-            return SkillResult(speech=fala)
-    if not tipo:  # V9.6.3: "isso" pode ser a rotina que acabei de sugerir
         from skills import rotinas_sugeridas
 
-        fala = rotinas_sugeridas.parar_a_ultima()
+        # a rotina também sai sem pergunta (no resumo, ou quando ele pede a lista): vale a que foi dita por último
+        da_rotina = rotinas_sugeridas.quando_a_ultima() > watchers.quando_a_ultima()
+        fala = rotinas_sugeridas.parar_a_ultima() if da_rotina else watchers.recusar_ultima_sugestao()
         if fala:
             return SkillResult(speech=fala)
-    kind = tipo or perfil_vivo.last_kind()
+    # sem sugestão recente, "isso" não aponta para nada: antes caía na última de qualquer dia e desligava a errada.
+    # O tipo gravado só serve se nada foi sugerido desde que o JARVIS ligou
+    kind = tipo or ("" if watchers.quando_a_ultima() else perfil_vivo.last_kind(30 * 60))
+    if not kind and perfil_vivo.last_kind():
+        return SkillResult(ok=False, speech="Não fiz sugestão na última meia hora, senhor. Diga qual não quer mais: pendências, aniversários ou todas.")
     if not kind:
         return SkillResult(ok=False, speech="Ainda não fiz nenhuma sugestão, senhor. Se quiser, diga para de me sugerir coisas.")
     perfil_vivo.never(kind)

@@ -27,6 +27,7 @@ SP_TZ = timezone(timedelta(hours=-3))
 DATA_PATH = settings.DATA_DIR / "rotina.json"
 MAX_EVENTS = 500
 LOOKBACK_DAYS = 14
+SEMANAL_DIAS = 28  # "toda sexta" pede o mesmo dia em 3 semanas diferentes: em 14 dias só cabem duas
 MIN_DAYS = 3
 WINDOW_MIN = 30          # tolerância em torno do horário de costume
 RECUSA_DIAS = 30
@@ -72,8 +73,11 @@ def _minutes(dt: datetime) -> int:
 
 
 def find_habits(events: list[dict], now: datetime) -> list[dict]:
-    """Ações repetidas em >= MIN_DAYS dias diferentes, no mesmo horário (± WINDOW_MIN). Função pura."""
-    since = now - timedelta(days=LOOKBACK_DAYS)
+    """Ações repetidas em >= MIN_DAYS dias diferentes, no mesmo horário (± WINDOW_MIN). Função pura.
+
+    weekday só vem preenchido com evidência de semana: o mesmo dia em 3 semanas ou mais, e em nenhum outro dia."""
+    since = now - timedelta(days=SEMANAL_DIAS + 1)
+    recente = now - timedelta(days=LOOKBACK_DAYS)
     by_key: dict[str, list[datetime]] = {}
     meta: dict[str, dict] = {}
     for ev in events:
@@ -90,9 +94,13 @@ def find_habits(events: list[dict], now: datetime) -> list[dict]:
     habits = []
     for key, stamps in by_key.items():
         # primeira vez de cada dia
-        per_day: dict = {}
+        todos: dict = {}
         for ts in sorted(stamps):
-            per_day.setdefault(ts.date(), ts)
+            todos.setdefault(ts.date(), ts)
+        per_day = {d: t for d, t in todos.items() if t >= recente}
+        semanal = len(todos) >= MIN_DAYS and len({d.weekday() for d in todos}) == 1
+        if semanal:
+            per_day = todos
         if len(per_day) < MIN_DAYS:
             continue
         mins = sorted(_minutes(t) for t in per_day.values())
@@ -102,9 +110,8 @@ def find_habits(events: list[dict], now: datetime) -> list[dict]:
             continue
         typical = sum(close) // len(close)
         ev = meta[key]
-        semana = {d.weekday() for d, t in per_day.items() if abs(_minutes(t) - median) <= WINDOW_MIN}
         habits.append({"key": key, "label": ev["label"], "kind": ev["kind"], "value": ev["value"],
-                       "minute": typical, "days": len(close), "weekday": next(iter(semana)) if len(semana) == 1 else None})
+                       "minute": typical, "days": len(close), "weekday": next(iter(todos)).weekday() if semanal else None})
     return sorted(habits, key=lambda h: h["minute"])
 
 
@@ -121,6 +128,8 @@ def due_suggestion(now: Optional[datetime] = None) -> Optional[dict]:
             key = habit["key"]
             if key in data["muted"] or key in done_today:
                 continue
+            if habit["weekday"] is not None and habit["weekday"] != now.weekday():
+                continue  # o que é de toda sexta só é oferecido na sexta
             if data["dismissed"].get(key, "") >= today or data["suggested"].get(key) == today:
                 continue
             if not habit["minute"] - SUGGEST_BEFORE_MIN <= current <= habit["minute"] + WINDOW_MIN:

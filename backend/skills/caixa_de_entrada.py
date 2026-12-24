@@ -419,6 +419,7 @@ async def rodada(agora: Optional[datetime] = None) -> None:
         return
     msgs = await asyncio.to_thread(caixa.novos)
     avisar = [m for m in msgs if caixa.interrompe(m)]
+    await asyncio.to_thread(caixa.anotar_importantes, avisar)
     no_celular = int(caixa.estado().get("celular") or 0)
     if access.is_restricted() or not email_triage.do_dono():
         # em visita, bloqueada ou com o perfil de outra pessoa: nada de voz nem de tela, e o marcador fica onde está, para o aviso sair quando liberar.

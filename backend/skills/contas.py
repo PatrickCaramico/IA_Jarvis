@@ -275,6 +275,19 @@ def _proximo(conta: dict, hoje: date) -> Optional[tuple[str, date]]:
     return None
 
 
+def em_aberto(conta: dict, de: date, ate: date) -> list[tuple[str, date]]:
+    """V9.6.3: vencimentos ainda não pagos entre as duas datas, sem o corte de 5 dias do _proximo (o PC pode ter ficado
+    semanas desligado, e a conta que venceu no começo sumia)."""
+    inicio = conta.get("inicio") or (conta.get("criado_em") or "")[:7]
+    out, ym = [], _mes(de)
+    while ym <= _mes(ate):
+        venc = vencimento(conta, ym)
+        if de <= venc <= ate and ativa(conta, ym) and not paga(conta, ym) and not (inicio and ym < inicio):
+            out.append((ym, venc))
+        ym = _add_mes(ym, 1)
+    return out
+
+
 def total_mensal(data: dict, hoje: date) -> float:
     ym = _mes(hoje)
     return round(sum(c.get("valor") or 0 for c in data["contas"] if ativa(c, ym)), 2)
