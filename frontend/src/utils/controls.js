@@ -45,6 +45,10 @@ export const CONTROL_SECTIONS = [
       { icon: "🔇", label: "MUDO", sub: "Som do PC", cmd: "silenciar o som" },
       { icon: "🔉", label: "VOL −", sub: "Som do PC", cmd: "diminuir o volume" },
       { icon: "🔊", label: "VOL +", sub: "Som do PC", cmd: "aumentar o volume" },
+      // V9.6.3: vieram da barra do topo
+      { id: "spotify", icon: "◉", label: "SPOTIFY", sub: "Janela da música" },
+      { id: "voice", icon: "◍", label: "VOZ", sub: "Trocar a voz" },
+      { id: "audio", icon: "♫", label: "ÁUDIO", sub: "Visualizador" },
     ],
   },
   {
@@ -68,6 +72,7 @@ export const CONTROL_SECTIONS = [
   {
     title: "MANUTENÇÃO",
     items: [
+      { id: "update", icon: "⟳", label: "ATUALIZAR", sub: "Procurar versão nova" }, // V9.6.3: veio do topo
       { id: "diagnostic", icon: "🩺", label: "DIAGNÓSTICO", sub: "Testar IA, voz, internet e mais" }, // V7.4
       { id: "logs", icon: "📜", label: "LOGS", sub: "Registros e erros do JARVIS" }, // V9.4.2
       { id: "optimize", icon: "⚡", label: "OTIMIZAR", sub: "Medir e deixar mais rápido" }, // V7.2

@@ -16,7 +16,7 @@ import ReactiveCard from "./ReactiveCard.jsx";
 import BriefingStage, { VoiceHints } from "./BriefingStage.jsx";
 import RemindersStrip from "./RemindersStrip.jsx";
 import { OrbTelemetry, StateHint } from "./HudCenter.jsx";
-import { micCaption } from "../utils/hudCenter.js";
+import { micCaption, stateView } from "../utils/hudCenter.js";
 import HojeStage, { EstadoPill } from "./HojeStage.jsx"; // V9.6.3: tela Hoje
 import { CONTROL_ITEMS, CONTROL_SECTIONS, controlKey } from "../utils/controls.js";
 import { wasStreamed } from "../utils/streamState.js";
@@ -623,6 +623,10 @@ function HudControlsMenu({
   api,
   placement = "down", // V6.5.5: "up" = abre para cima (rodapé do celular)
   onLock = null, // V6.5.12: BLOQUEAR (mesmo do botão do topo)
+  audioOn = false, // V9.6.3: estes quatro saíram do topo
+  onToggleAudio,
+  onOpenSpotify,
+  onUpdate = null,
 }) {
   const [open, setOpen] = useState(false);
   const [silent, setSilent] = useState(null);
@@ -710,6 +714,22 @@ function HudControlsMenu({
           }
         }
         break;
+      case "audio":
+        onToggleAudio?.();
+        setOpen(false);
+        break;
+      case "spotify":
+        onOpenSpotify?.();
+        setOpen(false);
+        break;
+      case "voice":
+        window.dispatchEvent(new CustomEvent("jarvis-open-voice"));
+        setOpen(false);
+        break;
+      case "update":
+        onUpdate?.();
+        setOpen(false);
+        break;
       case "zen":
         onToggleZen();
         setOpen(false);
@@ -788,6 +808,12 @@ function HudControlsMenu({
   const runRef = useRef(null);
   runRef.current = run;
   useEffect(() => {
+    // "Controles" no menu abre o painel que está na tela (no celular é o do rodapé: o do topo fica escondido e nada abria)
+    const abrir = () => { if (menuRef.current?.offsetParent) setOpen(true); };
+    window.addEventListener("jarvis-open-controls", abrir);
+    return () => window.removeEventListener("jarvis-open-controls", abrir);
+  }, []);
+  useEffect(() => {
     if (placement !== "down") return undefined;
     const on = async (e) => {
       const item = CONTROL_ITEMS.find((i) => controlKey(i) === e.detail);
@@ -796,10 +822,8 @@ function HudControlsMenu({
       setOpen(true); // o aviso "ligado/desligado" aparece no painel
       try { runRef.current(item, Boolean((await api("/api/prefs")).silent_mode)); } catch { setFlash("Não consegui mudar agora."); }
     };
-    const abrir = () => setOpen(true); // "Controles" no menu
     window.addEventListener("jarvis-control", on);
-    window.addEventListener("jarvis-open-controls", abrir);
-    return () => { window.removeEventListener("jarvis-control", on); window.removeEventListener("jarvis-open-controls", abrir); };
+    return () => window.removeEventListener("jarvis-control", on);
   }, [placement, api]);
 
   const describe = (item) => {
@@ -815,6 +839,7 @@ function HudControlsMenu({
     if (item.id === "silent") {
       return { label: "SILENCIOSO", sub: silent === null ? "…" : silent ? "Ligado · toque p/ falar" : "Desligado", on: Boolean(silent) };
     }
+    if (item.id === "audio") return { label: item.label, sub: audioOn ? "Ligado" : item.sub, on: audioOn };
     if (item.id === "zen") {
       return { label: zenMode ? "RESTAURAR HUD" : "ÁREA LIMPA", sub: zenMode ? "Mostrar os painéis" : "Só o orbe", on: zenMode };
     }
@@ -847,7 +872,7 @@ function HudControlsMenu({
 
       {open && (
         <div
-          className={`hl-controls-panel absolute ${placement === "up" ? "bottom-[calc(100%+10px)] right-0" : "top-[calc(100%+8px)] left-1/2 -translate-x-1/2"} w-[360px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-110px)] overflow-y-auto rounded-2xl border p-3 z-50 shadow-[0_12px_40px_rgba(0,0,0,0.9)] backdrop-blur-xl ${
+          className={`hl-controls-panel absolute ${placement === "up" ? "bottom-[calc(100%+10px)] right-0" : "top-[calc(100%+8px)] right-0"} w-[360px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-110px)] overflow-y-auto rounded-2xl border p-3 z-50 shadow-[0_12px_40px_rgba(0,0,0,0.9)] backdrop-blur-xl ${
             fanModeEnabled
               ? "border-emerald-400/40 bg-[#02160d]/95 shadow-[0_0_25px_rgba(4,101,56,0.35)]"
               : "border-cyan-400/50 bg-[#030e1c]/95 shadow-[0_0_25px_rgba(31,194,245,0.25)]"
@@ -883,6 +908,7 @@ function HudControlsMenu({
               <div className={`grid gap-1.5 ${section.cols === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
                 {section.items
                   .filter((item) => item.id !== "settings" || onOpenSettings)
+                  .filter((item) => item.id !== "update" || onUpdate)
                   .filter((item) => item.id !== "cast" || canCast())
                   .filter((item) => item.id !== "power" || BACKEND_ON_THIS_PC)
                   .map((item) => {
@@ -902,7 +928,7 @@ function HudControlsMenu({
                       );
                     }
                     const d = describe(item);
-                    const toggle = item.id === "silent" || item.id === "zen" || item.id === "fan" || item.id === "modofa" || item.id === "gamer";
+                    const toggle = item.id === "silent" || item.id === "zen" || item.id === "fan" || item.id === "modofa" || item.id === "gamer" || item.id === "audio";
                     return (
                       <button
                         key={item.label}
@@ -1108,8 +1134,24 @@ export default function HudLayout({
     return () => window.removeEventListener(PREF_EVENT, onPref);
   }, []);
   const talking = jarvisState === "speaking";
-  const voiceTag = listening ? "OUVINDO" : talking ? "FALANDO" : jarvisState === "processing" ? "PROCESSANDO" : "SILÊNCIO";
   const micOk = services.microphone === true;
+  const estado = stateView({ state: jarvisState, listening, heardAwake, connected, gamer: gamerOn, silent });
+  const atualizar = async () => { // V8.12.1: confere e atualiza no PC; no site, recarrega
+    if (!onCheckUpdate) {
+      if (onUpdate && window.confirm(`Atualizar o JARVIS para a versão ${updateInfo?.latest}? Ele baixa a versão nova e reinicia (cerca de 1 minuto).`)) onUpdate();
+      return;
+    }
+    setUpdChecking(true);
+    try {
+      setUpdNote(await onCheckUpdate());
+    } finally {
+      setUpdChecking(false);
+    }
+  };
+  // V9.6.3: o do topo e o do rodapé do celular são o mesmo painel (o do celular não sabia do Modo Fã nem do Modo Gamer)
+  const controles = { zenMode, onToggleZen, onOpenWidgets, onOpenSettings, onCommand, fanModeEnabled, api, gamerOn, audioOn: audioVisible,
+    modoFaOn: Boolean(modoFa?.ativo) && !modoFa?.assistido, onLock: onExit, onToggleAudio, onOpenSpotify,
+    onUpdate: onCheckUpdate || onUpdate ? atualizar : null };
   const hoje = view === "hoje" && !zenMode && !briefing && !marketStage; // V9.6.3
   const waiting = busy && !listening && log.length > 0 && log[log.length - 1].role === "user";
 
@@ -1175,7 +1217,8 @@ export default function HudLayout({
         </button>
       )}
 
-      {/* ===== Barra superior (V4.4: três zonas, controles no centro exato) ===== */}
+      {/* ===== Barra superior em três zonas (V9.6.3): onde estou | o que ele está fazendo | o que eu posso fazer.
+          ÁUDIO, VOZ, SPOTIFY, FUNDO e ATUALIZAR foram para o CONTROLES: eram 10 botões espremidos num canto. ===== */}
       <header className="hl-top">
         <div className="hl-brand">
           <button
@@ -1192,112 +1235,32 @@ export default function HudLayout({
             <strong>{aiName}</strong>
             <small>ASSISTENTE PESSOAL · v{APP_VERSION}</small>
           </span>
-        </div>
-
-        <div className="hl-top-center">
-          <HudControlsMenu
-            zenMode={zenMode}
-            onToggleZen={onToggleZen}
-            onOpenWidgets={onOpenWidgets}
-            onOpenSettings={onOpenSettings}
-            onCommand={onCommand}
-            fanModeEnabled={fanModeEnabled}
-            modoFaOn={Boolean(modoFa?.ativo) && !modoFa?.assistido}
-            gamerOn={gamerOn}
-            api={api}
-            onLock={onExit}
-          />
           {!IS_JARVIS_APP && ( /* no celular a tela já é uma coluna só */
-            <button type="button" className="hl-btn" onClick={() => setView(view === "hoje" ? "completo" : "hoje")} data-testid="view-btn"
+            <button type="button" className="hl-btn hl-view" onClick={() => setView(view === "hoje" ? "completo" : "hoje")} data-testid="view-btn"
               title={view === "hoje" ? "Painel completo: telemetria, tarefas, clima, música e conversa" : "Só o que importa agora"}>
               {view === "hoje" ? "▦ PAINEL" : "◷ HOJE"}
             </button>
           )}
         </div>
 
-        <div className="hl-top-right">
-          <span
-            className={`hl-status${connected ? "" : " is-off"}`}
-            title={`Servidor ${connected ? "online" : "offline"} · voz: ${voiceTag.toLowerCase()}`}
-          >
+        <div className="hl-top-center">
+          {/* V9.6.3: a mesma palavra da tela Hoje (stateView); antes aqui dizia "VOZ LIVRE" com o Modo Gamer ligado */}
+          <span className={`hl-status${connected ? "" : " is-off"}`} data-estado={estado.id} title={connected ? "Conectado ao PC" : "Sem conexão com o PC"}>
             <i aria-hidden="true" />
-            <b>{connected ? "SISTEMA ONLINE" : "SISTEMA OFFLINE"}</b>
-            <span className="hl-status-sep" aria-hidden="true">·</span>
-            <em className={`hl-voice-${jarvisState}${listening ? " is-listening" : ""}`}>VOZ {voiceTag === "SILÊNCIO" ? "LIVRE" : voiceTag}</em>
+            <b>{estado.label}</b>
           </span>
           <span className="hl-clockbox">
             <time className="hl-clock">{clock}</time>
             <small>{todayLabel}</small>
           </span>
-          <span className="hl-actions" role="group" aria-label="Atalhos">
-            <button
-              type="button"
-              className={`hl-act${audioVisible ? " is-active" : ""}`}
-              onClick={onToggleAudio}
-              aria-pressed={audioVisible}
-              title="Alternar visualizador de áudio"
-            >
-              <i aria-hidden="true">♫</i>ÁUDIO
-            </button>
-            <VoiceButton api={api} /> {/* V8.13: trocar a voz (e a música de entrada) ao lado do ÁUDIO */}
-            {/* V8.12.1: sempre aqui, ao lado do ÁUDIO; a bolinha diz quantas versões novas há (antes o botão só
-                aparecia quando o PC já sabia de versão nova, e no site nunca) */}
-            {onCheckUpdate && (
-              <button
-                type="button"
-                className={`hl-act hl-act-update${updateInfo ? " has-update" : ""}`}
-                disabled={updChecking}
-                onClick={async () => {
-                  setUpdChecking(true);
-                  try {
-                    setUpdNote(await onCheckUpdate());
-                  } finally {
-                    setUpdChecking(false);
-                  }
-                }}
-                title={updateInfo ? [`Versão ${updateInfo.latest} disponível`, ...(updateInfo.notes || [])].join("\n") : "Procurar e instalar a versão mais nova do JARVIS"}
-              >
-                <i aria-hidden="true" className={updChecking ? "is-spinning" : ""}>⟳</i>{updChecking ? "CONFERINDO" : "ATUALIZAR"}
-                {updateInfo && (
-                  <span className="upd-badge" aria-label={`${updateInfo.count} ${updateInfo.count === 1 ? "atualização disponível" : "atualizações disponíveis"}`}>{updateInfo.count}</span>
-                )}
-              </button>
-            )}
-            {updNote && <span className="hl-upd-note" role="status">{updNote}</span>}
-            <button type="button" className="hl-act" onClick={onOpenSpotify} title="Spotify">
-              <i aria-hidden="true">◉</i>SPOTIFY
-            </button>
-            {/* V6.5.18: trocar o fundo direto da central (Blueprint -> Universo -> Clássico) */}
-            <button
-              type="button"
-              className="hl-act"
-              onClick={async () => {
-                const order = ["blueprint", "space", "classic"];
-                const cur = document.documentElement.dataset.sky === "space" ? "space" : (document.documentElement.dataset.bg || "blueprint");
-                const next = order[(order.indexOf(cur) + 1) % order.length];
-                applyBackground(next); // troca na hora; o PC salva para os outros aparelhos
-                try {
-                  await api("/api/background", { method: "POST", body: JSON.stringify({ style: next }) });
-                } catch {
-                  /* sem o PC agora: vale só nesta tela */
-                }
-              }}
-              title="Trocar o fundo (Blueprint, Universo, Clássico)"
-            >
-              <i aria-hidden="true">▦</i>FUNDO
-            </button>
-          </span>
-          {/* V6.7.2: só aparece quando há versão nova; o número diz quantas */}
-          {updateInfo && onUpdate && !onCheckUpdate && (
-            <button
-              type="button"
-              className="hl-btn hl-btn-update"
-              onClick={() => {
-                if (window.confirm(`Atualizar o JARVIS para a versão ${updateInfo.latest}? Ele baixa a versão nova e reinicia (cerca de 1 minuto).`)) onUpdate();
-              }}
-              title={[`Versão ${updateInfo.latest} disponível`, ...(updateInfo.notes || [])].join("\n")}
-            >
-              ⟳ ATUALIZAR
+        </div>
+
+        <div className="hl-top-right">
+          {updNote && <span className="hl-upd-note" role="status">{updNote}</span>}
+          {updateInfo && (onCheckUpdate || onUpdate) && ( /* só com versão nova; para procurar, CONTROLES > ATUALIZAR */
+            <button type="button" className="hl-btn hl-btn-update" disabled={updChecking} onClick={atualizar}
+              title={[`Versão ${updateInfo.latest} disponível`, ...(updateInfo.notes || [])].join("\n")}>
+              <i aria-hidden="true" className={updChecking ? "is-spinning" : ""}>⟳</i> ATUALIZAR
               <span className="upd-badge" aria-label={`${updateInfo.count} ${updateInfo.count === 1 ? "atualização disponível" : "atualizações disponíveis"}`}>{updateInfo.count}</span>
             </button>
           )}
@@ -1306,6 +1269,10 @@ export default function HudLayout({
               ✕ CANCELAR
             </button>
           )}
+          <span className="hl-ctrl-top">
+            <HudControlsMenu {...controles} />
+          </span>
+          <VoiceButton api={api} /> {/* só o painel: abre pelo CONTROLES */}
           <button
             type="button"
             className="hl-btn hl-btn-power"
@@ -1584,17 +1551,7 @@ export default function HudLayout({
         <span className="hl-muted">NUVEM · IA {services.ai === true ? "ONLINE" : "OFFLINE"}</span>
         {/* V6.5.5: no celular, o CONTROLES (que fica no topo do PC) mora aqui no rodapé */}
         <span className="hl-ctrl-mobile">
-          <HudControlsMenu
-            zenMode={zenMode}
-            onToggleZen={onToggleZen}
-            onOpenWidgets={onOpenWidgets}
-            onOpenSettings={onOpenSettings}
-            onCommand={onCommand}
-            fanModeEnabled={fanModeEnabled}
-            api={api}
-            placement="up"
-            onLock={onExit}
-          />
+          <HudControlsMenu {...controles} placement="up" />
         </span>
       </footer>
 

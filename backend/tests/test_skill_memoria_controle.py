@@ -126,7 +126,8 @@ def test_apagada_some_da_busca_das_conversas_e_do_historico():
     assert not memory_index.search("açúcar")
     assert "caf" not in str(memory._load()) and "Dez horas" in str(memory._load())  # noqa: SLF001
     assert "caf" not in str(session.history)
-    assert "caf" not in acoes._PATH.read_text(encoding="utf-8")  # noqa: SLF001
+    # "de caf" e não "caf": o id sorteado de cada ação é hexadecimal e às vezes traz "caf" sozinho (falhou no CI em 23/12)
+    assert "de caf" not in acoes._PATH.read_text(encoding="utf-8")  # noqa: SLF001
     assert say("o que você lembra sobre café?") == "Não tenho nenhuma memória sobre café, senhor."
 
 

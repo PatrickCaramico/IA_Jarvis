@@ -19,7 +19,7 @@
   }
   .hl-root > * { grid-column: 1 / -1 !important; grid-row: auto !important; }
   .hl-top { order: 0; padding: 6px 8px; }
-  .hl-top-center, .hl-status, .hl-actions, .hl-clockbox small, .hl-brand-name small { display: none !important; }
+  .hl-top-center, .hl-ctrl-top, .hl-view, .hl-clockbox small, .hl-brand-name small { display: none !important; }
   .fmb-root { order: 1; flex-wrap: wrap; padding: 6px 10px; }
   .fmb-src, .fmb-meta { display: none; }
   .hl-center { order: 2; min-height: 0 !important; padding: 4px 0; }

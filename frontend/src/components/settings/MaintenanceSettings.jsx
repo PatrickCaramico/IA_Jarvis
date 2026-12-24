@@ -270,7 +270,7 @@ export default function MaintenanceSettings({ api, onImported }) {
               <p className="font-semibold">
                 {updateResult.count > 1 ? `${updateResult.count} versões novas` : "Versão nova"} disponível: {updateResult.latestVersion} (este PC: {updateResult.currentVersion}).
               </p>
-              <p className="mt-1">Toque em ⟳ ATUALIZAR no topo da central (ou na tela de bloqueio).</p>
+              <p className="mt-1">Toque em ⚡ CONTROLES › ATUALIZAR na central (ou em ⟳ ATUALIZAR na tela de bloqueio).</p>
               {updateResult.notes && <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap font-sans text-cyan-100/75">{updateResult.notes}</pre>}
             </>
           ) : (

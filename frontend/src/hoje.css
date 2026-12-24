@@ -5,14 +5,13 @@
 .hl-root.hl-hoje.hl-right-hidden { grid-template-columns: 24px minmax(0, 1fr) 24px; }
 .hl-root.hl-hoje .hl-center { overflow: hidden auto; scrollbar-width: thin; }
 .hl-root.hl-hoje .hl-center > * { flex-shrink: 0; }
-@media (max-width: 1500px) { .hl-root.hl-hoje .hl-status { display: none; } } /* o estado já está escrito no centro */
-@media (max-width: 1500px) { .hl-top-center > .hl-btn { letter-spacing: 0.04em; padding-inline: 8px; } }
-/* V9.6.3: janela menor ou app: os botões viram ícones, em vez de espremer o CONTROLES e o PAINEL */
-@media (max-width: 1240px) {
-  html:root .hl-top .hl-act, html:root .hl-top-right .hl-btn-power { font-size: 0; }
-  html:root .hl-top .hl-act i, html:root .hl-top-right .hl-btn-power i { font-size: 0.95rem; }
-}
-@media (max-width: 1000px) { .hl-top .hl-actions { display: none; } } /* continuam no menu e no CONTROLES */
+.hl-root.hl-hoje .hl-status { display: none; } /* o estado já está escrito no centro */
+/* V9.6.3: barra em três zonas. Em janela menor ela encolhe por partes; nada quebra em duas linhas. */
+.hl-view { margin-left: 6px; white-space: nowrap; }
+.hl-top-center { gap: 14px; }
+.hl-top-center .hl-clockbox { align-items: center; }
+@media (max-width: 1100px) { .hl-top-right .hl-btn-power { font-size: 0; } .hl-top-right .hl-btn-power i { font-size: 0.95rem; } }
+@media (max-width: 900px) { .hl-top .hl-brand-name { display: none; } .hl-clockbox small { display: none; } }
 @media (max-height: 800px) { .hl-root.hl-hoje .hl-orb { min-height: 90px; } }
 /* conversando na tela Hoje: a coluna da direita mostra só a conversa */
 .hl-root.hl-hoje .hl-right > [data-slot]:not([data-slot="conversa"]) { display: none; }

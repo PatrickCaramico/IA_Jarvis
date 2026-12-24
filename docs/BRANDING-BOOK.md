@@ -318,20 +318,20 @@ orbe, a frase do dia e a faixa DIGA:. A coluna da direita reabre só quando o us
 um pedido (nunca a cada fala do JARVIS). Durante um briefing a central fica em **tela limpa**: as
 colunas somem e o centro ocupa a largura toda.
 
-**O orbe fica sempre no eixo central da tela**, alinhado com o botão CONTROLES do cabeçalho.
+**O orbe fica sempre no eixo central da tela**, alinhado com o relógio do cabeçalho.
 Nada dentro da linha do orbe pode empurrá-lo; botões auxiliares ficam por cima, fora do fluxo.
 
 **Cabeçalho em três zonas:**
 
 | Zona | Conteúdo |
 | --- | --- |
-| Esquerda | Botão ☰, logo Núcleo e o nome, com "ASSISTENTE PESSOAL · v4.4" em mono embaixo |
-| Centro | ⚡ CONTROLES, no centro exato |
-| Direita | Status "● SISTEMA ONLINE · VOZ LIVRE" (a voz troca para OUVINDO, PROCESSANDO ou FALANDO, esta em âmbar), relógio com a data embaixo, ÁUDIO e SPOTIFY num grupo segmentado, SAIR e o perfil |
+| Esquerda: onde estou | Botão ☰, logo Núcleo, o nome e PAINEL/HOJE |
+| Centro: o que ele faz | O estado numa palavra (o mesmo da tela Hoje, com a cor dele) e o relógio com a data |
+| Direita: o que eu posso fazer | ⚡ CONTROLES, BLOQUEAR e o perfil; ✕ CANCELAR e ⟳ ATUALIZAR só quando servem |
 
 Um filete de luz ciano marca a borda de baixo do cabeçalho, mais forte no centro (verde no Modo
-Torcedor). Em telas estreitas somem primeiro a data e o subtítulo, depois os textos do status;
-nada se sobrepõe.
+Torcedor). Em telas estreitas somem primeiro o subtítulo e o texto do BLOQUEAR, depois o nome e a data;
+nada se sobrepõe nem quebra em duas linhas.
 
 **No código:** `frontend/src/components/HudLayout.jsx` e `frontend/src/hud-layout.css`.
 
@@ -807,6 +807,8 @@ Nada pessoal: a tela continua bloqueada.
 - **Fontes de dados (V9.6.3):** cinco estados, sempre com palavra: respondendo (verde), atenção (âmbar), fora do ar (vermelho), sem uso recente e não
   conectada (ciano). O que caiu vem primeiro e diz o que o senhor perde, em âmbar. Nunca "conectado" sem ter respondido, nunca o texto do erro.
 - **Memória (V9.6.3):** a privada aparece como "Memória privada" até ele pedir para ver. Apagar mostra a lista exata, em moldura vermelha.
+- **Barra superior (V9.6.3):** três zonas com um assunto cada: onde estou (menu, marca, PAINEL/HOJE), o que ele está fazendo (estado e hora) e o que
+  eu posso fazer (CONTROLES, BLOQUEAR, perfil). Botão novo não entra na barra: entra no CONTROLES. O ⟳ só aparece com versão nova.
 - **Menu por intenção (V9.6.3):** sete grupos pelo que o senhor quer fazer, não pelo nome da tela, com busca no topo.
 - **Segurança (V9.6.3):** a marca não fala com sala vazia nem com quem está de passagem, e nunca pede para "liberar a central" por causa de um aviso.
   Travada, a tela diz só "Guardei um aviso, senhor. Mostro quando o senhor entrar." Na volta, uma frase com quantas tentativas e a hora da última.
