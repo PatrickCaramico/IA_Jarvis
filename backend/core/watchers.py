@@ -284,7 +284,7 @@ async def _falar_aviso(kind: str, text: str, forcar: bool = False, rid: str = ""
     text é a fala (genérica com a central travada); inteiro é o aviso, para o caso de ele ir para o resumo."""
     c = atencao.info(kind)
     if forcar:
-        runtime.track(speech.dizer_aviso(rid, text, True))
+        runtime.track(_dizer_e_contar(rid, text, ao_falar, True))
     elif c.urgencia == "critica" or c.marcado or time.monotonic() - _voz["ultima"] >= AGRUPA_VOZ_S or not _voz["ultima"]:
         _voz["ultima"] = time.monotonic()
         runtime.track(_dizer_e_contar(rid, text, ao_falar))
@@ -294,10 +294,10 @@ async def _falar_aviso(kind: str, text: str, forcar: bool = False, rid: str = ""
             _voz["tarefa"] = runtime.track(_falar_agrupados())
 
 
-async def _dizer_e_contar(rid: str, text: str, ao_falar: Callable[[bool], None] | None) -> None:
+async def _dizer_e_contar(rid: str, text: str, ao_falar: Callable[[bool], None] | None, forcar: bool = False) -> None:
     saiu = False
     try:
-        saiu = await speech.dizer_aviso(rid, text) is not False
+        saiu = await (speech.dizer_aviso(rid, text, True) if forcar else speech.dizer_aviso(rid, text)) is not False
     finally:
         if ao_falar:
             ao_falar(saiu)
@@ -306,13 +306,24 @@ async def _dizer_e_contar(rid: str, text: str, ao_falar: Callable[[bool], None] 
 def _contar(avisos: list[dict], saiu: bool) -> None:
     """V9.6.3: quem espera saber se a voz saiu (ao_falar) também fica sabendo quando o aviso foi agrupado."""
     for a in avisos:
-        if a.get("ao_falar"):
-            a["ao_falar"](saiu)
+        contar = a.pop("ao_falar", None)  # sai da lista: cada um é avisado uma vez só
+        if contar:
+            try:
+                contar(saiu)
+            except Exception:  # noqa: BLE001 - quem falhou não impede os outros de saber
+                log.exception("Aviso agrupado: quem esperava a voz falhou ao ser avisado")
 
 
 async def _falar_agrupados() -> None:
     await asyncio.sleep(max(0.0, AGRUPA_VOZ_S - (time.monotonic() - _voz["ultima"])))
     fila, _voz["fila"] = _voz["fila"], []
+    try:
+        await _falar_fila(fila)
+    finally:
+        _contar(fila, False)  # V9.6.3 (revisão do #227): se algo falhou no meio, ninguém fica esperando para sempre
+
+
+async def _falar_fila(fila: list[dict]) -> None:
     if not fila:
         return
     vao = []

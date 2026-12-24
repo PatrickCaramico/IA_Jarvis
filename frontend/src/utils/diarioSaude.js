@@ -85,4 +85,16 @@ export function abreAqui(msg, meuId, noPc) {
 /** O que a prévia mostrou, com a versão de cada registro: se algum mudou depois, o backend recusa e nada muda. */
 export const versoesDe = (registros) => Object.fromEntries(registros.map((r) => [r.id, r.versao]));
 
+/** Anotações da consulta que somem se estes registros forem apagados: ela é feita das dores. As já escolhidas não contam. */
+export function consultasJunto(registros, ids) {
+  return registros.filter((r) => r.tipo === "consulta" && !ids.includes(r.id) && r.dores.every((d) => ids.includes(d)));
+}
+
+/** O botão de prazo de um registro: [ação, texto], ou null (a anotação da consulta segue as dores dela). */
+export function botaoPrazo(r) {
+  if (r.tipo === "consulta") return null;
+  if (r.guardado) return ["desfazer", "VOLTAR AO PRAZO"];
+  return r.pode_sair ? ["desfazer", "DESFAZER “PODE SAIR”"] : ["guardar", "GUARDAR SEM PRAZO"];
+}
+
 export const quando = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");

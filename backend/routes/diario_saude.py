@@ -51,7 +51,7 @@ class LoteIn(BaseModel):
 
 class PrazoIn(BaseModel):
     versoes: dict[str, str] = Field(min_length=1, max_length=5000)
-    acao: Literal["avisado", "guardar", "pode_sair"]
+    acao: Literal["avisado", "guardar", "pode_sair", "desfazer"]
 
 
 class SimIn(BaseModel):
@@ -83,17 +83,18 @@ def _tudo() -> dict:
     try:
         d = ds.ler()
     except ds.DiarioFechado:
-        return {**base, "fechado": True, "dor": None, "checkin": "", "registros": [], "a_vencer": [], "semana": "", "sugestao": None, "nao_sugerir": []}
+        return {**base, "fechado": True, "dor": None, "checkin": "", "registros": [], "a_vencer": [], "consulta_junto": [], "semana": "", "sugestao": None, "nao_sugerir": []}
     from datetime import date
 
     c = d["checkin"]
     hoje = c.get("data") == date.today().isoformat()
     s = ds.sugestao_atual(d)
+    vencem = ds.a_vencer(d)
     return {**base,
             "dor": {k: a[k] for k in ("regioes", "nivel", "desde", "tomou", "passo", "sem_lado")} if a else None,
             "emergencia": ds.EMERGENCIA if a and "peito" in a["regioes"] else "",
             "checkin": c.get("estado", "") if hoje else "", "resumo_semanal": bool(prefs.get_all().get("saude_resumo_semanal")) and date.today().weekday() == 6,
-            "registros": ds.registros(d), "a_vencer": ds.a_vencer(d), "semana": ds.semana(),
+            "registros": ds.registros(d), "a_vencer": vencem, "consulta_junto": ds.consultas_junto(d, vencem), "semana": ds.semana(),
             "sugestao": {"id": s["id"], "motivo": s["motivo"]} if s else None,
             "nao_sugerir": [{"id": g, "nome": ds.CORPO[g][0]} for g in d["nao_sugerir"] if g in ds.CORPO]}
 
@@ -208,7 +209,7 @@ async def apagar(req: LoteIn) -> dict:
 
 @router.post("/registros/prazo")
 async def prazo(req: PrazoIn) -> dict:
-    """O aviso de que registros vão sair: foi mostrado, o senhor quer guardar sem prazo, ou pode sair na data."""
+    """O aviso de que registros vão sair: foi mostrado, o senhor quer guardar sem prazo, pode sair na data, ou desfez a escolha."""
     await _faz(ds.prazo, req.versoes, req.acao)
     return await _faz(_tudo)
 

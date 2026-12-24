@@ -1,6 +1,6 @@
 import { useState } from "react";
 import CorpoHolo, { EscalaDor } from "./CorpoHolo.jsx";
-import { quando, versoesDe } from "../utils/diarioSaude.js";
+import { botaoPrazo, consultasJunto, quando, versoesDe } from "../utils/diarioSaude.js";
 
 // V9.6.3 (Atualização Baymax): os registros do diário, iguais na janela e na página Memória: escolher, ver a prévia, apagar, corrigir.
 export default function RegistrosSaude({ dados, pedir }) {
@@ -31,6 +31,7 @@ export default function RegistrosSaude({ dados, pedir }) {
         <div className="ds-previa" role="alertdialog" aria-label="Confirmar o que vai ser apagado">
           <b>{previa.length === 1 ? "Este registro vai ser apagado" : `Estes ${previa.length} registros vão ser apagados`}. Não tem volta.</b>
           <ul>{previa.map((r) => <li key={r.id}>{r.texto}</li>)}</ul>
+          {consultasJunto(lista, previa.map((r) => r.id)).map((c) => <p key={c.id}>Vai junto a anotação {c.texto.replace(/^Para/, "para")}.</p>)}
           <div className="ds-linha">
             <button type="button" className="lgw-btn is-perigo" onClick={apagar}>SIM, APAGAR</button>
             <button type="button" className="lgw-btn" onClick={() => setPrevia(null)} autoFocus>NÃO</button>
@@ -42,7 +43,7 @@ export default function RegistrosSaude({ dados, pedir }) {
           <li key={r.id}>
             <label><input type="checkbox" checked={sel.includes(r.id)} onChange={() => marcar(r.id)} /><span>{r.texto}</span></label>
             {r.detalhe && <small>{r.detalhe}</small>}
-            <small className="ds-fonte">{r.tipo === "consulta" ? `anotado a seu pedido em ${quando(r.em)}` : `o senhor contou em ${quando(r.em)}`}{r.corrigido ? " · corrigido" : ""}{r.guardado ? " · guardado sem prazo" : ""}{r.vale_ate ? ` · sai sozinho em ${quando(r.vale_ate)}` : ""}</small>
+            <small className="ds-fonte">{r.tipo === "consulta" ? `anotado a seu pedido em ${quando(r.em)}` : `o senhor contou em ${quando(r.em)}`}{r.corrigido ? " · corrigido" : ""}{r.guardado ? " · guardado sem prazo" : ""}{r.tipo === "consulta" ? " · sai junto com as dores dela" : ""}{r.vale_ate ? ` · sai sozinho em ${quando(r.vale_ate)}` : ""}</small>
             {edita?.id === r.id ? (
               <div className="ds-edita">
                 {r.tipo === "dor" ? (
@@ -70,6 +71,7 @@ export default function RegistrosSaude({ dados, pedir }) {
               <div className="ds-linha">
                 {r.tipo !== "consulta" && <button type="button" className="lgw-btn" onClick={() => setEdita({ ...r })}>CORRIGIR</button>}
                 <button type="button" className="lgw-btn" onClick={() => setPrevia([r])}>APAGAR</button>
+                {botaoPrazo(r) && <button type="button" className="lgw-btn" onClick={() => pedir("/registros/prazo", { versoes: versoesDe([r]), acao: botaoPrazo(r)[0] })}>{botaoPrazo(r)[1]}</button>}
               </div>
             )}
           </li>

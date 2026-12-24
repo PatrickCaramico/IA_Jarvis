@@ -25,6 +25,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - Ver, corrigir e apagar com prévia, na janela e na página Memória. Com visita, nada aparece.
 - Revisão: o dia só conta como perguntado se a voz saiu; a prévia de apagar confere se algo mudou; sugestão ignorada vence; resposta vazia não fecha o
   check-in; a nuvem reconhece os mesmos sinais de emergência do PC; registro antigo só sai depois de avisar, e dá para guardar sem prazo.
+- Segunda revisão: o aviso de prazo não aparece mais a cada abertura, decide um por um, desfaz e diz quando a anotação para a consulta vai junto; a pergunta
+  que sai atrasada conta como feita, sem repetir.
 
 **🎙 Microfone como a Alexa**
 - Começa desligado. Fala pelo 🎙, pelo espaço, pela tecla do app ou pelo P no bloqueio, ou ligue a espera: ele só reconhece "Jarvis", no próprio PC, e escuta depois do chamado.

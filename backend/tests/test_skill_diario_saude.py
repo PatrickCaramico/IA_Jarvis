@@ -622,3 +622,116 @@ def test_cada_corpo_tem_os_dois_lados_e_vizinhos_validos():
     for mapa in (ds._CIMA, ds._BAIXO):  # noqa: SLF001
         assert set(mapa) | set(mapa.values()) <= set(ds.CORPO)
     assert ds.REGIOES["mao_d"] == "mão direita" and ds.REGIOES["pe_e"] == "pé esquerdo"
+
+
+# ------------------------------------------------------------------ revisão do #227: voz atrasada, pausa do aviso e consulta
+def test_aviso_forcado_tambem_diz_se_a_voz_saiu(monkeypatch):
+    ouvi = []
+
+    async def roda():
+        for saiu in (True, False):
+            async def voz(rid, texto, forcar=False, saiu=saiu):
+                assert forcar
+                return saiu
+            monkeypatch.setattr(speech, "dizer_aviso", voz)
+            await watchers._falar_aviso("checkin", "x", True, "", "", ouvi.append)  # noqa: SLF001
+            await asyncio.sleep(0.01)
+
+    asyncio.run(roda())
+    assert ouvi == [True, False]
+
+
+@pytest.mark.parametrize("onde", ["voz", "contexto"])
+def test_falha_no_meio_da_fila_avisa_todos_uma_vez(monkeypatch, onde):
+    ouvi = []
+
+    async def quebra(*a, **k):
+        raise RuntimeError("voz")
+
+    def rever(cat):
+        if onde == "contexto":
+            raise RuntimeError("contexto")
+        return "falar", "", "livre"
+
+    def ruim(saiu):
+        raise RuntimeError("quem esperava")
+
+    monkeypatch.setattr(speech, "say_quietly", quebra)
+    monkeypatch.setattr(atencao, "rever", rever)
+    monkeypatch.setattr(access, "is_restricted", lambda: False)
+    monkeypatch.setattr(watchers, "AGRUPA_VOZ_S", 0)
+    monkeypatch.setitem(watchers._voz, "fila", [{"kind": "checkin", "fala": f, "texto": f, "id": "", "ao_falar": c}  # noqa: SLF001
+                                                for f, c in (("a", ouvi.append), ("b", ruim), ("c", ouvi.append))])
+    with pytest.raises(RuntimeError):
+        asyncio.run(watchers._falar_agrupados())  # noqa: SLF001
+    assert ouvi == [False, False]
+
+
+@pytest.mark.parametrize("saiu", [True, False])
+def test_voz_que_sai_depois_do_prazo_conta_e_nao_repete(mundo, monkeypatch, saiu):
+    espera = []
+
+    async def aviso(kind, texto, **k):
+        espera.append(k["ao_falar"])
+        return "falar"
+
+    monkeypatch.setattr(watchers, "deliver_alert", aviso)
+    monkeypatch.setattr(skill, "ENTREGA_S", 0.01)
+    monkeypatch.setattr(skill, "TENTA_DE_NOVO_S", 0)
+
+    async def roda():
+        assert await skill.rodada(NOITE) == ""
+        assert await skill.rodada(NOITE + timedelta(minutes=12)) == "" and len(espera) == 1  # ainda na fila: não pergunta outra vez
+        espera[0](saiu)
+        await asyncio.sleep(0.3)
+        await skill.rodada(NOITE + timedelta(minutes=13))
+
+    asyncio.run(roda())
+    assert ds.checkin_pendente(NOITE) is saiu and len(espera) == (1 if saiu else 2)
+
+
+def test_aviso_de_prazo_descansa_e_lembra_uma_vez(monkeypatch):
+    _depois(monkeypatch, 0)
+    a = relata(5, "cabeca", datetime(2026, 1, 1, 10))["id"]
+    visto = []
+    for dia in range(340, 366):
+        _depois(monkeypatch, dia)
+        r = asyncio.run(rota.ver())
+        if r["a_vencer"]:
+            visto.append(dia)
+            asyncio.run(rota.prazo(rota.PrazoIn(versoes=v(a), acao="avisado")))
+            assert asyncio.run(rota.ver())["a_vencer"] == [a]  # no mesmo dia continua na tela
+    assert visto == [365 - ds.AVISA_DIAS, 365 - ds.LEMBRA_DIAS]
+    _depois(monkeypatch, 366)
+    ds.gravar(ds.ler())
+    assert ds.registros() == []
+
+
+def test_desfazer_a_escolha_recomeca_o_aviso(monkeypatch):
+    _depois(monkeypatch, 0)
+    a = relata(5, "cabeca", datetime(2026, 1, 1, 10))["id"]
+    ds.prazo(v(a), "pode_sair")
+    assert ds.registros()[0]["pode_sair"]
+    ds.prazo(v(a), "guardar")
+    assert ds.registros()[0]["guardado"] and not ds.registros()[0]["pode_sair"]
+    _depois(monkeypatch, 500)  # o prazo passou enquanto estava guardado
+    r = asyncio.run(rota.prazo(rota.PrazoIn(versoes=v(a), acao="desfazer")))
+    assert r["a_vencer"] == [a] and not r["registros"][0]["guardado"] and r["registros"][0]["vale_ate"] == "2027-05-31"
+
+
+def test_aviso_diz_que_a_anotacao_da_consulta_vai_junto(monkeypatch):
+    _depois(monkeypatch, 0)
+    ids = [relata(4, "cabeca", datetime(2026, 1, 1 + i, 10))["id"] for i in range(3)]
+    assert ds.responder_sugestao(True, agora=datetime(2026, 1, 3, 11))
+    _depois(monkeypatch, 355)
+    r = asyncio.run(rota.ver())
+    assert set(r["a_vencer"]) == set(ids) and r["consulta_junto"] == ["Para a consulta: dor (cabeça)"]
+    ds.prazo(v(ids[0]), "pode_sair")  # decidida antes: a anotação continua indo com as outras duas
+    assert asyncio.run(rota.ver())["consulta_junto"]
+    ds.prazo(v(ids[2]), "guardar")  # uma fica: a anotação também
+    r = asyncio.run(rota.ver())
+    assert r["a_vencer"] == [ids[1]] and r["consulta_junto"] == []
+    ds.prazo(v(ids[1]), "pode_sair")
+    _depois(monkeypatch, 400)
+    ds.gravar(ds.ler())
+    assert [x["tipo"] for x in ds.registros()] == ["dor", "consulta"] or [x["tipo"] for x in ds.registros()] == ["consulta", "dor"]
