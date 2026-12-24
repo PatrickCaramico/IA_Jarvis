@@ -42,11 +42,11 @@ export default function CorpoHolo({ marcadas = [], nivel = null, regioes = [], v
 
 export function EscalaDor({ valor, onEscolher }) {
   return (
-    <div className="ds-escala" role="group" aria-label="Nível da dor, de 0 a 10">
+    <div className="ds-escala" role="group" aria-label="Nível, de 0 a 10">
       {Array.from({ length: 11 }, (_, n) => (
         <button key={n} type="button" aria-pressed={valor === n} style={{ "--nivel": corDoNivel(n) }} onClick={() => onEscolher(n)}>{n}</button>
       ))}
-      <small>0 sem dor</small><small>10 a pior</small>
+      <small>0 nada</small><small>10 o pior</small>
     </div>
   );
 }

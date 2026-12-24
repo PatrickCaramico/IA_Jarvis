@@ -526,6 +526,9 @@ conversa, da busca, dos logs, do desfazer, da nuvem e de toda IA. A voz faz as p
 | "Estou com dor de cabeça" / "meu joelho direito está doendo, nível 4" (`saude_relatar_dor`) | Pergunta o que faltou (nível, lugar, desde quando, o que tomou) e mostra o ponto no corpo. |
 | "Seis" / "mais para baixo" / "dos dois lados" / "é o esquerdo" (`saude_resposta_dor`) | Completa ou corrige. "Mais pra cá" pede o toque na tela. "Cancela" não guarda nada. |
 | "Sim", depois de "É isso, senhor?" | Só aí guarda. |
+| "Jarvis, sintoma" / "estou com febre" / "estou enjoado" / "sintoma tontura" (`saude_relatar_dor`) | Modo Sintoma: dor, cansaço, enjoo, tontura, febre ou outro. Pergunta só o que falta: nível (menos na febre), onde (só na dor), desde quando e uma de contexto. "Pular" vale para qualquer uma. |
+| (depois de anotar) "sim" (`saude_rever`) | Pergunta de novo em 4 horas, uma vez, só com o senhor livre e sem dizer o assunto. Na tela dá para escolher 2, 4 ou 8 horas, ou anotar para a consulta. |
+| (no check-in) "mal" | Oferece o Modo Sintoma; "não" segue para "como foi seu dia?". "Com dor" abre direto. |
 | "Resumo de saúde da semana" / "como foi meu humor essa semana?" (`saude_semana`) | Mostra na tela: check-ins, dor e sono, em frases simples. |
 | "Abre meu diário de saúde" (`saude_registros`) | Ver, corrigir e apagar, com prévia. Também na página Memória. |
 

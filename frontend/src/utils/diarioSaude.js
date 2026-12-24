@@ -1,7 +1,7 @@
 // V9.6.3 (Atualização Baymax): regras da tela do diário de saúde, separadas para testar com node --test.
 // Os dados vêm só de /api/diario-saude (cifrados no PC). Nada daqui é guardado no navegador.
 
-export const ABAS = [["checkin", "Check-in"], ["dor", "Dor"], ["semana", "Semana"], ["registros", "Registros"]];
+export const ABAS = [["checkin", "Check-in"], ["dor", "Sintoma"], ["semana", "Semana"], ["registros", "Registros"]];
 
 /** Cor da região conforme o nível que o senhor informou. O número aparece junto: a cor nunca é a única pista. */
 export function corDoNivel(nivel) {
@@ -13,11 +13,11 @@ export function corDoNivel(nivel) {
 }
 
 export const PERGUNTA = {
+  qual: "O que é?",
   nivel: "De 0 a 10, qual é o nível?",
   onde: "Onde dói? Toque no corpo.",
   lado: "De que lado?",
   desde: "Desde quando?",
-  tomou: "Já tomou alguma coisa que costuma tomar?",
   confirmar: "É isso, senhor?",
 };
 export const DESDE = ["Agora há pouco", "Hoje", "Ontem", "Há alguns dias", "Há semanas"];
@@ -70,9 +70,16 @@ export function nomes(ids, regioes) {
   return n.length > 1 ? `${n.slice(0, -1).join(", ")} e ${n.at(-1)}` : n[0] || "";
 }
 
+/** V9.6.3 (Modo Sintoma): o corpo só aparece quando o sintoma tem lugar: dor, ou "outro" que citou uma parte do corpo. */
+export const temHolograma = (s) => Boolean(s?.tipo) && (s.tipo === "dor" || s.regioes.length > 0);
+/** No check-in, estas respostas abrem o Modo Sintoma sem repetir o que já foi respondido. */
+export const abreSintoma = (estado) => ["com_dor", "mal"].includes(estado);
+export const HORAS_REVER = [2, 4, 8];
+
 /** O que o senhor vai confirmar, em linhas. */
-export function resumoDor(dor, regioes) {
-  return [["Onde", nomes(dor.regioes, regioes)], ["Nível", dor.nivel === null ? "" : `${dor.nivel} de 10`], ["Desde", dor.desde || ""], ["Tomou", dor.tomou || ""]]
+export function resumoDor(dor, regioes, tipo) {
+  const rotulo = tipo?.rotulo || "tomou";
+  return [["O que", dor.tipo === "outro" ? dor.qual || "" : tipo?.nome || ""], ["Onde", nomes(dor.regioes, regioes)], ["Nível", dor.nivel === null || dor.nivel === undefined ? "" : `${dor.nivel} de 10`], ["Desde", dor.desde || ""], [rotulo[0].toUpperCase() + rotulo.slice(1), dor.tomou || ""]]
     .filter(([, v]) => v);
 }
 

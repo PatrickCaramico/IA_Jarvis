@@ -16,6 +16,9 @@
   background: rgba(0, 0, 0, 0.4); color: #e6fbff; font-size: 0.95rem; }
 
 .ds-dor { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.1fr); gap: 20px; align-items: start; }
+.ds-dor.is-simples { grid-template-columns: minmax(0, 620px); justify-content: center; }
+.ds-compara { display: grid; gap: 4px; padding: 10px 14px; border-radius: 12px; border-left: 3px solid #b48cff; background: rgba(124, 77, 255, 0.12); color: #f1fbff; }
+.ds-compara small { font-size: 0.8rem; color: rgba(201, 246, 255, 0.78); }
 .ds-lado { display: flex; flex-direction: column; gap: 14px; }
 .ds-onde { flex: 1 1 100%; font-size: 1rem; color: #fff; }
 
@@ -42,7 +45,7 @@ html.a11y-reduce-motion .ch-area.is-on { animation: none; }
 
 .ds-resumo { display: grid; gap: 4px; margin: 0; padding: 10px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
 .ds-resumo div { display: flex; gap: 10px; }
-.ds-resumo dt { flex: 0 0 60px; color: rgba(201, 246, 255, 0.72); }
+.ds-resumo dt { flex: 0 0 96px; color: rgba(201, 246, 255, 0.72); }
 .ds-resumo dd { margin: 0; overflow-wrap: anywhere; }
 .ds-sugestao, .ds-previa { display: grid; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(180, 140, 255, 0.6); background: rgba(124, 77, 255, 0.12); }
 .ds-previa { border-color: rgba(255, 138, 160, 0.7); background: rgba(60, 8, 22, 0.5); }

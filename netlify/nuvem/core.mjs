@@ -700,13 +700,15 @@ export function isEmergency(n) {
 export const EMERGENCY_REPLY = "Senhor, isso precisa de ajuda agora. Ligue 192, o SAMU, ou vá ao pronto-socorro mais perto, sem dirigir. "
   + "Se houver alguém por perto, chame e não fique sozinho.";
 const HEALTH_DIARY = /^(?:jarvis )?(?:hoje |agora |eu )?(?:(?:estou|to|tou|acordei|continuo) (?:\w+ ){0,2}?com (?:\w+ ){0,3}?(?:dor|dores|enxaqueca|colica|colicas)\b|(?:o|a) (?:meu|minha) \w+(?: \w+)? (?:esta |ta )?(?:doendo|doi)\b|(?:meu|minha) \w+(?: \w+)? (?:esta |ta )?(?:doendo|doi)\b)|\bhumor (?:de )?(?:hoje )?(?:e|esta|ta|foi) (?:um )?[1-5]\b|\b(?:me sentindo|estou|to) (?:um )?[1-5] de 5\b/;
-export const HEALTH_DIARY_REPLY = "Sinto muito não poder anotar daqui, senhor: dor e humor ficam só no diário do seu PC. Me conte quando estiver nele.";
+// Modo Sintoma: os jeitos de abrir de diario_saude.e_sintoma. "Estou enjoado dessa música" segue como conversa.
+const SYMPTOM = /^(?:jarvis )?(?:(?:abre|modo|anota|anotar|registra|registrar|quero|novo|tenho) )*(?:(?:o|um|meu|modo) )*sintoma(?: novo)?(?: (?:de )?(?:dor|enxaqueca|colica|cansaco|enjoo|nausea|tontura|febre|outro)\b.*)?$|^(?:jarvis )?(?:(?:hoje|agora|ainda|eu) )*(?:estou|to|tou|fiquei|acordei|continuo|sentindo|sinto) (?:(?:muito|muita|meio|um pouco|bem|com|de|uma|um|bastante) )*(?:enjoos?|enjoad[oa]|nauseas?|ansia de vomito|vomitando|tonturas?|tont[oa]|vertigem|zonz[oa]|febre|febril|cansaco|fadiga)\b(?! (?:de|d[oa]s?|dess[ea]s?|dest[ea]s?|disso|com)\b)/;
+export const HEALTH_DIARY_REPLY = "Sinto muito não poder anotar daqui, senhor: sintomas e humor ficam só no diário do seu PC. Me conte quando estiver nele.";
 
 export function wellbeingReply(text) {
   const n = norm(text).replace(/[^\w\s]/g, " ").replace(/\s+/g, " ").trim();
   if (CRISIS.test(n)) return CRISIS_REPLY;
   if (isEmergency(n)) return EMERGENCY_REPLY;
-  if (HEALTH_DIARY.test(n)) return HEALTH_DIARY_REPLY;
+  if (HEALTH_DIARY.test(n) || SYMPTOM.test(n)) return HEALTH_DIARY_REPLY;
   if (/\b(?:respiracao|respirar|respira)\b/.test(n)
       && (/\b(?:exercicio|exercicios|guiada|guia|ajuda|ajude|vamos|bora|me ensina|faz|faca|fazer|quero|preciso)\b/.test(n) || n.split(" ").length <= 4)) {
     return n.includes("quadrad") ? BREATH_BOX : BREATH_478;
