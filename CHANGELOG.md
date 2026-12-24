@@ -22,6 +22,11 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - Consulta econômica: abrir e fechar o app não gasta rede; se falhar, tenta de novo com espera crescente; Configurações mostra de onde veio a última conferência e a permissão que falta.
 - Modo nuvem: dois comandos ao mesmo tempo não se apagam mais, e uma falha não vista não some da lista.
 - Desconectar do PC ou da nuvem limpa do celular o que ele tinha mandado.
+- **Segurar para falar:** uma ligação ou um gesto no meio descarta a fala, sem enviar. Um segundo dedo não atrapalha. Soltar antes de o microfone abrir não o deixa abrir depois. O toque rápido vibra, e a legenda OUVINDO aparece também na tela pequena.
+- Botões PAINEL e bloquear com 44 px. No celular deitado, segurar o microfone não rola mais a tela.
+- "Mais detalhes" vale só para a última resposta curta, por 10 minutos.
+- Hoje fora de casa mostra os avisos guardados no PC e o lembrete vencido, e diz de quando é cada dado. Clima ou contas fora do ar: tenta de novo com espera crescente.
+- Roteiro para testar no celular de verdade em `docs/TESTE-CELULAR.md`.
 - **O que é só do PC não escapa mais por outra porta.** A resposta sobre a memória pedida no PC não aparece nem é lida pelo celular, nem por "mais detalhes" ou "repete". Continua na conversa guardada do PC.
 - O celular não liga a câmera da casa (nem para entrar: ali é com PIN), não muda microfone, câmera, bloqueio ou memória e não recebe o endereço secreto da agenda.
 - "Não guarda mais isso" só no PC. "Anota..." pelo celular apenas confirma.

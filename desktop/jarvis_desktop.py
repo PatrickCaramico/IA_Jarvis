@@ -524,11 +524,13 @@ class Bridge:
             try:
                 window.evaluate_js(f"document.documentElement.classList.{'add' if hidden else 'remove'}('is-app-hidden')")
             except Exception as exc:  # noqa: BLE001 - reconciliar tenta de novo
-                if nome not in self._sem_marca:  # a conferência tenta a cada poucos segundos: uma linha por falha, não uma por tentativa
-                    self._sem_marca.add(nome)
+                # a conferência tenta a cada poucos segundos: uma linha por janela e por direção, não uma por tentativa. Antes, "não
+                # consegui mostrar" ficava calado se "não consegui esconder" já tinha ido para o log, e é ele que deixa a tela parada
+                if (nome, hidden) not in self._sem_marca:
+                    self._sem_marca.add((nome, hidden))
                     log.info("não consegui marcar a %s (%s), sigo tentando: %s", nome, "escondida" if hidden else "visível", exc)
                 return
-            self._sem_marca.discard(nome)
+            self._sem_marca -= {(nome, True), (nome, False)}
             if self._marcas[nome][0] == hidden:
                 self._marcas[nome] = (hidden, True)
                 return
@@ -1095,21 +1097,26 @@ def relaunch(bloqueio: bool = False) -> bool:
 
 def vigiar_marcas(bridge: Bridge, every: float = 1) -> None:
     """V9.6.3: confere se cada página soube que está escondida ou à vista (só fala com ela se algo mudou ou uma tentativa falhou)."""
-    falhou, volta = False, 0
+    falhou: set[str] = set()
+    volta = 0
+
+    def tenta(o_que: str, fn) -> None:  # uma falha na leitura do Windows não pode impedir de acertar as marcas, nem o contrário
+        try:
+            fn()
+            falhou.discard(o_que)
+        except Exception as exc:  # noqa: BLE001
+            if o_que not in falhou:
+                log.info("%s falhou: %s", o_que, exc)
+            falhou.add(o_que)
+
     while not bridge._quitting:
         time.sleep(every)
         if bridge._quitting:  # as janelas já estão fechando
             return
         volta += 1
-        try:
-            bridge._conferir_janela()
-            if volta % 5 == 0:
-                bridge._reconciliar()
-            falhou = False
-        except Exception as exc:  # noqa: BLE001
-            if not falhou:
-                log.info("conferir as janelas falhou: %s", exc)
-            falhou = True
+        tenta("conferir as janelas", bridge._conferir_janela)
+        if volta % 5 == 0:
+            tenta("acertar as marcas das janelas", bridge._reconciliar)
 
 
 def watch_self_update(bridge: Bridge, every: float = 30) -> None:
@@ -1231,8 +1238,12 @@ def pode_abrir(reabrindo: bool) -> bool:
     return True
 
 
+_sem_janela = False  # já foi dito no log que a janela grande não foi achada
+
+
 def estado_da_janela() -> tuple[bool, bool] | None:
     """(à vista?, minimizada?) da janela grande DESTE processo, pelo Windows. None = não dá para saber."""
+    global _sem_janela
     if sys.platform != "win32":
         return None
     import ctypes
@@ -1244,10 +1255,14 @@ def estado_da_janela() -> tuple[bool, bool] | None:
     for _ in range(20):  # outra janela pode ter o mesmo título (uma pasta "JARVIS" aberta no Explorador)
         hwnd = u.FindWindowExW(None, hwnd, None, "JARVIS")
         if not hwnd:
-            return None
+            break
         u.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
         if pid.value == os.getpid():
+            _sem_janela = False
             return bool(u.IsWindowVisible(wintypes.HWND(hwnd))), bool(u.IsIconic(wintypes.HWND(hwnd)))
+    if not _sem_janela:  # confere todo segundo: uma linha só, até achar de novo
+        _sem_janela = True
+        log.info("não achei a janela grande do app: não dá para conferir se ela está à vista")
     return None
 
 

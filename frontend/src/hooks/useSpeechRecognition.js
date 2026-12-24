@@ -138,6 +138,7 @@ export default function useSpeechRecognition({ onFinal, onError, deviceId, langR
       return;
     }
     startingRef.current = true;
+    canceledRef.current = false;
     if (!micChecked) {
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
@@ -154,7 +155,10 @@ export default function useSpeechRecognition({ onFinal, onError, deviceId, langR
         return;
       }
     }
-    canceledRef.current = false;
+    if (canceledRef.current) { // V9.6.3 (mobile): soltou o botão enquanto o navegador pedia a permissão: não abre depois
+      startingRef.current = false;
+      return;
+    }
     textBufferRef.current = "";
     clearTimers();
 

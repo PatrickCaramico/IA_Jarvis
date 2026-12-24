@@ -126,7 +126,9 @@
 .hc-mic-cap { font: 600 8px "Orbitron", monospace; letter-spacing: 0.2em; color: rgba(103, 232, 249, 0.6); white-space: nowrap; }
 .hc-mic-wrap.is-listening .hc-mic-cap { color: #e6fbff; }
 /* Celular: o rodapé é baixo; a legenda sairia cortada embaixo do botão */
-@media (max-width: 640px) { .hc-mic-cap { display: none; } }
+/* V9.6.3 (mobile): na tela pequena a legenda some parada, mas ouvindo ela tem de aparecer */
+@media (max-width: 640px) { .hc-mic-wrap:not(.is-listening) .hc-mic-cap { display: none; } }
+@media (max-width: 900px) { .hc-mic-wrap.is-listening .hc-mic-cap { font-size: 11px; letter-spacing: 0.08em; } }
 @keyframes hc-ripple { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1029,6 +1029,7 @@ export default function HudLayout({
   onExit,
   onCancel,
   onToggleMic,
+  onCancelMic,
   zenMode = false,
   onToggleZen,
   onOpenSettings,
@@ -1177,8 +1178,13 @@ export default function HudLayout({
   const estado = stateView({ state: jarvisState, listening, heardAwake, connected, gamer: gamerOn, silent });
   // V9.6.3 (mobile): no celular, segurar o botão fala e soltar envia; um toque rápido liga e desliga
   const micRef = useRef({});
-  micRef.current = { aberto: listening || micOpening, alternar: onToggleMic };
-  const segurar = useMemo(() => falarSegurando({ aberto: () => micRef.current.aberto, alternar: () => micRef.current.alternar?.() }), []);
+  micRef.current = { aberto: listening || micOpening, alternar: onToggleMic, cancelar: onCancelMic };
+  const segurar = useMemo(() => falarSegurando({
+    aberto: () => micRef.current.aberto,
+    alternar: () => micRef.current.alternar?.(),
+    cancelar: () => micRef.current.cancelar?.(),
+    ficouAberto: () => navigator.vibrate?.(40), // o toque rápido deixou ouvindo: dá para sentir, além da legenda
+  }), []);
   const atualizar = async () => { // V8.12.1: confere e atualiza no PC; no site, recarrega
     if (!onCheckUpdate) {
       if (onUpdate && window.confirm(`Atualizar o JARVIS para a versão ${updateInfo?.latest}? Ele baixa a versão nova e reinicia (cerca de 1 minuto).`)) onUpdate();

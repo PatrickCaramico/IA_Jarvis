@@ -4,6 +4,7 @@
 // respondidos pela nuvem (funções do Netlify, utils/cloudApi.js): conversa com a IA, compras, tarefas,
 // lembretes, alarmes, água, notícias e clima. O que só existe no PC (câmera, Spotify, controle do
 // Windows...) responde "precisa do notebook ligado".
+import { criarBuscaLenta } from "./buscaLenta.js";
 import { API_URL, WS_URL, clientId, telaRemota } from "./api.js";
 import { CLOUD_URL, change, cloud, cloudChanged, cloudToken } from "./cloudApi.js";
 import { APP_VERSION } from "./version.js";
@@ -236,24 +237,11 @@ async function chat(message) {
   }
 }
 
-// V9.6.3 (mobile): a tela Hoje fora de casa. Clima e contas mudam devagar: uma busca a cada 15 minutos basta.
-const LENTO_MS = 15 * 60_000;
-const lentos = {};
-async function lento(nome, buscar) {
-  const guardado = lentos[nome];
-  if (guardado && Date.now() - guardado.em < LENTO_MS) return guardado.valor;
-  try {
-    const valor = await buscar();
-    lentos[nome] = { em: Date.now(), valor };
-    return valor;
-  } catch {
-    return guardado?.valor || null; // fora do ar: só falta o cartão dele
-  }
-}
+const lento = criarBuscaLenta(); // V9.6.3 (mobile): clima e contas mudam devagar
 
 async function telaHoje() {
   const [st, clima, fin] = await Promise.all([refresh(), lento("clima", () => cloud("/weather")), lento("contas", () => cloud("/finance"))]);
-  return montaHoje({ st, clima, fin });
+  return montaHoje({ st, clima: clima.valor, fin: fin.valor, velhos: { clima: clima.velho, contas: fin.velho } });
 }
 
 /** Responde um pedido da central como o backend do PC responderia. */
