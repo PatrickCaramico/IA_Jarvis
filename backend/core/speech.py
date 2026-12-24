@@ -294,7 +294,7 @@ async def announce(text: str, kind: str = "lembrete") -> None:
     if d["acao"] in {"repetido", "descartar", "windows"}:
         return
     if (d["acao"] != "resumo" and not d.get("limitado")) or atencao.so_no_celular(kind, d):
-        runtime.notify("reminder", "Lembrete do JARVIS", text, perfil=de_quem)
+        runtime.notify("reminder", "Lembrete do JARVIS", text, perfil=de_quem, categoria=kind)
     if d["acao"] == "resumo":
         return
     if access.is_restricted():

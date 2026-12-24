@@ -253,9 +253,14 @@ def _ensure_feed() -> None:
 CELULAR_DE_TODOS = {"security", "system", "announce"}
 
 
-def notify(kind: str, title: str, body: str, photo: str | None = None, perfil: str | None = None) -> dict:
+# V9.6.3 (mobile): de qual lembrete é o aviso. O celular agenda os lembretes nele mesmo e usa isto para não avisar duas vezes
+ref_do_aviso: contextvars.ContextVar[str] = contextvars.ContextVar("ref_do_aviso", default="")
+
+
+def notify(kind: str, title: str, body: str, photo: str | None = None, perfil: str | None = None, categoria: str = "") -> dict:
     """Guarda um aviso para o celular. kind: reminder | water | trigger | fan | news | handoff (V9.6) | security.
 
+    categoria (V9.6.3, mobile) = a da central de atenção; com ela, modules/celular.py diz se o aviso notifica ou espera o app abrir.
     V9.6.2: photo = nome da foto de quem não foi reconhecido (data/intruders); o app abre a foto ao tocar no aviso."""
     from modules import profiles
 
@@ -263,7 +268,20 @@ def notify(kind: str, title: str, body: str, photo: str | None = None, perfil: s
     if kind not in CELULAR_DE_TODOS and (perfil or profiles.origem()) != profiles.OWNER_ID:
         return {"id": 0, "kind": kind}
     _ensure_feed()
-    item = {"id": next(_notify_ids), "ts": time.time(), "kind": kind, "title": title, "body": (body or "").strip()}
+    from modules import celular
+
+    corpo = (body or "").strip()
+    chave = celular.episodio(kind, categoria, title, corpo)
+    ja = None if photo else celular.repetido(NOTIFY_FEED, kind, categoria, chave)
+    if ja:
+        return ja
+    item = {"id": next(_notify_ids), "ts": time.time(), "kind": kind, "title": title, "body": corpo,
+            "nivel": celular.nivel(kind, categoria), "chave": chave}
+    if ref_do_aviso.get():
+        item["ref"] = ref_do_aviso.get()
+    acao = celular.pedir(kind, categoria)
+    if acao:
+        item["pedir"] = acao
     if photo:
         item["photo"] = photo
     NOTIFY_FEED.append(item)

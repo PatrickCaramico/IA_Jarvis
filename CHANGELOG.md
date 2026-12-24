@@ -21,6 +21,10 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Estado real fora de casa:** toque no aviso "NUVEM" para ver se o PC está ligado, a última sincronização, o que está desatualizado e cada comando: esperando o PC, executado ou falhou (com o motivo). Antes o pedido sumia da fila mesmo quando não dava certo.
 - Se a internet caía no meio da sincronização, o PC aplicava os mesmos comandos de novo. Agora cada um vale uma vez só.
 - **Sessão:** o acesso de cada aparelho vence com 30 dias sem usar e se renova ao abrir. "Desconectar todos" agora derruba também quem entrou pela nuvem e fecha na hora as telas abertas.
+- **Avisos:** só o importante vira notificação (segurança, entrega, conta vencendo, problema no PC, lembrete, alarme e recado). Gol, notícia, água e o resto esperam num resumo ao abrir o app. Um aviso por episódio, e o toque abre no próprio aviso, com o botão do assunto.
+- **Bateria:** o app não fica mais ligado o tempo todo. Antes perguntava ao PC a cada 30 segundos, com uma notificação fixa na barra; agora confere a cada 15 minutos (1 hora na bateria fraca ou nos dados móveis). Lembrete com hora marcada fica agendado no próprio celular e toca mesmo sem internet.
+- **Modo leve do celular:** Configurações › Acessibilidade › "Bateria e dados deste celular": automático, sempre ou nunca.
+- Na tela bloqueada do Android aparece só "Você tem um aviso", sem o conteúdo.
 - "Desliga o PC" pela nuvem recebe uma explicação fixa: isso pede ligação direta (Wi-Fi de casa ou Tailscale).
 - Quando o PC muda de endereço na Wi-Fi de casa, o app procura o JARVIS sozinho e guarda o endereço novo. Antes ele passava a achar que o JARVIS estava desligado. Os avisos do celular também procuram o PC.
 

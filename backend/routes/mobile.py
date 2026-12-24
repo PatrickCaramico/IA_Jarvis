@@ -247,10 +247,28 @@ async def mobile_notifications(request: Request, since: int = -1) -> dict:
     if not secrets.compare_digest(token, runtime.ACCESS_TOKEN):
         raise HTTPException(status_code=401, detail="Chave de pareamento ausente ou inválida.")
     _note_poll(request)
+    from modules import celular
+
     feed = runtime.notifications_since(max(since, 0))
     if since < 0:
-        return {"items": [], "latest": feed["latest"]}
-    return feed
+        feed = {"items": [], "latest": feed["latest"]}
+    agenda = await asyncio.to_thread(celular.agenda)  # V9.6.3 (mobile): o celular agenda os lembretes nele mesmo
+    return feed if agenda is None else {**feed, "agenda": agenda}
+
+
+@router.get("/api/celular/avisos")
+async def avisos_na_central(desde: int = -1) -> dict:
+    """V9.6.3 (mobile): o que chegou desde a última vez que a central foi aberta neste celular (o resumo do que não notificou).
+    Usa a chave do aparelho e respeita o bloqueio, como qualquer rota da central. A fila é do dono: visita, modo família e
+    outro perfil não a veem."""
+    from modules import access, profiles
+
+    if access.familia() == "ligada" or access.effective_state() != access.UNLOCKED or not profiles.is_owner_active():
+        return {"itens": [], "ultimo": desde}
+    feed = runtime.notifications_since(max(desde, 0))
+    if desde < 0:
+        return {"itens": [], "ultimo": feed["latest"]}
+    return {"itens": feed["items"][-30:], "ultimo": feed["latest"]}
 
 
 _INTRUDER_RE = re.compile(r"^tentativa_\d{8}_\d{6}(?:_\d+)?\.jpg$")

@@ -864,6 +864,14 @@ Diário de saúde, memória, caderno, copiados, fontes de dados, registros, câm
 ou outro computador são recusados no servidor (`backend/modules/so_no_pc.py`). Do celular ainda valem: "anota sobre mim...",
 "desliga o microfone" (só fecha), listas, lembretes, água, agenda, clima, música e as ações de sempre, com as mesmas confirmações.
 
+### Celular: avisos, bateria e dados (V9.6.3)
+
+| Onde | O que faz |
+|---|---|
+| Notificação do JARVIS | Só o importante. Toque para abrir no próprio aviso, com o botão do assunto. |
+| Faixa "avisos enquanto o senhor estava fora" | Resumo do que chegou com o app fechado. |
+| Configurações › Acessibilidade › Bateria e dados deste celular | Modo leve automático, sempre ou nunca, e quando os avisos foram conferidos. |
+
 ### Celular pela nuvem: o que aconteceu com cada pedido (V9.6.3)
 
 | Onde | O que faz |

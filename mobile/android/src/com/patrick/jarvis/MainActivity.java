@@ -68,6 +68,13 @@ public class MainActivity extends Activity {
     private static final int REQ_MIC_SPEECH = 9;
 
     static volatile boolean visible = false;
+    /** V9.6.3 (mobile): a central está mesmo aberta (não a tela de bloqueio, nem "sem conexão"). Quem diz é a página. */
+    static volatile boolean centralAberta = false;
+
+    /** Só com a central à vista o aviso já aparece nela; na tela de bloqueio do JARVIS ele ainda precisa ser notificação. */
+    static boolean mostrando() {
+        return visible && centralAberta;
+    }
     // V5.1.1: atualização automática (o app baixa o APK do PC e se instala pelo PackageInstaller)
     static volatile boolean updateInProgress = false;
     // V6.5.7: a tela viva (o InstallReceiver pede para ELA abrir a confirmação da instalação)
@@ -170,6 +177,7 @@ public class MainActivity extends Activity {
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 currentUrl = url;
                 pageReady = false;
+                centralAberta = false;
                 if (isHttp(url)) mainFrameFailed = false;
                 retryHandler.removeCallbacks(pcLoadWatchdog);
                 Uri pu = isHttp(url) ? Uri.parse(url) : null;
@@ -632,6 +640,7 @@ public class MainActivity extends Activity {
         if (now.equals(lastNetEmitted)) return;
         lastNetEmitted = now;
         emitNetwork("change");
+        emitEconomia();
     };
 
     /** Espera a rede assentar (a troca dispara vários avisos seguidos) e confere uma vez só. */
@@ -671,6 +680,12 @@ public class MainActivity extends Activity {
         return "other";
     }
 
+    /** V9.6.3 (mobile): bateria e rede para o modo leve da central (o navegador do app não conta isso para uma página http). */
+    private void emitEconomia() {
+        if (web == null) return;
+        web.evaluateJavascript(event("jarvis-app-economia", Economia.estado(this)), null);
+    }
+
     private void emitNetwork(String reason) {
         try {
             String js = event("jarvis-app-network", new JSONObject().put("reason", reason).put("type", currentNetType()));
@@ -683,6 +698,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
+        NotifyService.conferirAgora(this); // V9.6.3 (mobile): atualiza ao abrir
+        emitEconomia();
         if (web != null) web.onResume(); // V9.6.0: volta a desenhar (ver onPause)
         // V6.4: abriu o app de novo: a central confere a rede (avisa dados móveis ou a troca de rede)
         if (pausedAt > 0 && System.currentTimeMillis() - pausedAt > 60_000L) emitNetwork("open");
@@ -702,10 +719,13 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        // V9.6.3 (mobile): o que chegou com a central aberta já foi visto nela: não vira notificação depois. A consulta vai
+        // antes de sair (visible ainda ligado), senão o último aviso visto tocaria de novo em 15 minutos
+        if (centralAberta) NotifyService.conferirAoSair(this);
         visible = false;
         pausedAt = System.currentTimeMillis();
         // V9.6.0: app em segundo plano não desenha a central. Antes a WebView seguia girando o orbe e as animações
-        // com a tela fora de vista (bateria e calor à toa). O JavaScript e os avisos continuam (NotifyService).
+        // com a tela fora de vista (bateria e calor à toa). Os avisos continuam (NotifyService).
         if (web != null) web.onPause();
         super.onPause();
     }
@@ -796,6 +816,16 @@ public class MainActivity extends Activity {
             if (!isHttp(currentUrl)) loadSavedOrSetup();
             showIntruder(uri.getQueryParameter("foto"));
             setIntent(new Intent(this, MainActivity.class)); // não reabre a foto ao girar a tela
+            return true;
+        }
+        // V9.6.3 (mobile): tocou num aviso: a central abre nele, com o botão que leva ao assunto. O conteúdo vem do que o app
+        // guardou, nunca do endereço: uma página de fora não consegue inventar um aviso
+        if ("aviso".equals(uri.getHost()) && savedUri() != null) {
+            String id = uri.getQueryParameter("id");
+            JSONObject aviso = id == null ? null : NotifyService.guardado(this, id);
+            if (aviso != null) queueJs(event("jarvis-app-aviso", aviso));
+            if (!isHttp(currentUrl)) loadSavedOrSetup();
+            setIntent(new Intent(this, MainActivity.class));
             return true;
         }
         // V6.5: tocou no aviso de notícia: abre a janela de notícias
@@ -1615,6 +1645,31 @@ public class MainActivity extends Activity {
                 }
                 Toast.makeText(MainActivity.this, "Use \"Transmitir tela\" nos atalhos rápidos do Android.", Toast.LENGTH_LONG).show();
             });
+        }
+
+        /** V9.6.3 (mobile): bateria, rede, a escolha de economia e quando os avisos foram conferidos pela última vez. */
+        @JavascriptInterface
+        public String economia() {
+            if (!fromJarvis()) return "{}";
+            try {
+                return Economia.estado(MainActivity.this).put("escolha", Economia.escolha(prefs))
+                        .put("intervalo_min", Economia.intervalo(MainActivity.this, prefs) / 60_000L)
+                        .put("avisos", prefs.getString(NotifyService.KEY_ESTADO, ""))
+                        .put("conferido_em", prefs.getLong("avisos_ok_em", 0)).toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public void setCentral(boolean aberta) {
+            if (fromJarvis()) centralAberta = aberta;
+        }
+
+        @JavascriptInterface
+        public void setEconomia(String escolha) {
+            if (!fromJarvis() || escolha == null || !escolha.matches("auto|sim|nao")) return;
+            prefs.edit().putString(Economia.KEY_ESCOLHA, escolha).apply();
         }
 
         @JavascriptInterface

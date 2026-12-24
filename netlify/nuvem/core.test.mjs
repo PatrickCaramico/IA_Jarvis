@@ -629,3 +629,17 @@ test("todo comando aceito tem um nome para o histórico", () => {
   assert.ok(casos.length > 15);
   for (const op of casos) assert.notEqual(describeOp({ op }), "Mudança nas listas", op);
 });
+
+test("V9.6.3 mobile: a nuvem diz o que é importante e manda a agenda para o celular tocar sozinho", async () => {
+  const store = memStore();
+  const token = await login(store);
+  await store.set("lembretes", [{ id: 1, texto: "consulta", data_hora: "2099-01-01 10:00", disparado: false }]);
+  const longe = await call(store, "/notifications?since=0", { token });
+  assert.deepEqual(longe.data.agenda, []); // só os próximos 7 dias
+  const { phoneAgenda } = await import("./core.mjs");
+  const now = { date: "2026-12-24", time: "09:00", stamp: "2026-12-24 09:00" };
+  const itens = phoneAgenda({ lembretes: [{ texto: "consulta", data_hora: "2026-12-24 10:00" }, { texto: "passou", data_hora: "2026-12-24 08:00" }], alarmes: [{ hora: "07:00", proximo: "2026-12-25 07:00" }] }, now);
+  assert.deepEqual(itens.map((i) => i.corpo), ["consulta", "Hora de levantar, senhor."]);
+  assert.equal(itens[0].quando, Date.UTC(2026, 11, 24, 13, 0));
+  assert.equal(itens[0].ref, "2026-12-24 10:00|consulta");
+});

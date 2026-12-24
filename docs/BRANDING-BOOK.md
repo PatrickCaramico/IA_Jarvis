@@ -1068,6 +1068,12 @@ O aviso do topo é um botão, com palavra e cor: ciano "PC ligado", âmbar "PC s
 internet, e isso é dito. Comando nunca some: fica como Esperando o PC, Executado ou Falhou, com o motivo em palavras simples.
 A sessão mostra a data em que vence.
 
+### Celular: avisos e bateria (V9.6.3, 24/12)
+- Notificação só do que pede atenção: segurança, entrega, conta vencendo, problema no PC, lembrete, alarme e recado. O resto fica no resumo ao abrir: uma faixa embaixo, *“3 avisos enquanto o senhor estava fora”*, que abre a lista ou some com um toque.
+- O aviso tocado abre um cartão com o texto, a hora e um botão só, com o verbo do assunto (*Ver encomendas*, *Ver segurança*). Um episódio, uma notificação.
+- Na tela bloqueada do Android: *“Você tem um aviso.”* Nunca o conteúdo.
+- Modo leve do celular diz o motivo em palavras: *“Ligado agora: bateria fraca e dados móveis.”* A escolha é de cada aparelho.
+
 ### Recuperação (V9.6.3, 24/12)
 
 - Parte que volta sozinha: um aviso só na tela, sem voz, dizendo qual parte e que o resto não parou. Nada de nome técnico.
