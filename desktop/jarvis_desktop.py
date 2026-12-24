@@ -485,7 +485,7 @@ class Bridge:
         self._quitting = False
         self._main_min = False  # V9.6.3: minimizada (também não desenha)
         self._marcas: dict[str, tuple[bool, bool]] = {}  # janela -> (tem que estar parada?, a página já sabe?)
-        self._sem_marca: set[str] = set()  # janelas cuja falha já foi para o log
+        self._sem_marca: set[tuple[str, bool]] = set()  # (janela, escondida?) cuja falha já foi para o log
 
     def show_main(self) -> None:
         log.info("mostrando a janela do JARVIS")

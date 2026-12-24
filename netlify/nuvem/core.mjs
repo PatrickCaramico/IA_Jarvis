@@ -620,8 +620,9 @@ export async function receiveSnapshot(store, { ack = 0, snapshot = {}, results =
       missoes: missionsSummary(dk.missoes, log.items.filter((x) => x.op === "mission_done")),
     });
   }
-  if (snapshot.atencao && typeof snapshot.atencao === "object") { // V9.6.3 (mobile): quantos avisos a central de atenção segura
-    await store.set("atencao", { n: Math.min(99, Math.max(0, Math.floor(Number(snapshot.atencao.n)) || 0)), titulo: clean(snapshot.atencao.titulo, 40) });
+  // sem a conta (o PC não conseguiu ler), fica a última: antes virava zero, e o aviso guardado sumia da tela Hoje
+  if (Number.isFinite(snapshot.atencao?.n)) { // V9.6.3 (mobile): quantos avisos a central de atenção segura
+    await store.set("atencao", { n: Math.min(99, Math.max(0, Math.floor(snapshot.atencao.n))), titulo: clean(snapshot.atencao.titulo, 40), em: now.stamp });
   }
   if (snapshot.tocando && typeof snapshot.tocando === "object") { // V8.12.2: a música do PC para a central no site
     const t = snapshot.tocando;
@@ -743,7 +744,7 @@ export async function tick(store, now = spNow()) {
     for (const n of fired) await pushNotice(store, n, now);
     const refs = new Set(fired.map((f) => f.ref));
     await mudarEstado(store, (s) => {
-      for (const r of s.lembretes) if (!r.disparado && refs.has(refDe(r.data_hora, r.texto))) r.disparado = true;
+      for (const r of s.lembretes) if (!r.disparado && refs.has(refDe(r.data_hora, r.texto))) Object.assign(r, { disparado: true, na_nuvem: true }); // a foto do PC, quando ele volta, apaga a marca
       s.alarmes = s.alarmes.filter((a) => !refs.has(refDe(a.proximo, `alarme ${a.hora}`)) || (a.dias?.length && validHour(a.hora)))
         .map((a) => (refs.has(refDe(a.proximo, `alarme ${a.hora}`)) ? { ...a, proximo: nextAlarm(a.hora, a.dias, now) } : a));
     });
@@ -792,6 +793,20 @@ export function agendaComPrazo(state, now) {
     .map(({ stamp, ...i }) => ({ ...i, quando: ms(stamp) }));
   const agenda = todos.slice(0, 30);
   return { agenda, ate: todos.length > 30 ? agenda.at(-1).quando - 1 : ms(ate) };
+}
+
+/** Lembretes que tocaram só na nuvem, com o PC sem sinal, nos últimos 2 dias: os 10 mais novos. `aviso`: o número e a hora na fila,
+ * para o celular tirar o que já foi lido nele. */
+function vencidosSemPc(state, sincronizado, avisos, now) {
+  const min = (s) => Date.parse(`${s.replace(" ", "T")}:00Z`) / 60000;
+  if (sincronizado && min(now.stamp) - min(sincronizado) <= 5) return []; // o PC está ligado: ele também tocou
+  return state.lembretes
+    .filter((r) => r.disparado && r.na_nuvem && validStamp(r.data_hora) && r.data_hora <= now.stamp && r.data_hora.slice(0, 10) >= addDays(now.date, -2))
+    .sort((a, b) => b.data_hora.localeCompare(a.data_hora)).slice(0, 10)
+    .map((r) => {
+      const n = avisos.find((i) => i.ref === refDe(r.data_hora, r.texto));
+      return { texto: r.texto, data_hora: r.data_hora, aviso: n ? { id: n.id, quando: n.ts * 1000 } : null };
+    });
 }
 
 /** O celular é do dono, mas em casa a tela de avisos se fecha com visita ou modo família. Fora, vale a última palavra do PC, por 6 h
@@ -1835,6 +1850,7 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
     if (path === "/state" && method === "GET") {
       await tick(store, now);
       const state = await loadState(store);
+      const perfil = (await store.get("perfil")) || {};
       return json({
         compras: [...state.compras].sort((a, b) => Number(a.comprado) - Number(b.comprado) || a.id - b.id),
         tarefas: state.tarefas,
@@ -1842,14 +1858,14 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
         alarmes: [...state.alarmes].sort((a, b) => a.proximo.localeCompare(b.proximo)),
         agua: waterStatus(state.agua, now),
         conversa: ((await store.get("conversa")) || []).slice(-12),
-        agenda: ((await store.get("perfil")) || {}).agenda || [],
+        agenda: perfil.agenda || [],
         lugares: await allPlaces(store), // V6.8.3: Central de Agentes
         tocando: (await store.get("tocando")) || null, // V8.12.2: cartão do Spotify da central
         atencao: (await store.get("atencao")) || null,
-        // o que tocou aqui com o PC desligado (ele, quando volta, manda a lista dele)
-        vencidos: state.lembretes.filter((r) => r.disparado && validStamp(r.data_hora) && Date.parse(`${now.date}T12:00:00Z`) - Date.parse(`${r.data_hora.slice(0, 10)}T12:00:00Z`) <= 2 * 86400000).slice(-10),
+        // o que só tocou aqui, com o PC sem sinal (ele, quando volta, manda a lista dele)
+        vencidos: vencidosSemPc(state, perfil.atualizado_em, (await store.get("avisos"))?.items || [], now),
         agora: now.stamp,
-        sincronizado_em: ((await store.get("perfil")) || {}).atualizado_em || null, // V9.6.3 (mobile): a tela Hoje diz de quando é
+        sincronizado_em: perfil.atualizado_em || null, // V9.6.3 (mobile): a tela Hoje diz de quando é
       });
     }
     if (path === "/notifications" && method === "GET") {

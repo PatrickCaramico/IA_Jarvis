@@ -162,9 +162,12 @@ def test_lembrete_vencido_de_outro_dia_diz_a_data(dia):
 
 
 def test_fonte_que_parou_de_responder_diz_de_quando_e(dia):
-    dia.setattr(hud, "lido_em", lambda nome: datetime(2026, 12, 23, 14, 32).timestamp() if nome == "clima" else 0.0)
+    dia.setattr(hud, "lido_em", lambda nome: datetime(2025, 12, 23, 14, 32).timestamp() if nome == "clima" else 0.0)
     velhos = {c["id"]: c["velho"] for c in hoje.montar()["cartoes"]}
-    assert velhos["clima"] == "Não atualizou desde 14:32" and not velhos["compromisso"]
+    assert velhos["clima"] == "Não atualizou desde 23/12 14:32" and not velhos["compromisso"]  # outro dia: diz a data
+    agora = datetime.now().replace(second=0, microsecond=0)
+    dia.setattr(hud, "lido_em", lambda nome: agora.timestamp() if nome == "clima" else 0.0)
+    assert {c["id"]: c["velho"] for c in hoje.montar()["cartoes"]}["clima"] == f"Não atualizou desde {agora:%H:%M}"
 
 
 def test_lido_em_so_acusa_depois_do_prazo(monkeypatch):

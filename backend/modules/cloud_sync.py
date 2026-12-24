@@ -352,7 +352,7 @@ def snapshot() -> dict:
     }
 
 
-def _atencao() -> dict:
+def _atencao() -> dict | None:
     """V9.6.3 (mobile): quantos avisos esperam, para a tela Hoje fora de casa. O que é de saúde não entra nem na conta; o tipo só
     sai se for dos que o celular já mostra por extenso."""
     try:
@@ -366,7 +366,7 @@ def _atencao() -> dict:
         return {"n": len(itens), "titulo": titulo}
     except Exception:  # noqa: BLE001 - sem a fila, a nuvem fica com a última conta, e a tela diz de quando ela é
         log.exception("Não li a central de atenção para a nuvem")
-        return {}
+        return None  # zero seria mentira: "nada guardado"
 
 
 def _now_playing() -> dict:

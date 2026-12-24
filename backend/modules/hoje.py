@@ -40,7 +40,10 @@ def _cartao(ident: str, icone: str, titulo: str, valor: str, detalhe: str = "", 
     from modules import hud
 
     lido = hud.lido_em(fonte) if fonte else 0.0  # V9.6.3: a fonte parou de responder: o cartão diz de quando é
-    velho = f"Não atualizou desde {datetime.fromtimestamp(lido):%H:%M}" if lido else ""
+    quando = datetime.fromtimestamp(lido)
+    velho = f"Não atualizou desde {quando:%H:%M}" if lido else ""
+    if lido and quando.date() != datetime.now().date():
+        velho = f"Não atualizou desde {quando:%d/%m %H:%M}"  # só a hora fazia o dado de ontem parecer de hoje
     return {"velho": velho, "id": ident, "icone": icone, "titulo": titulo, "valor": valor, "detalhe": detalhe, "linhas": linhas or [], "pedir": pedir,
             "urgente": urgente}
 

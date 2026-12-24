@@ -813,11 +813,39 @@ test("V9.6.3 (mobile): a tela Hoje recebe a conta dos avisos e o lembrete que to
   const store = memStore();
   const token = await login(store);
   await receiveSnapshot(store, { snapshot: {
-    atencao: { n: 2, titulo: "entregas", texto: "segredo" },
+    atencao: { n: 2, titulo: "entregas", texto: "segredo" }, perfil: { nome: "Teste" },
     lembretes: [{ id: 1, texto: "Pão", data_hora: "2026-11-13 09:00", disparado: false }, { id: 2, texto: "Velho", data_hora: "2026-11-01 09:00", disparado: true }],
   } }, spNow(NOW));
   const st = (await call(store, "/state", { token })).data;
-  assert.deepEqual(st.atencao, { n: 2, titulo: "entregas" });
-  assert.deepEqual(st.vencidos.map((r) => r.texto), ["Pão"]);
+  assert.deepEqual(st.atencao, { n: 2, titulo: "entregas", em: spNow(NOW).stamp });
+  assert.deepEqual(st.vencidos, []); // o PC está ligado: ele também tocou
   assert.equal(st.lembretes.length, 0);
+  const perfil = await store.get("perfil");
+  await store.set("perfil", { ...perfil, atualizado_em: "2026-11-13 08:00" }); // sem sinal desde antes da hora
+  const fora = (await call(store, "/state", { token })).data.vencidos;
+  assert.deepEqual(fora.map((r) => r.texto), ["Pão"]); // "Velho" tocou no PC
+  assert.equal(fora[0].aviso.id, (await store.get("avisos")).items.at(-1).id);
+});
+
+test("V9.6.3 (mobile): PC que não leu os avisos não zera a conta na nuvem", async () => {
+  const store = memStore();
+  const now = spNow(NOW);
+  await receiveSnapshot(store, { snapshot: { atencao: { n: 3, titulo: "entregas" } } }, { ...now, stamp: "2026-11-13 08:00" });
+  for (const atencao of [null, {}, undefined, { n: null }, { n: "x", titulo: "a" }]) await receiveSnapshot(store, { snapshot: { atencao } }, now);
+  assert.deepEqual(await store.get("atencao"), { n: 3, titulo: "entregas", em: "2026-11-13 08:00" });
+  await receiveSnapshot(store, { snapshot: { atencao: { n: 0, titulo: "" } } }, now);
+  assert.equal((await store.get("atencao")).n, 0); // zero de verdade vale
+});
+
+test("V9.6.3 (mobile): vencidos: só o que tocou na nuvem, já passou, e os 10 mais novos", async () => {
+  const store = memStore();
+  const token = await login(store);
+  const { stamp, date } = spNow(NOW);
+  const l = (texto, data_hora, x = {}) => ({ id: texto, texto, data_hora, disparado: true, na_nuvem: true, ...x });
+  // o mais novo está no começo da lista: o corte antes de ordenar o jogava fora
+  const muitos = Array.from({ length: 12 }, (_, i) => l(`v${i}`, `${date} 00:${String(40 - i).padStart(2, "0")}`));
+  await store.set("estado", { ...(await loadState(store)), lembretes: [...muitos, l("futuro", "2027-01-01 10:00"), l("no PC", `${date} 00:50`, { na_nuvem: false }), l("antigo", "2026-11-01 10:00")] });
+  const v = (await call(store, "/state", { token })).data.vencidos.map((r) => r.texto);
+  assert.ok(stamp > `${date} 00:40`);
+  assert.deepEqual(v, muitos.slice(0, 10).map((r) => r.texto));
 });
