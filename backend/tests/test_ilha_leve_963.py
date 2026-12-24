@@ -97,13 +97,74 @@ def test_clique_no_atalho_com_o_app_aberto_mostra_a_janela_na_hora(app):
     assert d.pode_abrir(False) is False and t["agora"] == 0 and t["mostrou"] == 1
 
 
-def test_antigo_que_nao_sai_nao_ganha_uma_segunda_ilha(app):
+@pytest.mark.parametrize("reabrindo,vezes", [(True, 1), (False, 2)])
+def test_antigo_que_nao_sai_nao_ganha_uma_segunda_ilha(app, reabrindo, vezes):
     d, t = app
     t["sai_em"] = 1e9
-    assert d.pode_abrir(True) is False and t["agora"] >= d.ESPERA_SAIR_S
+    assert d.pode_abrir(reabrindo) is False and t["agora"] >= d.ESPERA_SAIR_S
+    assert t["mostrou"] == vezes  # eram até 40, cada uma pegando o foco e escrevendo no log
 
 
 def test_reabrir_avisa_a_copia_nova(monkeypatch):
     d, abriu = _desktop(), []
     monkeypatch.setattr(d.subprocess, "Popen", lambda args, **k: abriu.append(args))
     assert d.relaunch() and abriu[0][-1] == d.REABRINDO
+    assert d.relaunch(bloqueio=True) and abriu[1][-2:] == [d.REABRINDO, "--bloqueio"]
+
+
+@pytest.mark.parametrize("args,janela_aberta,volta", [(["--bloqueio"], True, True), (["--bloqueio"], False, False), ([], True, False)])
+def test_atualizacao_reabre_no_bloqueio_so_se_a_janela_ainda_estava_la(monkeypatch, args, janela_aberta, volta):
+    d, pediu = _desktop(), []
+    b = d.Bridge()
+    b._main_shown = janela_aberta
+    digitais = iter(["antes", "depois"])
+    monkeypatch.setattr(d, "source_fingerprint", lambda: next(digitais))
+    monkeypatch.setattr(d, "should_relaunch", lambda *a, **k: True)
+    monkeypatch.setattr(d, "jarvis_up", lambda: True)
+    monkeypatch.setattr(d, "relaunch", lambda bloqueio=False: bool(pediu.append(bloqueio)))
+    monkeypatch.setattr(d.time, "sleep", lambda s: None)
+    monkeypatch.setattr(d.sys, "argv", ["jarvis_desktop.py", *args])
+    d.watch_self_update(b)
+    assert pediu == [volta]
+
+
+# ------------------------------------------------------------------ marca que falhou, minimizada e recarregada
+def test_marca_que_falhou_e_refeita(ponte):
+    certa = ponte._island.evaluate_js
+    ponte._island.evaluate_js = lambda js: 1 / 0
+    ponte.island_conceal()
+    ponte._island.evaluate_js = certa
+    ponte._reconciliar()
+    ponte._reconciliar()  # a página já sabe: não fala com ela de novo
+    assert ponte._island.marcas == ["add"]
+
+
+def test_marca_que_muda_enquanto_a_pagina_responde_termina_na_ultima(ponte):
+    certa = ponte._island.evaluate_js
+
+    def lenta(js):
+        ponte._island.evaluate_js = certa
+        ponte._marcas["ilha"] = (False, False)  # o mouse chegou no meio
+        certa(js)
+
+    ponte._island.evaluate_js = lenta
+    ponte._mark(ponte._island, True)
+    assert ponte._island.marcas == ["add", "remove"] and ponte._marcas["ilha"] == (False, True)
+
+
+def test_janela_grande_parada_escondida_ou_minimizada_mesmo_recarregando(ponte):
+    class Grande(Janela):
+        def show(self):
+            pass
+
+        restore = hide = show
+
+    ponte._main = Grande()
+    ponte.show_main()
+    ponte._main_mark(True)  # minimizou
+    ponte._main_mark()  # recarregou minimizada: antes, voltava a desenhar
+    ponte._main_mark(False)
+    ponte.hide_main()
+    ponte._main_mark(False)  # o Windows avisa "restaurada", mas ela está escondida
+    ponte.show_main()
+    assert ponte._main.marcas == ["remove", "add", "add", "remove", "add", "add", "remove"]

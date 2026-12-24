@@ -54,3 +54,22 @@ test("ilha escondida no topo, no modo leve ou fora da tela não anima", () => {
   assert.equal(ilhaAVista(doc([])), false); // a central continua com o CSS dela
   assert.equal(paused(doc(["is-eco", "is-app-hidden"]), {}), true);
 });
+
+test("V9.6.3: animação parada de propósito não anda no relógio da ilha", () => {
+  const deScript = anim(3000, Infinity, 400);
+  deScript.playState = "paused"; // alguém pausou antes: não é nossa
+  passoDaIlha([deScript], 0.1);
+  assert.equal(deScript.currentTime, 400);
+
+  let css = "running, running";
+  const estilo = () => ({ animationName: "ra-breathe, ra-glow", animationPlayState: css });
+  const nossa = Object.assign(anim(3000, Infinity, 0), { animationName: "ra-glow" });
+  nossa.effect.target = { closest: () => null };
+  passoDaIlha([nossa], 0.1, estilo);
+  css = "running, paused"; // o CSS pediu pausa só nesta
+  passoDaIlha([nossa], 0.1, estilo);
+  assert.equal(Math.round(nossa.currentTime), 100);
+  css = "paused, running";
+  passoDaIlha([nossa], 0.1, estilo);
+  assert.equal(Math.round(nossa.currentTime), 200);
+});

@@ -483,34 +483,55 @@ class Bridge:
         self._hidden = False
         self._pac_running = False
         self._quitting = False
+        self._main_min = False  # V9.6.3: minimizada (também não desenha)
+        self._marcas: dict[str, tuple[bool, bool]] = {}  # janela -> (tem que estar parada?, a página já sabe?)
 
     def show_main(self) -> None:
         log.info("mostrando a janela do JARVIS")
         if self._main:
             self._main.show()
             self._main.restore()
-            self._main_shown = True
-            self._main_hidden_mark(False)
+            self._main_shown, self._main_min = True, False
+            self._main_mark()
 
     def hide_main(self) -> None:
         if self._main:
             self._main.hide()
             self._main_shown = False
-            self._main_hidden_mark(True)
+            self._main_mark()
 
-    def _main_hidden_mark(self, hidden: bool) -> None:
-        """V8.7.0: a janela grande escondida congela as animações (antes desenhava tudo, invisível)."""
-        self._mark(self._main, hidden)
+    def _main_mark(self, minimizada: bool | None = None) -> None:
+        """V8.7.0: a janela grande escondida congela as animações (antes desenhava tudo, invisível).
+        V9.6.3: escondida OU minimizada: a página recarregada enquanto minimizada voltava a desenhar."""
+        if minimizada is not None:
+            self._main_min = minimizada
+        self._mark(self._main, not self._main_shown or self._main_min)
 
     def _mark(self, window, hidden: bool) -> None:
         """V9.6.3: vale também para a ilha: escondida no topo, ela seguia desenhando 60 quadros por segundo."""
-        if not window:
-            return
-        try:
-            op = "add" if hidden else "remove"
-            window.evaluate_js(f"document.documentElement.classList.{op}('is-app-hidden')")
-        except Exception as exc:  # noqa: BLE001
-            log.info("não consegui marcar a janela (%s): %s", "escondida" if hidden else "visível", exc)
+        if window:
+            nome = "ilha" if window is self._island else "janela"
+            self._marcas[nome] = (hidden, False)
+            self._aplicar_marca(nome)
+
+    def _aplicar_marca(self, nome: str) -> None:
+        window = self._island if nome == "ilha" else self._main
+        for _ in range(3):  # quem mudou de ideia enquanto a página respondia vale mais
+            hidden, _sabe = self._marcas[nome]
+            try:
+                window.evaluate_js(f"document.documentElement.classList.{'add' if hidden else 'remove'}('is-app-hidden')")
+            except Exception as exc:  # noqa: BLE001 - reconciliar tenta de novo
+                log.info("não consegui marcar a %s (%s): %s", nome, "escondida" if hidden else "visível", exc)
+                return
+            if self._marcas[nome][0] == hidden:
+                self._marcas[nome] = (hidden, True)
+                return
+
+    def _reconciliar(self) -> None:
+        """V9.6.3: uma marca que falhou deixava a ilha parada à vista, ou desenhando escondida, até a próxima mudança."""
+        for nome, (_hidden, sabe) in list(self._marcas.items()):
+            if not sabe:
+                self._aplicar_marca(nome)
 
     def on_main_closing(self):
         """X da janela: com a ilha ligada, só esconde (a ilha continua no topo). Devolver False cancela o fechamento."""
@@ -1034,17 +1055,27 @@ REABRINDO = "--reabrindo"
 ESPERA_SAIR_S = 20
 
 
-def relaunch() -> bool:
-    """Abre uma cópia nova deste app (o pythonw do atalho) e deixa esta fechar."""
+def relaunch(bloqueio: bool = False) -> bool:
+    """Abre uma cópia nova deste app (o pythonw do atalho) e deixa esta fechar. bloqueio: a janela grande continua aberta."""
     try:
         flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), REABRINDO], cwd=str(Path(__file__).resolve().parent),  # noqa: S603
+        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), REABRINDO, *(["--bloqueio"] if bloqueio else [])], cwd=str(Path(__file__).resolve().parent),  # noqa: S603
                          creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return True
     except Exception as exc:  # noqa: BLE001
         log.info("não consegui reabrir o app: %s", exc)
         return False
+
+
+def vigiar_marcas(bridge: Bridge, every: float = 5) -> None:
+    """V9.6.3: confere se cada página soube que está escondida ou à vista (só fala com ela se uma tentativa falhou)."""
+    while not bridge._quitting:
+        time.sleep(every)
+        try:
+            bridge._reconciliar()
+        except Exception as exc:  # noqa: BLE001
+            log.info("conferir as janelas falhou: %s", exc)
 
 
 def watch_self_update(bridge: Bridge, every: float = 30) -> None:
@@ -1066,7 +1097,8 @@ def watch_self_update(bridge: Bridge, every: float = 30) -> None:
             continue
         if should_relaunch(changed_at, time.time(), bridge._mode, jarvis_up()):
             log.info("reabrindo o app com a versão nova")
-            if relaunch():
+            # V9.6.3: aberto com --bloqueio e ainda com a janela grande na tela: ela volta. Se o senhor já a fechou, não pula na frente dele
+            if relaunch(abrir_no_bloqueio(sys.argv[1:]) and bridge._main_shown):
                 bridge.quit()
             return
 
@@ -1150,10 +1182,13 @@ def pode_abrir(reabrindo: bool) -> bool:
     aberto" e fechava também: a ilha sumia até alguém clicar no atalho (24/12, 12:00). Trava sem janela para mostrar é
     um app saindo: espera a vez dele acabar."""
     fim = time.monotonic() + ESPERA_SAIR_S
+    tentou = reabrindo  # mostra a janela uma vez no começo e, no máximo, outra no fim (eram até 40, roubando o foco)
     while not single_instance():
-        if not reabrindo and show_running_app():
-            log.info("o app já estava aberto: mostrei a janela dele")
-            return False
+        if not tentou:
+            tentou = True
+            if show_running_app():
+                log.info("o app já estava aberto: mostrei a janela dele")
+                return False
         if time.monotonic() >= fim:
             log.info("o outro app não saiu em %d s: não abri outra ilha", ESPERA_SAIR_S)
             show_running_app()
@@ -1163,7 +1198,8 @@ def pode_abrir(reabrindo: bool) -> bool:
 
 
 def show_running_app() -> bool:
-    """V9.6.2: o app já está aberto: traz a janela grande dele para a frente (em vez de abrir outra ilha)."""
+    """V9.6.2: o app já está aberto: traz a janela grande dele para a frente (em vez de abrir outra ilha).
+    True = há uma janela e ela foi mostrada, mesmo que o Windows não tenha dado o foco do teclado a ela."""
     if sys.platform != "win32":
         return False
     try:
@@ -1177,7 +1213,9 @@ def show_running_app() -> bool:
             log.info("o app aberto não tem janela para mostrar")  # V9.6.2: antes saía calado
             return False
         u.ShowWindow(hwnd, 9)  # SW_RESTORE (também mostra a janela escondida)
-        return focus_window(int(hwnd))
+        if not focus_window(int(hwnd)):
+            log.info("o Windows não deu o foco à janela do app")
+        return True
     except Exception as exc:  # noqa: BLE001
         log.info("não consegui mostrar o app aberto: %s", exc)
         return False
@@ -1236,11 +1274,10 @@ def main() -> None:
         log.info("aberto ao entrar no Windows: janela grande na tela de bloqueio")
         bridge._main.events.shown += lambda: _maximizar(bridge._main)
     # V9.6.3: minimizada também congela
-    bridge._main.events.minimized += lambda: bridge._main_hidden_mark(True)
-    bridge._main.events.restored += lambda: bridge._main_hidden_mark(False)
-    bridge._main.events.maximized += lambda: bridge._main_hidden_mark(False)
-    if island_on:  # começa escondida: congela as animações assim que a página carrega
-        bridge._main.events.loaded += lambda: bridge._main_hidden_mark(not bridge._main_shown)
+    bridge._main.events.minimized += lambda: bridge._main_mark(True)
+    bridge._main.events.restored += lambda: bridge._main_mark(False)
+    bridge._main.events.maximized += lambda: bridge._main_mark(False)
+    bridge._main.events.loaded += lambda: bridge._main_mark()  # página nova (começa escondida, ou recarregou): conta de novo como ela está
     if island_on:
         screens = webview.screens
         bridge._screen_w = screens[0].width if screens else 1920
@@ -1256,6 +1293,7 @@ def main() -> None:
         bridge._chaser = create_chaser_window()
         threading.Thread(target=watch_island_clicks, args=(bridge,), daemon=True).start()
     threading.Thread(target=listen_hotkey, args=(bridge, cfg.get("atalho", "PageDown")), daemon=True).start()
+    threading.Thread(target=vigiar_marcas, args=(bridge,), daemon=True).start()
     threading.Thread(target=watch_self_update, args=(bridge,), daemon=True).start()  # V8.5.0
     os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
     bridge._live = True  # V9.6.2: o ⏻ pode encerrar o processo se ele não terminar sozinho

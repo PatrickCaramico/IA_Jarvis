@@ -1073,7 +1073,8 @@ sozinho (V6.7.3) guardava frases soltas, sem categoria nem origem, e nada na tel
 - Recolhida, os movimentos de fundo do robô (respirar, piscar, luz da antena, acessórios) andam a 10 quadros por segundo, na mesma
   velocidade. Boca falando e painel aberto continuam lisos.
 - Escondida no topo, ou com a janela grande minimizada, nada se move. Animação nova na ilha não precisa de cuidado: o relógio de
-  `utils/slowSpin.js` (`passoDaIlha`) pega sozinho as sem fim com 0,7 s ou mais.
+  `utils/slowSpin.js` (`passoDaIlha`) pega sozinho as sem fim com 0,7 s ou mais. Pausa de propósito (`animation-play-state: paused`)
+  é respeitada. Desenho em canvas não passa por esse relógio: use `useLeve()` (`utils/lite.js`) e pare o `requestAnimationFrame`.
 
 ### Peso do JARVIS e aviso de processador (V9.6.3, 24/12)
 

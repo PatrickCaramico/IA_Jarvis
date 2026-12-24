@@ -21,6 +21,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O robô da ilha "respirando" gastava 60% de um núcleo do processador o dia inteiro, até com a ilha escondida no topo. Escondida, ela não desenha mais nada; à vista, o movimento é o mesmo com menos quadros.
 - A janela grande também para de desenhar quando é minimizada.
 - Depois de uma atualização, a ilha volta sozinha. Antes ela podia fechar e não reabrir.
+- Escondida ou minimizada, ela também pergunta menos vezes ao JARVIS. Se a página não souber que foi escondida, o app avisa de novo em segundos.
+- Clicar no atalho com o app fechando não fica mais puxando a janela para a frente dezenas de vezes.
 
 **🪶 Modo leve**
 - "Jarvis, modo leve": para as animações, atualiza as telas mais devagar e deixa backup, atualização e varredura para depois. Vale até o senhor desligar, e volta para a escolha de antes.
