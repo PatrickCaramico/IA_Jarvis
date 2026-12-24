@@ -102,8 +102,9 @@ def find_habits(events: list[dict], now: datetime) -> list[dict]:
             continue
         typical = sum(close) // len(close)
         ev = meta[key]
+        semana = {d.weekday() for d, t in per_day.items() if abs(_minutes(t) - median) <= WINDOW_MIN}
         habits.append({"key": key, "label": ev["label"], "kind": ev["kind"], "value": ev["value"],
-                       "minute": typical, "days": len(close)})
+                       "minute": typical, "days": len(close), "weekday": next(iter(semana)) if len(semana) == 1 else None})
     return sorted(habits, key=lambda h: h["minute"])
 
 
@@ -130,12 +131,18 @@ def due_suggestion(now: Optional[datetime] = None) -> Optional[dict]:
     return None
 
 
+_TODA = ("toda segunda", "toda terça", "toda quarta", "toda quinta", "toda sexta", "todo sábado", "todo domingo")
+
+
 def suggestion_text(habit: dict) -> str:
     hour, minute = divmod(habit["minute"], 60)
     when = f"{hour}h" if minute < 8 else f"{hour}h{minute:02d}"
+    # V9.6.3: a sugestão diz por quê, com o número que a memória das ações tem (antes, só "costuma")
+    motivo = (f"o senhor faz isso {_TODA[habit['weekday']]}, por volta das {when}" if habit.get("weekday") is not None
+              else f"o senhor fez isso em {habit['days']} dias, por volta das {when}")
     if habit["kind"] == "protocol":
-        return f"Senhor, o senhor costuma ativar o protocolo {habit['label']} por volta das {when}. Quer que eu ative?"
-    return f"Senhor, o senhor costuma abrir {habit['label']} por volta das {when}. Quer que eu abra?"
+        return f"Senhor, quer que eu ative o protocolo {habit['label']}? Sugiro porque {motivo}."
+    return f"Senhor, quer que eu abra {habit['label']}? Sugiro porque {motivo}."
 
 
 def dismiss(key: str, forever: bool = False, now: Optional[datetime] = None) -> None:

@@ -17,7 +17,7 @@ YES = {"sim", "pode", "pode sim", "claro", "com certeza", "confirmo", "positivo"
        "executa", "pode executar", "roda", "pode rodar", "salva", "pode salvar",  # V9.6.3: a prévia da rotina
        "pode mandar", "pode criar", "cria", "manda ver", "sim pode", "sim por favor", "pode apagar", "confirma"}
 NO = {"nao", "agora nao", "hoje nao", "nao obrigado", "cancela", "cancelar", "deixa", "deixa pra la", "negativo"}
-NEVER_RE = re.compile(r"\b(?:nunca|nao (?:sugira|sugere|pergunte|pergunta) mais|pare de sugerir|para de sugerir)\b")
+NEVER_RE = re.compile(r"\b(?:nunca|nao (?:me )?(?:sugira|sugere|pergunte|pergunta) (?:mais|(?:isso|isto) (?:de novo|nunca mais|outra vez))|pare de sugerir|para de sugerir)\b")
 
 
 def offer(kind: str, data: dict) -> None:
@@ -158,6 +158,11 @@ async def answer(norm: str) -> Optional[str]:
 
         session.pending_action = None
         return rotinas_sugeridas.recusar(data["rotina_sugerida"], sempre=bool(NEVER_RE.search(norm)))
+    if NEVER_RE.search(norm) and data.get("origin") == "atencao":  # V9.6.3: rebaixar uma categoria de aviso
+        from modules import atencao
+
+        session.pending_action = None
+        return atencao.nunca_sugerir(str((data.get("args") or {}).get("categoria") or ""))
     if data.get("ingles") and norm in NO:  # V9.6.3: "hoje não" ao desafio de inglês: não pergunta de novo no dia
         from modules import ingles
 

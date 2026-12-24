@@ -8,6 +8,7 @@ _WRITABLE = (
     ("access", "_RESUME_PATH", "retomar_apos_atualizar.json"),  # V8.12.2
     ("memory_index", "_DB_PATH", "memoria_busca.db"),  # V9.0
     ("atencao", "_PATH", "atencao.json"),  # V9.6.3
+    ("ausencia", "_PATH", "ausencia.json"),  # V9.6.3
     ("anotacoes", "_PATH", "anotacoes.json"),  # V9.6.3
     ("atencao", "_FILA_PATH", "atencao_fila.json"),  # V9.6.3
     ("biblioteca_pdf", "_PATH", "biblioteca_pdf.json"),  # V9.6.2
@@ -179,10 +180,11 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(base / "LocalAppData"))
     from modules import saude
 
-    from modules import autodiagnostico, protocols, rotina_previa
+    from modules import ausencia, autodiagnostico, protocols, rotina_previa
 
     monkeypatch.setattr(protocols, "_volume", lambda: 50)  # V9.6.3: nenhum teste lê o volume deste PC
     rotina_previa.reset_for_tests()
+    ausencia.reset_for_tests()  # V9.6.3: a última batida fica em memória
     from modules import hud
     from skills import hud as hud_skill
 

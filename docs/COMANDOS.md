@@ -387,6 +387,20 @@ Para o canal. O JARVIS não publica nada.
 | "Títulos para o vídeo da tier list" (`estudio_titulos`) | A IA sugere 5 títulos, a descrição e as tags; copia tudo (ação: troca a área de transferência). O canal é só entretenimento de games: nada sobre vida profissional, carreira, tecnologia, desenvolvimento ou suporte técnico. |
 | "Checklist de publicação" (`estudio_checklist`) | Miniatura, título, descrição, capítulos, tags, legenda, tela final e comentário fixado. |
 
+### Enquanto o senhor esteve fora e briefing curto (V9.6.3, `modules/ausencia.py`, skills `enquanto_desligado` e `briefing_ajuste`)
+
+| Exemplo | O que faz |
+| --- | --- |
+| "O que você fez enquanto a máquina estava desligada?" | A verdade: nada. Diz por quanto tempo o PC ficou desligado ou suspenso e o que conferiu ao voltar: lembrete que venceu, conta, avisos guardados e backup atrasado. |
+| "Você sonha quando eu desligo?" | Um não curto, com uma pitada de humor, e o que ficou pendente. |
+| (na volta ou ao religar) | Um resumo só, uma vez, com o que ainda não foi contado. Sem novidade, silêncio. Em jogo, Modo Gamer, gravação ou partida, espera acabar (até 6 horas). "O que eu perdi?" conta tudo de novo. |
+| "Bom dia" | Curto, por importância: agenda, pendência, e-mail que pede ação, conta (vencida ou até 3 dias), clima e até 2 notícias. |
+| "Quero o briefing completo" / "quero o briefing curto" | Muda o tamanho do "bom dia". O completo traz também próximos dias, ideias, jogo, saúde e Leitura. |
+| "Briefing sem notícias" / "briefing com notícias" | Vale para o curto. As chaves ficam em Configurações › Geral › BRIEFING DO DIA. |
+| "Não sugere isso de novo" | A última sugestão não volta mais, mesmo que a pergunta já tenha saído da tela (até 30 min). Toda sugestão de rotina diz o motivo: "Sugiro porque o senhor faz isso toda sexta". |
+
+O arquivo `data/ausencia.json` guarda só horários e uma impressão do que já foi contado, nunca o texto.
+
 ### Tela Hoje e menu por intenção (V9.6.3, `modules/hoje.py` e `frontend/src/utils/menu.js`)
 
 - **A central abre na tela Hoje** (no PC): o reator, o estado escrito (Em espera, Ouvindo, Pensando, Falando ou Sem conexão) e de 3 a 5 cartões,

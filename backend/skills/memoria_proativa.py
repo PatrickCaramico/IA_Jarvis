@@ -29,7 +29,7 @@ CHECK_EVERY_S = 5 * 60
 KINDS = {"pendencia": "pendências esquecidas", "aniversario": "aniversários"}
 
 _STOP = re.compile(r"^(?:jarvis\s+)?(?:para|pare|parar)\s+de\s+(?:me\s+)?(?:sugerir|oferecer)\s*(?P<o_que>.*)$|"
-                   r"^(?:jarvis\s+)?nao\s+(?:me\s+)?(?:sugira|sugere|ofereca|oferece)\s+mais\s*(?P<o_que2>.*)$")
+                   r"^(?:jarvis\s+)?nao\s+(?:me\s+)?(?:sugira|sugere|ofereca|oferece)\s+(?:mais\s*(?P<o_que2>.*)|(?:isso|isto)\s+(?:de\s+novo|nunca\s+mais|outra\s+vez))$")
 _START = re.compile(r"^(?:jarvis\s+)?(?:pode\s+)?(?:volta|voltar|volte)\s+a\s+(?:me\s+)?(?:sugerir|oferecer)(?:\s+coisas)?$")
 _LIST = re.compile(r"^(?:jarvis\s+)?(?:o que (?:eu )?(?:falei|disse) que (?:ia|iria|precisava) fazer|"
                    r"(?:tenho|tem) alguma (?:pendencia|coisa) esquecida|quais (?:sao )?(?:as )?minhas pendencias)\??$")
@@ -182,7 +182,7 @@ def _parse_stop(norm: str, _o: str) -> Optional[dict]:
     timeout=5,
     parse=_parse_stop,
     params={"type": "object", "properties": {"tipo": {"type": "string", "enum": ["pendencia", "aniversario", "tudo"]}}},
-    examples=["para de sugerir isso", "para de me sugerir coisas"],
+    examples=["não sugere isso de novo", "para de sugerir isso", "para de me sugerir coisas"],
 )
 def parar_sugestoes(ctx: SkillContext, tipo: str = "") -> SkillResult:
     from modules import perfil_vivo
@@ -190,6 +190,12 @@ def parar_sugestoes(ctx: SkillContext, tipo: str = "") -> SkillResult:
     if tipo == "tudo":
         perfil_vivo.set_proactive(False)
         return SkillResult(speech="Certo, senhor. Não faço mais sugestões por conta própria. Para voltar, diga pode voltar a sugerir.")
+    if not tipo:  # V9.6.3: "isso" é a última pergunta que fiz, mesmo que ela já tenha saído da tela
+        from core import watchers
+
+        fala = watchers.recusar_ultima_sugestao()
+        if fala:
+            return SkillResult(speech=fala)
     if not tipo:  # V9.6.3: "isso" pode ser a rotina que acabei de sugerir
         from skills import rotinas_sugeridas
 
