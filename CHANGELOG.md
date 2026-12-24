@@ -24,6 +24,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
   já tinham dito quando o JARVIS reiniciava, e a causa só era procurada entre os programas que mais usam memória.
 - No jogo e na gravação o aviso vai para o resumo; só a memória a ponto de travar o PC avisa na hora.
 
+**♡ Modo Sintoma**
+- "Jarvis, sintoma" abre dor, cansaço, enjoo, tontura, febre ou outro. Poucas perguntas, e "pular" vale para todas. Antes só havia relato de dor, e o nível e o lugar eram obrigatórios.
+- O corpo em holograma só aparece quando o sintoma tem lugar.
+- Compara com os últimos 7 dias e mostra de quais registros tirou, só na tela e sem causa.
+- No fim, oferece rever em algumas horas ou anotar para a consulta. Só marca se o senhor aceitar.
+- No check-in, "mal" também oferece o Modo Sintoma, sem repetir pergunta. Sinal de emergência escrito na tela passa a mostrar o 192.
+
 **♡ Atualização Baymax: check-in e diário de saúde**
 - Uma vez por dia, no horário escolhido e só com o senhor livre: "Como você está se sentindo hoje, senhor?". "Hoje não" encerra sem insistir.
 - "Estou com dor de cabeça": nível de 0 a 10, onde, desde quando e o que tomou, com o ponto num corpo em holograma que se corrige tocando ou falando.

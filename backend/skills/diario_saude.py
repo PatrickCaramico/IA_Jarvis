@@ -3,6 +3,7 @@
 - Uma vez por dia, no horário escolhido, só com o senhor livre: "Como você está se sentindo hoje, senhor?". "Hoje não" encerra.
 - "Estou com dor de cabeça": pergunta o nível, o lugar, desde quando e o que já tomou, e mostra o ponto no corpo em holograma.
   Só guarda depois do "é isso". "Mais para cima", "dos dois lados" e o toque corrigem.
+- Modo Sintoma (24/12): "Jarvis, sintoma" ou "estou com febre". Poucas perguntas, todas puláveis; holograma só para o que tem lugar.
 - A voz pergunta, mas não repete nenhuma resposta; a tela busca os dados por rota protegida. Nada vai para IA nenhuma.
 Dados, cifra e regras: modules/diario_saude.py. As skills são `sensivel=True`: a frase não fica em lugar nenhum.
 """
@@ -24,14 +25,16 @@ _J = r"^(?:jarvis\s+)?"
 SO_SEU = "Isso é só seu, senhor. Fica para quando o Modo Família estiver desligado."
 FECHADO = "Não consigo abrir o seu diário neste Windows, senhor. A página Memória mostra o que dá para fazer."
 PERGUNTAS = {
-    "nivel": "De 0 a 10, qual é o nível da dor?",
+    "tipo": "O que o senhor está sentindo? Pode tocar na tela.",
+    "qual": "O que é, em poucas palavras?",
+    "nivel": "De 0 a 10, qual é o nível?",
     "onde": "Onde dói exatamente? Pode tocar no corpo que está na tela.",
     "lado": "De que lado: direito, esquerdo ou nos dois?",
     "desde": "Desde quando, senhor?",
-    "tomou": "Já tomou alguma coisa que costuma tomar?",
     "confirmar": "Marquei na tela o que entendi. É isso, senhor?",
 }
-CONSULTA = "Essa dor já apareceu outras vezes. Vale conversar com um profissional de saúde. Quer que eu anote para a consulta?"
+CONSULTA = "Isso já apareceu outras vezes. Vale conversar com um profissional de saúde. Quer que eu anote para a consulta?"
+REVER = f"Anotado, senhor. Quer que eu pergunte de novo em {ds.REVER_H} horas?"
 REMEDIO = re.compile(r"\b(?:o\s+que|qual|que\s+remedio|posso|devo|preciso)\b.*\b(?:tomar|tomo|remedio|dose)\b")
 
 
@@ -66,15 +69,19 @@ def esquecer_confirmacao() -> None:
         session.pending_action = None
 
 
-async def _seguir(inicio: str = "", aba: str = "dor") -> SkillResult:
+async def _seguir(inicio: str = "", aba: str = "dor", so_isso: bool = False) -> SkillResult:
     a = ds.aberto()
     await avisar_tela(aba)
-    if not a:
+    if not a or so_isso:
         return _r(inicio or "Pronto, senhor.")
     esquecer_confirmacao()
     if a["passo"] == "confirmar":
         oferecer_confirmacao()
-    return _r(f"{inicio} {PERGUNTAS[a['passo']]}".strip())
+    return _r(f"{inicio} {pergunta(a)}".strip())
+
+
+def pergunta(a: dict[str, Any]) -> str:
+    return ds.TIPOS[a["tipo"]][2] if a["passo"] == "tomou" else PERGUNTAS[a["passo"]]
 
 
 async def guardar() -> str:
@@ -85,7 +92,8 @@ async def guardar() -> str:
     r = await asyncio.to_thread(ds.salvar)
     await avisar_tela("dor")
     if not r["sugestao"]:
-        return "Anotado, senhor. Fica cifrado, só neste PC. Melhoras."
+        confirm.offer("skill", {"name": "saude_rever", "args": {}, "message": "", "saude": "rever"})
+        return REVER
     confirm.offer("skill", {"name": "saude_consulta", "args": {"sugestao": r["sugestao"]["id"]}, "message": "", "saude": "consulta"})
     return f"Anotado, senhor. {CONSULTA}"
 
@@ -93,23 +101,23 @@ async def guardar() -> str:
 # ------------------------------------------------------------------ dor
 @skill(
     name="saude_relatar_dor",
-    title="anotar uma dor",
-    description="Anota uma dor que o usuário relatou: nível, lugar no corpo, desde quando e o que já tomou.",
+    title="anotar um sintoma",
+    description="Abre o Modo Sintoma: anota dor, cansaço, enjoo, tontura, febre ou outro sintoma que o usuário relatou.",
     permission=Permission.ACTION,
     timeout=8,
     llm=False,
     sensivel=True,
-    parse=lambda norm, original: {"relato": original[:300]} if ds.e_relato(norm) else None,
+    parse=lambda norm, original: {"relato": original[:300]} if ds.e_relato(norm) or ds.e_sintoma(norm) else None,
     params={"type": "object", "properties": {"relato": {"type": "string", "maxLength": 300}}, "required": ["relato"]},
-    examples=["estou com dor de cabeça", "meu joelho direito está doendo, nível 4"],
+    examples=["Jarvis, sintoma", "estou com febre", "estou com dor de cabeça", "meu joelho direito está doendo, nível 4"],
 )
 async def saude_relatar_dor(ctx: SkillContext, relato: str) -> SkillResult:
     if barrado := _barrado():
         return barrado
-    await asyncio.to_thread(ds.relatar, relato)
-    inicio = "Sinto muito, senhor."
+    a = await asyncio.to_thread(ds.relatar, relato)
+    inicio = "Sinto muito, senhor." if a["tipo"] else ""
     if REMEDIO.search(ctx.norm):
-        inicio = "Remédio eu não indico, senhor: isso é com médico ou farmacêutico. Posso anotar a dor."
+        inicio = "Remédio eu não indico, senhor: isso é com médico ou farmacêutico. Posso anotar o que sente."
     return await _seguir(inicio)
 
 
@@ -136,7 +144,11 @@ async def saude_resposta_dor(ctx: SkillContext, resposta: str) -> SkillResult:
     if m is None:
         return _r("Esse relato já tinha fechado, senhor. Nada foi guardado.", False)
     if m.get("cancelar"):
+        do_checkin = (ds.aberto() or {}).get("checkin")
         ds.fechar()
+        if do_checkin and await asyncio.to_thread(ds.checkin_aberto) == "dia":  # "mal", mas sem sintoma: segue o check-in de onde parou
+            await avisar_tela("checkin")
+            return _r(f"Tudo bem, senhor. {ds.PERGUNTA_DIA}")
         esquecer_confirmacao()
         await avisar_tela()
         return _r("Tudo bem, senhor. Não anotei nada.")
@@ -185,12 +197,35 @@ async def saude_consulta(ctx: SkillContext, sugestao: str = "") -> SkillResult:
     return _r("Anotado para a consulta, senhor. Está na página Memória." if feito else ds.SUGESTAO_VENCEU, feito)
 
 
+@skill(
+    name="saude_rever",
+    title="lembrar de rever o sintoma",
+    description="Combina de perguntar de novo, em algumas horas, como o usuário está.",
+    permission=Permission.ACTION,
+    timeout=8,
+    llm=False,
+    sensivel=True,
+    examples=["(depois da pergunta) sim"],
+)
+async def saude_rever(ctx: SkillContext) -> SkillResult:
+    if barrado := _barrado():
+        return barrado
+    feito = await asyncio.to_thread(ds.marcar_rever)
+    ds.encerrar()
+    await avisar_tela()
+    return _r(f"Combinado, senhor. Pergunto em {ds.REVER_H} horas, só se o senhor estiver livre." if feito else "Esse registro já não está mais aqui, senhor. Não marquei nada.", feito)
+
+
 async def recusar(o_que: str, norm: str) -> str:
     """O "não" às perguntas do diário (core/confirm.py chama)."""
     if o_que == "consulta":
         feito = await asyncio.to_thread(ds.responder_sugestao, False)
         await avisar_tela()
         return "Certo, senhor. Não toco mais nesse assunto." if feito else "Certo, senhor. Não anotei."
+    if o_que == "rever":
+        ds.encerrar()
+        await avisar_tela()
+        return "Certo, senhor. Melhoras."
     if o_que == "pausa":
         return "Certo, senhor. Pergunto só uma vez por semana."
     if norm in {"nao", "negativo"}:  # "não" a "é isso?": o relato continua aberto para corrigir
@@ -234,6 +269,9 @@ async def responder(r: dict[str, str]) -> str:
         if r["estado"] == "com_dor":
             await asyncio.to_thread(ds.relatar, "")
             return (await _seguir("Sinto muito, senhor.")).speech
+        if r["estado"] == "mal":  # V9.6.3: pode ser um sintoma ou só um dia ruim; quem diz é ele
+            await asyncio.to_thread(ds.perguntar_sintoma)
+            return (await _seguir("Sinto muito, senhor. Se for um sintoma, toque na tela ou me diga; se não, diga não.", so_isso=True)).speech
         await avisar_tela("checkin")
         inicio = "Obrigado por contar, senhor."
         return f"{inicio} {ds.PERGUNTA_DIA}" if segunda else inicio
@@ -424,12 +462,40 @@ async def rodada(agora: datetime) -> str:
     return o_que if await _perguntei(agora, o_que, hora, inicio) else ""
 
 
+_reviu: dict[str, float] = {}
+
+
+async def rodada_rever(agora: datetime) -> bool:
+    """"Pergunte de novo em 4 horas": só com ele livre e sozinho, e a fala não diz qual é o assunto."""
+    from core import confirm, session
+    from modules import atencao
+
+    if ds.com_visita() or session.busy or confirm.pending() or ds.aberto() or not await asyncio.to_thread(ds.hora_de_rever, agora):
+        return False
+    if not await asyncio.to_thread(atencao.pode_oferecer, "checkin") or not await asyncio.to_thread(atencao._presente):  # noqa: SLF001
+        return False
+    if _reviu and time.monotonic() - _reviu["em"] < TENTA_DE_NOVO_S:
+        return False
+    _reviu.update(em=time.monotonic())
+
+    async def abrir() -> None:
+        if ds.aberto() is None and await asyncio.to_thread(ds.abrir_revisao):
+            await avisar_tela("dor")
+
+    if not await _entregar("Senhor, combinamos de rever como o senhor está. Abri na tela; de 0 a 10, como está agora?"
+                           if await asyncio.to_thread(ds.rever_tem_nivel) else "Senhor, combinamos de rever como o senhor está. Abri na tela.", abrir):
+        return False
+    await abrir()
+    return True
+
+
 @service("diario_de_saude")
 async def checkin_loop() -> None:
     while True:
         await asyncio.sleep(OLHA_S)
         try:
             await rodada(datetime.now())
+            await rodada_rever(datetime.now())
         except asyncio.CancelledError:
             raise
         except ds.DiarioFechado as exc:

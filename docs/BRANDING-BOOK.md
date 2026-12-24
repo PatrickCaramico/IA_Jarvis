@@ -1072,9 +1072,13 @@ O JARVIS sabe quanto pesa e assume quando o culpado é ele.
 Cuidado sem consultório. O JARVIS pergunta uma vez por dia, aceita "hoje não" sem comentário e só anota o que o senhor conta.
 "Baymax" é o nome da atualização: não há imagem, fala nem traço do filme.
 
-- **Tom:** carinho curto de mordomo. "Sinto muito, senhor. De 0 a 10, qual é o nível da dor?" / "Tudo bem, senhor. Hoje não pergunto mais." /
-  "Anotado, senhor. Fica cifrado, só neste PC. Melhoras." Nunca "você tem", nunca causa, remédio ou dose; o registro diz "Você relatou dor (cabeça), nível 6, em 24/12".
+- **Tom:** carinho curto de mordomo. "Sinto muito, senhor. De 0 a 10, qual é o nível?" / "Tudo bem, senhor. Hoje não pergunto mais." /
+  "Anotado, senhor. Quer que eu pergunte de novo em 4 horas?" Nunca "você tem", nunca causa, remédio ou dose; o registro diz "Você relatou dor (cabeça), nível 6, em 24/12".
 - **A voz pergunta, a tela mostra:** nenhuma resposta é repetida em voz alta.
+- **Modo Sintoma:** seis botões grandes (dor, cansaço, enjoo, tontura, febre, outro), uma pergunta por vez e PULAR em todas. O corpo só aparece quando o
+  sintoma tem lugar; o resto usa a escala numa coluna só.
+- **Comparação com fonte:** faixa lilás com o fato em cima ("Terceira vez em 7 dias, nível maior que o da última.") e, embaixo, os registros de onde veio. Só na tela, sem causa.
+- **Fechamento:** uma caixa só, com rever em 2, 4 ou 8 horas, anotar para a consulta e PRONTO. Nada é marcado sem toque ou "sim".
 - **Corpo em holograma:** desenho próprio, frente e costas lado a lado, do ciano (alto) ao roxo (pés), com D e E marcando os lados da pessoa. A região
   pulsa de leve, só na opacidade, e para com "menos movimento".
 - **Escala de 0 a 10:** ciano 0, verde 1 a 3, amarelo 4 a 6, laranja 7 e 8, vermelho 9 e 10. O número está sempre escrito: a cor nunca é a única pista. Sem nível ainda, lilás.
@@ -1082,7 +1086,7 @@ Cuidado sem consultório. O JARVIS pergunta uma vez por dia, aceita "hoje não" 
 - **Nada sai sem aviso:** 15 dias antes de um registro vencer, uma caixa roxa calma diz quantos vão sair, com GUARDAR SEM PRAZO e PODEM SAIR, para
   todos ou um por um, e DESFAZER. Junta os do mês. Sem resposta, some no dia seguinte e lembra uma única vez, 3 dias antes da saída. Se a anotação para a consulta for junto, a caixa diz.
 - **Tela Hoje:** o cartão diz "Check-in" ou "1 registro recente", nunca o que é. Com visita, some.
-- No código: `modules/diario_saude.py`, `skills/diario_saude.py`, `routes/diario_saude.py`, `DiarioSaude.jsx`, `CorpoHolo.jsx`, `diario-saude.css`.
+- No código: `modules/diario_saude.py`, `skills/diario_saude.py`, `routes/diario_saude.py`, `DiarioSaude.jsx`, `Sintoma.jsx`, `CorpoHolo.jsx`, `diario-saude.css`.
 
 ### Microfone como a Alexa (V9.6.3, 23/12)
 

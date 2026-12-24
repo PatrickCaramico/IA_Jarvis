@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { abreAqui, areas, botaoPrazo, consultasJunto, corDoNivel, doisLados, escolhaViva, nomes, podeDoisLados, resumoDor, tocar, versoesDe } from "../src/utils/diarioSaude.js";
+import { abreAqui, abreSintoma, areas, botaoPrazo, consultasJunto, corDoNivel, doisLados, escolhaViva, nomes, podeDoisLados, resumoDor, temHolograma, tocar, versoesDe } from "../src/utils/diarioSaude.js";
 
 const ler = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const REGIOES = [{ id: "cabeca", nome: "cabeça" }, { id: "joelho_d", nome: "joelho direito" }, { id: "joelho_e", nome: "joelho esquerdo" }];
@@ -40,6 +40,20 @@ test("a cor acompanha o nível, e o resumo mostra só o que foi contado", () => 
   assert.deepEqual(resumoDor({ regioes: ["cabeca"], nivel: 0, desde: "", tomou: null }, REGIOES), [["Onde", "cabeça"], ["Nível", "0 de 10"]]);
 });
 
+test("holograma só quando o sintoma tem lugar no corpo", () => {
+  assert.equal(temHolograma({ tipo: "dor", regioes: [] }), true);
+  assert.equal(temHolograma({ tipo: "febre", regioes: [] }), false);
+  assert.equal(temHolograma({ tipo: "outro", regioes: ["mao_d"] }), true);
+  assert.equal(temHolograma({ tipo: "", regioes: [] }), false);
+  assert.equal(temHolograma(null), false);
+});
+
+test("o resumo usa o rótulo de cada sintoma, e só com dor ou mal o check-in abre o Modo Sintoma", () => {
+  const febre = { nome: "febre", rotulo: "medida" };
+  assert.deepEqual(resumoDor({ tipo: "febre", regioes: [], nivel: null, desde: "Hoje", tomou: "38" }, REGIOES, febre), [["O que", "febre"], ["Desde", "Hoje"], ["Medida", "38"]]);
+  assert.deepEqual(["bem", "cansado", "com_dor", "mal"].filter(abreSintoma), ["com_dor", "mal"]);
+});
+
 test("a janela abre só no aparelho que pediu", () => {
   assert.equal(abreAqui({ aba: "dor", client_id: "a" }, "a", false), true);
   assert.equal(abreAqui({ aba: "dor", client_id: "a" }, "b", true), false);
@@ -50,7 +64,7 @@ test("a janela abre só no aparelho que pediu", () => {
 
 test("bloqueio e visita fecham o diário, e nada dele é guardado no navegador", () => {
   assert.match(ler("../src/App.jsx"), /if \(screen !== "main"\) setSaudeAba\(""\)/);
-  for (const f of ["components/DiarioSaude.jsx", "components/RegistrosSaude.jsx", "components/AvisoPrazo.jsx", "hooks/useDiarioSaude.js", "utils/diarioSaude.js"]) {
+  for (const f of ["components/DiarioSaude.jsx", "components/Sintoma.jsx", "components/RegistrosSaude.jsx", "components/AvisoPrazo.jsx", "hooks/useDiarioSaude.js", "utils/diarioSaude.js"]) {
     assert.doesNotMatch(ler(`../src/${f}`), /localStorage|sessionStorage|console\./, f);
   }
 });
@@ -58,7 +72,7 @@ test("bloqueio e visita fecham o diário, e nada dele é guardado no navegador",
 test("apagar manda a versão que a prévia mostrou, e a sugestão vai com o número dela", () => {
   assert.deepEqual(versoesDe([{ id: "dor-1", versao: "a", nivel: 3 }, { id: "dia-2", versao: "b" }]), { "dor-1": "a", "dia-2": "b" });
   assert.match(ler("../src/components/RegistrosSaude.jsx"), /versoesDe\(previa\)/);
-  assert.equal(ler("../src/components/DiarioSaude.jsx").match(/id: dados\.sugestao\.id/g).length, 2);
+  assert.equal(ler("../src/components/Sintoma.jsx").match(/id: dados\.sugestao\.id/g).length, 2);
 });
 
 test("o aviso de prazo aparece na janela e na página Memória, e deixa guardar", () => {

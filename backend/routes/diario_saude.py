@@ -36,6 +36,13 @@ class DorIn(BaseModel):
     regioes: Optional[list[str]] = Field(default=None, max_length=40)
     desde: Optional[str] = Field(default=None, max_length=80)
     tomou: Optional[str] = Field(default=None, max_length=80)
+    tipo: Optional[str] = Field(default=None, max_length=20)
+    qual: Optional[str] = Field(default=None, max_length=60)
+    pulou: Optional[Literal["nivel", "onde"]] = None
+
+
+class ReverIn(BaseModel):
+    horas: int = Field(ge=1, le=24)
 
 
 class RegistroIn(DorIn):
@@ -79,7 +86,8 @@ def _tudo() -> dict:
 
     a = ds.aberto()
     regioes = [{"id": k, "nome": v} for k, v in ds.REGIOES.items()]
-    base = {"regioes": regioes, "estados": [{"id": k, "nome": v} for k, v in ds.ESTADOS.items()], "fechado": False}
+    tipos = [{"id": k, "nome": n, "nivel": tem, "pergunta": p, "rotulo": r} for k, (n, tem, p, r) in ds.TIPOS.items()]
+    base = {"tipos": tipos, "regioes": regioes, "comparacao": None, "fecho": None, "rever": "", "emergencia": "", "estados": [{"id": k, "nome": v} for k, v in ds.ESTADOS.items()], "fechado": False}
     try:
         d = ds.ler()
     except ds.DiarioFechado:
@@ -90,13 +98,23 @@ def _tudo() -> dict:
     hoje = c.get("data") == date.today().isoformat()
     s = ds.sugestao_atual(d)
     vencem = ds.a_vencer(d)
+    ultimo = next((x for x in d["dores"] if x["id"] == ds.fecho()), None)
     return {**base,
-            "dor": {k: a[k] for k in ("regioes", "nivel", "desde", "tomou", "passo", "sem_lado")} if a else None,
-            "emergencia": ds.EMERGENCIA if a and "peito" in a["regioes"] else "",
+            "dor": {k: a[k] for k in ("tipo", "qual", "pulou", "regioes", "nivel", "desde", "tomou", "passo", "sem_lado", "checkin", "rever")} if a else None,
+            "emergencia": ds.EMERGENCIA if a and _sinal(a) else "",
+            "comparacao": ds.comparar(d, a) if a and a["passo"] == "confirmar" else ds.comparar(d, ultimo) if ultimo and not a else None,
+            "fecho": {"id": ultimo["id"], "consulta": any(ultimo["id"] in c["dores"] for c in d["consulta"])} if ultimo and not a else None,
+            "rever": (d.get("rever") or {}).get("em", ""),
             "checkin": c.get("estado", "") if hoje else "", "resumo_semanal": bool(prefs.get_all().get("saude_resumo_semanal")) and date.today().weekday() == 6,
             "registros": ds.registros(d), "a_vencer": vencem, "consulta_junto": ds.consultas_junto(d, vencem), "semana": ds.semana(),
             "sugestao": {"id": s["id"], "motivo": s["motivo"]} if s else None,
-            "nao_sugerir": [{"id": g, "nome": ds.CORPO[g][0]} for g in d["nao_sugerir"] if g in ds.CORPO]}
+            "nao_sugerir": [{"id": g, "nome": ds.CORPO[g][0] if g in ds.CORPO else ds.nome_grupo(g)} for g in d["nao_sugerir"]]}
+
+
+def _sinal(a: dict) -> bool:
+    """Sinal de emergência no que foi marcado ou escrito na tela (o que é falado já é olhado antes, em core/turns.py)."""
+    escrito = [a.get("qual"), f"{a.get('qual')} {a.get('tomou')}" if a.get("tipo") == "outro" else a.get("tomou")]
+    return "peito" in a["regioes"] or any(ds.emergencia(t) for t in escrito if t)
 
 
 async def _dizer(fala: str, forcar: bool = False) -> None:
@@ -141,7 +159,7 @@ async def dor(req: DorIn) -> dict:
     """Toque na tela: abre um relato ou muda o que está aberto."""
     from skills import diario_saude as skill
 
-    antes = (ds.aberto() or {}).get("regioes") or []
+    antes = ds.aberto()
     a = await _faz(ds.ajustar, req.model_dump(exclude_none=True))
     skill.esquecer_confirmacao()
     if a["passo"] == "confirmar":
@@ -149,7 +167,7 @@ async def dor(req: DorIn) -> dict:
         from core import confirm
 
         confirm.registrar(skill.PERGUNTAS["confirmar"])  # sem voz, o "sim" falado ainda ouve a pergunta antes de valer
-    if "peito" in a["regioes"] and "peito" not in antes:
+    if _sinal(a) and not (antes and _sinal(antes)):
         await _dizer(ds.EMERGENCIA, forcar=True)
     return await _faz(_tudo)
 
@@ -173,6 +191,36 @@ async def cancelar() -> dict:
 
     ds.fechar()
     skill.esquecer_confirmacao()
+    return await _faz(_tudo)
+
+
+@router.post("/fecho/{acao}")
+async def fecho(acao: Literal["consulta", "pronto"]) -> dict:
+    """O que fazer com o sintoma que acabou de ser guardado. Nada acontece sem este toque."""
+    from skills import diario_saude as skill
+
+    skill.esquecer_confirmacao()
+    if acao == "consulta":
+        await _faz(ds.para_consulta, ds.fecho())
+    else:
+        ds.encerrar()
+    return await _faz(_tudo)
+
+
+@router.post("/rever")
+async def rever(req: ReverIn) -> dict:
+    from skills import diario_saude as skill
+
+    skill.esquecer_confirmacao()
+    if not await _faz(ds.marcar_rever, "", req.horas):
+        raise HTTPException(status_code=409, detail="Esse registro já não está mais aberto. Não marquei nada.")
+    ds.encerrar()
+    return await _faz(_tudo)
+
+
+@router.delete("/rever")
+async def nao_rever() -> dict:
+    await _faz(ds.esquecer_rever)
     return await _faz(_tudo)
 
 

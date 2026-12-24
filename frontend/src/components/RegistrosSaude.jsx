@@ -1,6 +1,6 @@
 import { useState } from "react";
 import CorpoHolo, { EscalaDor } from "./CorpoHolo.jsx";
-import { botaoPrazo, consultasJunto, quando, versoesDe } from "../utils/diarioSaude.js";
+import { botaoPrazo, consultasJunto, quando, temHolograma, versoesDe } from "../utils/diarioSaude.js";
 
 // V9.6.3 (Atualização Baymax): os registros do diário, iguais na janela e na página Memória: escolher, ver a prévia, apagar, corrigir.
 export default function RegistrosSaude({ dados, pedir }) {
@@ -8,6 +8,7 @@ export default function RegistrosSaude({ dados, pedir }) {
   const [previa, setPrevia] = useState(null);
   const [edita, setEdita] = useState(null);
   const lista = dados.registros;
+  const tipoDe = (r) => dados.tipos.find((t) => t.id === r.sintoma);
   const marcar = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const apagar = async () => {
     const versoes = versoesDe(previa); // a prévia é uma foto: vai a versão que o senhor viu, não a de agora
@@ -48,10 +49,10 @@ export default function RegistrosSaude({ dados, pedir }) {
               <div className="ds-edita">
                 {r.tipo === "dor" ? (
                   <>
-                    <EscalaDor valor={edita.nivel} onEscolher={(nivel) => setEdita({ ...edita, nivel })} />
-                    <CorpoHolo marcadas={edita.regioes} nivel={edita.nivel} regioes={dados.regioes} varios onMudar={(regioes) => setEdita({ ...edita, regioes })} />
+                    {tipoDe(r)?.nivel && <EscalaDor valor={edita.nivel} onEscolher={(nivel) => setEdita({ ...edita, nivel })} />}
+                    {temHolograma({ tipo: r.sintoma, regioes: r.regioes }) && <CorpoHolo marcadas={edita.regioes} nivel={edita.nivel} regioes={dados.regioes} varios onMudar={(regioes) => setEdita({ ...edita, regioes })} />}
                     <input value={edita.desde} maxLength={80} aria-label="Desde quando" placeholder="Desde quando" onChange={(e) => setEdita({ ...edita, desde: e.target.value })} />
-                    <input value={edita.tomou} maxLength={80} aria-label="O que tomou" placeholder="O que tomou" onChange={(e) => setEdita({ ...edita, tomou: e.target.value })} />
+                    <input value={edita.tomou} maxLength={80} aria-label={tipoDe(r)?.pergunta} placeholder={tipoDe(r)?.pergunta} onChange={(e) => setEdita({ ...edita, tomou: e.target.value })} />
                   </>
                 ) : (
                   <>
@@ -79,7 +80,7 @@ export default function RegistrosSaude({ dados, pedir }) {
       </ul>
       {dados.nao_sugerir.length > 0 && (
         <p className="ds-nota">Não sugiro mais nada sobre: {dados.nao_sugerir.map((g) => (
-          <button key={g.id} type="button" className="lgw-btn" onClick={() => pedir(`/nao-sugerir/${g.id}`, null, "DELETE")}>{g.nome} · VOLTAR A SUGERIR</button>))}
+          <button key={g.id} type="button" className="lgw-btn" onClick={() => pedir(`/nao-sugerir/${encodeURIComponent(g.id)}`, null, "DELETE")}>{g.nome} · VOLTAR A SUGERIR</button>))}
         </p>
       )}
     </div>
