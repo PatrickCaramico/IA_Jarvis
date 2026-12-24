@@ -276,3 +276,18 @@ def test_microfone_e_seguranca_nao_se_misturam(telas):
     asyncio.run(microfone.mudar_modo("palavra"))
     asyncio.run(microfone.mudar_modo("botao"))
     assert {k: v for k, v in prefs.get_all().items() if not k.startswith(("mic_", "voice_", "_"))} == antes
+
+
+def test_ao_ligar_nao_avisa_antes_de_o_ouvido_dar_noticia(telas, monkeypatch):
+    """O JARVIS religado com a espera ligada: o ouvido leva alguns segundos para falar com ele."""
+    prefs.update(mic_mode="palavra")
+    relogio = {"t": 5.0}  # PC recém-ligado: o relógio começa pequeno
+    monkeypatch.setattr(microfone.time, "monotonic", lambda: relogio["t"])
+    asyncio.run(microfone.avisar_telas())
+    relogio["t"] += 10
+    asyncio.run(microfone.avisar_telas())
+    assert telas["avisos"] == []
+    relogio["t"] += 20  # continua sem notícia: aí sim, uma vez
+    asyncio.run(microfone.avisar_telas())
+    asyncio.run(microfone.avisar_telas())
+    assert len(telas["avisos"]) == 1 and "não está rodando" in telas["avisos"][0][1]

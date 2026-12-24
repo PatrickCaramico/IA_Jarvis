@@ -333,6 +333,7 @@ def _restore_now(saved: dict[str, float], factor: float = DUCK_FACTOR) -> int:
 
 def reset_for_tests() -> None:
     _duck.update(active=False, since=0.0, checked=False, saved={})
+    _test.update(pedido=0.0, desde=None, resultados=[])
 
 
 async def _on_meter(fn, *args):

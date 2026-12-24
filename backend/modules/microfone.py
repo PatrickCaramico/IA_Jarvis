@@ -60,7 +60,7 @@ def reset_for_tests() -> None:
     _fala.clear()
     _fala.update(id="", desde=0.0, eventos=[], fim=True, mudou=None)
     _aviso.clear()
-    _aviso.update(dado=False, bem_desde=None)
+    _aviso.update(dado=False, bem_desde=None, parado_desde=None)
     _ultimo.clear()
 
 
@@ -121,13 +121,20 @@ async def avisar_telas(forcar: bool = False) -> dict:
         await runtime.manager.broadcast({"type": "microfone", **s})
     if s["estado"] == "erro" and s["espera_ligada"]:
         _aviso["bem_desde"] = None
-        if not _aviso["dado"]:
+        if s["ouvido"]:
+            _aviso["parado_desde"] = None
+        elif _aviso["parado_desde"] is None:
+            _aviso["parado_desde"] = agora
+        # sem notícia: espera um pouco. Ao ligar (ou religar) o JARVIS, o ouvido ainda vai contar que está ali
+        if not _aviso["dado"] and (s["ouvido"] or agora - _aviso["parado_desde"] >= SEM_NOTICIA_S):
             _aviso["dado"] = True  # antes de entregar: uma falha na entrega não vira repetição
             from core import watchers
 
             await watchers.deliver_alert("microfone", f"Não estou ouvindo o seu chamado, senhor: {s['motivo']}. {s['acao']}",
                                          publico=True, celular=None)
-    elif _aviso["dado"]:
+        return s
+    _aviso["parado_desde"] = None
+    if _aviso["dado"]:
         _aviso["bem_desde"] = _aviso["bem_desde"] or agora
         if agora - _aviso["bem_desde"] >= SAUDAVEL_S:
             _aviso.update(dado=False, bem_desde=None)
