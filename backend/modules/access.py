@@ -256,6 +256,9 @@ _PUBLIC_EXACT = {
     ("POST", "/api/voice/wake"),       # V9.6.2: "Às ordens, senhor." também com a central bloqueada
     ("POST", "/api/voice/wake/end"),
     ("POST", "/api/voice/interrupt"),  # V9.6.3: "Jarvis" no meio da fala: ele se cala (só devolve se cortou)
+    # V9.6.3: estado do microfone (nada pessoal) e o 🎙 do bloqueio; menos o estado, todas só aceitam este PC (routes/microfone.py)
+    ("GET", "/api/voice/mic"), ("POST", "/api/voice/mic/ouvido"), ("GET", "/api/voice/mic/ordem"), ("POST", "/api/voice/mic/evento"),
+    ("POST", "/api/voice/mic/espera"), ("POST", "/api/voice/mic/falar"), ("POST", "/api/voice/mic/parar"), ("GET", "/api/voice/mic/eventos"),
     ("POST", "/api/voice/wake/duck"),  # V9.6.2: baixa a música ao ouvir "Jarvis" (nada pessoal)
     ("POST", "/api/cancel"),
     ("POST", "/api/speak"),

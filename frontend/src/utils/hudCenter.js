@@ -49,12 +49,13 @@ export function stateView({ state = "idle", listening = false, heardAwake = fals
   if (state === "speaking") return { id: "falando", label: "Falando" };
   if (gamer) return { id: "calado", label: "Modo Gamer, em silêncio" };
   if (silent) return { id: "calado", label: "Silencioso" };
-  return { id: "espera", label: "Em espera" };
+  return { id: "espera", label: "Pronto" }; // V9.6.3: "Em espera" confundia com o microfone em espera (que tem o seu próprio indicador)
 }
 
 /** Legenda embaixo do botão do microfone. */
-export function micCaption({ listening = false, state = "idle" } = {}) {
+export function micCaption({ listening = false, opening = false, state = "idle" } = {}) {
   if (listening) return "OUVINDO · TOQUE P/ ENVIAR";
+  if (opening) return "ABRINDO…";
   if (state === "processing") return "AGUARDE";
   if (state === "speaking") return "FALANDO";
   return "FALAR";

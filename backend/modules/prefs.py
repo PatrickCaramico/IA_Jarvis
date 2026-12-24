@@ -31,8 +31,8 @@ _DEFAULTS: dict[str, Any] = {
     "fan_team": "palmeiras",       # time selecionado (chave de FAN_TEAMS)
     "fan_auto_on_match_day": True, # V4.4: liga sozinho em dia de jogo (agenda real ESPN + Google Notícias)
     "fan_shout_enabled": True,     # gritar frase de torcida em dia de jogo
-    # --- Ativação por palmas (seções 14 e 16) ---
-    "clap_wake_enabled": False,    # liga o detector de 2 palmas na página do JARVIS
+    # --- Palmas: saíram na V9.6.3; as chaves ficam aceitas (arquivos antigos) e só a clap_auto_enter ainda vale ---
+    "clap_wake_enabled": False,    # (as palmas saíram na V9.6.3)
     "clap_sensitivity": 5,         # 1 (menos sensível) a 10 (mais sensível)
     "clap_auto_enter": False,      # entra sozinho na central ~1,5 s após reconhecer o rosto
     "clap_scope": "always",        # "lock" (só na tela de bloqueio) | "always" (também logado)
@@ -112,7 +112,7 @@ _DEFAULTS: dict[str, Any] = {
     "hands_free_enabled": True,           # como a Alexa: "Jarvis, ..." também com a central aberta
     # V8.11: microfone SÓ no botão 🎙 (padrão). Com o microfone aberto o tempo todo, o Windows trata como chamada:
     # fone Bluetooth vira "modo chamada" (música abafada/distorcida) e os outros sons abaixam. Ligado, nada fica
-    # ouvindo sozinho: central, bloqueio, palmas, ouvido offline e Ouvinte de Palmas soltam o microfone.
+    # ouvindo sozinho: central, bloqueio e ouvido offline soltam o microfone.
     "mic_push_to_talk": True,
     # V9.6.2: modo do microfone: "botao" | "palavra" (só quando chamar "Jarvis"; o ouvido offline escuta só a
     # palavra, localmente) | "sempre". Vazio = segue o mic_push_to_talk antigo (modules/palavra_jarvis.mode).
@@ -164,7 +164,7 @@ PUBLIC_KEYS = {
     "lock_mic_on",  # V6.5.20
     "lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_phrase", "lock_motion",  # V9.6.2
     "modo_fa",  # V9.6.2: só o resumo (public_view tira cinema, sala, assento e checklist)
-    "mic_push_to_talk",  # V8.11: o ouvido offline e o Ouvinte de Palmas leem sem a chave
+    "mic_push_to_talk",  # V8.11: o ouvido offline lê sem a chave
     "mic_mode", "wake_sensitivity", "wake_pause_meeting", "wake_pause_game", "wake_pause_recording",  # V9.6.2
 }
 

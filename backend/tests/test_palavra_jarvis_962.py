@@ -56,12 +56,11 @@ def _locked_turn(text, origin="ouvido"):
 
 
 # ------------------------------------------------------------------ modo do microfone
-def test_mode_default_is_wake_word_and_keeps_old_always():
-    assert palavra_jarvis.mode({}) == "palavra"  # o novo padrão
-    assert palavra_jarvis.mode({"mic_push_to_talk": True}) == "palavra"
-    assert palavra_jarvis.mode({"mic_push_to_talk": False}) == "sempre"  # quem já tinha "sempre" continua
-    assert palavra_jarvis.mode({"mic_mode": "botao", "mic_push_to_talk": False}) == "botao"
-    assert palavra_jarvis.mode(prefs.get_all()) == "palavra"
+def test_mode_starts_closed_and_the_old_always_becomes_wake_word():
+    assert palavra_jarvis.mode({}) == "botao"  # V9.6.3: começa fechado
+    assert palavra_jarvis.mode({"mic_push_to_talk": False}) == "botao"
+    assert palavra_jarvis.mode({"mic_mode": "sempre"}) == "palavra"  # o "sempre" saiu
+    assert palavra_jarvis.mode(prefs.get_all()) == "botao"
 
 
 def test_prefs_are_public_validated_and_synced():
@@ -72,7 +71,7 @@ def test_prefs_are_public_validated_and_synced():
     assert prefs.validate_patch({"wake_sensitivity": "maxima"})
     assert prefs.validate_patch({"wake_pause_game": "sim"})
     assert prefs.validate_patch({"mic_mode": "palavra", "wake_sensitivity": "alta"}) is None
-    assert palavra_jarvis.sync_patch({"mic_mode": "sempre"}) == {"mic_mode": "sempre", "mic_push_to_talk": False}
+    assert palavra_jarvis.sync_patch({"mic_mode": "sempre"}) == {"mic_mode": "palavra", "mic_push_to_talk": True, "voice_listener_enabled": True}
     assert palavra_jarvis.sync_patch({"mic_mode": "palavra"})["mic_push_to_talk"] is True
     assert palavra_jarvis.sync_patch({"mic_push_to_talk": True})["mic_mode"] == "botao"
     # arquivo exportado de quem nunca escolheu: continua sem escolha (o padrão decide)
@@ -87,6 +86,7 @@ def test_sensitivity_and_media_raise_the_bar():
 
 
 def test_state_for_the_ear(monkeypatch):
+    prefs.update(mic_mode="palavra")
     monkeypatch.setattr(palavra_jarvis, "pause_check", lambda data: ("reuniao", True))
     palavra_jarvis._pause_cache["at"] = 0.0  # noqa: SLF001
     st = asyncio.run(palavra_jarvis.state())
@@ -114,9 +114,9 @@ def test_routes_are_public_while_locked():
 
 # ------------------------------------------------------------------ "Jarvis" ouvido: responde na hora
 def test_wake_greets_short_and_varied_and_shows_listening(quiet):
-    asyncio.run(palavra_jarvis.on_wake("jarvis ta ai", 0.92))
+    asyncio.run(palavra_jarvis.on_wake(True, 0.92))
     asyncio.run(_drain(quiet["tracked"]))
-    asyncio.run(palavra_jarvis.on_wake("jarvis", 0.9))
+    asyncio.run(palavra_jarvis.on_wake(True, 0.9))
     asyncio.run(_drain(quiet["tracked"]))
     assert len(quiet["said"]) == 2 and quiet["said"][0] != quiet["said"][1]  # não repete a mesma frase
     assert all(s in palavra_jarvis.GREETINGS and len(s.split()) <= 4 for s in quiet["said"])
@@ -129,23 +129,16 @@ def test_wake_greets_short_and_varied_and_shows_listening(quiet):
 def test_wake_while_thinking_does_not_interrupt(quiet, monkeypatch):
     session.busy = True
     monkeypatch.setattr(speech, "only_speaking", lambda: False)
-    out = asyncio.run(palavra_jarvis.on_wake("jarvis"))
+    out = asyncio.run(palavra_jarvis.on_wake())
     assert out["status"] == "busy" and not quiet["tracked"] and not quiet["said"]
     session.busy = False
 
 
-def test_settings_test_say_jarvis(quiet):
-    palavra_jarvis.start_test()
-    assert palavra_jarvis.test_status()["active"] and not palavra_jarvis.test_status()["heard"]
-    prefs.update(mic_mode="botao")
-    palavra_jarvis._pause_cache["at"] = 0.0  # noqa: SLF001
-    assert asyncio.run(palavra_jarvis.state())["mode"] == "palavra"  # o ouvido escuta só durante o teste
-    out = asyncio.run(palavra_jarvis.on_wake("jarvis", 0.88))
-    asyncio.run(_drain(quiet["tracked"]))
-    assert out["test"] and quiet["said"] == ["Ouvi o senhor perfeitamente."]
-    st = palavra_jarvis.test_status()
-    assert st["heard"] and st["conf"] == 0.88 and not st["active"]
-    assert asyncio.run(palavra_jarvis.state())["mode"] == "botao"
+def test_jarvis_alone_only_listens(quiet):
+    """V9.6.3: a TV dizendo "Jarvis" não faz ele falar para a sala."""
+    out = asyncio.run(palavra_jarvis.on_wake(False, 0.9))
+    assert out["speech"] == "" and not quiet["said"] and not quiet["tracked"]
+    assert {"type": "state", "state": "listening"} in quiet["sent"]
 
 
 # ------------------------------------------------------------------ central bloqueada (Sentinela)
@@ -258,18 +251,18 @@ def test_voice_switches_mode(real_skills, monkeypatch):
 
     monkeypatch.setattr(runtime.manager, "broadcast", fake_broadcast)
     sk, args = registry.match("so me ouca quando eu chamar jarvis", "só me ouça quando eu chamar jarvis")
-    assert sk.name == "modo_microfone" and args == {"modo": "palavra"}
+    assert sk.name == "modo_microfone" and args == {}
     sk, _ = registry.match("jarvis para de ouvir", "Jarvis, para de ouvir")
     assert sk.name == "parar_de_ouvir" and sk.public  # vale com a central bloqueada
     assert registry.match("para de ouvir musica", "para de ouvir música") is None or \
         registry.match("para de ouvir musica", "para de ouvir música")[0].name != "parar_de_ouvir"
 
     reply = asyncio.run(router.try_fast_path("só me ouça quando eu chamar Jarvis"))
-    assert "só respondo quando o senhor chamar Jarvis" in reply.speech
+    assert "ainda não ouço" in reply.speech
     assert prefs.get_all()["mic_mode"] == "palavra" and prefs.get_all()["mic_push_to_talk"] is True
     reply = asyncio.run(router.try_fast_path("Jarvis, para de ouvir"))
     assert "botão" in reply.speech and palavra_jarvis.mode() == "botao"
-    assert sent[-1] == {"type": "prefs_updated", "mic_push_to_talk": True, "mic_mode": "botao"}
+    assert {"type": "prefs_updated", "mic_push_to_talk": True, "mic_mode": "botao"} in sent
 
 
 def test_stop_listening_works_while_locked(real_skills, monkeypatch):
@@ -292,7 +285,6 @@ def test_ear_reads_the_wake_state(monkeypatch):
     gate.poll()
     assert gate.mode == "palavra" and gate.min_conf == 0.8
     assert gate.wake_open is True  # a central aberta no PC não fecha a palavra "Jarvis"
-    assert gate.open is False  # (o modo "sempre" antigo continua fechado com a central aberta)
     answers["/api/voice/wake/state"] = {"mode": "palavra", "paused": True}
     gate.at = 0
     gate.poll()
@@ -300,4 +292,4 @@ def test_ear_reads_the_wake_state(monkeypatch):
     answers["/api/voice/wake/state"] = {"mode": "botao"}
     gate.at = 0
     gate.poll()
-    assert gate.mode == "botao" and gate.push_to_talk is True
+    assert gate.mode == "botao"

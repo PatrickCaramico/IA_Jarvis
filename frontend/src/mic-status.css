@@ -1,0 +1,47 @@
+/* V9.6.3: indicador do microfone (MicStatus.jsx): palavra e cor em todas as telas */
+.mic-st { --m: 148, 163, 184; position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 4px 5px 4px 11px; border-radius: 999px;
+  border: 1px solid rgba(var(--m), 0.45); background: rgba(2, 8, 19, 0.72); font: 600 12px/1.2 system-ui, "Segoe UI", sans-serif; white-space: nowrap; }
+.mic-st > span { display: inline-flex; align-items: center; gap: 7px; padding: 3px 0; }
+.mic-st i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--m)); }
+.mic-st b { font-weight: 600; color: rgb(var(--m)); }
+.mic-st[data-mic="espera"] { --m: 103, 232, 249; }
+.mic-st[data-mic="ouvindo"] { --m: 74, 222, 128; }
+.mic-st[data-mic="pausado"] { --m: 251, 191, 36; }
+.mic-st[data-mic="erro"], .mic-st[data-mic="sem_resposta"] { --m: 251, 113, 133; }
+.mic-st[data-mic="ouvindo"] { background: rgba(6, 40, 22, 0.85); }
+.mic-st button { min-height: 24px; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(148, 200, 220, 0.35); background: rgba(8, 30, 48, 0.9);
+  color: #dff6ff; font: inherit; font-weight: 500; cursor: pointer; }
+.mic-st button:hover { background: #0e3a55; }
+.mic-st button:focus-visible { outline: 2px solid #7be3ff; outline-offset: 2px; }
+.mic-st button:disabled { opacity: 0.55; cursor: default; }
+.mic-st small { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; max-width: 260px; padding: 6px 10px; border-radius: 8px; background: #2a0b14; color: #fecdd3;
+  font-size: 12px; white-space: normal; }
+.lo-side .mic-st small, .dkl-side .mic-st small, .lk-dock .mic-st small { top: auto; bottom: calc(100% + 6px); }
+@media (max-width: 900px) { .hl-top .mic-st button { display: none; } }
+
+/* o ponto da ilha usa as mesmas cores */
+.il-dot[data-mic="desligado"] { background: #94a3b8; box-shadow: none; }
+.il-dot[data-mic="espera"] { background: #67e8f9; box-shadow: 0 0 8px #67e8f9; }
+.il-dot[data-mic="ouvindo"] { background: #4ade80; box-shadow: 0 0 10px #4ade80; }
+.il-dot[data-mic="pausado"] { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
+.il-dot[data-mic="erro"], .il-dot[data-mic="sem_resposta"] { background: #fb7185; box-shadow: 0 0 8px #fb7185; }
+
+/* HUD do segundo monitor: canto de cima, e o botão só quando o mouse chega */
+.hudx-mic { position: absolute; top: 2vh; left: 2vw; font-size: 15px; }
+.hudx-mic button { opacity: 0; transition: opacity 0.2s; }
+.hudx:hover .hudx-mic button, .hudx-mic button:focus-visible { opacity: 1; }
+
+/* teste guiado (Configurações › Microfone) */
+.mic-test { margin-top: 8px; font-size: 13px; color: #cfefff; }
+.mic-test > p { font-weight: 600; margin-bottom: 6px; }
+.mic-test ul { margin: 0 0 8px; padding: 0; list-style: none; }
+.mic-test li { display: flex; gap: 8px; padding: 3px 0; color: #9fc4d6; }
+.mic-test li b { min-width: 92px; font-weight: 500; }
+.mic-test li[data-ok="true"] span { color: #4ade80; }
+.mic-test li[data-ok="false"] span { color: #fbbf24; }
+
+/* bloqueio clássico: com muitos cartões o rodapé sai da tela; o indicador fica preso no canto */
+@media (min-width: 900px) {
+  .lk-dock .mic-st { position: fixed; left: 26px; top: 26px; z-index: 6; }
+  .lk-dock .mic-st small { top: calc(100% + 6px); bottom: auto; right: auto; left: 0; }
+}

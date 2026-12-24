@@ -63,6 +63,7 @@ CATEGORIAS: dict[str, Categoria] = {
     "conta": Categoria("contas", "alta", 48, False, r"contas?"),
     "financas": Categoria("finanças", "alta", 48, False, r"financas|financeiros?|orcamento"),
     "missao": Categoria("missões", "alta", 48, True, r"missao|missoes"),
+    "microfone": Categoria("microfone", "alta", 6, False, r"microfone"),
     "guardiao": Categoria("backup e disco", "alta", 72, False, r"backups?|discos?"),
     "aniversario": Categoria("aniversários", "normal", 24, False, r"aniversarios?"),
     "assinatura": Categoria("assinaturas", "normal", 72, False, r"assinaturas?"),

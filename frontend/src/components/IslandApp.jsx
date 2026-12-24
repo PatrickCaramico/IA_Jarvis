@@ -2,6 +2,8 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import RoboAvatar from "./RoboAvatar.jsx";
 import DeskApp from "./DeskApp.jsx";
 import { api } from "../utils/api.js";
+import useSpeechRecognition from "../hooks/useSpeechRecognition.js";
+import { micView } from "../utils/micMode.js";
 import { useTimers } from "./TimerPill.jsx"; // V9.6.2: timer sempre à vista também na ilha
 import { URGENT_S, islandText, liveLeft, orderTimers } from "../utils/timerPill.js";
 import { hexToRgb } from "../utils/desk.js";
@@ -203,11 +205,11 @@ export default function IslandApp() {
   }, [open, armClose, close]);
 
   const [pcScan, setPcScan] = useState(null);
-  const send = useCallback(async (text) => {
+  const send = useCallback(async (text, voz) => {
     setTurn({ userText: text, response: "", error: "" });
     setBusy(true);
     try {
-      const r = await api("/api/chat", { method: "POST", body: JSON.stringify({ message: text }) });
+      const r = await api("/api/chat", { method: "POST", body: JSON.stringify({ message: text, voz }) });
       setTurn((t) => ({ ...t, response: r?.response || t.response }));
       const scan = scanFromCards(r?.cards);
       if (scan) setPcScan({ data: scan, at: Date.now() });
@@ -217,6 +219,11 @@ export default function IslandApp() {
       setBusy(false);
     }
   }, []);
+  // V9.6.3: o 🎙 da ilha usa o ouvido do PC, como a central (antes, a Groq)
+  const { listening, opening, interim, start, stop, cancel } = useSpeechRecognition({
+    noPc: true, onFinal: send, onError: (e) => setTurn((t) => ({ ...t, error: e })),
+  });
+  const toggleMic = () => (listening ? stop() : opening ? cancel() : start());
   const openMain = () => {
     close();
     pyApi().show_main?.();
@@ -266,8 +273,8 @@ export default function IslandApp() {
         </div>
         <div className="il-desk" style={{ "--z": shownZoom }}>
           <DeskApp api={api} aiName={names.ai === "J.A.R.V.I.S." ? "JARVIS" : names.ai} userName={names.user} jarvisState={estado}
-            listening={false} interim="" userText={turn.userText} response={turn.response} responseCards={[]} error={turn.error}
-            send={send} onToggleMic={() => {}} onClassic={openMain} onLock={lock} onOpenSettings={openMain} onOpenQr={openMain}
+            listening={listening} interim={interim} userText={turn.userText} response={turn.response} responseCards={[]} error={turn.error}
+            send={(t) => send(t)} onToggleMic={toggleMic} mic={st?.microfone} connected={!st?.offline} opening={opening} onClassic={openMain} onLock={lock} onOpenSettings={openMain} onOpenQr={openMain}
             onRename={rename} embedded />
         </div>
         {pcScan && <Suspense fallback={null}><PcScanPanel key={pcScan.at} api={api} initial={pcScan.data} onClose={() => setPcScan(null)} /></Suspense>}
@@ -276,7 +283,7 @@ export default function IslandApp() {
   }
 
   const pillText = estado === "offline" ? "JARVIS desligado"
-    : estado === "speaking" ? "Falando…" : estado === "processing" ? "Pensando" : estado === "listening" ? "Ouvindo…" : names.ai;
+    : estado === "speaking" ? "Falando…" : estado === "processing" ? "Pensando" : micView(st?.microfone).short; // V9.6.3: sempre diz como está o microfone
   return (
     <button type="button" className={`il il-${estado}${mode === "resposta" ? " is-open" : ""}`} style={style}
       onClick={() => setOpen(true)} title="Clique: abre o JARVIS aqui · arraste: move · dois cliques: janela grande">
@@ -290,7 +297,7 @@ export default function IslandApp() {
           <span className="il-txt il-music"><b className="il-eq"><i /><i /><i /><i /></b><span>{track.title}{track.artist ? ` · ${track.artist}` : ""}</span></span>
         ) : (
           <span className="il-txt">
-            <i className="il-dot" />{pillText}
+            <i className="il-dot" data-mic={estado === "idle" || estado === "listening" ? micView(st?.microfone).id : undefined} />{pillText}
             {estado === "processing" && <b className="il-think" aria-hidden="true"><i /><i /><i /></b>}
             {estado === "speaking" && <b className="il-eq" aria-hidden="true"><i /><i /><i /><i /></b>}
           </span>

@@ -685,7 +685,7 @@ async def security_seen(req: Optional[SecurityIds] = None) -> dict:
 
 @router.get("/api/presence")
 async def presence() -> dict:
-    """Quantas páginas do JARVIS estão abertas (usado pelo Ouvinte de Palmas). Sem dados sensíveis."""
+    """Quantas páginas do JARVIS estão abertas. Sem dados sensíveis."""
     return {"clients": len(runtime.manager.connections)}
 
 

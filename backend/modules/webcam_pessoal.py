@@ -1,7 +1,7 @@
 """V9.6.2: cartão holográfico "sobre você" quando a câmera vê o DONO.
 
 Pedido do usuário: "quando eu abrir a webcam, quero que ele mostre informações sobre a minha pessoa". Quando a
-câmera abre (verificação facial no bloqueio, reverificação por palmas ou a câmera da central) e o rosto
+câmera abre (verificação facial no bloqueio ou a câmera da central) e o rosto
 reconhecido é o do dono, a tela mostra ao lado do rosto: nome, saudação pela hora, próximo compromisso, tarefas,
 água, missões e XP do dia, clima, o próximo jogo do Palmeiras e o que toca no Spotify.
 

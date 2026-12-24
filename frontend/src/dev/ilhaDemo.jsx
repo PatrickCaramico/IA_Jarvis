@@ -15,9 +15,10 @@ try {
 const hoje = new Date();
 const hh = (h, m = 0) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 const DATA = {
-  "/api/desk/island": { estado: "idle", hora: hh(hoje.getHours(), hoje.getMinutes()), cor: "#22d3ee", ilha: { zoom: 0.9 } },
+  "/api/desk/island": { estado: "idle", hora: hh(hoje.getHours(), hoje.getMinutes()), cor: "#22d3ee", ilha: { zoom: 0.9 },
+    microfone: { estado: q.get("mic") || "espera", motivo: q.get("mic") === "erro" ? "nenhum microfone ligado" : "", acao: "", espera_ligada: q.get("mic") !== "desligado" } },
   "/api/desk": { avatar: undefined, cor: "#22d3ee", ilha: { zoom: 0.9 } },
-  "/api/prefs": { ai_name: "J.A.R.V.I.S.", mic_mode: q.get("mic") || "palavra" },
+  "/api/prefs": { ai_name: "J.A.R.V.I.S.", mic_mode: q.get("mic") === "desligado" ? "botao" : "palavra" },
   "/api/profile": { name: "Patrick" },
   "/api/integrations/spotify/track": { state: "playing", title: "Ayo Technology", artist: "50 Cent, Justin Timberlake, Timbaland",
     progress_ms: 84000, duration_ms: 247000 },

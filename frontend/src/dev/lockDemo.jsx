@@ -18,6 +18,7 @@ import "../alarm.css";
 import "../mobile.css"; // V5.7.1: a demo também mostra o layout do celular
 import "../v94.css"; // V9.4: ?avatar=<url da imagem>&key=1&wx=95&fresh=1
 import { applyFanMode, initialAccessibility } from "../utils/theme.js";
+import MicStatus from "../components/MicStatus.jsx";
 
 initialAccessibility();
 
@@ -155,15 +156,12 @@ function Demo() {
     hasPin={phoneApp}
     onBiometric={phoneApp && q.get("bio") === "1" ? () => setNote("Digital confirmada (demo).") : null}
     cards={{ api: fan ? fanApi : baseApi, list: fan ? ["clock", "weather"] : (q.get("cards") ? q.get("cards").split(",") : ["clock", "weather", "spotify"]) /* V9.4.5: ?cards=status,today,water,rates */, fanModeEnabled: fan }}
-    mic={sentinelOn ? null : { muted: true, onToggle: () => {} }}
+    mic={{ listening: q.get("mic") === "ouvindo", opening: false, onToggle: () => {}, status: <MicStatus mic={{ estado: q.get("mic") || "espera", espera_ligada: q.get("mic") !== "desligado" }} connected listening={q.get("mic") === "ouvindo"} /> }}
     sentinel={sentinelOn ? {
       enabled: true,
       state: q.get("st") || "sleeping",
       showClock: true,
       nightDim: false,
-      micStatus: "off",
-      muted: true,
-      onToggleMute: () => {},
     } : null}
   />
   </>

@@ -53,6 +53,7 @@ from routes import biblioteca as biblioteca_routes  # noqa: E402  (V9.6.2: bibli
 from routes import familia as familia_routes, hud as hud_routes  # noqa: E402
 from routes import anotacoes as anotacoes_routes  # noqa: E402  (V9.6.3: segundo cérebro)
 from routes import acoes as acoes_routes  # noqa: E402  (V9.6.3: histórico de ações)
+from routes import microfone as microfone_routes  # noqa: E402  (V9.6.3)
 from version import VERSION  # noqa: E402
 
 
@@ -102,6 +103,9 @@ async def lifespan(app: FastAPI):
 
     # V9.6.2: "Sistema ligado, senhor" (só ao entrar no Windows, com a central bloqueada) e a despedida ao desligar
     runtime.track_service(ligar_desligar.servico())
+    from modules import microfone
+
+    runtime.track_service(microfone.servico())  # V9.6.3: começa fechado; estado honesto e um aviso só
 
     async def back_to_normal_priority() -> None:  # V8.7.2: depois de ligado, o JARVIS volta à prioridade normal
         await asyncio.sleep(60)
@@ -260,5 +264,5 @@ app.add_middleware(
 )
 
 
-for _module in (system, access_routes, profile, fan, water, search, productivity, info, integrations, health, mobile, profiles, security_routes, photo_routes, agent_chat_routes, world_routes, desk_routes, desktop_routes, skills_routes, setup_routes, perfil_routes, pdf_routes, biblioteca_routes, acoes_routes, anotacoes_routes, hud_routes, familia_routes):
+for _module in (system, access_routes, profile, fan, water, search, productivity, info, integrations, health, mobile, profiles, security_routes, photo_routes, agent_chat_routes, world_routes, desk_routes, desktop_routes, skills_routes, setup_routes, perfil_routes, pdf_routes, biblioteca_routes, acoes_routes, anotacoes_routes, hud_routes, familia_routes, microfone_routes):
     app.include_router(_module.router)

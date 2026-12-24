@@ -109,6 +109,25 @@ async def ver_voz(ativo: bool) -> dict:
                 + "; falo com a voz reserva do Windows", uso["acao"])
 
 
+async def ver_escuta(ativo: bool) -> dict:
+    """V9.6.3: o que o ouvido está fazendo com o microfone e quanto pesa. Só o que ele mediu."""
+    from modules import microfone
+
+    s = microfone.situacao()
+    if s["estado"] == "erro":
+        return item("escuta", "Escuta do JARVIS", FORA, f"com erro: {s['motivo']}", s["acao"])
+    texto = {"desligado": "microfone desligado, como o senhor deixou", "espera": "em espera, só pelo nome “Jarvis”",
+             "ouvindo": "ouvindo um pedido", "pausado": f"espera pausada {s['motivo']}"}[s["estado"]]
+    if s["peso"] is not None and s["estado"] != "desligado":
+        texto += f"; usa {s['peso']:.0f}% de um núcleo do processador"
+    if s["pesado"]:
+        return item("escuta", "Escuta do JARVIS", ATENCAO, texto + ", o que é pesado", "Se incomodar, desligue a espera e use o botão.")
+    if not s["ouvido"]:
+        return item("escuta", "Escuta do JARVIS", ATENCAO, "microfone desligado, e o ouvido não está rodando: o botão de falar não vai funcionar",
+                    microfone.MOTIVOS["parado"][1])
+    return item("escuta", "Escuta do JARVIS", OK, texto)
+
+
 async def ver_som(ativo: bool) -> list[dict]:
     from modules import audio_sonda, prefs
 
@@ -294,7 +313,7 @@ async def ver_versao(ativo: bool) -> dict:
 
 VERIFICACOES: tuple[tuple[str, str, Callable[[bool], Awaitable[Any]]], ...] = (
     ("internet", "Internet", ver_internet), ("ia", "Inteligência artificial", ver_ia), ("voz", "Voz", ver_voz),
-    ("som", "Microfone e saída de som", ver_som), ("lentidao", "Última resposta", ver_lentidao),
+    ("escuta", "Escuta do JARVIS", ver_escuta), ("som", "Microfone e saída de som", ver_som), ("lentidao", "Última resposta", ver_lentidao),
     ("agenda", "Agenda", ver_agenda), ("spotify", "Spotify", ver_spotify), ("nuvem", "Modo nuvem", ver_nuvem),
     ("avisos", "Fila de avisos", ver_avisos), ("seguranca", "Vigia da câmera", ver_seguranca), ("historico", "Histórico de ações", ver_historico),
     ("dados", "Arquivos de dados", ver_dados), ("backup", "Backup", ver_backup), ("disco", "Espaço em disco", ver_disco),

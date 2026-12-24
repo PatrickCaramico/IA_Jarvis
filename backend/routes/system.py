@@ -10,7 +10,7 @@ from fastapi import HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 from config import settings
 from modules import face, tools, prefs, event_log, self_update
-from modules import access
+from modules import access, microfone
 from modules import tts as tts_module
 from services.llm_orchestrator import get_quota_cooldown
 from fastapi import APIRouter
@@ -72,7 +72,7 @@ async def health() -> dict:
         "latency": _latency_info(),  # V9.6.1: média das últimas respostas por etapa (só números)
         "services": {
             "ai": bool(settings.OPENAI_API_KEY or settings.ANTHROPIC_API_KEY or settings.GEMINI_API_KEY),
-            "microphone": True,
+            "microphone": microfone.situacao()["estado"] in ("espera", "ouvindo"),  # V9.6.3: era sempre "ligado"
             "camera": face.has_profile(),
             "internet": True,
             "backend": True,
@@ -402,9 +402,8 @@ async def chat(req: ChatRequest, request: Request) -> dict:
 
 # ---------------------------------------------------------------- V9.6.2: palavra de ativação "Jarvis"
 class WakeRequest(BaseModel):
-    heard: str = ""
+    presenca: bool = False  # V9.6.3: disse "tá aí?" (antes vinha a frase ouvida)
     conf: float | None = None
-    test: bool = False
     cortou: bool = False  # V9.6.3
 
 
@@ -422,11 +421,11 @@ async def wake_state() -> dict:
 
 @router.post("/api/voice/wake")
 async def wake_heard(req: Optional[WakeRequest] = None) -> dict:
-    """O ouvido ouviu só "Jarvis" (ou "Jarvis, tá aí?"): responde curto e mostra que está ouvindo."""
+    """O ouvido ouviu só "Jarvis": mostra que está ouvindo. "Jarvis, tá aí?" tem resposta."""
     from modules import palavra_jarvis
 
     req = req or WakeRequest()
-    return await palavra_jarvis.on_wake(req.heard[:120], req.conf, req.test, req.cortou)
+    return await palavra_jarvis.on_wake(req.presenca, req.conf, req.cortou)
 
 
 @router.post("/api/voice/interrupt")
@@ -452,7 +451,7 @@ async def wake_duck() -> dict:
 
 @router.post("/api/voice/wake/test")
 async def wake_test_start() -> dict:
-    """Configurações: "Testar: diga Jarvis" (12 s; com o microfone só no botão, o ouvido escuta só durante o teste)."""
+    """Configurações: teste guiado do nome (V9.6.3). Com o microfone fechado, ele abre só durante o teste."""
     from modules import palavra_jarvis
 
     return palavra_jarvis.start_test()

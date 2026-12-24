@@ -38,7 +38,7 @@ test("o que havia na janela do perfil continua no menu", () => {
 
 test("microfone e monitores abrem de verdade, e abrir o perfil não fala", () => {
   const app = src("App.jsx");
-  assert.match(app, /microphone: \(\) => setShowMicrophoneSelect\(true\)/);
+  assert.match(app, /microphone: \(\) => \(BACKEND_ON_THIS_PC && !IS_JARVIS_APP \? setShowSettings\("microfone"\)/);
   assert.match(app, /monitors: \(\) => setShowMonitorPanel\(true\)/);
   assert.equal(app.split("onRun={runMenu}").length - 1, 2);
   assert.ok(!/api\/speak/.test(src("components/ProfileMenu.jsx")));

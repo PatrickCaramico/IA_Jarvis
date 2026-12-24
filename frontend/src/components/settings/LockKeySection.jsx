@@ -4,7 +4,7 @@ import { isLockKeyCandidate, keyLabel } from "../../utils/lockExtras.js";
 
 // V9.4: TECLA DE ACESSO e AVATAR do bloqueio (Configurações > Bloqueio).
 // Tecla: a câmera só começa a verificar o rosto depois que ela é apertada no teclado do PC. Espaço, clique,
-// palmas e "abrir central" deixam de abrir a câmera; o PIN continua como reserva. A tela bloqueada nunca mostra qual é.
+// "abrir central" deixam de abrir a câmera; o PIN continua como reserva. A tela bloqueada nunca mostra qual é.
 export default function LockKeySection({ api, prefs, onPatch }) {
   const [status, setStatus] = useState(null); // { enabled, code, label }
   const [capturing, setCapturing] = useState(false);
@@ -42,7 +42,7 @@ export default function LockKeySection({ api, prefs, onPatch }) {
   const turnOff = async () => {
     try {
       setStatus(await api("/api/auth/lock-key", { method: "DELETE" }));
-      setMsg({ ok: "Tecla de acesso desligada: espaço, clique e palmas voltam a começar a verificação." });
+      setMsg({ ok: "Tecla de acesso desligada: espaço e clique voltam a começar a verificação." });
       changed();
     } catch (err) {
       setMsg({ error: err.message });

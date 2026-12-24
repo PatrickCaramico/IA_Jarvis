@@ -90,6 +90,6 @@ test("o estado é uma palavra só, e sem conexão vence", () => {
   assert.equal(stateView({ gamer: true, silent: true }).label, "Modo Gamer, em silêncio");
   assert.equal(stateView({ silent: true }).label, "Silencioso");
   assert.equal(stateView({ state: "speaking", gamer: true }).label, "Falando");
-  assert.equal(stateView({}).label, "Em espera");
+  assert.equal(stateView({}).label, "Pronto");
   assert.equal(stateView({ state: "speaking", connected: false }).label, "Sem conexão");
 });

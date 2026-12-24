@@ -73,7 +73,6 @@ def test_meter_is_only_read_in_wake_word_mode(monkeypatch):
     monkeypatch.setattr(palavra_jarvis, "_media_playing", lambda: used.append(1) or True)
     monkeypatch.setattr(palavra_jarvis, "test_active", lambda now=None: False)
     assert palavra_jarvis.pause_check({"mic_mode": "botao"}) == (None, False)
-    assert palavra_jarvis.pause_check({"mic_mode": "sempre"}) == (None, False)
     assert used == []
     assert palavra_jarvis.pause_check({"mic_mode": "palavra"}) == (None, True)
     assert used == [1]

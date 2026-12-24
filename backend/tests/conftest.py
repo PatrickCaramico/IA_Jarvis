@@ -9,6 +9,7 @@ _WRITABLE = (
     ("memory_index", "_DB_PATH", "memoria_busca.db"),  # V9.0
     ("atencao", "_PATH", "atencao.json"),  # V9.6.3
     ("ausencia", "_PATH", "ausencia.json"),  # V9.6.3
+    ("microfone", "_PATH", "microfone.json"),  # V9.6.3
     ("anotacoes", "_PATH", "anotacoes.json"),  # V9.6.3
     ("atencao", "_FILA_PATH", "atencao_fila.json"),  # V9.6.3
     ("biblioteca_pdf", "_PATH", "biblioteca_pdf.json"),  # V9.6.2
@@ -203,6 +204,9 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     # V9.6.2: nenhum teste baixa (ou devolve) o volume de um programa de verdade (o Spotify do senhor)
     monkeypatch.setattr(palavra_jarvis, "_sessions", lambda: [])
     palavra_jarvis.reset_for_tests()
+    from modules import microfone
+
+    microfone.reset_for_tests()  # V9.6.3
     device_access.reset_for_tests()  # V7.6: cache em memória dos aparelhos
     from modules import acoes
 

@@ -49,11 +49,10 @@ test("V9.6.2: tarefas pendentes", () => {
 });
 
 test("V9.6.2: chip do microfone segue o modo salvo (mesma regra das Configurações → Voz)", () => {
-  assert.equal(micChip({ mic_mode: "palavra" }).label, "Ouvindo só “Jarvis”");
+  assert.equal(micChip({ mic_mode: "palavra" }).label, "Espera o senhor dizer “Jarvis”");
   assert.equal(micChip({ mic_mode: "botao" }).mode, "botao");
-  assert.equal(micChip({ mic_push_to_talk: false }).mode, "sempre");
-  assert.equal(micChip(null).mode, "palavra");
-  assert.deepEqual(Object.keys(MIC_CHIP), ["palavra", "botao", "sempre"]);
+  assert.equal(micChip({ mic_push_to_talk: false }).mode, "botao"); // V9.6.3: o "sempre" saiu
+  assert.equal(micChip(null).mode, "botao");
 });
 
 test("V9.6.2: pergunta rápida mostra a última resposta, e nada enquanto espera", () => {

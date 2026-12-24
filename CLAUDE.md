@@ -52,6 +52,8 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   `frontend/src/utils/menu.js`; botão novo do CONTROLES (`utils/controls.js`) entra nele sozinho (diga o grupo em `GRUPO`; há teste).
 - `modules/ausencia.py` (V9.6.3): quanto tempo o JARVIS ficou sem rodar (PC desligado, suspenso ou ele parado) e o que já foi contado na volta. Resumo automático
   passa por `o_que_perdi.montar(desde, novo)`: cada fato tem uma identidade (`ids`), e só vai para `ausencia.contar` depois de entregue. O "bom dia" curto (padrão) é montado por `briefing._curto`; assunto novo entra lá só se for importante.
+- `modules/microfone.py` (V9.6.3): estado de verdade do microfone do PC (vem do ouvido, `scripts/voice_listener.py`, por `/api/voice/mic/*`) e o "falar sem chamar". Só o ouvido abre o microfone no PC:
+  o 🎙 de qualquer tela passa por ele (`noPc` no `useSpeechRecognition`; há teste), e nada antes do "Jarvis" é transcrito ou vai para log. Tela nova mostra o `MicStatus.jsx`.
 - `modules/fontes.py` (V9.6.3): página Fontes de dados. O estado vem do autodiagnóstico ou do último uso (`servicos.anotar`/`@servicos.anotado("nome")` em quem fala
   com o serviço). Fonte nova: entra em `INFO` com o que usa e o que se perde sem ela, e em `utils/dataSources.js` (`CONSENT`) se precisar conectar.
 - `modules/espera_rosto.py` (V9.6.3): diz se a câmera pode ligar para reconhecer (alguém mexendo no PC, espera crescente depois de falha). Tentativa de

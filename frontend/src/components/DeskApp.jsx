@@ -13,7 +13,7 @@ import { APP_VERSION } from "../utils/version.js";
 import { watchNewBuild } from "../utils/newBuild.js";
 import { copyText } from "../utils/copyText.js";
 import { useLiteMode } from "../utils/lite.js";
-import { useGroqVoice } from "../utils/voiceRecord.js";
+import MicStatus from "./MicStatus.jsx";
 import { startPacman, usePoke } from "../utils/poke.js";
 import { AgendaPanel, PcBars, PcLive, ToolsPanel, WindowsPanel } from "./DeskTools.jsx";
 import "../desk.css";
@@ -124,7 +124,7 @@ function ChatBox({ log, send, thinking = false, streamText = "", onStop = null, 
         )}
         <div ref={endRef} />
       </div>
-      {IS_DESKTOP_APP && <p className="dk-muted dk-hint">🎙 Toque no microfone e fale (a Groq entende), diga "Jarvis, …" ou escreva aqui.</p>}
+      {IS_DESKTOP_APP && <p className="dk-muted dk-hint">🎙 Toque no microfone e fale (o PC transcreve), ou escreva aqui.</p>}
       <form className="dk-input" onSubmit={submit}>
         <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} placeholder="Escreva ou fale com o JARVIS… (↑ repete a última)" aria-label="Mensagem para o JARVIS" />
         {/* V9.6.2: 📄 PDF (abre o leitor e o JARVIS lê em voz alta) */}
@@ -256,6 +256,7 @@ function Home({ api, ctx, avatar, tema, setSection }) {
         </div>
         <div className="dk-quick">
           <small id="dk-mic-lbl">MICROFONE</small>
+          <MicStatus mic={ctx.micState} connected={ctx.connected} listening={ctx.listening} />
           <div className="dk-seg" role="radiogroup" aria-labelledby="dk-mic-lbl">
             {Object.entries(MIC_CHIP).map(([mode, c]) => (
               <button type="button" key={mode} role="radio" aria-checked={mic.mode === mode} className={mic.mode === mode ? "is-on" : ""}
@@ -1102,7 +1103,7 @@ function QuickAsk({ log, send, busy, aiName, onOpen }) {
 // ------------------------------------------------------------------ app
 export default function DeskApp(props) {
   const { api, aiName = "JARVIS", userName = "", jarvisState = "idle", listening = false, interim = "", userText, response, responseCards, error,
-    send, streamText = "", onStop = null, onToggleMic, onClassic, onLock, onOpenSettings, onOpenQr, onRename, updateInfo = null, onUpdate = null, embedded = false } = props;
+    send, streamText = "", onStop = null, onToggleMic, mic: micState = null, connected = true, opening = false, onClassic, onLock, onOpenSettings, onOpenQr, onRename, updateInfo = null, onUpdate = null, embedded = false } = props;
   // V9.6.2: reabre na última seção, menos nos atalhos de configuração (voltavam sozinhos numa tela quase vazia)
   const [section, setSection] = useState(() => {
     try {
@@ -1127,10 +1128,8 @@ export default function DeskApp(props) {
   // V8.4.0 (ideia 10): modo leve e, no app do Windows, o 🎙 pela Groq (o reconhecimento do navegador falha ali)
   useLiteMode(cfg?.desempenho?.leve || "auto");
   const [voiceMsg, setVoiceMsg] = useState("");
-  const groqVoice = useGroqVoice({ onText: (t) => { setVoiceMsg(""); send(t); }, onError: setVoiceMsg });
-  const mic = IS_DESKTOP_APP ? groqVoice.toggle : onToggleMic;
-  const hearing = IS_DESKTOP_APP ? groqVoice.listening || listening : listening;
-  const heard = IS_DESKTOP_APP && groqVoice.busy ? "Entendendo…" : interim;
+  // V9.6.3: o 🎙 é o mesmo da central (o ouvido do PC transcreve); antes o app do Windows mandava o áudio para a Groq
+  const heard = opening ? "Abrindo o microfone…" : interim;
   useEffect(() => {
     if (!voiceMsg) return undefined;
     const t = setTimeout(() => setVoiceMsg(""), 7000);
@@ -1140,13 +1139,6 @@ export default function DeskApp(props) {
   const { mood, poke } = usePoke(() => {
     if (!startPacman()) setVoiceMsg("😤 Ele ficou bravo! No app do JARVIS para Windows, ele corre atrás do seu mouse.");
   });
-  const voiceToggle = groqVoice.toggle;
-  useEffect(() => { // tecla de atalho do app: já começa a gravar
-    if (!IS_DESKTOP_APP) return undefined;
-    window.addEventListener("jarvis-desktop-talk", voiceToggle);
-    return () => window.removeEventListener("jarvis-desktop-talk", voiceToggle);
-  }, [voiceToggle]);
-
   const loadCfg = useCallback(() => {
     api("/api/desk").then(setCfg).catch(() => setCfg({ avatar: DEFAULT_AVATAR, cor: "#22d3ee", ilha: {} }));
     api("/api/desk/xp").then(setLevel).catch(() => {});
@@ -1197,8 +1189,8 @@ export default function DeskApp(props) {
 
   const accent = cfg?.cor || "#22d3ee";
   const style = useMemo(() => ({ "--dk-accent": accent, "--dk-accent-rgb": hexToRgb(accent), "--dk-on-accent": isLight(accent) ? "#06121f" : "#fff" }), [accent]);
-  const orbState = hearing ? "listening" : groqVoice.busy ? "processing" : jarvisState;
-  const ctx = { log, send, streamText, onStop, onToggleMic: mic, listening: hearing, interim: heard, userName, aiName, orbState, level, missions, setMissions: onMissions, updateInfo, onUpdate, onLock, embedded };
+  const orbState = listening ? "listening" : jarvisState;
+  const ctx = { log, send, streamText, onStop, onToggleMic, listening, interim: heard, micState, connected, userName, aiName, orbState, level, missions, setMissions: onMissions, updateInfo, onUpdate, onLock, embedded };
   const go = (id) => {
     setSection(id);
     setMenu(false);
@@ -1209,7 +1201,7 @@ export default function DeskApp(props) {
   const quickAsk = embedded && section !== "inicio" && section !== "conversa";
   let body;
   switch (section) {
-    case "conversa": body = <Card title="Conversa" icon="💬" className="dk-full"><ChatBox log={log} send={send} thinking={orbState === "processing"} streamText={streamText} onStop={onStop} speaking={orbState === "speaking"} onMic={mic} listening={hearing} interim={heard} /></Card>; break;
+    case "conversa": body = <Card title="Conversa" icon="💬" className="dk-full"><ChatBox log={log} send={send} thinking={orbState === "processing"} streamText={streamText} onStop={onStop} speaking={orbState === "speaking"} onMic={onToggleMic} listening={listening} interim={heard} /></Card>; break;
     case "memoria": body = <Suspense fallback={<Card title="Memória" icon="✳"><p className="dk-muted">Carregando…</p></Card>}><MemoryMap api={api} accent={accent} /></Suspense>; break;
     case "tarefas": body = <Tasks api={api} />; break;
     case "lembretes": body = <Reminders api={api} />; break;

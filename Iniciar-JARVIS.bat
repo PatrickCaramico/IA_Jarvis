@@ -40,13 +40,7 @@ rem JARVIS_PAINEL_LOCAL=1, abre a interface local (http://127.0.0.1:5173) como a
 set "SITE_URL=https://projeto-jarvis-ia.netlify.app/app/"
 if "%JARVIS_DEV%"=="1" set "SITE_URL=http://127.0.0.1:5173/"
 if "%JARVIS_PAINEL_LOCAL%"=="1" set "SITE_URL=http://127.0.0.1:5173/"
-rem Parametro opcional "wake" (Ouvinte de Palmas): abre o painel ja iniciando o escaneamento facial.
 set "OPEN_URL=%SITE_URL%"
-set "WAKE="
-if /i "%~1"=="wake" (
-  set "WAKE=1"
-  set "OPEN_URL=%SITE_URL%?wake=clap"
-)
 rem Parametro "site" (botao LIGAR O JARVIS da central do site, via Instalar-Botao-Ligar.bat):
 rem liga tudo, mas nao abre aba nova; a central do site ja aberta reconecta sozinha.
 set "FROM_SITE="
@@ -267,9 +261,9 @@ if errorlevel 1 (
 )
 >> "%ROOT%logs\subida.log" echo !date! !time! espera terminada
 rem V5.6.2: se uma aba do JARVIS ja estava aberta, ela reconecta sozinha em poucos segundos; nesse caso
-rem nao abre outra (duas abas entrando juntas falavam duas vezes). Palmas (wake) sempre abrem.
+rem nao abre outra (duas abas entrando juntas falavam duas vezes).
 set "TAB_OPEN="
-if not defined WAKE if not defined FROM_SITE (
+if not defined FROM_SITE (
   powershell -NoProfile -Command "$d=(Get-Date).AddSeconds(8); while((Get-Date) -lt $d){ try { $s=Invoke-RestMethod -TimeoutSec 2 'http://127.0.0.1:8000/api/lock/status'; if($s.devices -gt 0){ exit 0 } } catch {}; Start-Sleep -Milliseconds 500 }; exit 1"
   if not errorlevel 1 set "TAB_OPEN=1"
 )

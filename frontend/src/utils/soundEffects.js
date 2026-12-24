@@ -115,7 +115,7 @@ export const soundManager = {
     playNotes("click", [{ f: 1400, f2: 800, d: 0.045, g: 0.08 }]);
   },
 
-  // Chime de ativação (palmas reconhecidas)
+  // Chime de ativação
   playChime() {
     playNotes("chime", [587.33, 880, 1174.66].map((f, i) => ({ f, t: i * 0.06, d: 0.2, g: 0.09 })));
   },

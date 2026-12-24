@@ -43,7 +43,11 @@ Arquivo: `backend/routes/access.py`
 | POST | `/api/guest/exit` | sempre | Sai do modo visitante para a tela de bloqueio (liberar exige rosto ou PIN). |
 | GET | `/api/lock/log` | liberada | Registro de tentativas de acesso. |
 | DELETE | `/api/lock/log` | liberada | Apaga o registro de tentativas e as fotos de intrusos. |
-| GET | `/api/presence` | sempre | Quantas páginas do JARVIS estão abertas (usado pelo Ouvinte de Palmas). Sem dados sensíveis. |
+| GET | `/api/presence` | sempre | Quantas páginas do JARVIS estão abertas. Sem dados sensíveis. |
+| GET | `/api/voice/mic` | sempre | Estado do microfone do PC: `desligado`, `espera`, `ouvindo`, `pausado` ou `erro`, com motivo, próximo passo e peso. |
+| POST | `/api/voice/mic/espera` | desligar: sempre; ligar: liberada | `{"ligada": true}`: liga ou desliga a espera pelo nome. |
+| POST | `/api/voice/mic/falar`, `/api/voice/mic/parar` | só neste PC | Abre o microfone para um pedido e termina (ou descarta). |
+| GET | `/api/voice/mic/eventos` | só neste PC | O que o ouvido entendeu desse pedido. O áudio não passa por aqui. |
 | GET | `/api/face/present` | liberada | Checagem rápida de presença (bloqueio por ausência): só detecta rosto, não compara nem salva. |
 | POST | `/api/enter` | liberada | Chamado quando o usuário entra na tela principal. |
 | GET | `/api/lock/summary-data` | liberada | Dados extras do resumo do dia (seção 17.3): próximo jogo (Modo Torcedor) e água de ontem. |

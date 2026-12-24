@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import useEscape from "../hooks/useEscape.js";
+import { BACKEND_ON_THIS_PC } from "../utils/api.js";
+import { IS_JARVIS_APP } from "../utils/device.js";
 import { measureFps } from "../utils/perfMode.js";
 import { APP_VERSION } from "../utils/version.js";
 import ScreenHead from "./ui/ScreenHead.jsx";
@@ -33,6 +35,7 @@ async function deviceChecks(api, connected) {
   out.push(connected
     ? item("realtime", "Tempo real (respostas e voz)", "ok", "Conectado.")
     : item("realtime", "Tempo real (respostas e voz)", "warn", "Desconectado.", "Recarregue a página. Se continuar, reinicie o JARVIS no PC."));
+  // V9.6.3: neste PC quem ouve é o ouvido do JARVIS (o autodiagnóstico já mostra); o do navegador só vale em outro aparelho
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let mic = "prompt";
   try {
@@ -40,7 +43,7 @@ async function deviceChecks(api, connected) {
   } catch {
     /* navegador sem consulta */
   }
-  out.push(!Rec
+  if (!BACKEND_ON_THIS_PC || IS_JARVIS_APP) out.push(!Rec
     ? item("mic", "Microfone e reconhecimento de voz", "warn", "Este navegador não reconhece voz.", "Use o Google Chrome ou o Microsoft Edge (ou o app do JARVIS no celular).")
     : mic === "denied"
       ? item("mic", "Microfone e reconhecimento de voz", "fail", "Microfone bloqueado.", "Libere o microfone: cadeado ao lado do endereço > Microfone > Permitir.")

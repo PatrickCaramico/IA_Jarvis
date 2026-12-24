@@ -9,14 +9,12 @@ Esta pasta e o projeto completo e limpo. Tudo o que o JARVIS usa esta aqui:
   Iniciar-JARVIS-Rede.bat .... acesso pelo celular na mesma rede
   Iniciar-JARVIS-Dev.bat ..... modo desenvolvimento (recarrega o backend ao salvar)
   Status / Ver-Logs / Diagnostico-Backend / Backup-Dados / Empacotar-Projeto / Atualizar-Frontend
-  Iniciar-Palmas / Parar-Palmas / Instalar-Palmas-no-Windows / Remover-Palmas-do-Windows
   Instalar-Botao-Ligar / Remover-Botao-Ligar ... botao LIGAR O JARVIS da central do site (atalho jarvis://)
   Redefinir-PIN ............. ultimo recurso se esqueceu o PIN e a camera nao funciona (V5.1)
 
   backend\   servidor Python (FastAPI)
   frontend\  interface React (Vite + Tailwind)
-  scripts\   Ouvinte de Palmas e scripts dos .bat
-  tests\     sequencias de teste compartilhadas
+  scripts\   ouvido do JARVIS e scripts dos .bat
   docs\      ATUALIZACAO-V4.1.md, COPILOT-FASE1.md e o Guia de comandos do dia a dia
   data\      seus dados (foto, memoria, tarefas, agua, preferencias) - copiados da pasta antiga
   .env       suas chaves de API - copiado da pasta antiga (nao compartilhe)
@@ -27,6 +25,6 @@ Primeira execucao
    (cria backend\venv e frontend\node_modules).
 3. Se o Spotify ou o Google Agenda pedirem para conectar de novo, e normal: os tokens nao foram copiados.
 4. Se o Ouvinte de Palmas estava instalado no Windows pela pasta antiga, rode
-   Remover-Palmas-do-Windows.bat la e Instalar-Palmas-no-Windows.bat aqui.
+   Remover-Palmas-do-Windows.bat la (as palmas sairam na V9.6.3).
 
 So depois de confirmar que tudo funciona, apague a pasta antiga.

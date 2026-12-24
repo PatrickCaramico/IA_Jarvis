@@ -291,6 +291,11 @@ async def update_prefs(req: PrefsRequest) -> dict:
     palavra_jarvis.sync_patch(patch)  # V9.6.2: mic_mode e mic_push_to_talk sempre combinando
     previous = prefs.get_all()
     updated = prefs.update(patch)
+    if "mic_mode" in patch or "wake_sensitivity" in patch or "voice_input_device" in patch:  # V9.6.3: o ouvido relê já
+        from modules import microfone
+
+        microfone.reconferir()
+        await microfone.avisar_telas()
     if "fan_mode_enabled" in patch and bool(patch["fan_mode_enabled"]) != bool(previous.get("fan_mode_enabled")):
         sports_provider.record_manual_activation(
             bool(patch["fan_mode_enabled"]), updated.get("fan_team", "palmeiras")
@@ -301,7 +306,7 @@ async def update_prefs(req: PrefsRequest) -> dict:
 
 
 # ---------------------------------------------------------------- V4.2.2: exportar e importar ajustes
-# Só preferências (aparência, palmas, bloqueio, sons...). Não vão: chaves de API, PIN, rosto,
+# Só preferências (aparência, microfone, bloqueio, sons...). Não vão: chaves de API, PIN, rosto,
 # memórias, "Sobre mim" e o índice da câmera (muda de um computador para outro).
 EXPORT_EXCLUDE = {"camera_index"}
 

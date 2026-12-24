@@ -20,9 +20,9 @@ export function shouldAutoOpen(report) {
 }
 
 /** V9.6.3: em quanto tempo (ms) mexer no PC volta a ligar a câmera sozinho; -1 = não rearma. O PC manda `retry_in`
- *  (segundos que faltam da espera). Só rearma quem não foi um pedido claro: abriu a página, palmas ou voz. */
+ *  (segundos que faltam da espera). Só rearma quem não foi um pedido claro: abriu a página ou voz. */
 export function rearmDelay(data, trigger) {
-  if (!data || data.verified || !["auto", "clap", "wake"].includes(trigger)) return -1;
+  if (!data || data.verified || !["auto", "wake"].includes(trigger)) return -1;
   const wait = Number(data.retry_in);
   if (Number.isFinite(wait) && wait > 0) return Math.ceil(wait * 1000) + 500;
   return data.skipped && !data.message ? 0 : -1;

@@ -79,19 +79,6 @@ export default function VoiceSettings({ prefs, onPatch, api }) {
         label="Respostas curtas na voz"
         hint="Resposta longa: ele fala o principal e deixa o resto na tela. “Pode detalhar” fala tudo."
       />
-      <Toggle
-        checked={prefs.voice_listener_enabled !== false}
-        onChange={async (on) => {
-          onPatch({ voice_listener_enabled: on });
-          try {
-            await api("/api/prefs", { method: "PATCH", body: JSON.stringify({ voice_listener_enabled: on }) });
-          } catch {
-            /* a mensagem de erro aparece no salvar */
-          }
-        }}
-        label="Ouvir “Jarvis” com o navegador fechado"
-        hint="Ouvido offline no PC (nada sai do computador). Fica quieto quando a central está aberta numa aba do PC."
-      />
     </Section>
   );
 }

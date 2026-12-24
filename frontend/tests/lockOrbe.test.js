@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { buildCurves, orbeLabel, radius } from "../src/utils/lockOrbe.js";
 
 test("V7.12: estado em cima do orbe do bloqueio", () => {
-  assert.equal(orbeLabel({ phase: "ready", jarvisState: "idle" }), "EM ESPERA");
+  assert.equal(orbeLabel({ phase: "ready", jarvisState: "idle" }), "PRONTO");
   assert.equal(orbeLabel({ phase: "ready", jarvisState: "speaking" }), "FALANDO");
   assert.equal(orbeLabel({ phase: "ready", jarvisState: "idle", listening: true }), "OUVINDO");
   assert.equal(orbeLabel({ phase: "scanning" }), "ESCANEANDO");

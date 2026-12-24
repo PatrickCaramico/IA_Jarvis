@@ -2,8 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Note, SaveStatus, Section, SelectRow, Toggle } from "./SettingsControls.jsx";
 import LockKeySection from "./LockKeySection.jsx";
 import LockLookSection from "./LockLookSection.jsx";
-import MicModeSection from "./MicModeSection.jsx";
-import { micMode } from "../../utils/micMode.js";
 
 const CARD_LABELS = [
   ["clock", "Relógio e data"],
@@ -14,7 +12,7 @@ const CARD_LABELS = [
 ];
 
 const RESULT_TEXT = { ok: "liberado", fail: "falhou", locked_out: "PIN bloqueado", enter: "entrou", exit: "saiu", lock: "bloqueou", pin_reset: "PIN redefinido" };
-const METHOD_TEXT = { face: "rosto", pin: "PIN", clap: "palmas", wake: "palmas (JARVIS fechado)", guest: "visitante", auto: "bloqueio", voice: "voz", key: "teclas erradas" };
+const METHOD_TEXT = { face: "rosto", pin: "PIN", clap: "palmas", wake: "pedido por voz", guest: "visitante", auto: "bloqueio", voice: "voz", key: "teclas erradas" };
 
 // Aba "Bloqueio" (seção 17 e Modo Sentinela).
 export default function LockSettings({ api, prefs, onPatch }) {
@@ -27,7 +25,6 @@ export default function LockSettings({ api, prefs, onPatch }) {
   const [resetMode, setResetMode] = useState("");
   const [log, setLog] = useState([]);
   const [showLog, setShowLog] = useState(false);
-  const [wakeText, setWakeText] = useState((prefs.sentinel_wake_words || []).join(", "));
   const [playlist, setPlaylist] = useState(prefs.lock_intro_playlist_uri || "");
   const [fanPlaylist, setFanPlaylist] = useState(prefs.fan_intro_playlist_uri || "");
 
@@ -199,6 +196,15 @@ export default function LockSettings({ api, prefs, onPatch }) {
         />
       </Section>
 
+      <Section title="ENTRADA">
+        <Toggle
+          label="Entrar sozinho após reconhecer o rosto"
+          hint="Depois do acesso autorizado, entra na central em cerca de 1,5 segundo."
+          checked={prefs.clap_auto_enter}
+          onChange={(v) => onPatch({ clap_auto_enter: v })}
+        />
+      </Section>
+
       <Section title="MODO VISITANTE">
         <Toggle
           label='Mostrar o botão "Modo visitante"'
@@ -209,38 +215,16 @@ export default function LockSettings({ api, prefs, onPatch }) {
       </Section>
 
       <Section title="MODO SENTINELA">
-        <MicModeSection api={api} prefs={prefs} onPatch={onPatch} />
         <Toggle
           label="Tela de bloqueio em modo Sentinela"
-          hint="Só o orbe e um aviso. O JARVIS escuta a palavra de ativação e responde hora, data, clima e afins; para mostrar algo, pede o escaneamento facial."
+          hint="Só o orbe e um aviso. Pedido falado responde hora, data, clima e afins; para mostrar algo, pede o escaneamento facial."
           checked={prefs.sentinel_enabled}
           onChange={(v) => onPatch({ sentinel_enabled: v })}
         />
-        <Toggle
-          label="Ouvir “Jarvis” com a central aberta"
-          hint="Como a Alexa: diga “Jarvis, que horas são?” sem tocar no microfone. O microfone do navegador fica ligado enquanto a central está aberta e pausa enquanto o JARVIS fala."
-          checked={prefs.hands_free_enabled !== false && micMode(prefs) === "sempre"}
-          disabled={micMode(prefs) !== "sempre"}
-          onChange={(v) => onPatch({ hands_free_enabled: v })}
-        />
-        <Toggle
-          label="Conversa contínua"
-          hint="Depois de responder a um pedido de voz, o JARVIS fica 8 segundos ouvindo a próxima pergunta, sem precisar dizer “Jarvis” de novo."
-          checked={prefs.follow_up_enabled !== false && micMode(prefs) === "sempre"}
-          disabled={micMode(prefs) !== "sempre"}
-          onChange={(v) => onPatch({ follow_up_enabled: v })}
-        />
-        <label className="block text-xs font-['Orbitron'] text-cyan-200 pt-1">Palavras de ativação (separadas por vírgula)</label>
-        <input value={wakeText} onChange={(e) => setWakeText(e.target.value)}
-          onBlur={() => {
-            const list = wakeText.split(",").map((w) => w.trim()).filter(Boolean);
-            if (list.length) onPatch({ sentinel_wake_words: list });
-          }}
-          className={inputCls} aria-label="Palavras de ativação" />
         <Toggle label="Mostrar relógio e data" checked={prefs.sentinel_show_clock !== false} onChange={(v) => onPatch({ sentinel_show_clock: v })} />
         <Toggle label="Modo noturno (22h às 7h)" hint="Orbe mais escuro e voz mais baixa com a central bloqueada." checked={prefs.sentinel_night_dim !== false}
           onChange={(v) => onPatch({ sentinel_night_dim: v })} />
-        <Note>O nome da IA também vale como palavra de ativação. A escuta usa o reconhecimento de voz do Chrome/Edge (precisa de internet) e só funciona com a página aberta em localhost.</Note>
+        <Note>O microfone (espera pelo “Jarvis”, botão e teste) fica na aba Microfone.</Note>
       </Section>
 
       {/* V9.4: tecla de acesso (tecla + rosto) e avatar holográfico */}

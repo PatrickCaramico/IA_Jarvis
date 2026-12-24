@@ -6,7 +6,7 @@ import { COLORS, DEFAULTS, SHAPES, load, normalize, save } from "../utils/reacto
 
 // V9.4.2: 🎨 PERSONALIZAR O REATOR (botão embaixo do orbe da central). Forma, cor, contraste, brilho, velocidade e
 // quantidade de fios, com a prévia ao vivo. Vale na hora para a central deste aparelho.
-const STATES = [["idle", "Em espera"], ["listening", "Ouvindo"], ["processing", "Pensando"], ["speaking", "Falando"]];
+const STATES = [["idle", "Pronto"], ["listening", "Ouvindo"], ["processing", "Pensando"], ["speaking", "Falando"]];
 
 function Slider({ label, value, min, max, step = 5, suffix = "%", hint, onChange }) {
   return (

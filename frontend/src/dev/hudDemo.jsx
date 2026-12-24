@@ -29,11 +29,17 @@ try {
   /* sem armazenamento */
 }
 
+// V9.6.3: ?mic=desligado|espera|ouvindo|pausado|erro
+const MIC = { estado: q.get("mic") || "espera", motivo: { pausado: "durante o jogo", erro: "outro aplicativo está usando o microfone" }[q.get("mic")] || "",
+  acao: q.get("mic") === "erro" ? "Feche o outro aplicativo." : "", espera_ligada: q.get("mic") !== "desligado", peso: 0.1, pesado: false, microfone: "", neste_pc: true };
 const DATA = {
+  "/api/voice/mic": MIC,
+  "/api/voice/wake/test": { ativo: q.get("teste") === "1", passo: q.get("teste") === "1" ? 2 : null, total: 5, sugestao: "alta", resultados: [
+    { frase: "Jarvis", nome: true, ouvi: true, conf: 0.93 }, { frase: "Jarvis", nome: true, ouvi: false, conf: null }, { frase: "já basta", nome: false, ouvi: false, conf: null }] },
   "/api/profile": { name: "Patrick", has_photo: true, access: { state: "unlocked", effective: "unlocked", enforced: true } },
   "/api/auth/token": { token: "demo" },
   "/api/auth/pin/status": { has_pin: true },
-  "/api/prefs": { ai_name: "J.A.R.V.I.S.", active_widgets: ["status", "about"], silent_mode: true, hands_free_enabled: false },
+  "/api/prefs": { ai_name: "J.A.R.V.I.S.", active_widgets: ["status", "about"], silent_mode: true, mic_mode: q.get("mic") === "desligado" ? "botao" : "palavra" },
   "/api/access": { state: "unlocked", effective: "unlocked", enforced: true },
   "/api/tasks": { tasks: [] },
   // V9.6.3: tela Hoje (?visita=1 = o que uma visita vê)

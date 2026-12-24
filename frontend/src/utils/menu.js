@@ -44,7 +44,7 @@ const OWN = [
   { group: "config", icon: "⚡", label: "Controles", sub: "Modos, som e atalhos num painel só", run: { type: "controls", id: "controls" }, keywords: "centro de controle central painel rapido" },
   { group: "config", icon: "⚡", label: "Habilidades", sub: "Tudo o que eu sei fazer", run: palette("skills"), keywords: "skills o que voce faz" },
   { group: "config", icon: "🛡", label: "Segurança", sub: "Quem tentou entrar", run: palette("security"), keywords: "relatorio intruso camera" },
-  { group: "config", icon: "🎙", label: "Microfone", sub: "Escolher por onde eu ouço", run: palette("microphone"), keywords: "audio entrada dispositivo" },
+  { group: "config", icon: "🎙", label: "Microfone", sub: "Espera pelo nome, teste e privacidade", run: palette("microphone"), keywords: "audio entrada dispositivo" },
   { group: "config", icon: "▥", label: "Monitores", sub: "Mandar telas para outro monitor", run: palette("monitors"), keywords: "segunda tela janelas" },
   { group: "config", icon: "📱", label: "Parear celular", sub: "QR code", run: palette("qr"), keywords: "rede" },
   { group: "config", icon: "≡", label: "Logs", sub: "Eventos e auditoria", run: nav("logs"), keywords: "erros registros" },
