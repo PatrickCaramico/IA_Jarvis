@@ -385,7 +385,26 @@ def pode_oferecer(cat: str) -> bool:
     """Hora de fazer uma pergunta que espera "sim"? Só se ela for falada agora: segurada ou muda, o "sim" ficaria
     valendo para uma pergunta que o senhor não ouviu."""
     acao, _motivo, ctx, _forcar = _decidir_agora(cat)
-    return acao == "falar" and ctx == "livre"
+    if acao != "falar" or ctx != "livre":
+        return False
+    # V9.6.3: acabei de falar desse tipo: a pergunta sairia muda e voltaria a aparecer na tela a cada rodada. Espera.
+    return not _ja_falei(cat, regras().get(cat, ""), _fila()["registro"], time.time())
+
+
+def limite_falado_s() -> float:
+    """V9.6.3: de quanto em quanto tempo o mesmo tipo de aviso pode ser falado (Configurações; 0 = sem limite)."""
+    from modules import prefs
+
+    return float(prefs.get_all().get("aviso_falado_minutos", 60) or 0) * 60
+
+
+def _ja_falei(cat: str, regra: str, registro: list[dict], agora: float) -> bool:
+    """O mesmo tipo já foi falado há pouco? Crítico, com hora marcada, pedido pelo senhor ou com "sempre" não entram."""
+    c = CATEGORIAS.get(cat)
+    if c is None or c.urgencia == "critica" or c.marcado or regra == "sempre" or cat in SEM_REPETIDO | HORA_MARCADA:
+        return False
+    limite = limite_falado_s()
+    return any(r["acao"] == "falar" and info(r["cat"]).rotulo == c.rotulo and agora - r["ts"] < limite for r in registro)
 
 
 def _presente() -> bool:
@@ -436,6 +455,8 @@ def receber(cat: str, text: str, agrupar: bool = True) -> dict[str, Any]:
                     _save_fila(data)
                     return {"acao": "repetido", "motivo": "o mesmo aviso acabou de sair", "ctx": ctx, "forcar": False,
                             "id": r.get("id", ""), "regra": regra}
+        if acao == "falar" and _ja_falei(cat, regra, data["registro"], agora):
+            acao, motivo, forcar = "tela", f"já falei de {info(cat).rotulo} há pouco, então só mostrei", False
         data["registro"].append({"id": rid, "cat": cat, "texto": text, "ts": agora, "acao": acao, "motivo": motivo, "ctx": ctx,
                                  "presente": presente})
         if acao in {"resumo", "windows"}:  # o do Windows também espera: a notificação não diz o que é

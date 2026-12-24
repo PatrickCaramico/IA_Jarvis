@@ -168,6 +168,7 @@ def rodada(agora=None):
 
 
 def test_sugere_com_o_senhor_livre_uma_vez(pc):
+    prefs.update(aviso_falado_minutos=0)  # o relógio do teste anda 8 dias, o de verdade não
     historico([1, 2, 3])
     assert rodada() == "falar" and "3 dias" in pc["voz"][0] and "abre o OBS" in pc["voz"][0]
     session.pending_action = None

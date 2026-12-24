@@ -232,6 +232,31 @@ async def ver_avisos(ativo: bool) -> dict:
     return item("avisos", "Fila de avisos", OK, "andando")
 
 
+CAMERA_PESADA_S = 180  # 3 min de câmera numa hora
+CAMERA_LENTA_S = 4.0
+
+
+async def ver_seguranca(ativo: bool) -> Optional[dict]:
+    """V9.6.3: quanto o vigia da câmera trabalhou na última hora, e por quê."""
+    from modules import prefs
+    from skills import seguranca
+
+    if not (await asyncio.to_thread(prefs.get_all)).get("camera_guard_enabled"):
+        return None
+    tempos = [d for em, d in list(seguranca._guard.olhadas) if time.time() - em < 3600]  # noqa: SLF001
+    if not tempos:
+        return item("seguranca", "Vigia da câmera", OK, "não precisou olhar na última hora")
+    total, media = sum(tempos), sum(tempos) / len(tempos)
+    vezes = f"olhou {len(tempos)} {'vez' if len(tempos) == 1 else 'vezes'} na última hora"
+    if media >= CAMERA_LENTA_S:
+        return item("seguranca", "Vigia da câmera", ATENCAO, f"{vezes}, e a câmera está demorando {_s(media)} para responder",
+                    "Veja se outro programa está usando a câmera.")
+    if total >= CAMERA_PESADA_S:
+        return item("seguranca", "Vigia da câmera", ATENCAO, f"{vezes}, porque alguém ficou mexendo no PC com a central travada",
+                    "Se pesar, desligue o vigia em Configurações, Bloqueio.")
+    return item("seguranca", "Vigia da câmera", OK, f"{vezes}, {_s(media)} cada")
+
+
 async def ver_lentidao(ativo: bool) -> Optional[dict]:
     from core import turn_timing
 
@@ -259,7 +284,7 @@ VERIFICACOES: tuple[tuple[str, str, Callable[[bool], Awaitable[Any]]], ...] = (
     ("internet", "Internet", ver_internet), ("ia", "Inteligência artificial", ver_ia), ("voz", "Voz", ver_voz),
     ("som", "Microfone e saída de som", ver_som), ("lentidao", "Última resposta", ver_lentidao),
     ("agenda", "Agenda", ver_agenda), ("spotify", "Spotify", ver_spotify), ("nuvem", "Modo nuvem", ver_nuvem),
-    ("avisos", "Fila de avisos", ver_avisos), ("historico", "Histórico de ações", ver_historico),
+    ("avisos", "Fila de avisos", ver_avisos), ("seguranca", "Vigia da câmera", ver_seguranca), ("historico", "Histórico de ações", ver_historico),
     ("dados", "Arquivos de dados", ver_dados), ("backup", "Backup", ver_backup), ("disco", "Espaço em disco", ver_disco),
     ("versao", "Versão", ver_versao),
 )

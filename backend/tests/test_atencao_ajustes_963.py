@@ -247,6 +247,7 @@ def test_aviso_que_volta_durante_a_entrega_continua_na_fila():
 
 @pytest.mark.parametrize("muda,acao", [(em_foco, "resumo"), (lambda: atencao.silenciar(600), "resumo"), (None, "tela")])
 def test_fala_agrupada_que_perdeu_a_vez_e_registrada_como_foi(monkeypatch, saida, muda, acao):
+    prefs.update(aviso_falado_minutos=0)  # aqui se testa outra regra; o limite por hora tem os testes dele
     monkeypatch.setattr(watchers, "AGRUPA_VOZ_S", 0.2)
 
     async def go():

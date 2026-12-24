@@ -672,6 +672,7 @@ export default function App() {
   const lastVoiceRef = useRef(false); // o último pedido veio por voz? (conversa contínua)
   // Verificação rápida ao abrir: rosto reconhecido entra sozinho na central (sem clicar em ENTRAR)
   const quickEnterRef = useRef(false);
+  const [autoArmed, setAutoArmed] = useState(false); // V9.6.3: a página abriu com o PC parado; espera alguém mexer
   // V9.4: tecla de acesso (a câmera só começa depois da tecla certa) e widgets recém-fixados por voz no bloqueio
   const [lockKeyOn, setLockKeyOn] = useState(false);
   const lockKeyRef = useRef(false);
@@ -1219,6 +1220,13 @@ export default function App() {
     setLockMessage("");
     setFaceScan({ status: "scanning", phase: "searching", mode: "login", frame: null });
     const apply = (data) => {
+      if (data.skipped) { // V9.6.3: sem sinal de intenção ou esperando depois de uma falha: não é erro
+        setLockMessage(data.message ?? "");
+        setLockPhase("ready");
+        setFaceScan({ status: "idle" });
+        setAutoArmed(trigger === "auto" && !data.message); // ninguém no PC: o primeiro movimento liga a câmera
+        return;
+      }
       setName(data.name ?? "");
       setLockMessage(data.message ?? "");
       setLockPhase(data.verified ? "verified" : "failed");
@@ -1245,6 +1253,17 @@ export default function App() {
       setFailCount((n) => n + 1);
     }
   }, []);
+
+  useEffect(() => {
+    if (!autoArmed || screen !== "lock") return undefined;
+    const go = () => {
+      setAutoArmed(false);
+      if (lockPhaseRef.current === "ready") verify({ trigger: "auto" });
+    };
+    const events = ["pointermove", "keydown"];
+    events.forEach((ev) => window.addEventListener(ev, go, { once: true, passive: true }));
+    return () => events.forEach((ev) => window.removeEventListener(ev, go));
+  }, [autoArmed, screen, verify]);
 
   const loadPinStatus = useCallback(() => api("/api/auth/pin/status")
     .then((d) => {
@@ -1301,7 +1320,7 @@ export default function App() {
         if (!wakeHandledRef.current && !REMOTE_SCREEN) {
           wakeHandledRef.current = true;
           quickEnterRef.current = true;
-          verify({ trigger: wake ? "wake" : "button" });
+          verify({ trigger: wake ? "wake" : "auto" }); // V9.6.3: "auto" só liga a câmera com alguém mexendo no PC
         }
       }
       else setScreen("enroll");
@@ -2666,7 +2685,11 @@ export default function App() {
     let alive = true;
     const t = setTimeout(() => {
       api("/api/security/report", { timeout: 10000 })
-        .then((r) => { if (alive && shouldAutoOpen(r)) setSecurity({ initial: r, at: Date.now(), auto: true }); }) // V9.6.2: fecha sozinho
+        .then((r) => {
+          if (!alive || !shouldAutoOpen(r)) return;
+          setSecurity({ initial: r, at: Date.now(), auto: true }); // V9.6.2: fecha sozinho
+          api("/api/security/opened", { method: "POST" }).catch(() => {}); // V9.6.3: uma vez por novidade
+        })
         .catch(() => {}); // PC antigo ou sem resposta: segue sem o relatório
     }, 2500); // deixa a saudação/briefing começar
     return () => { alive = false; clearTimeout(t); };

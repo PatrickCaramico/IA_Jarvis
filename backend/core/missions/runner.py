@@ -34,7 +34,7 @@ log = logging.getLogger("jarvis.missions")
 
 MAX_DURATION_S = 2 * 60 * 60
 NOTE_CHARS = 160
-LOCKED_TEXT = "Senhor, há uma novidade na sua missão. Libere a central para ver os detalhes."
+LOCKED_TEXT = "Senhor, há uma novidade na sua missão."
 
 _live: Optional[dict] = None  # a missão atual em memória (o arquivo é a cópia para sobreviver a um reinício)
 _task: Optional[asyncio.Task] = None

@@ -215,6 +215,7 @@ def test_hoje_nao_vale_o_dia_todo(monkeypatch, mundo):
     assert len(mundo["voz"]) == 1
     mundo["hoje"] += timedelta(days=1)
     monkeypatch.setattr(atencao, "REPETIDO_S", 0)  # o relógio de verdade não andou um dia
+    monkeypatch.setattr(atencao, "limite_falado_s", lambda: 0)
     rodada(AS_19 + timedelta(days=1))
     assert len(mundo["voz"]) == 2
 
