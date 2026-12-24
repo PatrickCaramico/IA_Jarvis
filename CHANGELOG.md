@@ -23,6 +23,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - Depois de uma atualização, a ilha volta sozinha. Antes ela podia fechar e não reabrir.
 - Escondida ou minimizada, ela também pergunta menos vezes ao JARVIS. Se a página não souber que foi escondida, o app avisa de novo em segundos.
 - Clicar no atalho com o app fechando não fica mais puxando a janela para a frente dezenas de vezes.
+- Janela aberta pelo atalho com o app já ligado não aparece mais com as animações paradas, e a que estava minimizada não volta para a frente depois de uma atualização.
 
 **🪶 Modo leve**
 - "Jarvis, modo leve": para as animações, atualiza as telas mais devagar e deixa backup, atualização e varredura para depois. Vale até o senhor desligar, e volta para a escolha de antes.

@@ -49,6 +49,8 @@ export function paused(doc = document, win = window) {
 export const LENTA_MS = 700;
 
 // As que este relógio pausou para andar devagar. As outras pausadas (por script ou por animation-play-state) ficam paradas.
+// Limite: um pause() de script numa que já é daqui não muda nada que se possa ler, e ela segue andando. Para parar uma peça da ilha
+// depois de ela começar, use o animation-play-state no CSS (obedecido no passo seguinte) ou cancel(); hoje nenhum script pausa animação.
 const minhas = new WeakSet();
 
 /** O CSS pediu pausa nesta animação? Depois do pause() daqui, ela não obedece mais ao CSS sozinha: é preciso perguntar. */
@@ -56,8 +58,8 @@ function pausadaNoCss(a, estilo) {
   if (!estilo || !a.animationName || !a.effect.target) return false;
   const cs = estilo(a.effect.target, a.effect.pseudoElement || null);
   const estados = cs.animationPlayState.split(", ");
-  const i = cs.animationName.split(", ").indexOf(a.animationName);
-  return estados[Math.max(0, i) % estados.length] === "paused";
+  // o mesmo nome duas vezes na lista: não dá para saber qual é esta, e na dúvida vale a pausa. Nome que saiu da lista: ninguém pediu pausa nele
+  return cs.animationName.split(", ").some((n, i) => n === a.animationName && estados[i % estados.length] === "paused");
 }
 
 /** Passa as animações sem fim da ilha para este relógio: pausa cada uma e avança o tempo dela dt segundos.

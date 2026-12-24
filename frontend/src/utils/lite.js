@@ -84,9 +84,10 @@ export function useLiteMode(setting = "auto") {
 export const isLite = () => typeof document !== "undefined" && document.documentElement.classList.contains("is-lite");
 
 /** Modo leve do PC ou janela do app fora da vista. Muda de verdade enquanto a tela está aberta: os desenhos em canvas não obedecem ao CSS e precisam parar sozinhos. */
-const assinar = (fn) => {
+export const assinar = (fn) => {
   const mo = new window.MutationObserver(fn);
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   return () => mo.disconnect();
 };
-export const useLeve = () => useSyncExternalStore(assinar, () => ["is-leve", "is-app-hidden"].some((c) => document.documentElement.classList.contains(c)), () => false);
+export const telaParada = (raiz = document.documentElement) => ["is-leve", "is-app-hidden"].some((c) => raiz.classList.contains(c));
+export const useLeve = () => useSyncExternalStore(assinar, () => telaParada(), () => false);

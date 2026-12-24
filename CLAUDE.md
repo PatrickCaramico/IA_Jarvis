@@ -71,7 +71,7 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
 - `modules/modo_leve.py` (V9.6.3): decide sozinho se o JARVIS deve pesar menos (jogo, gravação, bateria, pico, PC fraco ou pedido). Trabalho pesado de fundo novo
   roda dentro de `async with modo_leve.trabalho("nome", espera) as pode:` (um de cada vez; `"leve"` ou `"jogo"` = pode esperar; `urgente=True` passa na frente) e o laço dorme com `modo_leve.descansar("nome", s)`, que volta em minutos se foi adiado; laço adiável dorme `modo_leve.ritmo(s)`. Segurança, lembrete e
   alarme não passam por ele. Na tela é `html.is-leve` (`utils/lite.js`), só no PC; consulta periódica usa `startPolling`, que já fica mais lenta.
-- `frontend/src/utils/slowSpin.js` (V9.6.3): na ilha, toda animação sem fim anda a 10 quadros/s, e escondida (`is-app-hidden`, posta por `Bridge._mark` no `desktop/jarvis_desktop.py`)
+- `frontend/src/utils/slowSpin.js` (V9.6.3): na ilha, toda animação sem fim anda a 10 quadros/s, e escondida (`is-app-hidden`, posta por `Bridge._mark` no `desktop/jarvis_desktop.py`; `_conferir_janela` acerta quando a janela muda por fora do app)
   nada desenha. Antes ela custava 60% de um núcleo parada. Medir a ilha: só numa janela WebView2 (navegador sem janela para de desenhar sozinho e engana).
 - `modules/modo_gamer.py` (V9.6.3): com o Modo Gamer ligado, `atencao.contexto()` é "gamer" e nada fala nem aparece no PC. Evento novo que
   apareça sozinho na tela entra em `SEGURA`; a notificação do Windows (`notificar`) leva só o nome da categoria.

@@ -73,3 +73,40 @@ test("V9.6.3: animação parada de propósito não anda no relógio da ilha", ()
   passoDaIlha([nossa], 0.1, estilo);
   assert.equal(Math.round(nossa.currentTime), 200);
 });
+
+test("V9.6.3: pausa que chega depois, nome repetido e nome que saiu da lista", () => {
+  const nova = () => {
+    const a = Object.assign(anim(3000, Infinity, 0), { animationName: "ra-glow" });
+    a.effect.target = { closest: () => null };
+    return a;
+  };
+  const passo = (a, nomes, estados) => passoDaIlha([a], 0.1, () => ({ animationName: nomes, animationPlayState: estados }));
+  const a = nova();
+  passo(a, "ra-glow", "running");
+  passo(a, "ra-glow", "paused"); // parou depois de já ser do relógio
+  passo(a, "ra-glow", "paused");
+  assert.equal(Math.round(a.currentTime), 100);
+  passo(a, "ra-glow", "running"); // e volta de onde estava
+  assert.equal(Math.round(a.currentTime), 200);
+
+  const dupla = nova();
+  passo(dupla, "ra-glow, ra-glow", "running, running");
+  passo(dupla, "ra-glow, ra-glow", "running, paused"); // antes, só a primeira era olhada
+  assert.equal(Math.round(dupla.currentTime), 100);
+
+  const saiu = nova();
+  passo(saiu, "ra-glow", "running");
+  passo(saiu, "ra-breathe", "paused"); // antes, herdava a pausa da primeira da lista
+  assert.equal(Math.round(saiu.currentTime), 200);
+});
+
+test("V9.6.3: o relógio da ilha pergunta o estilo uma vez por peça e por passo", () => {
+  let perguntas = 0;
+  const pecas = Array.from({ length: 4 }, () => Object.assign(anim(3000, Infinity, 0), { animationName: "x" }));
+  pecas.forEach((a) => { a.effect.target = { closest: () => null }; });
+  const estilo = () => { perguntas += 1; return { animationName: "x", animationPlayState: "running" }; };
+  passoDaIlha(pecas, 0.1, estilo);
+  assert.equal(perguntas, 0); // no primeiro passo ela ainda andava sozinha
+  passoDaIlha(pecas, 0.1, estilo);
+  assert.equal(perguntas, 4);
+});

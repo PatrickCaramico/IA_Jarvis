@@ -1,7 +1,7 @@
 // Busca periódica que pausa com a aba oculta e relógio central (otimização 4.2).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { startPolling } from "../src/utils/polling.js";
+import { comEspera, startPolling } from "../src/utils/polling.js";
 
 function fakeDocument(hidden = false) {
   const listeners = new Set();
@@ -92,4 +92,29 @@ for (const classe of ["is-leve", "is-app-hidden"]) test(`V9.6.3: com ${classe} s
   for (let i = 0; i < 3; i += 1) t.mock.timers.tick(1000);
   assert.equal(calls, 7);
   stop();
+});
+
+test("V9.6.3: ilha escondida pergunta metade das vezes, e na hora ao descer", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  let escondida = false, vezes = 0;
+  const passa = (n) => { for (let i = 0; i < n; i += 1) t.mock.timers.tick(1200); }; // de uma vez, a data pularia para o fim
+  const tick = comEspera(() => { vezes += 1; }, 2400, () => escondida);
+  tick();
+  setInterval(tick, 1200);
+  passa(10);
+  assert.equal(vezes, 11);
+  escondida = true;
+  passa(10);
+  assert.equal(vezes, 16);
+  escondida = false;
+  passa(1);
+  assert.equal(vezes, 17);
+});
+
+test("V9.6.3: ilha que já nasce escondida faz a primeira pergunta", () => {
+  let vezes = 0;
+  const tick = comEspera(() => { vezes += 1; }, 2400, () => true);
+  tick();
+  tick();
+  assert.equal(vezes, 1);
 });
