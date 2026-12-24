@@ -41,12 +41,14 @@ export function stateHint({ state = "idle", listening = false, interim = "", ela
   };
 }
 
-/** V9.6.3: o estado em uma palavra, igual em todo lugar. */
-export function stateView({ state = "idle", listening = false, connected = true } = {}) {
+/** V9.6.3: o estado em poucas palavras, igual em todo lugar. "Jarvis" ouvido já é Ouvindo; parado, diz se está calado. */
+export function stateView({ state = "idle", listening = false, heardAwake = false, connected = true, gamer = false, silent = false } = {}) {
   if (!connected) return { id: "desconectado", label: "Sem conexão" };
-  if (listening) return { id: "ouvindo", label: "Ouvindo" };
+  if (listening || heardAwake) return { id: "ouvindo", label: "Ouvindo" };
   if (state === "processing") return { id: "pensando", label: "Pensando" };
   if (state === "speaking") return { id: "falando", label: "Falando" };
+  if (gamer) return { id: "calado", label: "Modo Gamer, em silêncio" };
+  if (silent) return { id: "calado", label: "Silencioso" };
   return { id: "espera", label: "Em espera" };
 }
 

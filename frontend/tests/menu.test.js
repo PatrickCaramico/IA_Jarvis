@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { CONTROL_ITEMS, controlKey } from "../src/utils/controls.js";
 import { stateView } from "../src/utils/hudCenter.js";
-import { GROUPS, MESMO, byGroup, menuItems, searchMenu } from "../src/utils/menu.js";
+import { umaPorVez } from "../src/utils/polling.js";
+import { GROUPS, MESMO, byGroup, menuItems, searchMenu, title } from "../src/utils/menu.js";
 
 const items = menuItems();
 const keys = new Set(items.map((i) => i.key));
@@ -42,9 +43,38 @@ test("nenhum item sem grupo nem repetido", () => {
 test("a busca acha sem acento e pelo assunto", () => {
   assert.equal(first("financas"), "Finanças");
   assert.equal(first("painel"), "Painel completo");
-  assert.equal(first("modo gamer"), "Modo gamer");
+  assert.equal(first("modo gamer"), "Modo Gamer");
+  for (const q of ["controles", "centro de controle"]) assert.equal(first(q), "Controles", q);
+  assert.ok(searchMenu(items, "jarvis").length && searchMenu(items, "hud").some((i) => i.label === "Painel completo"));
   assert.ok(searchMenu(items, "beber").some((i) => i.label === "Hidratação"));
   assert.deepEqual(searchMenu(items, "xyzxyz"), []);
+});
+
+test("siglas e nomes não viram minúsculas", () => {
+  assert.equal(title("APP PARA WINDOWS"), "App para Windows");
+  assert.equal(title("RESTAURAR HUD"), "Restaurar HUD");
+  assert.equal(title("FALAR COM O JARVIS"), "Falar com o JARVIS");
+  assert.equal(title("MODO FÃ"), "Modo Fã");
+  assert.equal(title("Tela Hoje"), "Tela Hoje");
+});
+
+test("escolher no menu fecha a tela aberta, qualquer que seja o item", () => {
+  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const bloco = app.slice(app.indexOf('if (type !== "nav") {'), app.indexOf("const section = id;"));
+  assert.ok(bloco.indexOf("setScreensTab(null)") < bloco.indexOf('type === "send"'));
+});
+
+test("uma leitura por vez", async () => {
+  let n = 0;
+  let solta;
+  const ler = umaPorVez(() => { n += 1; return new Promise((r) => { solta = r; }); });
+  const a = ler();
+  ler();
+  assert.equal(n, 1);
+  solta();
+  await a;
+  ler();
+  assert.equal(n, 2);
 });
 
 test("o que não vale neste aparelho some", () => {
@@ -56,6 +86,10 @@ test("o estado é uma palavra só, e sem conexão vence", () => {
   assert.equal(stateView({ state: "processing" }).label, "Pensando");
   assert.equal(stateView({ state: "speaking" }).label, "Falando");
   assert.equal(stateView({ state: "idle", listening: true }).label, "Ouvindo");
+  assert.equal(stateView({ heardAwake: true, gamer: true }).label, "Ouvindo");
+  assert.equal(stateView({ gamer: true, silent: true }).label, "Modo Gamer, em silêncio");
+  assert.equal(stateView({ silent: true }).label, "Silencioso");
+  assert.equal(stateView({ state: "speaking", gamer: true }).label, "Falando");
   assert.equal(stateView({}).label, "Em espera");
   assert.equal(stateView({ state: "speaking", connected: false }).label, "Sem conexão");
 });

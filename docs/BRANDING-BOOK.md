@@ -798,6 +798,8 @@ Nada pessoal: a tela continua bloqueada.
 - **Briefing curto (V9.6.3):** por importância, não por fonte: agenda, pendência, e-mail que pede ação, conta, clima e até 2 notícias.
 - **Sugestão com motivo (V9.6.3):** sempre "Sugiro porque...", com o fato. "Não sugere isso de novo" vale para sempre.
 - **Confirmação no Modo Gamer (V9.6.3):** pergunta que ele não ouviu nem viu não aceita "sim". A notificação diz só "Confirmação pendente" e como ouvir.
+- **Estado da central (V9.6.3):** Ouvindo, Pensando, Falando, Em espera, Silencioso, "Modo Gamer, em silêncio" (lilás) e Sem conexão. Dado velho nunca
+  passa por atual: o cartão diz, em âmbar, desde quando não atualiza. Janela estreita: os botões do topo viram ícones, sem espremer.
 - **Segurança (V9.6.3):** nunca fala para a sala vazia nem na frente da visita, e nunca diz um motivo que não sabe ("a câmera não respondeu", não "outro
   programa está usando"). Senha errada sem rosto é ⌨️, não 🙅.
 - **Fontes de dados (V9.6.3):** cinco estados, sempre com palavra: respondendo (verde), atenção (âmbar), fora do ar (vermelho), sem uso recente e não

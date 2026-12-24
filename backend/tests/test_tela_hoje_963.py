@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -22,6 +24,7 @@ def dia(real_skills, monkeypatch):
     monkeypatch.setattr(hud, "_bloco", lambda nome: dict(CLIMA) if nome == "clima" else None)
     monkeypatch.setattr(hud, "_compromisso_bloco", lambda titulo: {"titulo": "Consulta da Ana", "em": em})
     monkeypatch.setattr(hud, "pedir_dados", lambda quais: None)
+    monkeypatch.setattr(hud, "lido_em", lambda nome: 0.0)
     monkeypatch.setattr(atencao, "contexto", lambda: "livre")
     monkeypatch.setattr(contas, "_load", lambda: {"contas": [{"id": "1", "nome": "luz"}]})
     monkeypatch.setattr(contas, "_proximo", lambda c, h: ("2026-12", h + timedelta(days=1)))
@@ -104,12 +107,105 @@ def test_rota_responde_na_visita_e_nao_com_a_central_travada(isolated_data, cred
     assert client.get("/api/hoje").status_code in {401, 403, 423}
 
 
-@pytest.mark.parametrize("frase", ["o que você segurou para mim?", "quais contas vencem essa semana?",
-                                        "o que tem na lista da casa?", "sai do modo gamer", "marca esse clipe",
-                                        "comecei a gravar", "acabou o silêncio", "modo família",
-                                        "o que eu falei que ia fazer?", "quais marcadores de hoje?"])
-def test_os_atalhos_mandam_frases_que_existem(real_skills, frase):
-    assert registry.match(_norm(frase), frase)
+def _frases():
+    """Tudo o que a tela Hoje e o menu mandam ao tocar."""
+    menu = (Path(__file__).parents[2] / "frontend/src/utils/menu.js").read_text(encoding="utf-8")
+    controles = (Path(__file__).parents[2] / "frontend/src/utils/controls.js").read_text(encoding="utf-8")
+    fonte = Path(hoje.__file__).read_text(encoding="utf-8")
+    todas = [p for itens in (*hoje.ATALHOS.values(), hoje.LIVRE, hoje.CASA, hoje.FA) for _r, p in itens]
+    todas += [p.format(time="Palmeiras") for _r, p in hoje.TORCEDOR] + re.findall(r'pedir="([^"]+)"', fonte)
+    todas += re.findall(r'"(quais [^"]+\?)"', fonte) + re.findall(r'send\("([^"]+)"\)', menu) + re.findall(r'cmd: "([^"]+)"', controles)
+    return sorted(set(todas))
+
+
+def _motor_antigo(frase):
+    """A frase é de uma função anterior às skills? Reconhece sem executar: quem mexe no PC foi trocado no teste."""
+    from core import turns
+    from modules import briefing_topics, tools, water
+
+    n = _norm(frase)
+    return bool(turns.JARVIS_LOCK_CMD.fullmatch(n) or briefing_topics.match(n) or water.parse_water_command(frase)
+                or n in {"resumo", "timer de 5 minutos"} or asyncio.run(tools.run(frase)))
+
+
+def test_toda_frase_dos_atalhos_e_do_menu_existe(real_skills, monkeypatch):
+    """Nenhum botão pode cair na IA: ou é uma habilidade, ou uma função local."""
+    from modules import protocols, spotify, system_control
+
+    async def pedir(*a, **k):
+        return "rotina"
+    monkeypatch.setattr(protocols, "pedir", pedir)
+    for nome in ("play", "pause", "next_track", "search_and_play"):
+        monkeypatch.setattr(spotify, nome, lambda *a, **k: "ok")
+    for nome in ("_set_mute", "_set_volume", "_set_brightness"):
+        monkeypatch.setattr(system_control, nome, lambda *a, **k: True)
+    monkeypatch.setattr(system_control, "_get_volume", lambda: 50)
+    monkeypatch.setattr("modules.tools._fetch_weather", lambda cidade: None)
+    frases = _frases()
+    assert len(frases) > 30
+    soltas = [f for f in frases if not registry.match(_norm(f), f) and not _motor_antigo(f)]
+    assert soltas == ["marca isso"]  # só vale com a partida em andamento, que é quando o botão aparece
+
+
+def test_lembrete_vencido_de_outro_dia_diz_a_data(dia):
+    agora = datetime.now()
+    ontem, antes = (agora - timedelta(days=1)).replace(hour=21, minute=0), (agora - timedelta(days=5)).replace(hour=9, minute=30)
+    lista = [{"texto": "Regar", "data_hora": ontem.isoformat()}, {"texto": "Pagar", "data_hora": antes.isoformat()}]
+    dia.setattr(reminders, "get_reminders", lambda only_pending=True: lista)
+    c = next(c for c in hoje.montar()["cartoes"] if c["id"] == "lembretes")
+    assert c["titulo"] == "Lembrete vencido" and c["valor"] == "Regar" and c["detalhe"] == "venceu ontem, às 21:00 · e mais 1"
+    assert c["linhas"][1] == f"Venceu {antes:%d/%m}, às 09:30 · Pagar"
+    lista.append({"texto": "Ligar", "data_hora": agora.replace(hour=23, minute=0).isoformat()})
+    c = next(c for c in hoje.montar()["cartoes"] if c["id"] == "lembretes")
+    assert (c["titulo"], c["valor"], c["detalhe"]) == ("Lembretes de hoje", "Ligar", "às 23:00 · 2 vencidos")
+
+
+def test_fonte_que_parou_de_responder_diz_de_quando_e(dia):
+    dia.setattr(hud, "lido_em", lambda nome: datetime(2026, 12, 23, 14, 32).timestamp() if nome == "clima" else 0.0)
+    velhos = {c["id"]: c["velho"] for c in hoje.montar()["cartoes"]}
+    assert velhos["clima"] == "Não atualizou desde 14:32" and not velhos["compromisso"]
+
+
+def test_lido_em_so_acusa_depois_do_prazo(monkeypatch):
+    monkeypatch.setattr(hud, "_cache", {"clima": {"ts": time.time() - 60}, "compromisso": {"ts": time.time() - 600}, "placar": {"ts": 0.0}})
+    assert not hud.lido_em("clima") and hud.lido_em("compromisso") and not hud.lido_em("placar") and not hud.lido_em("nada")
+
+
+def test_atalhos_do_modo_fa_e_do_torcedor(dia, isolated_data):
+    from modules import prefs
+
+    prefs.update(fan_mode_enabled=True, fan_team="palmeiras")
+    assert hoje.montar()["atalhos"][0]["pedir"] == "escalação do Palmeiras"
+    prefs.update(modo_fa={"ativo": True})
+    assert [a["pedir"] for a in hoje.montar()["atalhos"]][:2] == ["quanto falta para a sessão?", "checklist da sessão"]
+    dia.setattr(atencao, "contexto", lambda: "gamer")
+    assert hoje.montar()["atalhos"][0]["pedir"] == "sai do modo gamer"  # o que está em andamento vem antes
+
+
+def test_outro_perfil_liberado_nao_ve_nada_do_dono(real_skills, isolated_data, monkeypatch):
+    """Com os arquivos de verdade (temporários): conta, lembrete, agenda, foco e timer do dono somem na troca."""
+    from modules import focus, profiles, tools
+
+    em = datetime.now() + timedelta(hours=1)
+    contas._save({"contas": [{"id": "1", "nome": "luz do dono", "dia": em.day, "valor": 10, "pagas": []}]})
+    monkeypatch.setattr(contas, "_proximo", lambda c, h: ("2026-12", h))
+    reminders.add_reminder("Exame do dono", em.replace(hour=23, minute=59))
+    hud._cache["compromisso"] = {"ts": time.time(), "tentou": time.time(), "valor": {"titulo": "Consulta do dono", "em": em.timestamp()}}  # noqa: SLF001
+    monkeypatch.setattr(focus.session, "active", True)
+    monkeypatch.setattr(focus.session, "tarefa", "relatório do dono")
+    monkeypatch.setattr(focus.session, "perfil", profiles.OWNER_ID)
+    monkeypatch.setattr(tools, "get_active_timers_list", lambda: [{"seconds_left": 60, "label": "remédio do dono", "perfil": "dono", "paused": False}])
+    access.reset_for_tests(access.UNLOCKED)
+    assert str(hoje.montar()).count("do dono") >= 4
+    profiles._save({"profiles": {"dono": {"name": ""}, "lara": {"name": "Lara"}}})  # noqa: SLF001
+    (profiles.PROFILES_DIR / "lara").mkdir(parents=True)
+    try:
+        assert profiles.activate("lara") == "lara"
+        assert "do dono" not in str(hoje.montar())
+        monkeypatch.setattr(focus.session, "active", False)
+        assert "do dono" not in str(hoje.montar())  # sem o foco, o timer
+    finally:
+        profiles.activate_owner()
 
 
 def test_dia_do_vencimento():

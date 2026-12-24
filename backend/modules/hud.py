@@ -105,7 +105,9 @@ _LEITORES: dict[str, Callable[[], Optional[dict]]] = {
 
 
 async def _atualizar(nome: str) -> None:
-    c = _cache[nome]
+    c = _cache.get(nome)
+    if c is None:  # V9.6.3: o perfil trocou antes de a leitura começar
+        return
     try:
         c["valor"] = await asyncio.wait_for(asyncio.to_thread(_LEITORES[nome]), timeout=25)
         c["ts"] = time.time()
@@ -129,6 +131,13 @@ def pedir_dados(nomes: set[str]) -> None:
 
 def _dado(nome: str) -> Optional[dict]:
     return (_cache.get(nome) or {}).get("valor")
+
+
+def lido_em(nome: str) -> float:
+    """V9.6.3: quando a fonte respondeu, se já devia ter respondido de novo; 0 = está em dia (ou nunca respondeu)."""
+    c = _cache.get(nome) or {}
+    ts = float(c.get("ts") or 0)
+    return ts if ts and time.time() - ts > FONTES_S[nome] * 1.5 else 0.0
 
 
 # ------------------------------------------------------------------ contexto
@@ -168,13 +177,20 @@ def _avisos(titulo: bool) -> Optional[dict]:
     return {"tipo": "avisos", "n": len(itens), "titulo": nome if titulo else ""}
 
 
+def _e_meu(perfil: str) -> bool:
+    """O foco e os timers ficam na memória do programa, um só para todos: o texto deles só aparece para quem criou."""
+    from modules import profiles
+
+    return (perfil or profiles.OWNER_ID) == profiles.active_id()
+
+
 def _foco(aberto: bool) -> Optional[dict]:
     from modules import focus
 
     s = focus.session.status()
     if not s["active"]:
         return None
-    return {"tipo": "foco", "tarefa": _limpo(s["tarefa"]) if aberto else "", "resta": s["remaining_seconds"],
+    return {"tipo": "foco", "tarefa": _limpo(s["tarefa"]) if aberto and _e_meu(s["perfil"]) else "", "resta": s["remaining_seconds"],
             "pausa": s["phase"] == "break"}
 
 
@@ -185,7 +201,7 @@ def _timer(aberto: bool) -> Optional[dict]:
     if not ativos:
         return None
     t = min(ativos, key=lambda t: t["seconds_left"])
-    return {"tipo": "timer", "rotulo": _limpo(t.get("label") or "", 30) if aberto else "", "resta": t["seconds_left"]}
+    return {"tipo": "timer", "rotulo": _limpo(t.get("label") or "", 30) if aberto and _e_meu(t.get("perfil") or "") else "", "resta": t["seconds_left"]}
 
 
 def _estudio(aberto: bool) -> dict:
