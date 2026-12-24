@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { abreAqui, abreSintoma, areas, botaoPrazo, consultasJunto, corDoNivel, doisLados, escolhaViva, lados, nomes, podeDoisLados, resumoDor, temHolograma, tocar, versoesDe } from "../src/utils/diarioSaude.js";
+import { abreAqui, abreSintoma, areas, avisoTroca, botaoPrazo, consultasJunto, corDoNivel, doisLados, escolhaViva, lados, nomes, podeDoisLados, resumoDor, temHolograma, tocar, versoesDe } from "../src/utils/diarioSaude.js";
 
 const ler = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const REGIOES = [{ id: "cabeca", nome: "cabeça" }, { id: "joelho_d", nome: "joelho direito" }, { id: "joelho_e", nome: "joelho esquerdo" }];
@@ -47,6 +47,14 @@ test("holograma só quando o sintoma tem lugar no corpo", () => {
   assert.equal(temHolograma({ tipo: "", regioes: [] }), false);
   assert.equal(temHolograma(null), false);
   assert.equal(temHolograma({ tipo: "outro", regioes: [], sem_lado: "braco" }), true);
+});
+
+test("no fechamento, um rever já marcado avisa a troca com o horário que veio da rota", () => {
+  assert.equal(avisoTroca(""), "");
+  assert.equal(avisoTroca("01:30 de amanhã (25/12)"), " Já combinamos às 01:30 de amanhã (25/12): escolher outro horário troca esse por este.");
+  const tela = ler("../src/components/Sintoma.jsx");
+  assert.match(tela, /\{avisoTroca\(dados\.rever\)\}/);
+  assert.doesNotMatch(tela, /rever\.slice/); // a rota já manda formatado
 });
 
 test("o lado se escolhe por toque, guarda o que já estava marcado e pode ser pulado", () => {

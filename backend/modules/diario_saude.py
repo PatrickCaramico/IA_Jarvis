@@ -672,13 +672,20 @@ def para_consulta(ident: str, agora: Optional[datetime] = None) -> None:
 
 
 def quando_rever(iso: str, agora: Optional[datetime] = None) -> str:
-    """"15:03", ou "01:30 de amanhã (25/12)" quando já é outro dia."""
-    return iso[11:16] + ("" if iso[:10] == (agora or datetime.now()).date().isoformat() else f" de amanhã ({_dia(iso)})")
+    """"15:03", "01:30 de amanhã (25/12)" ou, se ficou para trás na virada do dia, "23:30 de 24/12"."""
+    hoje, dia = (agora or datetime.now()).date(), datetime.fromisoformat(iso).date()
+    return iso[11:16] + ("" if dia == hoje else f" de amanhã ({_dia(iso)})" if dia == hoje + timedelta(days=1) else f" de {_dia(iso)}")
 
 
-def rever_marcado() -> str:
-    r = ler().get("rever")
-    return quando_rever(r["em"]) if r else ""
+def _rever_valido(d: dict[str, Any], agora: Optional[datetime] = None) -> Optional[dict[str, Any]]:
+    """O lembrete que ainda vai ser perguntado. O vencido (PC desligado na hora) não aparece nem conta como troca."""
+    r = d.get("rever")
+    return r if r and (agora or datetime.now()) - datetime.fromisoformat(r["em"]) <= REVER_VENCE else None
+
+
+def rever_marcado(d: Optional[dict[str, Any]] = None, agora: Optional[datetime] = None) -> str:
+    r = _rever_valido(d or ler(), agora)
+    return quando_rever(r["em"], agora) if r else ""
 
 
 def marcar_rever(ident: str = "", horas: int = REVER_H, agora: Optional[datetime] = None) -> str:
@@ -690,7 +697,7 @@ def marcar_rever(ident: str = "", horas: int = REVER_H, agora: Optional[datetime
         ident = ident or fecho()
         if not any(x["id"] == ident for x in d["dores"]):
             return ""
-        antes = d.get("rever")
+        antes = _rever_valido(d, agora)
         d["rever"] = {"id": ident, "em": ((agora or datetime.now()) + timedelta(hours=horas)).isoformat(timespec="minutes")}
         gravar(d)
         return "trocou" if antes else "marcou"
@@ -709,11 +716,10 @@ def hora_de_rever(agora: Optional[datetime] = None) -> bool:
     r = ler().get("rever")
     if not r:
         return False
-    em = datetime.fromisoformat(r["em"])
-    if agora - em > REVER_VENCE:
+    if not _rever_valido({"rever": r}, agora):
         esquecer_rever()
         return False
-    return agora >= em
+    return agora >= datetime.fromisoformat(r["em"])
 
 
 def rever_tem_nivel() -> bool:

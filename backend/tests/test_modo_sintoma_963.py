@@ -341,3 +341,24 @@ def test_rever_no_dia_seguinte_mostra_a_data():
     noite = datetime(2026, 12, 24, 22, 30)
     assert ds.quando_rever("2026-12-25T02:30", noite) == "02:30 de amanhã (25/12)"
     assert ds.quando_rever("2026-12-24T23:30", noite) == "23:30"
+    assert ds.quando_rever("2026-12-23T23:30", noite) == "23:30 de 23/12"  # ontem nunca é "amanhã"
+
+
+def test_rever_de_ontem_mostra_a_data_e_o_vencido_some(mundo):  # noqa: F811
+    anota("enjoo")
+    agora = datetime(2026, 12, 25, 1, 0)
+    assert ds.marcar_rever(ds.ler()["dores"][-1]["id"], 2, datetime(2026, 12, 24, 21, 30)) == "marcou"
+    assert ds.rever_marcado(agora=agora) == "23:30 de 24/12"
+    vencido = datetime(2026, 12, 25, 9, 0)
+    assert ds.rever_marcado(agora=vencido) == ""
+    assert ds.marcar_rever(ds.ler()["dores"][-1]["id"], 2, vencido) == "marcou"  # não diz que trocou algo que já não valia
+
+
+def test_a_rota_manda_o_rever_pronto_para_a_tela(mundo):  # noqa: F811
+    anota("enjoo")
+    ds.marcar_rever(horas=2)
+    assert tela()["rever"] == ds.quando_rever(ds.ler()["rever"]["em"]) and "T" not in tela()["rever"]
+    d = ds.ler()
+    d["rever"]["em"] = (datetime.now() - timedelta(days=1)).isoformat(timespec="minutes")
+    ds.gravar(d)
+    assert tela()["rever"] == ""

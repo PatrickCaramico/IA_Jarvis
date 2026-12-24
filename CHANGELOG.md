@@ -31,6 +31,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O corpo em holograma só aparece quando o sintoma tem lugar.
 - Compara com os últimos 7 dias e mostra de quais registros tirou, só na tela e sem causa.
 - "De que lado?" também se pula e fica sem lugar (antes, pela voz, não dava para pular). Sintoma "outro" num braço ou perna pergunta o lado.
+- Rever marcado para ontem mostra a data, e o vencido some da tela sem contar como troca.
 - No fim, oferece rever em algumas horas ou anotar para a consulta. Só marca se o senhor aceitar.
 - No check-in, "mal" também oferece o Modo Sintoma, sem repetir pergunta. Sinal de emergência escrito na tela passa a mostrar o 192.
 

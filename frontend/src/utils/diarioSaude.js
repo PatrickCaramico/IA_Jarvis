@@ -79,6 +79,8 @@ export function lados(s) {
 }
 /** No check-in, estas respostas abrem o Modo Sintoma sem repetir o que já foi respondido. */
 export const abreSintoma = (estado) => ["com_dor", "mal"].includes(estado);
+/** No fechamento, com um rever já marcado: diz que o novo horário troca o anterior. `rever` já vem pronto da rota. */
+export const avisoTroca = (rever) => (rever ? ` Já combinamos às ${rever}: escolher outro horário troca esse por este.` : "");
 export const HORAS_REVER = [2, 4, 8];
 
 /** O que o senhor vai confirmar, em linhas. */

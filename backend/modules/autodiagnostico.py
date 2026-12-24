@@ -310,13 +310,13 @@ async def ver_peso(ativo: bool) -> list[dict]:
     m = consumo.ULTIMA["m"] if time.time() - consumo.ULTIMA["em"] < 60 else None
     if ativo and (m is None or m.get("degradado")):
         m = await asyncio.to_thread(consumo.agora_mesmo)
-    if m is None:
-        return [sem_uso("peso", "Peso do JARVIS", "ainda não medi")]
     aviso = []
     if consumo.degradada():
         desde = datetime.fromtimestamp(consumo.FALHA["desde"]).strftime("%d/%m às %H:%M")
         aviso = [item("medidor", "Medidor de peso", ATENCAO, f"medição parcial desde {desde}: o Windows não está mostrando os programas ao vigia, só o total",
                       "Reinicie o PC quando puder; enquanto isso, eu tento de novo sozinho.")]
+    if m is None:
+        return [sem_uso("peso", "Peso do JARVIS", "ainda não medi"), *aviso]
     if m.get("degradado"):
         return [item("peso", "Peso do JARVIS", NAO_SEI, "não consegui medir agora"), item("peso_pc", "Processador do PC", OK, f"processador em {m['pc']:.0f}%"), *aviso]
     partes = sorted(m["partes"].items(), key=lambda x: -x[1])[:3]
