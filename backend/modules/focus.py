@@ -72,7 +72,7 @@ def _pegar_guardados() -> list[dict]:
     Só os que o foco segurou: os da regra "só no resumo" esperam as 19h. Quem chama conclui a entrega."""
     from modules import access
 
-    if access.is_restricted() or atencao.contexto() in {"estudio", "silencio", "fora", "foco", "partida"}:
+    if access.is_restricted() or atencao.contexto() in {"gamer", "estudio", "silencio", "fora", "foco", "partida"}:
         return []
     return atencao.reservar({"foco"})
 

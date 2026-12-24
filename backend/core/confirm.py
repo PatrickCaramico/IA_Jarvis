@@ -109,17 +109,18 @@ SEM_PERGUNTA = "Não sei a qual pergunta esse sim responde, então não confirme
 def _duvida(action: dict) -> Optional[str]:
     """O "sim" dito pela voz vale? Só ouvido por inteiro e para uma pergunta que foi falada inteira. Pelo teclado e pelos
     botões (o senhor leu a pergunta) não muda nada."""
-    from modules import palavra_jarvis, prefs
+    from modules import modo_gamer, palavra_jarvis, prefs
 
     if not palavra_jarvis.from_voice():
         return None
+    calado = prefs.is_silent_mode() or modo_gamer.ligado()  # V9.6.3: no Modo Gamer a pergunta também fica só na tela
     if not action.get("pergunta"):
         return SEM_PERGUNTA
     cortada, outra = action.get("cortada", False), action.get("outra", False)
-    nao_dita = not action.get("dita") and not prefs.is_silent_mode()  # no silencioso, a pergunta foi lida na tela
+    nao_dita = not action.get("dita") and not calado  # no silencioso, a pergunta foi lida na tela
     if cortada or outra or nao_dita:
         action["expires"] = time.time() + TTL_S
-        if prefs.is_silent_mode():  # a pergunta repetida não será falada: a tela já vale
+        if calado:  # a pergunta repetida não será falada: a tela já vale
             action.pop("cortada", None)
             action.pop("outra", None)
         inicio = "O senhor me interrompeu antes do fim, então não confirmei nada." if cortada else "Só para ter certeza, senhor."

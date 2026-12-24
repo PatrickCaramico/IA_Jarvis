@@ -1140,6 +1140,7 @@ export default function App() {
         if (typeof msg.lock_avatar_enabled === "boolean") setAppPrefs((p) => ({ ...p, lock_avatar_enabled: msg.lock_avatar_enabled }));
         // V9.6.2: Modo Fã ligado/desligado, sessão nova ou checklist marcado por voz: relógio e bloqueio mudam na hora
         if (msg.modo_fa && typeof msg.modo_fa === "object") setAppPrefs((p) => ({ ...p, modo_fa: msg.modo_fa }));
+        if (msg.modo_gamer && typeof msg.modo_gamer === "object") setAppPrefs((p) => ({ ...p, modo_gamer: msg.modo_gamer })); // V9.6.3
         if (Array.isArray(msg.lock_cards_new) && msg.lock_cards_new.length) setFreshLockCards(msg.lock_cards_new);
         if (msg.fan_mode_enabled !== undefined) {
           const enabled = Boolean(msg.fan_mode_enabled);
@@ -4200,6 +4201,7 @@ export default function App() {
         devices={devices}
         countdowns={countdowns}
         modoFa={appPrefs.modo_fa}
+        gamerOn={Boolean(appPrefs.modo_gamer?.ativo)}
         onModoFaPatch={(patch) => {
           // V9.6.2: checklist e ✕ do relógio da missão. Muda na hora e salva; se falhar, volta.
           const before = appPrefsRef.current?.modo_fa;

@@ -81,6 +81,7 @@ _DEFAULTS: dict[str, Any] = {
     "lock_motion": "normal",              # LOCK_MOTIONS
     # V9.6.2: Modo Fã (modules/modo_fa.py): filme, sessão, cinema, checklist e marcos já avisados
     "modo_fa": {},
+    "modo_gamer": {},  # V9.6.3: silêncio no jogo e preset de janelas (modules/modo_gamer.py)
     "lock_intro_sound": "default",        # "default" | "custom" | "off"
     "lock_intro_playlist_uri": "",        # playlist do Spotify após a saudação
     "intro_song": "Back in Black AC/DC",  # V8.13: música de entrada (busca no Spotify do usuário; nada embutido)
@@ -251,6 +252,13 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
         else:
             clean["marcos"] = old["marcos"]  # a tela não apaga os marcos já avisados
         patch["modo_fa"] = clean
+    if "modo_gamer" in patch:  # V9.6.3
+        from modules import modo_gamer
+
+        err, clean = modo_gamer.validate(patch["modo_gamer"])
+        if err:
+            return err
+        patch["modo_gamer"] = clean
     if "lock_phrase" in patch:  # V9.6.2
         v = patch["lock_phrase"]
         if not isinstance(v, str):

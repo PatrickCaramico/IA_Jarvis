@@ -137,7 +137,7 @@ def contexto() -> tuple[str, bool]:
     from modules import atencao, focus
 
     ctx, noite = atencao.contexto(), atencao._noite()  # noqa: SLF001
-    if ctx == "partida":
+    if ctx in {"partida", "gamer"}:
         ctx = "jogo"  # V9.6.3: a mesma tela do programa em tela cheia
     if ctx == "silencio":
         ctx = "foco" if focus.holding() else "noite" if noite else "livre"
@@ -218,7 +218,7 @@ def _compromisso_bloco(aberto: bool) -> Optional[dict]:
 
 def montar() -> dict[str, Any]:
     """O que a tela desenha agora. O relógio é sempre dela."""
-    from modules import access
+    from modules import access, modo_gamer
 
     e = estado()
     if not e["ligado"]:
@@ -240,7 +240,7 @@ def montar() -> dict[str, Any]:
         if (e["placar"] or ctx == "jogo") and not noite:
             fontes.add("placar")
         placar = _bloco_placar(e["placar"]) if "placar" in fontes else None
-        avisos = None if noite or not aberto else _avisos(titulo=ctx == "livre")
+        avisos = None if noite or not aberto or modo_gamer.ligado() else _avisos(titulo=ctx == "livre")
         if ctx == "foco":
             blocos = [_foco(aberto), placar, avisos]
         elif ctx == "estudio":

@@ -31,6 +31,7 @@ export const GROUPS = {
   onde_guardei: { label: "Onde guardei", icon: "📦", order: 20 }, // V9.6
   me_avisa: { label: "Me avisa quando", icon: "🔔", order: 21 }, // V9.6
   modo_fa: { label: "Modo Fã", icon: "🎬", order: 22 }, // V9.6.2
+  modo_gamer: { label: "Modo Gamer", icon: "🎮", order: 22 }, // V9.6.3
   mensagem_whatsapp: { label: "WhatsApp", icon: "💬", order: 23 }, // V9.6.2
   manda_celular: { label: "Manda pro celular", icon: "📲", order: 22 }, // V9.6
   intencao: { label: "Intenção vira lembrete", icon: "💬", order: 23 }, // V9.6.1

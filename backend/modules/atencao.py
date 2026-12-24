@@ -92,7 +92,7 @@ CATEGORIAS: dict[str, Categoria] = {
     "pendrive": Categoria("pendrive", "baixa", 12, False, r"pendrives?"),
 }
 PADRAO = Categoria("avisos que o senhor pediu", "normal", 24, False)  # vigias do "me avisa quando"
-CONTEXTOS = {"estudio": "o senhor está gravando", "silencio": "o senhor pediu silêncio", "foco": "o Modo Foco está ligado",
+CONTEXTOS = {"gamer": "o Modo Gamer está ligado", "estudio": "o senhor está gravando", "silencio": "o senhor pediu silêncio", "foco": "o Modo Foco está ligado",
              "fora": "o senhor está fora de casa", "partida": "o senhor está jogando", "jogo": "tem um programa em tela cheia", "noite": "é horário de silêncio",
              "livre": "o senhor está livre"}
 SEM_REPETIDO = {"lembrete", "timer", "torcedor", "foco", "missao", "habito"}  # dois timers iguais são dois avisos
@@ -112,8 +112,9 @@ def categoria_por_nome(norm: str) -> Optional[str]:
 
 
 # ------------------------------------------------------------------ a regra (pura)
-def decidir(cat: str, ctx: str, regra: str = "", noite: bool = False, emergencia: bool = False) -> tuple[str, str]:
-    """(falar | tela | resumo | descartar, motivo). Sem ler nada de fora: tudo chega por parâmetro."""
+def decidir(cat: str, ctx: str, regra: str = "", noite: bool = False, emergencia: bool = False,
+            windows: tuple[str, ...] | list[str] = ()) -> tuple[str, str]:
+    """(falar | tela | windows | resumo | descartar, motivo). windows: o que avisa pelo Windows no Modo Gamer. Sem ler nada de fora: tudo chega por parâmetro."""
     c = info(cat)
     critica, sempre = c.urgencia == "critica", regra == "sempre"
     porque = f"a sua regra manda sempre interromper com {c.rotulo}" if sempre else f"{c.rotulo} é aviso crítico"
@@ -122,6 +123,10 @@ def decidir(cat: str, ctx: str, regra: str = "", noite: bool = False, emergencia
         return "descartar", f"o senhor mandou ignorar {c.rotulo}"
     if regra == "resumo" and not critica:
         return "resumo", f"a sua regra deixa {c.rotulo} só para o resumo"
+    if ctx == "gamer":  # V9.6.3: nunca voz nem tela do JARVIS por cima do jogo
+        if sempre or cat in windows:
+            return "windows", f"{onde}, então avisei só pela notificação do Windows, sem o texto"
+        return "resumo", onde
     if ctx == "estudio":
         if sempre:
             acao, motivo = "falar", f"{onde}, mas {porque}"
@@ -334,8 +339,10 @@ def _noite() -> bool:
 
 
 def contexto() -> str:
-    from modules import focus
+    from modules import focus, modo_gamer
 
+    if modo_gamer.ligado():  # V9.6.3: o mais calado de todos vem primeiro
+        return "gamer"
     if _gravando():
         return "estudio"
     if silencio_restante():
@@ -353,10 +360,11 @@ def contexto() -> str:
 
 def _decidir_agora(cat: str) -> tuple[str, str, str, bool]:
     """(ação, motivo, contexto, falar mesmo com o silêncio do estúdio)."""
-    from modules import prefs
+    from modules import modo_gamer, prefs
 
     ctx, regra = contexto(), regra_de(cat)
-    acao, motivo = decidir(cat, ctx, regra, _noite(), bool(_regras().get("emergencia_noite")))
+    acao, motivo = decidir(cat, ctx, regra, _noite(), bool(_regras().get("emergencia_noite")),
+                           modo_gamer.estado()["avisar"] if ctx == "gamer" else ())
     forcar = False
     if acao == "falar" and prefs.is_silent_mode():
         from skills import estudio
@@ -397,14 +405,14 @@ def _chave(text: str) -> str:
     return " ".join(text.lower().split())
 
 
-def _reter(data: dict, cat: str, text: str, ctx: str, agora: float) -> None:
+def _reter(data: dict, cat: str, text: str, ctx: str, agora: float, rid: str = "") -> None:
     for r in data["retidos"]:
         if r["cat"] == cat and _chave(r["texto"]) == _chave(text) and cat not in SEM_REPETIDO:
             # repetiu agora: é atual de novo (antes, continuava com a hora e o vencimento da primeira vez)
             r.update(vezes=r.get("vezes", 1) + 1, desde=r.get("desde", r["ts"]), ts=agora, ctx=ctx,
                      vence=agora + info(cat).validade_h * 3600)
             return
-    data["retidos"].append({"id": uuid.uuid4().hex[:12], "cat": cat, "texto": text, "ts": agora, "ctx": ctx, "vezes": 1,
+    data["retidos"].append({"id": rid or uuid.uuid4().hex[:12], "cat": cat, "texto": text, "ts": agora, "ctx": ctx, "vezes": 1,
                             "vence": agora + info(cat).validade_h * 3600})
 
 
@@ -423,18 +431,34 @@ def receber(cat: str, text: str, agrupar: bool = True) -> dict[str, Any]:
             for r in reversed(data["registro"]):
                 if agora - r["ts"] > prazo:
                     break
-                if r["cat"] == cat and r["acao"] in {"falar", "tela"} and _chave(r["texto"]) == _chave(text):
+                if r["cat"] == cat and r["acao"] in {"falar", "tela", "windows"} and _chave(r["texto"]) == _chave(text):
                     r["vezes"] = r.get("vezes", 1) + 1
                     _save_fila(data)
                     return {"acao": "repetido", "motivo": "o mesmo aviso acabou de sair", "ctx": ctx, "forcar": False,
                             "id": r.get("id", ""), "regra": regra}
         data["registro"].append({"id": rid, "cat": cat, "texto": text, "ts": agora, "acao": acao, "motivo": motivo, "ctx": ctx,
                                  "presente": presente})
-        if acao == "resumo":
-            _reter(data, cat, text, "regra" if regra == "resumo" else ctx, agora)
+        if acao in {"resumo", "windows"}:  # o do Windows também espera: a notificação não diz o que é
+            _reter(data, cat, text, "regra" if regra == "resumo" else ctx, agora, rid)
         _save_fila(data)
+    if acao == "windows":
+        _pelo_windows(rid, cat)
     log.info("Central de atenção: %s -> %s (%s)", cat, acao, ctx)  # sem o texto: pode ser pessoal
     return {"id": rid, "acao": acao, "motivo": motivo, "ctx": ctx, "forcar": forcar, "regra": regra}
+
+
+def _pelo_windows(rid: str, cat: str) -> None:
+    """V9.6.3: a notificação leva só a categoria. Se o senhor deve ter visto, o resumo mostra o aviso sem repetir em voz."""
+    from modules import modo_gamer
+
+    if not modo_gamer.notificar(info(cat).rotulo):
+        return
+    with _lock:
+        data = _fila()
+        for r in data["retidos"]:
+            if r["id"] == rid:
+                r["avisado"] = True
+        _save_fila(data)
 
 
 def corrigir_registro(rid: str, acao: str, motivo: str) -> None:
@@ -461,7 +485,7 @@ def ultimo(prazo_s: float = 1800) -> Optional[dict[str, Any]]:
     for r in reversed(_fila()["registro"]):
         if time.time() - r["ts"] > prazo_s:
             return None
-        if r["acao"] in {"falar", "tela"}:
+        if r["acao"] in {"falar", "tela", "windows"}:
             return r
     return None
 
@@ -525,6 +549,10 @@ def frase(itens: list[dict[str, Any]], cabeca: str = "Enquanto isso, guardei") -
     """Resumo falado: até 3 avisos; o que já passou não é dito como se valesse, mas está no cartão."""
     if not itens:
         return ""
+    vistos = [r for r in itens if r.get("avisado")]  # V9.6.3: já saiu pelo Windows na hora certa
+    itens = [r for r in itens if not r.get("avisado")]
+    if not itens:
+        return "O que chegou eu avisei pelo Windows, e está na tela."
     n = len(itens)
     ordem = {"critica": 0, "alta": 1, "normal": 2, "baixa": 3}
     valem = sorted((r for r in itens if not venceu(r)), key=lambda r: ordem[info(r["cat"]).urgencia])
@@ -538,6 +566,8 @@ def frase(itens: list[dict[str, Any]], cabeca: str = "Enquanto isso, guardei") -
         partes.append(f"A fila encheu, e {cortados} {'aviso mais antigo saiu' if cortados == 1 else 'avisos mais antigos saíram'} dela.")
     if passou:
         partes.append("1 já passou da hora e está na tela." if passou == 1 else f"{passou} já passaram da hora e estão na tela.")
+    if vistos:
+        partes.append("O que avisei pelo Windows também está na tela.")
     return " ".join(partes)
 
 
@@ -546,7 +576,7 @@ def cartao(itens: list[dict[str, Any]], origem: str = "") -> dict[str, Any]:
     for r in itens:
         vezes = f" ({r['vezes']} vezes)" if r.get("vezes", 1) > 1 else ""
         rows.append({"label": f"{datetime.fromtimestamp(r['ts']):%H:%M} · {info(r['cat']).rotulo}",
-                     "value": f"{r['texto']}{vezes}{' (já passou)' if venceu(r) else ''}"})
+                     "value": f"{r['texto']}{vezes}{' (avisei pelo Windows)' if r.get('avisado') else ' (já passou)' if venceu(r) else ''}"})
     cortados = int(_fila().get("cortados") or 0)
     if cortados:
         rows.append({"label": "fila cheia", "value": f"{cortados} mais antigos saíram"})

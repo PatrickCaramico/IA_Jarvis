@@ -362,7 +362,7 @@ def alert(message: str, ip: str = "") -> None:
     add_event("alert", message, ip)
     log.warning("SEGURANÇA: %s", message)
     try:
-        from core import runtime, speech
+        from core import runtime, watchers
 
         runtime.notify("security", "Alerta de segurança do JARVIS", message)
         loop = None
@@ -373,6 +373,8 @@ def alert(message: str, ip: str = "") -> None:
         except RuntimeError:
             loop = None
         if loop:
-            runtime.track(speech.say_quietly("Senhor, alerta de segurança: houve tentativas suspeitas de acesso ao JARVIS."))
+            # V9.6.3: pela central de atenção, para respeitar o Modo Gamer, a gravação e a noite
+            runtime.track(watchers.deliver_alert(
+                "vigia", "Senhor, alerta de segurança: houve tentativas suspeitas de acesso ao JARVIS.", publico=True, celular=None))
     except Exception:  # noqa: BLE001
         log.debug("Aviso de segurança sem voz/notificação", exc_info=True)

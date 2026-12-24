@@ -172,7 +172,9 @@ async def check_and_update(sleep=asyncio.sleep, now=time.time) -> str:
 
     if not enabled():
         return "desligada"
-    if postponed(now()):
+    from modules import modo_gamer
+
+    if postponed(now()) or modo_gamer.ligado():  # V9.6.3: nem aviso nem reinício no meio do jogo
         return "adiada"
     info = await asyncio.to_thread(self_update.check, True)
     if not info.get("available"):
@@ -201,6 +203,9 @@ async def check_and_update(sleep=asyncio.sleep, now=time.time) -> str:
         await sleep(5 * 60)
     else:
         return "ocupado"
+    if modo_gamer.ligado() and not _state["now"]:
+        _state["notice"] = None
+        return "adiada"
     _state["now"] = False
     _state["notice"] = None
     log.info("Atualização automática: versão %s encontrada, atualizando.", latest)

@@ -190,6 +190,14 @@ class WindowsDesktop:
             ml, mt, mr, mb = self._margins(hwnd)
             self.u.SetWindowPos(hwnd, 0, x - ml, y - mt, w + ml + mr, h + mt + mb, 0x0004 | 0x0010 | 0x0040)
 
+    def place_quiet(self, hwnd: int, rect: Rect) -> None:
+        """V9.6.3: leva a janela ao lugar sem ativá-la. O move() restaura a minimizada com SW_RESTORE, que toma o foco."""
+        with self._dpi():
+            if self.u.IsZoomed(hwnd) or self.u.IsIconic(hwnd):
+                self.u.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE
+        self.move(hwnd, rect)
+        self.raise_no_focus(hwnd)
+
     def raise_no_focus(self, hwnd: int) -> None:
         """V9.6.2: põe a janela por cima das outras SEM ativá-la (o teclado continua onde o senhor estava).
 

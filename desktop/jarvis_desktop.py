@@ -478,6 +478,7 @@ class Bridge:
         self._chaser = None  # V8.6.0: janela do modo Pac-Man
         self._live = False  # V9.6.2: True quando o laço do pywebview está rodando (main)
         self._main_shown = False  # V8.7.0
+        self._gamer = False  # V9.6.3
         self._autohide = True  # V8.7.0: a ilha fica escondida no topo e desce quando o mouse chega lá
         self._hidden = False
         self._pac_running = False
@@ -627,6 +628,13 @@ class Bridge:
         if not self._autohide and self._hidden:
             self.island_reveal()
 
+    def island_gamer(self, on: bool) -> None:
+        """V9.6.3: Modo Gamer: a ilha recolhe e o mouse no topo da tela (comum no jogo) não a chama."""
+        self._gamer = bool(on)
+        if self._gamer:
+            self._autohide = True
+            self.island_conceal()
+
     def island_reveal(self) -> None:
         """Desce a ilha (o mouse chegou no topo da tela)."""
         if not self._island or not self._hidden:
@@ -709,7 +717,7 @@ def autohide_tick(bridge: Bridge, user32, hide_at: float) -> float:
         scale = (user32.GetDpiForWindow(hwnd) or 96) / 96
         now = time.time()
         if bridge._hidden:
-            if should_reveal((pt.x, pt.y), bridge._pos * screen_w, w, scale):
+            if not bridge._gamer and should_reveal((pt.x, pt.y), bridge._pos * screen_w, w, scale):
                 bridge.island_reveal()
                 return now + HIDE_DELAY_S
             return hide_at

@@ -623,6 +623,7 @@ const CONTROL_SECTIONS = [
       { icon: "⚡", label: "NORMAL", sub: "Volume e brilho padrão", cmd: "modo normal" },
       { id: "fan", icon: "⚽", label: "TORCEDOR", tone: "emerald" },
       { id: "modofa", icon: "◈", label: "MODO FÃ", tone: "emerald", wide: true }, // V9.6.3: liga e desliga o Modo Fã pela central
+      { id: "gamer", icon: "🎮", label: "MODO GAMER", wide: true }, // V9.6.3
       { icon: "🛡️", label: "SENTINELA", sub: "Bloqueia a central e fica ouvindo \"Jarvis\"", cmd: "modo sentinela", tone: "amber", wide: true },
     ],
   },
@@ -696,6 +697,7 @@ function HudControlsMenu({
   onCommand,
   fanModeEnabled = false,
   modoFaOn = false, // V9.6.3
+  gamerOn = false, // V9.6.3
   api,
   placement = "down", // V6.5.5: "up" = abre para cima (rodapé do celular)
   onLock = null, // V6.5.12: BLOQUEAR (mesmo do botão do topo)
@@ -747,6 +749,10 @@ function HudControlsMenu({
         break;
       case "modofa": // V9.6.3: pela voz, para ele falar a frase do tema ao ligar e ao desligar
         if (onCommand) onCommand(modoFaOn ? "desliga o modo fã" : "liga o modo fã");
+        setOpen(false);
+        break;
+      case "gamer":
+        if (onCommand) onCommand(gamerOn ? "sai do modo gamer" : "modo gamer");
         setOpen(false);
         break;
       case "news":
@@ -863,6 +869,9 @@ function HudControlsMenu({
     if (item.id === "modofa") {
       return { label: modoFaOn ? "MODO FÃ · ATIVO" : "MODO FÃ", sub: modoFaOn ? "Desligar a missão" : "Contagem da missão", on: modoFaOn };
     }
+    if (item.id === "gamer") {
+      return { label: gamerOn ? "MODO GAMER · ATIVO" : "MODO GAMER", sub: gamerOn ? "Sair e ver o resumo" : "Silêncio e segunda tela", on: gamerOn };
+    }
     if (item.id === "silent") {
       return { label: "SILENCIOSO", sub: silent === null ? "…" : silent ? "Ligado · toque p/ falar" : "Desligado", on: Boolean(silent) };
     }
@@ -953,7 +962,7 @@ function HudControlsMenu({
                       );
                     }
                     const d = describe(item);
-                    const toggle = item.id === "silent" || item.id === "zen" || item.id === "fan" || item.id === "modofa";
+                    const toggle = item.id === "silent" || item.id === "zen" || item.id === "fan" || item.id === "modofa" || item.id === "gamer";
                     return (
                       <button
                         key={item.label}
@@ -1041,6 +1050,7 @@ export default function HudLayout({
   countdowns = [],
   modoFa = null, // V9.6.2: Modo Fã (relógio da missão)
   onModoFaPatch = null,
+  gamerOn = false, // V9.6.3: Modo Gamer
   onRemoveCountdown,
 }) {
   const [clock, todayLabel] = useBrasiliaClock();
@@ -1231,6 +1241,7 @@ export default function HudLayout({
             onCommand={onCommand}
             fanModeEnabled={fanModeEnabled}
             modoFaOn={Boolean(modoFa?.ativo) && !modoFa?.assistido}
+            gamerOn={gamerOn}
             api={api}
             onLock={onExit}
           />

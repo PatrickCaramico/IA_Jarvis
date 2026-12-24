@@ -31,14 +31,17 @@ MAX_ALARMS = 30
 _broadcast: Optional[Callable[[dict], Awaitable[None]]] = None
 _speak: Optional[Callable[[str], Awaitable[None]]] = None
 _is_restricted: Callable[[], bool] = lambda: False
+_calado: Optional[Callable[[dict], Awaitable[bool]]] = None  # V9.6.3: o Modo Gamer avisa pelo Windows no lugar do toque
 
 _ringing: Optional[dict] = None
 _ring_task: Optional[asyncio.Task] = None
 _pending_create: float = 0.0  # "me acorda" sem horário: espera a hora na próxima frase (30 s)
 
 
-def configure(broadcast=None, speak=None, is_restricted=None) -> None:
-    global _broadcast, _speak, _is_restricted
+def configure(broadcast=None, speak=None, is_restricted=None, calado=None) -> None:
+    global _broadcast, _speak, _is_restricted, _calado
+    if calado:
+        _calado = calado
     if broadcast:
         _broadcast = broadcast
     if speak:
@@ -277,7 +280,7 @@ async def check_due(now: Optional[datetime] = None) -> None:
     else:
         items = [x for x in items if x.get("id") != a["id"]]
     _save(items)
-    if ring_now:
+    if ring_now and not (_calado and await _calado(a)):
         await ring(a)
 
 
