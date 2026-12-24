@@ -246,23 +246,9 @@ def start_services(track) -> int:
 
 
 async def _guarded(name: str, fn) -> None:
-    import asyncio
+    from modules import recuperacao
 
-    from modules import consumo
-
-    consumo.marcar(consumo.parte_do_servico(name))  # V9.6.3: o medidor sabe de quem é o trabalho
-    delay = 5.0
-    while True:
-        started = time.monotonic()
-        try:
-            await fn()
-            return  # terminou de propósito
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001
-            log.exception("Serviço de skill %s caiu; religando em %.0f s.", name, delay)
-        delay = 5.0 if time.monotonic() - started > 300 else min(300.0, delay * 2)
-        await asyncio.sleep(delay)
+    await recuperacao.vigiar(name, fn)  # V9.6.3: o mesmo supervisor das tarefas do main.py
 
 
 def catalog() -> list[dict]:

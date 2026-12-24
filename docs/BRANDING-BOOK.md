@@ -1055,6 +1055,11 @@ sozinho (V6.7.3) guardava frases soltas, sem categoria nem origem, e nada na tel
 - **No código:** `backend/modules/perfil_vivo.py`, `skills/perfil.py`, `skills/memoria_proativa.py`,
   `routes/perfil.py`, `frontend/src/components/settings/PerfilSettings.jsx`, `utils/perfilVivo.js`.
 
+### Recuperação (V9.6.3, 24/12)
+
+- Parte que volta sozinha: um aviso só na tela, sem voz, dizendo qual parte e que o resto não parou. Nada de nome técnico.
+- Parte que não volta: aí sim ele fala, diz que o resto funciona e pergunta se reinicia. Nunca reinicia sem o "sim".
+
 ### Modo leve (V9.6.3, 24/12)
 
 - À mão ("Jarvis, modo leve") ou sozinho: jogo, gravação, bateria e processador no limite. No PC, tudo fica parado (`html.is-leve`); só a boca do

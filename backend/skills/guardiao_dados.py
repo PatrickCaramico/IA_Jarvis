@@ -29,6 +29,7 @@ from typing import Optional
 from config import settings
 from core import safe_io
 from core.skills import Permission, SkillContext, SkillResult, service, skill
+from modules import consumo
 
 log = logging.getLogger("jarvis.skills.guardiao_dados")
 _PATH = settings.DATA_DIR / "guardiao_dados.json"
@@ -122,6 +123,7 @@ def fazer_backup(dest: Path, origem: Optional[Path] = None, agora: Optional[date
                         log.warning("Guardião: %s ficou fora do backup (em uso ou sumiu)", rel)
                         continue
                 itens += 1
+                consumo.batida()  # V9.6.3: backup comprido andando não é backup travado
     tmp.replace(final)
     antigos = sorted(dest.glob("jarvis-dados-*.zip"), key=lambda p: p.name, reverse=True)[MANTER:]
     for velho in antigos:

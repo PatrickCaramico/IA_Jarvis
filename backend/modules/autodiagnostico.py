@@ -128,6 +128,19 @@ async def ver_escuta(ativo: bool) -> dict:
     return item("escuta", "Escuta do JARVIS", OK, texto)
 
 
+async def ver_tarefas(ativo: bool) -> dict:
+    """V9.6.3: as tarefas de fundo, cada uma com o seu supervisor (modules/recuperacao.py)."""
+    from modules import recuperacao
+
+    e = recuperacao.estado()
+    if e["parada"]:
+        return item("tarefas", "Tarefas de fundo", FORA, "travou: " + ", ".join(e["parada"]) + "; o resto funciona", "Diga: reinicia o JARVIS.")
+    fora = [f"religando {n}" for n in e["religando"]] + [f"{n} em pausa por peso" for n in e["descansando"]]
+    if fora:
+        return item("tarefas", "Tarefas de fundo", ATENCAO, "; ".join(fora), "Eu mesmo estou cuidando disso.")
+    return item("tarefas", "Tarefas de fundo", OK, f"{len(e['ok'])} funcionando") if e["ok"] else sem_uso("tarefas", "Tarefas de fundo", "ainda não ligaram")
+
+
 async def ver_som(ativo: bool) -> list[dict]:
     from modules import audio_sonda, prefs
 
@@ -354,7 +367,7 @@ async def ver_versao(ativo: bool) -> dict:
 
 VERIFICACOES: tuple[tuple[str, str, Callable[[bool], Awaitable[Any]]], ...] = (
     ("internet", "Internet", ver_internet), ("ia", "Inteligência artificial", ver_ia), ("voz", "Voz", ver_voz),
-    ("escuta", "Escuta do JARVIS", ver_escuta), ("som", "Microfone e saída de som", ver_som), ("lentidao", "Última resposta", ver_lentidao), ("peso", "Peso do JARVIS", ver_peso),
+    ("escuta", "Escuta do JARVIS", ver_escuta), ("som", "Microfone e saída de som", ver_som), ("lentidao", "Última resposta", ver_lentidao), ("peso", "Peso do JARVIS", ver_peso), ("tarefas", "Tarefas de fundo", ver_tarefas),
     ("agenda", "Agenda", ver_agenda), ("spotify", "Spotify", ver_spotify), ("nuvem", "Modo nuvem", ver_nuvem),
     ("avisos", "Fila de avisos", ver_avisos), ("seguranca", "Vigia da câmera", ver_seguranca), ("historico", "Histórico de ações", ver_historico),
     ("dados", "Arquivos de dados", ver_dados), ("backup", "Backup", ver_backup), ("disco", "Espaço em disco", ver_disco),
