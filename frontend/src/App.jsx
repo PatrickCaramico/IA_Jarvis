@@ -25,7 +25,7 @@ import { statusSentence } from "./utils/waterMath.js";
 import { subscribeNow } from "./hooks/useNow.js";
 import { soundManager } from "./utils/soundEffects.js";
 import { askWorld, worldIntent } from "./godseye/world.js";
-import { desempenhoDoPc, useLiteMode } from "./utils/lite.js";
+import { desempenhoDoPc, esquecerPc, useLiteMode } from "./utils/lite.js";
 import { API_URL, BACKEND_ON_THIS_PC, api, clientId, getJarvisToken, hasMemoryToken, publicUrl, setJarvisToken, voiceHere } from "./utils/api.js";
 import { REFAZER_EVENTO, shouldShowWelcome } from "./utils/primeiroUso.js";
 import { enqueueHere, stopSpeech } from "./utils/speakHere.js";
@@ -234,6 +234,7 @@ export default function App() {
   // V9.6.3: modo leve do PC (jogo, gravação, bateria, processador no limite ou "Jarvis, modo leve")
   useLiteMode(null);
   useEffect(() => {
+    if (!connected) esquecerPc();
     if (!connected || !BACKEND_ON_THIS_PC) return;
     api("/api/desk").then((d) => desempenhoDoPc(d.leve_agora)).catch(() => {});
   }, [connected, screen]);

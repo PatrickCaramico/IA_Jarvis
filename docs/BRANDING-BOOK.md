@@ -1066,6 +1066,7 @@ sozinho (V6.7.3) guardava frases soltas, sem categoria nem origem, e nada na tel
   avatar se mexe enquanto ele fala. Cores, vidro e textos não mudam: leve não é uma aparência diferente, é a mesma sem movimento.
 - O celular não para por causa do PC: lá vale a bateria do próprio celular, só no Desk.
 - Não há selo nem aviso ao entrar sozinho. Quem pergunta ouve o motivo.
+- Desligar no meio do jogo é respeitado até o jogo acabar, e a resposta diz o que continua esperando. Os desenhos do fundo e do orbe param e voltam com a tela aberta.
 
 ### Movimento da ilha (V9.6.3, 24/12)
 

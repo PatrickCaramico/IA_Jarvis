@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useLeve } from "../utils/lite.js";
 import { buildCurves, radius } from "../utils/lockOrbe.js";
 
 // V7.12: orbe de linhas entrelaçadas (tela de bloqueio estilo ORBE). Desenhado num canvas: várias curvas fechadas
@@ -15,6 +16,7 @@ const SPIN = { idle: 1, listening: 1.2, processing: 2.6, speaking: 1.4 };
 export default function TangleOrb({ state = "idle", tone = "default", lite = false, className = "", rgb = null, fps = 0 }) {
   const canvasRef = useRef(null);
   const live = useRef({ state, tone, rgb });
+  const leve = useLeve(); // V9.6.3: no modo leve do PC, um desenho parado por estado
   useEffect(() => {
     live.current = { state, tone, rgb };
   }, [state, tone, rgb]);
@@ -25,7 +27,7 @@ export default function TangleOrb({ state = "idle", tone = "default", lite = fal
     if (!g) return undefined;
     const curves = buildCurves(lite ? 9 : 15);
     const dots = Array.from({ length: lite ? 3 : 6 }, (_, i) => ({ c: (i * 5) % curves.length, u: i / 6, v: 0.025 + (i % 3) * 0.012 }));
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const reduce = leve || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
     let energy = 1;
     let spin = 0;
@@ -107,7 +109,7 @@ export default function TangleOrb({ state = "idle", tone = "default", lite = fal
       cancelAnimationFrame(raf);
       ro?.disconnect();
     };
-  }, [lite, fps]);
+  }, [lite, fps, leve, leve && state, leve && tone]);
 
   return <canvas ref={canvasRef} className={`to-canvas ${className}`} aria-hidden="true" />;
 }

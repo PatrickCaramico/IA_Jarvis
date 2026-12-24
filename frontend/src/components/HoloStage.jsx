@@ -4,6 +4,7 @@ import useEscape from "../hooks/useEscape.js";
 import { speechSeconds, stepTimerText } from "../utils/holoIntent.js";
 import "../holo.css";
 import HoloVisual from "./HoloVisual.jsx";
+import { useLeve } from "../utils/lite.js";
 import { createAmbient, musicPreferred, rememberMusic } from "../utils/holoVisual.js";
 import { holoFileName, holoText, mergePartial, newReqId, nextSpeed, readSpeed, saveSpeed, speedLabel } from "../utils/holoExport.js";
 import { copyText } from "../utils/copyText.js";
@@ -50,8 +51,9 @@ function Particles({ speaking }) {
   const ref = useRef(null);
   const speakRef = useRef(speaking);
   speakRef.current = speaking;
+  const leve = useLeve(); // V9.6.3: o modo leve ligado com a apresentação aberta também para o desenho
   useEffect(() => {
-    if (calmScreen()) return undefined;
+    if (leve || calmScreen()) return undefined;
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!ctx) return undefined;
@@ -109,8 +111,9 @@ function Particles({ speaking }) {
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
+      ctx.clearRect(0, 0, w, h);
     };
-  }, []);
+  }, [leve]);
   return <canvas ref={ref} className="holo-particles" aria-hidden="true" />;
 }
 

@@ -216,7 +216,8 @@ async def news_watcher_loop() -> None:
     while True:
         try:
             # V9.6.3: uma conferência pesada por minuto, e nenhuma jogando ou gravando
-            found = await asyncio.to_thread(news_alerts.check_once) if await modo_leve.vez("noticias", "jogo") else []
+            async with modo_leve.trabalho("noticias", "jogo") as pode:
+                found = await asyncio.to_thread(news_alerts.check_once) if pode else []
             for theme, item in found:
                 title, body = news_alerts.notice_text(theme, item)
                 runtime.notify("news", title, body)
@@ -226,7 +227,7 @@ async def news_watcher_loop() -> None:
             break
         except Exception as exc:  # noqa: BLE001
             log.warning("Erro em news_watcher_loop: %s", exc)
-        await asyncio.sleep(news_alerts.EVERY_SECONDS)
+        await modo_leve.descansar("noticias", news_alerts.EVERY_SECONDS, "jogo")
 
 
 TRIGGER_LOCKED_TEXT = "Guardei um aviso, senhor. Mostro quando o senhor entrar."

@@ -357,6 +357,21 @@ def disco_aviso(livre_gb: float, pct: float, data: dict, agora: datetime) -> Opt
             "ocupando o disco?\".")
 
 
+async def _backup_automatico(data: dict, agora: datetime) -> bool:
+    dest = destino(data)
+    try:
+        res = await asyncio.to_thread(fazer_backup, dest)
+        await asyncio.to_thread(_registrar, res, dest, True)
+        log.info("Guardião: backup automático em %s (%d arquivos)", res["arquivo"], res["itens"])
+        return True
+    except Exception:  # noqa: BLE001
+        log.exception("Guardião: o backup automático falhou em %s", dest)
+        data = await asyncio.to_thread(_load)
+        data["falhou_em"] = agora.date().isoformat()
+        await asyncio.to_thread(_save, data)
+        return False
+
+
 @service("guardiao_dados")
 async def guardiao_dados() -> None:
     from core import watchers
@@ -367,19 +382,11 @@ async def guardiao_dados() -> None:
             agora = datetime.now()
             data = await asyncio.to_thread(_load)
             avisos = []
-            if backup_devido(data, agora) and await modo_leve.vez("backup", "leve"):  # V9.6.3: nunca no meio do jogo
-                dest = destino(data)
-                try:
-                    res = await asyncio.to_thread(fazer_backup, dest)
-                    await asyncio.to_thread(_registrar, res, dest, True)
-                    log.info("Guardião: backup automático em %s (%d arquivos)", res["arquivo"], res["itens"])
-                except Exception:  # noqa: BLE001
-                    log.exception("Guardião: o backup automático falhou em %s", dest)
-                    data = await asyncio.to_thread(_load)
-                    data["falhou_em"] = agora.date().isoformat()
-                    await asyncio.to_thread(_save, data)
-                    avisos.append("Senhor, o backup automático dos dados falhou hoje. Diga \"faz um backup\" para "
-                                  "tentar de novo; o motivo ficou no log.")
+            if backup_devido(data, agora):
+                async with modo_leve.trabalho("backup", "leve") as pode:  # V9.6.3: nunca no meio do jogo
+                    if pode and not await _backup_automatico(data, agora):
+                        avisos.append("Senhor, o backup automático dos dados falhou hoje. Diga \"faz um backup\" para "
+                                      "tentar de novo; o motivo ficou no log.")
             livre, pct = await asyncio.to_thread(disco_sistema)
             data = await asyncio.to_thread(_load)
             texto = disco_aviso(livre, pct, data, agora)
@@ -392,4 +399,4 @@ async def guardiao_dados() -> None:
                     await watchers.deliver_alert("guardiao", t)
         except Exception:  # noqa: BLE001
             log.exception("Guardião: o laço falhou")
-        await asyncio.sleep(1800)
+        await modo_leve.descansar("backup", 1800)

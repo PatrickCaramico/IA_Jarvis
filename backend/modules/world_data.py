@@ -570,8 +570,10 @@ async def alerts_loop(interval: float = 300) -> None:
     while True:
         try:
             if 6 <= datetime.now().hour < 23:
-                await modo_leve.vez("mundo")  # V9.6.3: só a fila; chuva forte e terremoto não esperam o jogo acabar
-                for text in await asyncio.to_thread(alerts):
+                # V9.6.3: só a fila, na frente dos outros: chuva forte e terremoto não esperam o jogo nem um backup comprido
+                async with modo_leve.trabalho("mundo", urgente=True):
+                    textos = await asyncio.to_thread(alerts)
+                for text in textos:
                     await speech.announce(text, "mundo")
         except Exception:  # noqa: BLE001 - um aviso ruim não para os próximos
             log.exception("Avisos do Olho de Deus falharam")
