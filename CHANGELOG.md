@@ -23,6 +23,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - Sinal de emergência (dor no peito, falta de ar, desmaio) recebe na hora a orientação de ligar 192.
 - O registro de humor passou a ser cifrado neste Windows e saiu da IA e da nuvem. Antes a nota ficava em texto puro, ia para a IA e era dita em voz alta.
 - Ver, corrigir e apagar com prévia, na janela e na página Memória. Com visita, nada aparece.
+- Revisão: o dia só conta como perguntado se a voz saiu; a prévia de apagar confere se algo mudou; sugestão ignorada vence; resposta vazia não fecha o
+  check-in; a nuvem reconhece os mesmos sinais de emergência do PC; registro antigo só sai depois de avisar, e dá para guardar sem prazo.
 
 **🎙 Microfone como a Alexa**
 - Começa desligado. Fala pelo 🎙, pelo espaço, pela tecla do app ou pelo P no bloqueio, ou ligue a espera: ele só reconhece "Jarvis", no próprio PC, e escuta depois do chamado.

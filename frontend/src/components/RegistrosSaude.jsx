@@ -1,6 +1,6 @@
 import { useState } from "react";
 import CorpoHolo, { EscalaDor } from "./CorpoHolo.jsx";
-import { quando } from "../utils/diarioSaude.js";
+import { quando, versoesDe } from "../utils/diarioSaude.js";
 
 // V9.6.3 (Atualização Baymax): os registros do diário, iguais na janela e na página Memória: escolher, ver a prévia, apagar, corrigir.
 export default function RegistrosSaude({ dados, pedir }) {
@@ -10,10 +10,10 @@ export default function RegistrosSaude({ dados, pedir }) {
   const lista = dados.registros;
   const marcar = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const apagar = async () => {
-    const ids = previa.map((r) => r.id);
+    const versoes = versoesDe(previa); // a prévia é uma foto: vai a versão que o senhor viu, não a de agora
     setPrevia(null);
     setSel([]);
-    await pedir("/registros/apagar-lote", { ids, confirmar: ids.length });
+    await pedir("/registros/apagar-lote", { versoes, confirmar: previa.length });
   };
   const salvar = async () => {
     const { id, tipo, nivel, regioes, desde, tomou, estado, dia } = edita;
@@ -42,7 +42,7 @@ export default function RegistrosSaude({ dados, pedir }) {
           <li key={r.id}>
             <label><input type="checkbox" checked={sel.includes(r.id)} onChange={() => marcar(r.id)} /><span>{r.texto}</span></label>
             {r.detalhe && <small>{r.detalhe}</small>}
-            <small className="ds-fonte">{r.tipo === "consulta" ? `anotado a seu pedido em ${quando(r.em)}` : `o senhor contou em ${quando(r.em)}`}{r.corrigido ? " · corrigido" : ""}{r.vale_ate ? ` · sai sozinho em ${quando(r.vale_ate)}` : ""}</small>
+            <small className="ds-fonte">{r.tipo === "consulta" ? `anotado a seu pedido em ${quando(r.em)}` : `o senhor contou em ${quando(r.em)}`}{r.corrigido ? " · corrigido" : ""}{r.guardado ? " · guardado sem prazo" : ""}{r.vale_ate ? ` · sai sozinho em ${quando(r.vale_ate)}` : ""}</small>
             {edita?.id === r.id ? (
               <div className="ds-edita">
                 {r.tipo === "dor" ? (

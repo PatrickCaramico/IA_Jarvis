@@ -9,6 +9,7 @@ Nunca diz causa, diagnóstico, remédio ou dose. Sinal de emergência tem respos
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -31,6 +32,10 @@ RESPOSTA_S = 600           # por esse tempo "bem" ou "cansado" respondem ao chec
 PERGUNTA_POR = timedelta(hours=4)
 RECUSAS_ESPACA, RECUSAS_PAUSA = 3, 5
 VOLTOU_DIAS, VOLTOU_JANELA = 3, 14
+SUGESTAO_VALE = timedelta(hours=24)  # ignorada por mais que isso, a sugestão some; se a dor voltar, é calculada de novo
+SUGESTAO_VENCEU = "Essa sugestão já não vale, senhor. Não anotei nada."
+# Pedido do senhor: nada sai sem aviso. AVISA_DIAS antes; o aviso já junta os do mês, para não voltar todo dia
+AVISA_DIAS, AVISA_JUNTO = 15, 45
 
 SIGILO = "(assunto de saúde)"
 
@@ -76,12 +81,25 @@ def ler() -> dict[str, Any]:
         return d
 
 
+def _sai_em(e: dict[str, Any], dia: str, prazo: int) -> Optional[date]:
+    """Quando este registro sai sozinho (None: guardado sem prazo). Nunca antes de AVISA_DIAS depois do aviso na tela."""
+    if e.get("guardado"):
+        return None
+    try:
+        aviso = date.fromisoformat(e["avisado"]) if e.get("avisado") else date.today()
+        return max(date.fromisoformat(dia[:10]) + timedelta(days=prazo), aviso + timedelta(days=AVISA_DIAS))
+    except ValueError:
+        return None  # data estranha: não apaga sozinho
+
+
+def _fica(e: dict[str, Any], dia: str, prazo: int) -> bool:
+    sai = _sai_em(e, dia, prazo)
+    return sai is None or sai >= date.today()
+
+
 def gravar(d: dict[str, Any]) -> None:
-    hoje = date.today()
-    corte = (hoje - timedelta(days=GUARDA_DIA_DIAS)).isoformat()
-    d["days"] = {k: v for k, v in d["days"].items() if k >= corte}
-    corte = (hoje - timedelta(days=GUARDA_DOR_DIAS)).isoformat()
-    d["dores"] = [x for x in d["dores"] if x["em"] >= corte]
+    d["days"] = {k: v for k, v in d["days"].items() if _fica(v, k, GUARDA_DIA_DIAS)}
+    d["dores"] = [x for x in d["dores"] if _fica(x, x["em"], GUARDA_DOR_DIAS)]
     vivas = {x["id"] for x in d["dores"]}
     d["consulta"] = [c for c in d["consulta"] if vivas & set(c.get("dores") or [])]  # a anotação é feita das dores: sem elas, some
     metodo = cofre._metodo()  # noqa: SLF001
@@ -109,14 +127,14 @@ _SINAIS = re.compile(
     r"\b(?:dor(?:es)?\s+(?:\w+\s+){0,2}?(?:no|do|em)\s+(?:meu\s+)?peito|peito\s+(?:\w+\s+){0,2}?(?:doendo|doi|apertad\w|apertando)|"
     r"doi\s+(?:\w+\s+)?(?:o|no)\s+(?:meu\s+)?peito|(?:aperto|pressao|pontada|queimacao)\s+no\s+peito|falta\s+de\s+ar(?!\s+cond)|"
     r"(?:estou|to|tou|fiquei|ficando)\s+sem\s+ar(?!\s+(?:cond|de\s+))|"
-    r"nao\s+(?:consigo|estou\s+conseguindo|to\s+conseguindo|estou\s+conseguindo)\s+respirar|desmai(?:ei|ou|ar|ando|o|ado|ada)|"
+    r"nao\s+(?:consigo|estou\s+conseguindo|to\s+conseguindo|estou\s+conseguindo)\s+respirar|desmai\w+|"
     r"(?:fraqueza|dormencia)\s+(?:subita|repentina|de\s+repente|de\s+um\s+lado|(?:em|num)\s+(?:um\s+)?lado)|"
-    r"perdi\s+a?\s*(?:forca(?!\s+de)|os\s+movimentos)|(?:rosto|boca|cara)\s+(?:\w+\s+)?tort[oa]|(?:fala|voz)\s+(?:\w+\s+)?enrolada|"
+    r"perdi\s+(?:(?:a\s+|as\s+)?forcas?(?!\s+de)|(?:o|os)\s+movimentos?)|(?:rosto|boca|cara)\s+(?:\w+\s+)?tort[oa]|(?:fala|voz)\s+(?:\w+\s+)?enrolada|"
     r"nao\s+consigo\s+(?:falar|me\s+mexer|mexer)(?=\s+(?:direito|nada|(?:o|a|os|as|um|uma)\s+(?:meu\s+|minha\s+)?(?:braco|perna|mao|lado|rosto|boca|bracos|pernas))\b|\s*$)|"
-    r"nao\s+consigo\s+levantar\s+o\s+braco|(?:meu|o)\s+coracao\s+(?:esta\s+|ta\s+)?(?:doendo|doi)|convuls\w+|(?:tendo|sofrendo|ter)\s+(?:um\s+)?(?:infarto|avc|derrame)|"
+    r"nao\s+consigo\s+levantar\s+(?:(?:o|os|um|meu|meus)\s+)+bracos?|coracao\s+(?:esta\s+|ta\s+)?(?:doendo|doi)|convuls\w+|(?:tendo|sofrendo|ter)\s+(?:um\s+)?(?:infarto|avc|derrame)|"
     r"infartando|(?:sangrando|sangramento)\s+(?:muito|demais|que\s+nao\s+para|sem\s+parar)|nao\s+para\s+de\s+sangrar|"
-    r"(?:vomit|tossi)\w+\s+sangue|pior\s+dor\s+(?:de\s+cabeca\s+)?da\s+(?:minha\s+)?vida|overdose|"
-    r"tomei\s+(?:\w+\s+){0,2}(?:remedios?|comprimidos?)\s+demais)\b")
+    r"(?:vomit|tossi|cuspi)\w*\s+(?:com\s+|muito\s+)?sangue|pior\s+dor\s+(?:de\s+cabeca\s+)?da\s+(?:minha\s+)?vida|overdose|"
+    r"tomei\s+(?:\w+\s+){0,2}(?:remedios?|comprimidos?)\s+demais|tomei\s+(?:muitos?|varios)\s+(?:remedios?|comprimidos?))\b")
 _FICCAO = re.compile(r"\b(?:filme|serie|jogo|personagem|livro|novela|episodio|pneus?|carro|moto|motor|roteiro|video)\b")
 _INFORMACAO = re.compile(r"^(?:jarvis\s+)?(?:o\s+que|qual|quais|como|por\s*que|pesquis\w+|explic\w+|me\s+(?:fala|explica)|significado|quando)\b")
 _PESSOA = re.compile(r"\b(?:eu|estou|to|tou|meu|minha|senti|sinto|sentindo|tive|tenho|comigo|me)\b")
@@ -400,6 +418,7 @@ def salvar(agora: Optional[datetime] = None) -> dict[str, Any]:
         if not a or a["nivel"] is None or not a["regioes"]:
             raise ValueError("Falta o nível ou o lugar da dor.")
         d = ler()
+        d.pop("sugestao", None)  # a anterior ficou sem resposta: vale só o que este relato mostrar
         novo = {"id": "dor-" + uuid.uuid4().hex[:10], "em": agora.isoformat(timespec="minutes"), "regioes": a["regioes"], "nivel": a["nivel"],
                 "desde": a["desde"] or "", "tomou": a["tomou"] or ""}
         d["dores"].append(novo)
@@ -409,10 +428,19 @@ def salvar(agora: Optional[datetime] = None) -> dict[str, Any]:
 
 
 def _padrao(d: dict[str, Any], novo: dict[str, Any], agora: datetime) -> Optional[dict[str, Any]]:
+    achado = _calcular(d, [base(r) for r in novo["regioes"]], agora)
+    if achado:
+        d["sugestao"] = {"id": uuid.uuid4().hex[:10], "em": agora.isoformat(timespec="minutes"), **achado}
+        gravar(d)
+        return d["sugestao"]
+    return None
+
+
+def _calcular(d: dict[str, Any], grupos: list[str], agora: datetime) -> Optional[dict[str, Any]]:
     """A mesma dor voltou em vários dias ou vem subindo? Só conta o que foi relatado; não diz por quê."""
     corte = (agora - timedelta(days=VOLTOU_JANELA)).isoformat()
     ja = {i for c in d["consulta"] for i in c["dores"]}
-    for b in dict.fromkeys(base(r) for r in novo["regioes"]):
+    for b in dict.fromkeys(grupos):
         if b in d["nao_sugerir"]:
             continue
         iguais = sorted((x for x in d["dores"] if x["em"] >= corte and b in {base(r) for r in x["regioes"]}), key=lambda x: x["em"])
@@ -426,20 +454,35 @@ def _padrao(d: dict[str, Any], novo: dict[str, Any], agora: datetime) -> Optiona
         elif len(niveis) == 3 and niveis[0] < niveis[1] < niveis[2]:
             motivo = f"o nível que o senhor deu para a dor ({CORPO[b][0]}) subiu de {niveis[0]} para {niveis[2]}"
         if motivo:
-            d["sugestao"] = {"grupo": b, "motivo": motivo, "dores": [x["id"] for x in iguais]}
-            gravar(d)
-            return d["sugestao"]
+            return {"grupo": b, "motivo": motivo, "dores": [x["id"] for x in iguais]}
     return None
 
 
-def responder_sugestao(sim: bool, agora: Optional[datetime] = None) -> bool:
-    """"Quer que eu anote para a consulta?" Não encerra o assunto de vez (dá para reativar na tela)."""
+def sugestao_atual(d: dict[str, Any], agora: Optional[datetime] = None) -> Optional[dict[str, Any]]:
+    """A sugestão, só se ainda vale: é recente e, refeita a conta agora, dá as mesmas dores e o mesmo motivo que o senhor viu."""
+    s, agora = d.get("sugestao"), agora or datetime.now()
+    try:
+        if not s or not s.get("id") or not timedelta(minutes=-1) <= agora - datetime.fromisoformat(s["em"]) <= SUGESTAO_VALE:
+            return None
+    except (KeyError, TypeError, ValueError):
+        return None  # sugestão gravada antes de ter data
+    novo = _calcular(d, [s["grupo"]], agora)
+    return s if novo and all(novo[k] == s[k] for k in ("motivo", "dores")) else None
+
+
+def responder_sugestao(sim: bool, ident: str = "", agora: Optional[datetime] = None) -> bool:
+    """"Quer que eu anote para a consulta?" ident: a sugestão que ele viu. False = não vale mais, e nada foi anotado."""
     with _lock:
         d = ler()
-        s = d.pop("sugestao", None)
-        if not s:
+        s = d.get("sugestao")
+        if not s or (ident and ident != s.get("id")):
             return False
+        vale = sugestao_atual(d, agora)
+        d.pop("sugestao")
         hoje = (agora or datetime.now()).isoformat(timespec="minutes")
+        if sim and not vale:
+            gravar(d)
+            return False
         if sim:
             d["consulta"].append({"id": "consulta-" + uuid.uuid4().hex[:10], "em": hoje, "grupo": s["grupo"], "dores": s["dores"]})
         else:
@@ -629,29 +672,81 @@ def texto_dor(x: dict[str, Any]) -> str:
     return f"Você relatou dor ({nomes(x['regioes'])}), nível {x['nivel']}, em {_dia(x['em'])}"
 
 
+def _prazo_na_tela(e: dict[str, Any], dia: str, prazo: int) -> dict[str, Any]:
+    sai = _sai_em(e, dia, prazo)
+    return {"vale_ate": sai.isoformat() if sai else "", "guardado": bool(e.get("guardado"))}
+
+
+def _versao(r: dict[str, Any]) -> str:
+    """Muda quando muda algo que a prévia mostra. A data de saída fica fora: ela anda sozinha à meia-noite."""
+    return hashlib.sha256(json.dumps({k: v for k, v in r.items() if k != "vale_ate"}, sort_keys=True).encode()).hexdigest()[:16]
+
+
 def registros(d: Optional[dict[str, Any]] = None) -> list[dict[str, Any]]:
     d = d or ler()
     out = []
     for x in d["dores"]:
         extra = [f"desde: {x['desde']}"] if x.get("desde") else []
         extra += [f"tomou: {x['tomou']}"] if x.get("tomou") else []
-        vale = (date.fromisoformat(x["em"][:10]) + timedelta(days=GUARDA_DOR_DIAS)).isoformat()
         out.append({"id": x["id"], "tipo": "dor", "em": x["em"], "texto": texto_dor(x), "detalhe": " · ".join(extra), "nivel": x["nivel"],
-                    "regioes": x["regioes"], "desde": x.get("desde", ""), "tomou": x.get("tomou", ""), "vale_ate": vale, "corrigido": bool(x.get("corrigido"))})
+                    "regioes": x["regioes"], "desde": x.get("desde", ""), "tomou": x.get("tomou", ""),
+                    **_prazo_na_tela(x, x["em"], GUARDA_DOR_DIAS), "corrigido": bool(x.get("corrigido"))})
     for dia, e in d["days"].items():
         partes = [f"Você disse que estava {ESTADOS[e['estado']]}"] if e.get("estado") in ESTADOS else \
                  [f"Você deu nota {e['score']} de 5 para o humor"] if e.get("score") else ["Você contou sobre o dia"]
-        vale = (date.fromisoformat(dia) + timedelta(days=GUARDA_DIA_DIAS)).isoformat()
         out.append({"id": f"dia-{dia}", "tipo": "dia", "em": f"{dia}T{e.get('at') or '00:00'}", "texto": f"{partes[0]} em {_dia(dia)}",
-                    "detalhe": f"“{e['dia']}”" if e.get("dia") else "", "estado": e.get("estado", ""), "dia": e.get("dia", ""), "vale_ate": vale,
-                    "corrigido": bool(e.get("corrigido"))})
+                    "detalhe": f"“{e['dia']}”" if e.get("dia") else "", "estado": e.get("estado", ""), "dia": e.get("dia", ""),
+                    **_prazo_na_tela(e, dia, GUARDA_DIA_DIAS), "corrigido": bool(e.get("corrigido"))})
     por_id = {x["id"]: x for x in d["dores"]}
     for c in d["consulta"]:
         xs = sorted((por_id[i] for i in c["dores"] if i in por_id), key=lambda x: x["em"])
         if xs:
             out.append({"id": c["id"], "tipo": "consulta", "em": c["em"], "texto": f"Para a consulta: dor ({CORPO[c['grupo']][0]})",
                         "detalhe": "; ".join(f"{_dia(x['em'])} nível {x['nivel']}" for x in xs), "vale_ate": "", "corrigido": False})
+    for r in out:
+        r["versao"] = _versao(r)
     return sorted(out, key=lambda r: r["em"], reverse=True)
+
+
+def _originais(d: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {**{f"dia-{k}": e for k, e in d["days"].items()}, **{x["id"]: x for x in d["dores"]}}
+
+
+def a_vencer(d: dict[str, Any]) -> list[str]:
+    """Os que saem sozinhos em breve e o senhor ainda não resolveu. Vazio até um deles entrar em AVISA_DIAS."""
+    orig, hoje = _originais(d), date.today()
+    falta = {r["id"]: (date.fromisoformat(r["vale_ate"]) - hoje).days for r in registros(d) if r["vale_ate"] and not orig[r["id"]].get("pode_sair")}
+    if not any(n <= AVISA_DIAS for n in falta.values()):
+        return []
+    return [i for i, n in falta.items() if n <= AVISA_JUNTO]
+
+
+def _conferir(d: dict[str, Any], versoes: dict[str, str]) -> None:
+    """Todos existem e estão como a tela mostrou? Senão KeyError, e quem chama não muda nada."""
+    agora = {r["id"]: r["versao"] for r in registros(d)}
+    if not versoes or any(agora.get(i) != v for i, v in versoes.items()):
+        raise KeyError("a lista mudou")
+
+
+def prazo(versoes: dict[str, str], acao: str) -> None:
+    """"avisado" (a tela mostrou que vão sair), "guardar" (sem prazo) ou "pode_sair" (na data, sem avisar de novo)."""
+    with _lock:
+        d = ler()
+        orig = _originais(d)
+        if acao == "avisado":  # só marca a data do primeiro aviso; o que sumiu nesse meio-tempo não importa
+            novos = [orig[i] for i in versoes if i in orig and not orig[i].get("avisado")]
+            for e in novos:
+                e["avisado"] = date.today().isoformat()
+            if novos:
+                gravar(d)
+            return
+        _conferir(d, versoes)
+        if set(versoes) - set(orig):
+            raise ValueError("A anotação da consulta não tem prazo próprio.")
+        for i in versoes:
+            orig[i]["guardado" if acao == "guardar" else "pode_sair"] = True
+            orig[i].setdefault("avisado", date.today().isoformat())
+        gravar(d)
 
 
 def corrigir(ident: str, mudanca: dict[str, Any]) -> None:
@@ -690,12 +785,12 @@ def corrigir(ident: str, mudanca: dict[str, Any]) -> None:
         gravar(d)
 
 
-def apagar(ids: set[str]) -> int:
-    """Apaga exatamente estes registros; se algum sumiu, não apaga nenhum (KeyError)."""
+def apagar(versoes: dict[str, str]) -> int:
+    """Apaga exatamente estes registros, como a prévia mostrou; se algum sumiu ou mudou, não apaga nenhum (KeyError)."""
+    ids = set(versoes)
     with _lock:
         d = ler()
-        if not ids or ids - {r["id"] for r in registros(d)}:
-            raise KeyError("a lista mudou")
+        _conferir(d, versoes)
         d["days"] = {k: v for k, v in d["days"].items() if f"dia-{k}" not in ids}
         d["dores"] = [x for x in d["dores"] if x["id"] not in ids]
         d["consulta"] = [c for c in d["consulta"] if c["id"] not in ids]

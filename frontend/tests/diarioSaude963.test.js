@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { abreAqui, areas, corDoNivel, doisLados, nomes, podeDoisLados, resumoDor, tocar } from "../src/utils/diarioSaude.js";
+import { abreAqui, areas, corDoNivel, doisLados, nomes, podeDoisLados, resumoDor, tocar, versoesDe } from "../src/utils/diarioSaude.js";
 
 const ler = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const REGIOES = [{ id: "cabeca", nome: "cabeça" }, { id: "joelho_d", nome: "joelho direito" }, { id: "joelho_e", nome: "joelho esquerdo" }];
@@ -50,7 +50,18 @@ test("a janela abre só no aparelho que pediu", () => {
 
 test("bloqueio e visita fecham o diário, e nada dele é guardado no navegador", () => {
   assert.match(ler("../src/App.jsx"), /if \(screen !== "main"\) setSaudeAba\(""\)/);
-  for (const f of ["components/DiarioSaude.jsx", "components/RegistrosSaude.jsx", "hooks/useDiarioSaude.js", "utils/diarioSaude.js"]) {
+  for (const f of ["components/DiarioSaude.jsx", "components/RegistrosSaude.jsx", "components/AvisoPrazo.jsx", "hooks/useDiarioSaude.js", "utils/diarioSaude.js"]) {
     assert.doesNotMatch(ler(`../src/${f}`), /localStorage|sessionStorage|console\./, f);
   }
+});
+
+test("apagar manda a versão que a prévia mostrou, e a sugestão vai com o número dela", () => {
+  assert.deepEqual(versoesDe([{ id: "dor-1", versao: "a", nivel: 3 }, { id: "dia-2", versao: "b" }]), { "dor-1": "a", "dia-2": "b" });
+  assert.match(ler("../src/components/RegistrosSaude.jsx"), /versoesDe\(previa\)/);
+  assert.equal(ler("../src/components/DiarioSaude.jsx").match(/id: dados\.sugestao\.id/g).length, 2);
+});
+
+test("o aviso de prazo aparece na janela e na página Memória, e deixa guardar", () => {
+  for (const f of ["DiarioSaude.jsx", "settings/SaudeSettings.jsx"]) assert.match(ler(`../src/components/${f}`), /<AvisoPrazo dados/);
+  assert.match(ler("../src/components/AvisoPrazo.jsx"), /GUARDAR SEM PRAZO/);
 });

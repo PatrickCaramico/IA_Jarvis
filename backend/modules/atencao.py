@@ -97,6 +97,7 @@ PADRAO = Categoria("avisos que o senhor pediu", "normal", 24, False)  # vigias d
 CONTEXTOS = {"gamer": "o Modo Gamer está ligado", "estudio": "o senhor está gravando", "silencio": "o senhor pediu silêncio", "foco": "o Modo Foco está ligado",
              "fora": "o senhor está fora de casa", "partida": "o senhor está jogando", "jogo": "tem um programa em tela cheia", "noite": "é horário de silêncio",
              "livre": "o senhor está livre"}
+SEM_RESUMO = {"checkin"}  # uma pergunta que perdeu a hora não vira item do resumo: o check-in pergunta de novo sozinho
 SEM_REPETIDO = {"lembrete", "timer", "torcedor", "foco", "missao", "habito"}  # dois timers iguais são dois avisos
 NO_JOGO_FALA = {"lembrete", "timer", "compromisso"}  # vídeo em tela cheia
 HORA_MARCADA = {"lembrete", "compromisso"}  # na partida e na gravação, vão na hora para o celular, sem voz no PC
@@ -434,6 +435,8 @@ def _chave(text: str) -> str:
 
 
 def _reter(data: dict, cat: str, text: str, ctx: str, agora: float, rid: str = "") -> None:
+    if cat in SEM_RESUMO:
+        return
     for r in data["retidos"]:
         if r["cat"] == cat and _chave(r["texto"]) == _chave(text) and cat not in SEM_REPETIDO:
             # repetiu agora: é atual de novo (antes, continuava com a hora e o vencimento da primeira vez)

@@ -1,5 +1,6 @@
 // Testes do modo nuvem: node --test netlify/nuvem/core.test.mjs   (ou: npm run test:nuvem, na raiz)
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { apply, checkToken, EMERGENCY_REPLY, HEALTH_DIARY_REPLY, handle, loadState, makeToken, nextAlarm, parseReply, parseRss, receiveSnapshot, spNow, tick } from "./core.mjs";
 
@@ -232,9 +233,14 @@ test("bem-estar na nuvem: segurança fixa sem IA, respiração, e dor e humor qu
   assert.match(crisis.reply, /188/);
   assert.match(crisis.reply, /192/);
   assert.equal((await ask("exercício de respiração")).reply.startsWith("Vamos respirar juntos"), true);
-  for (const m of ["Jarvis, estou com dor no peito", "estou com falta de ar"]) assert.equal((await ask(m)).reply, EMERGENCY_REPLY);
+  // V9.6.3: a mesma lista de frases do backend (tests/test_skill_diario_saude.py)
+  const frases = JSON.parse(readFileSync(new URL("../../backend/tests/dados/emergencia_frases.json", import.meta.url), "utf8"));
+  assert.ok(frases.emergencia.length > 30);
+  for (const m of frases.emergencia) assert.equal((await ask(m)).reply, EMERGENCY_REPLY, m);
+  assert.ok(!JSON.stringify([...store.data.values()]).match(/desmai|sangue|overdose|peito/)); // a frase não fica em lugar nenhum
   for (const m of ["Jarvis, estou com dor de cabeça", "meu joelho está doendo", "meu humor hoje é 4"]) assert.equal((await ask(m)).reply, HEALTH_DIARY_REPLY);
   assert.equal(llmCalls, 0); // nada disso passou pela IA
+  for (const m of frases.nao) assert.notEqual((await ask(m)).reply, EMERGENCY_REPLY, m);
   assert.equal((await ask("o que é falta de ar?")).reply, "Registrei, senhor."); // pergunta não é relato
   assert.equal((await ask("vou me matar de rir com esse filme")).reply, "Registrei, senhor."); // expressão comum vai para a IA
   const ops = (await call(store, "/sync", { headers: { "X-Jarvis-Nuvem": ENV.JARVIS_NUVEM_CHAVE } })).data.ops;

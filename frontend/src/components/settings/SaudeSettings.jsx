@@ -1,6 +1,7 @@
 import { useState } from "react";
 import useDiarioSaude from "../../hooks/useDiarioSaude.js";
 import { DiarioFechado } from "../DiarioSaude.jsx";
+import AvisoPrazo from "../AvisoPrazo.jsx";
 import RegistrosSaude from "../RegistrosSaude.jsx";
 import { Note, Section, Toggle } from "./SettingsControls.jsx";
 import "../../diario-saude.css";
@@ -30,6 +31,7 @@ export function CheckinSettings({ prefs, onPatch }) {
       <Section title="PRIVACIDADE">
         <Note>O diário fica cifrado para o seu usuário deste Windows, no PC e no backup. Se o PC for formatado ou trocado, ele não abre mais.
           Nenhuma IA recebe o que está nele, e a voz não repete o que o senhor respondeu.</Note>
+        <Note>Dor sai sozinha depois de 1 ano e check-in depois de 120 dias, sempre com aviso no diário 15 dias antes. O senhor pode guardar sem prazo.</Note>
         <Note tone="warn">Isto não é avaliação médica. Em emergência, ligue 192.</Note>
       </Section>
     </div>
@@ -47,7 +49,8 @@ export default function SaudeMemoria({ api }) {
       {dados && !dados.fechado && (
         <button type="button" className="lgw-btn" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>{aberto ? "COBRIR" : "MOSTRAR OS REGISTROS"}</button>
       )}
-      {aberto && dados && !dados.fechado && <RegistrosSaude dados={dados} pedir={pedir} />}
+      {!aberto && dados?.a_vencer.length > 0 && <Note tone="warn">Há registros antigos que vão sair sozinhos. Mostre os registros para decidir.</Note>}
+      {aberto && dados && !dados.fechado && <><AvisoPrazo dados={dados} pedir={pedir} /><RegistrosSaude dados={dados} pedir={pedir} /></>}
     </Section>
   );
 }

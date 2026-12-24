@@ -289,7 +289,7 @@ async def _falar_aviso(kind: str, text: str, forcar: bool = False, rid: str = ""
         _voz["ultima"] = time.monotonic()
         runtime.track(_dizer_e_contar(rid, text, ao_falar))
     else:
-        _voz["fila"].append({"kind": kind, "fala": text, "texto": inteiro or text, "id": rid})
+        _voz["fila"].append({"kind": kind, "fala": text, "texto": inteiro or text, "id": rid, "ao_falar": ao_falar})
         if _voz["tarefa"] is None or _voz["tarefa"].done():
             _voz["tarefa"] = runtime.track(_falar_agrupados())
 
@@ -301,6 +301,13 @@ async def _dizer_e_contar(rid: str, text: str, ao_falar: Callable[[bool], None] 
     finally:
         if ao_falar:
             ao_falar(saiu)
+
+
+def _contar(avisos: list[dict], saiu: bool) -> None:
+    """V9.6.3: quem espera saber se a voz saiu (ao_falar) também fica sabendo quando o aviso foi agrupado."""
+    for a in avisos:
+        if a.get("ao_falar"):
+            a["ao_falar"](saiu)
 
 
 async def _falar_agrupados() -> None:
@@ -317,25 +324,38 @@ async def _falar_agrupados() -> None:
         if acao in {"resumo", "windows"}:
             await asyncio.to_thread(atencao.reter, a["kind"], a["texto"], ctx)
         await asyncio.to_thread(atencao.corrigir_registro, a["id"], acao, motivo)
+        _contar([a], False)
     if not vao:
         return
     _voz["ultima"] = time.monotonic()
     if access.is_restricted():  # V9.6.3: travou enquanto esperavam: já estão na tela
         for a in vao:
             await asyncio.to_thread(atencao.corrigir_registro, a["id"], "tela", "a central travou antes da minha vez de falar")
+        _contar(vao, False)
         return
     textos = list(dict.fromkeys(a["fala"] for a in vao))
     resto = f" E mais {len(textos) - 3} na tela." if len(textos) > 3 else ""
-    if await speech.say_quietly(" ".join(textos[:3]) + resto) is False:
+    saiu = await speech.say_quietly(" ".join(textos[:3]) + resto) is not False
+    ditos = set(textos[:3])
+    _contar([a for a in vao if a["fala"] in ditos], saiu)
+    _contar([a for a in vao if a["fala"] not in ditos], False)  # "e mais 2 na tela" não disse o que era
+    if not saiu:
         for a in vao:
             await asyncio.to_thread(atencao.corrigir_registro, a["id"], "tela", speech.VOZ_FALHOU)
 
 
-async def _perguntar(rid: str, text: str, forcar: bool, data: dict, ao_perguntar: Callable[[], None] | None = None) -> None:
-    if not await speech.dizer_aviso(rid, text, forcar):
-        confirm.cancel(data)
-    elif ao_perguntar:
-        await asyncio.to_thread(ao_perguntar)
+async def _perguntar(rid: str, text: str, forcar: bool, data: dict, ao_perguntar: Callable[[], None] | None = None,
+                     ao_falar: Callable[[bool], None] | None = None) -> None:
+    saiu = False
+    try:
+        saiu = bool(await speech.dizer_aviso(rid, text, forcar))
+        if not saiu:
+            confirm.cancel(data)
+        elif ao_perguntar:
+            await asyncio.to_thread(ao_perguntar)
+    finally:
+        if ao_falar:
+            ao_falar(saiu)
 
 
 async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento: bool = True, publico: bool = False,
@@ -357,7 +377,8 @@ async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento
     pergunta=(tipo, dados) é o que o "sim" executa (core/confirm). Só é oferecida se a pergunta (em fala) for mesmo
     falada: antes, no modo silencioso ou segurada, o "sim" ficava valendo para algo que o senhor não ouviu.
     ao_perguntar roda só depois que a pergunta foi dita (o contexto pode mudar entre a decisão e a voz).
-    ao_falar(saiu) roda quando a voz de um aviso crítico termina ou falha (o resumo de segurança só conta como dito aí)."""
+    ao_falar(saiu) roda quando a voz termina ou falha, também na pergunta e no aviso agrupado (o resumo de segurança e o
+    check-in só contam como ditos aí). Só é chamado quando a ação devolvida é "falar"."""
     de_quem = profiles.origem()  # V9.6.3: antes de qualquer espera: o perfil pode trocar no meio
     d = await asyncio.to_thread(atencao.receber, kind, text)
     acao = d["acao"]
@@ -400,7 +421,7 @@ async def _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extr
         confirm.registrar(fala or text)
         _voz["ultima"] = time.monotonic()
         runtime.track(_perguntar(d["id"], fala or text, d["forcar"], pergunta[1],
-                                 _sugerida(pergunta, ao_perguntar) if kind == "sugestao" else ao_perguntar))
+                                 _sugerida(pergunta, ao_perguntar) if kind == "sugestao" else ao_perguntar, ao_falar))
     elif vai_falar:
         await _falar_aviso(kind, shown if locked else (fala or text), d["forcar"], d["id"], text, ao_falar)
     elif acao == "falar":

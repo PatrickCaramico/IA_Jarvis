@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 from datetime import datetime
 from typing import Any, Optional
 
@@ -85,7 +86,7 @@ async def guardar() -> str:
     await avisar_tela("dor")
     if not r["sugestao"]:
         return "Anotado, senhor. Fica cifrado, só neste PC. Melhoras."
-    confirm.offer("skill", {"name": "saude_consulta", "args": {}, "message": "", "saude": "consulta"})
+    confirm.offer("skill", {"name": "saude_consulta", "args": {"sugestao": r["sugestao"]["id"]}, "message": "", "saude": "consulta"})
     return f"Anotado, senhor. {CONSULTA}"
 
 
@@ -173,22 +174,23 @@ async def saude_salvar_dor(ctx: SkillContext) -> SkillResult:
     timeout=8,
     llm=False,
     sensivel=True,
+    params={"type": "object", "properties": {"sugestao": {"type": "string", "maxLength": 20}}},
     examples=["(depois da pergunta) sim"],
 )
-async def saude_consulta(ctx: SkillContext) -> SkillResult:
+async def saude_consulta(ctx: SkillContext, sugestao: str = "") -> SkillResult:
     if barrado := _barrado():
         return barrado
-    feito = await asyncio.to_thread(ds.responder_sugestao, True)
+    feito = await asyncio.to_thread(ds.responder_sugestao, True, sugestao)
     await avisar_tela()
-    return _r("Anotado para a consulta, senhor. Está na página Memória." if feito else "Não achei o que anotar, senhor.", feito)
+    return _r("Anotado para a consulta, senhor. Está na página Memória." if feito else ds.SUGESTAO_VENCEU, feito)
 
 
 async def recusar(o_que: str, norm: str) -> str:
     """O "não" às perguntas do diário (core/confirm.py chama)."""
     if o_que == "consulta":
-        await asyncio.to_thread(ds.responder_sugestao, False)
+        feito = await asyncio.to_thread(ds.responder_sugestao, False)
         await avisar_tela()
-        return "Certo, senhor. Não toco mais nesse assunto."
+        return "Certo, senhor. Não toco mais nesse assunto." if feito else "Certo, senhor. Não anotei."
     if o_que == "pausa":
         return "Certo, senhor. Pergunto só uma vez por semana."
     if norm in {"nao", "negativo"}:  # "não" a "é isso?": o relato continua aberto para corrigir
@@ -236,6 +238,8 @@ async def responder(r: dict[str, str]) -> str:
         inicio = "Obrigado por contar, senhor."
         return f"{inicio} {ds.PERGUNTA_DIA}" if segunda else inicio
     dia = str(r.get("dia") or "")
+    if not dia.strip():  # V9.6.3 (revisão do #226): vazio não é resposta; só "pular" fecha sem texto
+        return ds.PERGUNTA_DIA if ds.checkin_aberto() == "dia" else ds.PERGUNTA
     socorro = wellbeing.crisis_reply(dia) or ds.emergencia(dia)  # escrito na tela, não passa pela conversa
     await asyncio.to_thread(ds.contar_dia, "" if socorro else dia)
     await avisar_tela("checkin")
@@ -346,9 +350,29 @@ async def saude_registros(ctx: SkillContext) -> SkillResult:
 
 
 # ------------------------------------------------------------------ a pergunta do dia
+TENTA_DE_NOVO_S = 660  # a voz falhou: espera passar o prazo em que a central de atenção trata o mesmo texto como repetido
+ENTREGA_S = 180
+_tentou: dict[str, float] = {}
+
+
+async def _entregar(texto: str, **extra: Any) -> bool:
+    """Pergunta e espera a voz terminar. False = o senhor não ouviu (voz falhou, contexto fechou, central travou)."""
+    from core import watchers
+
+    dito: asyncio.Future = asyncio.get_running_loop().create_future()
+    acao = await watchers.deliver_alert("checkin", texto, evento=False, celular=None,
+                                        ao_falar=lambda saiu: None if dito.done() else dito.set_result(saiu), **extra)
+    if acao != "falar":
+        return False
+    try:
+        return bool(await asyncio.wait_for(dito, ENTREGA_S))
+    except asyncio.TimeoutError:
+        return False
+
+
 async def rodada(agora: datetime) -> str:
     """Pergunta, se for a hora e o senhor estiver livre no PC. Devolve o que perguntou."""
-    from core import confirm, session, watchers
+    from core import confirm, session
     from core.skills import registry
     from modules import atencao, prefs
 
@@ -358,17 +382,25 @@ async def rodada(agora: datetime) -> str:
     o_que = await asyncio.to_thread(ds.hora_de_perguntar, agora, str(p.get("checkin_saude_hora") or "20:00"))
     if not o_que or not await asyncio.to_thread(atencao.pode_oferecer, "checkin") or not await asyncio.to_thread(atencao._presente):  # noqa: SLF001
         return ""  # jogo, foco, gravação, silêncio ou longe do PC: espera, e não vai para resumo nenhum
-    if o_que == "pausa":
-        await asyncio.to_thread(ds.marcar_perguntado, agora, True)
-        await watchers.deliver_alert("checkin", ds.PERGUNTA_PAUSA, evento=False, celular=None,
-                                     pergunta=("skill", {"name": "saude_checkin_horario", "args": {"hora": "desligar"}, "message": "", "saude": "pausa"}))
-        return o_que
-    await asyncio.to_thread(ds.marcar_perguntado, agora)
+    if _tentou and time.monotonic() - _tentou["em"] < TENTA_DE_NOVO_S:
+        return ""
+    _tentou["em"] = time.monotonic()
+    extra: dict[str, Any] = {}
     fala = ds.PERGUNTA
-    if p.get("saude_resumo_semanal") and agora.weekday() == 6:
+    if o_que == "pausa":
+        fala = ds.PERGUNTA_PAUSA
+        extra["pergunta"] = ("skill", {"name": "saude_checkin_horario", "args": {"hora": "desligar"}, "message": "", "saude": "pausa"})
+    elif p.get("saude_resumo_semanal") and agora.weekday() == 6:
         fala += " O resumo da semana também está na tela."
-    await watchers.deliver_alert("checkin", fala, evento=False, celular=None)
-    await avisar_tela("checkin")
+    # V9.6.3 (revisão do #226): antes marcava ANTES de falar: com a voz fora do ar, o dia se perdia e ainda contava como recusa
+    if not await _entregar(fala, **extra):
+        log.info("Check-in: a pergunta não foi ouvida; tento de novo ainda nesta janela.")
+        return ""
+    if await asyncio.to_thread(ds.hora_de_perguntar, agora, str(p.get("checkin_saude_hora") or "20:00")) != o_que:
+        return ""  # ele abriu e respondeu pela tela enquanto eu falava: a resposta dele fica
+    await asyncio.to_thread(ds.marcar_perguntado, agora, o_que == "pausa")
+    if o_que == "como":
+        await avisar_tela("checkin")
     return o_que
 
 
