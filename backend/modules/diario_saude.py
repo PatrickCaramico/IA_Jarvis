@@ -765,6 +765,9 @@ def prazo(versoes: dict[str, str], acao: str) -> None:
         _conferir(d, versoes)
         if set(versoes) - set(orig):
             raise ValueError("A anotação da consulta não tem prazo próprio.")
+        # V9.6.3 (revisão do #229): guardado não tem vale_ate e passava pela trava abaixo; com o prazo já vencido, sairia na mesma hora
+        if acao == "pode_sair" and any(orig[i].get("guardado") for i in versoes):
+            raise ValueError("Esse registro está guardado sem prazo. Volte ao prazo primeiro.")
         # liberada com meses de folga, a dor sairia sem outro aviso, e a anotação da consulta junto, em silêncio
         vale = {r["id"]: r["vale_ate"] for r in registros(d)}
         if acao == "pode_sair" and any(vale[i] and not _perto(date.fromisoformat(vale[i])) for i in versoes):
