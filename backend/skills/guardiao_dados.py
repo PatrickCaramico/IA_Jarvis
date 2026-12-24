@@ -358,13 +358,14 @@ def disco_aviso(livre_gb: float, pct: float, data: dict, agora: datetime) -> Opt
 @service("guardiao_dados")
 async def guardiao_dados() -> None:
     from core import watchers
+    from modules import modo_leve
 
     while True:
         try:
             agora = datetime.now()
             data = await asyncio.to_thread(_load)
             avisos = []
-            if backup_devido(data, agora):
+            if backup_devido(data, agora) and await modo_leve.vez("backup", "leve"):  # V9.6.3: nunca no meio do jogo
                 dest = destino(data)
                 try:
                     res = await asyncio.to_thread(fazer_backup, dest)

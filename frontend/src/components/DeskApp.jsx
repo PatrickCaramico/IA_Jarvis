@@ -827,11 +827,11 @@ function Personalize({ api, cfg, setCfg, aiName, onRename }) {
               <span>Brincadeiras quando parado (olha em volta, boceja, cochila)</span></label>
             <label className="dk-slider"><span>Modo leve</span>
               <select value={cfg?.desempenho?.leve || "auto"} onChange={(e) => save({ desempenho: { leve: e.target.value } })} aria-label="Modo leve">
-                <option value="auto">Automático (liga no notebook na bateria)</option>
+                <option value="auto">Automático (jogo, gravação, bateria ou PC no limite)</option>
                 <option value="sim">Sempre ligado</option>
                 <option value="nao">Desligado</option>
               </select></label>
-            <small className="dk-muted">Modo leve: menos animações, avatar parado quando não fala e a ilha atualizando mais devagar.</small>
+            <small className="dk-muted">Modo leve: sem animações, telas atualizando mais devagar e backup, atualização e varredura para depois. Por voz: "Jarvis, modo leve".</small>
           </div>
           <div className="dk-field"><span>Cor do app</span><Swatches value={cfg?.cor || "#22d3ee"} colors={DESK_COLORS} onPick={(c) => save({ cor: c })} /></div>
           {msg && <p className="dk-err" role="alert">{msg}</p>}

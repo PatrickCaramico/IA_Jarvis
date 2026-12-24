@@ -216,6 +216,8 @@ def update_config(patch: dict) -> dict:
             d["avatar"]["olhos_vel"] = round(min(2.0, max(0.25, float(av["olhos_vel"]))), 2)
         des = patch.get("desempenho") if isinstance(patch.get("desempenho"), dict) else {}
         if des.get("leve") in LITE_MODES:
+            if des["leve"] == "sim" and d["desempenho"]["leve"] != "sim":
+                d["desempenho"]["antes"] = d["desempenho"]["leve"]  # V9.6.3: "desliga o modo leve" volta para cá
             d["desempenho"]["leve"] = des["leve"]
         if isinstance(patch.get("cor"), str) and HEX.match(patch["cor"]):
             d["cor"] = patch["cor"].lower()

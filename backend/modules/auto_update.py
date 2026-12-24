@@ -238,7 +238,10 @@ async def auto_update_loop() -> None:
     await asyncio.sleep(FIRST_CHECK_S)
     while True:
         try:
-            if await check_and_update() == "atualizando":
+            from modules import modo_leve
+
+            # V9.6.3: conferir versão usa o git e a rede; jogando, gravando ou no modo leve, fica para depois
+            if await modo_leve.vez("atualizacao", "leve") and await check_and_update() == "atualizando":
                 return
         except Exception as exc:  # noqa: BLE001 - sem internet etc.: tenta na próxima
             log.info("Atualização automática: não deu agora (%s).", exc)

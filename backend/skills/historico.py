@@ -172,8 +172,11 @@ def historico_erros(ctx: SkillContext, periodo: str = "") -> SkillResult:
 @service("historico_poda")
 async def historico_poda() -> None:
     """Uma vez por dia, apaga o histórico mais velho que a retenção escolhida (padrão 30 dias)."""
+    from modules import modo_leve
+
     while True:
         try:
+            await modo_leve.vez("historico")  # V9.6.3
             saiu = await asyncio.to_thread(acoes.podar)
             if saiu:
                 log.info("Histórico: %d ações antigas apagadas (retenção de %d dias)", saiu, acoes.retencao())

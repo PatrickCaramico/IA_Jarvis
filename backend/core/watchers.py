@@ -210,12 +210,13 @@ async def water_watcher_loop() -> None:
 
 async def news_watcher_loop() -> None:
     """V6.5: manchetes novas dos temas do briefing viram aviso no celular (sem falar no PC)."""
-    from modules import news_alerts
+    from modules import modo_leve, news_alerts
 
     await asyncio.sleep(120)
     while True:
         try:
-            found = await asyncio.to_thread(news_alerts.check_once)
+            # V9.6.3: uma conferência pesada por minuto, e nenhuma jogando ou gravando
+            found = await asyncio.to_thread(news_alerts.check_once) if await modo_leve.vez("noticias", "jogo") else []
             for theme, item in found:
                 title, body = news_alerts.notice_text(theme, item)
                 runtime.notify("news", title, body)

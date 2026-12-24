@@ -148,8 +148,10 @@ async def check_once(now: Optional[datetime] = None) -> Optional[dict]:
 
 @service("memoria_proativa")
 async def memoria_proativa_loop() -> None:
+    from modules import modo_leve
+
     while True:
-        await asyncio.sleep(CHECK_EVERY_S)
+        await asyncio.sleep(modo_leve.ritmo(CHECK_EVERY_S))
         try:
             await check_once()
         except asyncio.CancelledError:

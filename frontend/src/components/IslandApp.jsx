@@ -8,7 +8,7 @@ import { useTimers } from "./TimerPill.jsx"; // V9.6.2: timer sempre à vista ta
 import { URGENT_S, islandText, liveLeft, orderTimers } from "../utils/timerPill.js";
 import { hexToRgb } from "../utils/desk.js";
 import { watchNewBuild } from "../utils/newBuild.js";
-import { useLiteMode } from "../utils/lite.js";
+import { desempenhoDoPc, useLiteMode } from "../utils/lite.js";
 import { startPacman, usePoke } from "../utils/poke.js";
 import { scanFromCards } from "../utils/pcScan.js";
 import { powerOff } from "../utils/powerOff.js";
@@ -127,6 +127,7 @@ export default function IslandApp() {
       setTimeout(() => setPacHint(""), 9000);
     }
   });
+  useEffect(() => desempenhoDoPc(st?.leve_agora), [st?.leve_agora]); // V9.6.3: jogo, gravação, bateria ou PC no limite
   const lite = useLiteMode(st?.desempenho?.leve || "auto"); // V8.4.0: modo leve -> atualiza mais devagar
   useEffect(() => {
     document.documentElement.classList.add("is-island");

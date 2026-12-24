@@ -79,3 +79,17 @@ test("erro na busca não derruba o timer", (t) => {
   assert.equal(calls, 3);
   stop();
 });
+
+test("V9.6.3: no modo leve do PC sai uma consulta de cada três, e volta ao normal ao desligar", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  let leve = true;
+  const doc = Object.assign(fakeDocument(false), { documentElement: { classList: { contains: (c) => c === "is-leve" && leve } } });
+  let calls = 0;
+  const stop = startPolling(() => { calls += 1; }, 1000, { doc });
+  for (let i = 0; i < 9; i += 1) t.mock.timers.tick(1000);
+  assert.equal(calls, 4); // a primeira e mais três
+  leve = false;
+  for (let i = 0; i < 3; i += 1) t.mock.timers.tick(1000);
+  assert.equal(calls, 7);
+  stop();
+});

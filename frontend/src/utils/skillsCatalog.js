@@ -4,6 +4,7 @@
 
 export const GROUPS = {
   workspace: { label: "Janelas e monitores", icon: "🪟", order: 1 },
+  modo_leve: { label: "Modo leve", icon: "🪶", order: 2.1 }, // V9.6.3
   system_guard: { label: "O PC", icon: "🛡️", order: 2 },
   context_autopilot: { label: "Agenda e reuniões", icon: "📅", order: 3 },
   agenda_escreve: { label: "Marcar na agenda", icon: "🗓", order: 4 }, // V9.6.2: "marca dentista quinta às 15h"

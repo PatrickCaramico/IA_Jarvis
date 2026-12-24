@@ -47,10 +47,14 @@
   background: var(--bp-grid), radial-gradient(ellipse 80% 70% at 50% 45%, #123a78 0%, #0b2a5c 60%, #061a3d 100%) !important;
 }
 
-/* Menos movimento: desliga animações e transições do JARVIS (o orbe para de girar) */
+/* Menos movimento: desliga animações e transições do JARVIS (o orbe para de girar).
+   V9.6.3: o modo leve do PC faz o mesmo; só a boca do avatar continua, enquanto ele fala */
 [data-motion="reduce"] *,
 [data-motion="reduce"] *::before,
-[data-motion="reduce"] *::after {
+[data-motion="reduce"] *::after,
+html.is-leve *:not(.ra-talk *),
+html.is-leve *::before,
+html.is-leve *::after {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;

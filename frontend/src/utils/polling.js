@@ -2,8 +2,11 @@
 // - roda `fn` logo ao começar (immediate);
 // - repete a cada `ms` enquanto a página está visível;
 // - ao voltar para a aba, atualiza na hora se o último dado já passou do intervalo.
+// - no modo leve do PC (html.is-leve), só uma de cada três consultas sai (V9.6.3);
 // Uso dentro de um useEffect: `return startPolling(load, 60000);` (devolve a função que para).
 // `doc` só existe para os testes (padrão: document do navegador).
+export const MAIS_LENTO = 3;
+
 export function startPolling(fn, ms, { immediate = true, doc = globalThis.document } = {}) {
   let timer = null;
   let lastRun = 0;
@@ -18,7 +21,11 @@ export function startPolling(fn, ms, { immediate = true, doc = globalThis.docume
   };
   const start = () => {
     clearInterval(timer);
-    timer = setInterval(run, ms);
+    timer = setInterval(() => {
+      const leve = doc.documentElement?.classList?.contains("is-leve");
+      if (leve && Date.now() - lastRun < ms * MAIS_LENTO - ms / 2) return;
+      run();
+    }, ms);
   };
   const onVisibility = () => {
     if (doc.hidden) {

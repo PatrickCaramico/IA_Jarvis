@@ -21,6 +21,12 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O robô da ilha "respirando" gastava 60% de um núcleo do processador o dia inteiro, até com a ilha escondida no topo. Escondida, ela não desenha mais nada; à vista, o movimento é o mesmo com menos quadros.
 - A janela grande também para de desenhar quando é minimizada.
 
+**🪶 Modo leve**
+- "Jarvis, modo leve": para as animações, atualiza as telas mais devagar e deixa backup, atualização e varredura para depois. Vale até o senhor desligar, e volta para a escolha de antes.
+- Liga e desliga sozinho em jogo, gravação, bateria e com o processador no limite. "O modo leve está ligado?" diz o motivo.
+- Conferências pesadas de fundo não começam mais no mesmo minuto, e backup, atualização, varredura e notícias não rodam no meio do jogo ou da gravação.
+- O aviso de processador conta quando o JARVIS já entrou no modo leve sozinho.
+
 **📊 Medidor de peso e aviso de processador**
 - "Quanto você está pesando?" mede o JARVIS parte por parte, separado dos outros programas. O autodiagnóstico mostra o mesmo.
 - Histórico dos picos dos últimos 7 dias, com horário, causa e o que o senhor fazia: "quais foram os picos do processador?".
