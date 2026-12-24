@@ -108,16 +108,19 @@ async def remove_device(dev_id: str) -> dict:
 
     if not await asyncio.to_thread(device_access.remove, dev_id):
         raise HTTPException(status_code=404, detail="Aparelho não encontrado.")
+    await runtime.manager.derruba(dev_id)
     return {"status": "ok", "devices": device_access.list_devices()}
 
 
 @router.post("/api/security/disconnect-all")
 async def disconnect_all(request: Request) -> dict:
-    from modules import device_access
+    from modules import cloud_sync, device_access
 
     _require_local(request)
     count = await asyncio.to_thread(device_access.remove_all)
-    return {"status": "ok", "removed": count}
+    await runtime.manager.derruba()
+    nuvem = await asyncio.to_thread(cloud_sync.sair_de_todos)  # V9.6.3 (mobile): antes o acesso pela nuvem continuava valendo
+    return {"status": "ok", "removed": count, "nuvem": nuvem}
 
 
 @router.post("/api/security/end-migration")

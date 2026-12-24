@@ -864,6 +864,15 @@ Diário de saúde, memória, caderno, copiados, fontes de dados, registros, câm
 ou outro computador são recusados no servidor (`backend/modules/so_no_pc.py`). Do celular ainda valem: "anota sobre mim...",
 "desliga o microfone" (só fecha), listas, lembretes, água, agenda, clima, música e as ações de sempre, com as mesmas confirmações.
 
+### Celular pela nuvem: o que aconteceu com cada pedido (V9.6.3)
+
+| Onde | O que faz |
+|---|---|
+| Tocar no aviso "NUVEM" no topo | Estado do PC, última sincronização, comandos (esperando, executado, falhou) e validade do acesso |
+| "Sair deste aparelho" / "Sair de todos pela nuvem" | Pede o PIN da nuvem de novo aqui, ou em todos |
+| PC: Configurações > Segurança > "Desconectar todos" | Derruba os aparelhos da casa e os da nuvem, e troca o QR code |
+| "Desliga o PC", "abre o Spotify no PC" pela nuvem | Não executa: explica que precisa do Wi-Fi de casa ou do Tailscale |
+
 ### Segurança: aparelhos (V7.6)
 
 | Situação | O que acontece |

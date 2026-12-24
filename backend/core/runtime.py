@@ -92,6 +92,7 @@ class ConnectionManager:
     def __init__(self) -> None:
         self.connections: set[WebSocket] = set()
         self.meta: dict[int, dict] = {}  # V5.5: aparelho de cada conexão (id(ws) -> dados)
+        self.chaves: dict[int, str] = {}  # V9.6.3 (mobile): chave de aparelho que abriu cada conexão
 
     @staticmethod
     def is_local(ws: WebSocket) -> bool:
@@ -103,9 +104,10 @@ class ConnectionManager:
         results = await asyncio.gather(*(self._send(ws, event) for ws in targets))
         return sum(1 for ok in results if ok)
 
-    async def connect(self, ws: WebSocket) -> None:
+    async def connect(self, ws: WebSocket, aparelho: str = "") -> None:
         await ws.accept()
         self.connections.add(ws)
+        self.chaves[id(ws)] = aparelho
         host = ws.client.host if getattr(ws, "client", None) else ""
         try:
             ua = ws.headers.get("user-agent", "")
@@ -116,6 +118,17 @@ class ConnectionManager:
     def disconnect(self, ws: WebSocket) -> None:
         self.connections.discard(ws)
         self.meta.pop(id(ws), None)
+        self.chaves.pop(id(ws), None)
+
+    async def derruba(self, aparelho: str | None = None) -> int:
+        """V9.6.3 (mobile): fecha a conexão ao vivo do aparelho removido (None = todos os de fora). Antes a chave parava de
+        valer, mas a tela que já estava aberta continuava recebendo as conversas até ser fechada."""
+        alvos = [ws for ws in list(self.connections)
+                 if not self.is_local(ws) and (aparelho is None or self.chaves.get(id(ws)) == aparelho)]
+        for ws in alvos:
+            self.disconnect(ws)
+        await asyncio.gather(*(_close_quietly(ws) for ws in alvos))
+        return len(alvos)
 
     def devices(self) -> list[dict]:
         """V5.5: aparelhos conectados agora, sem repetir (várias abas do mesmo aparelho contam uma vez)."""

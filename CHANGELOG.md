@@ -18,6 +18,10 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **O que fica no PC:** diário de saúde, memória, fontes de dados, câmera e microfone da casa não abrem mais de outro aparelho, em casa ou fora. Quem recusa é o PC, não só o menu. Antes o celular pareado abria tudo isso.
 - Sintoma ou humor contado pelo celular não é anotado e não passa pela IA. Emergência continua com o texto fixo e o 192.
 - A resposta do diário pedida no PC não aparece mais na tela do celular aberto.
+- **Estado real fora de casa:** toque no aviso "NUVEM" para ver se o PC está ligado, a última sincronização, o que está desatualizado e cada comando: esperando o PC, executado ou falhou (com o motivo). Antes o pedido sumia da fila mesmo quando não dava certo.
+- Se a internet caía no meio da sincronização, o PC aplicava os mesmos comandos de novo. Agora cada um vale uma vez só.
+- **Sessão:** o acesso de cada aparelho vence com 30 dias sem usar e se renova ao abrir. "Desconectar todos" agora derruba também quem entrou pela nuvem e fecha na hora as telas abertas.
+- "Desliga o PC" pela nuvem recebe uma explicação fixa: isso pede ligação direta (Wi-Fi de casa ou Tailscale).
 - Quando o PC muda de endereço na Wi-Fi de casa, o app procura o JARVIS sozinho e guarda o endereço novo. Antes ele passava a achar que o JARVIS estava desligado. Os avisos do celular também procuram o PC.
 
 **🪶 Ilha leve**

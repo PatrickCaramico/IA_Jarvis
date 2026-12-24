@@ -21,6 +21,7 @@ from typing import Any
 import requests
 
 from config import settings
+from core import safe_io
 from modules import about, alarms, memory, profiles, reminders, shopping, tasks, water
 from modules.quick_replies import _norm
 
@@ -51,6 +52,67 @@ def enabled() -> bool:
 
 
 # ---------------------------------------------------------------- aplicar as mudanças da nuvem no PC
+_PATH = settings.DATA_DIR / "nuvem_aplicadas.json"
+
+# V9.6.3 (mobile): por que não coube, em palavras do usuário (o celular mostra ao lado do comando)
+_NAO_COUBE = {
+    "water_add": "Era a água de outro dia: o PC só conta a de hoje.",
+    "shopping_set": "Esse item não está mais na lista do PC.",
+    "shopping_remove": "Esse item não está mais na lista do PC.",
+    "task_done": "Essa tarefa não está mais aberta no PC.",
+    "task_remove": "Essa tarefa não está mais no PC.",
+    "reminder_remove": "Esse lembrete não está mais no PC.",
+    "alarm_remove": "Esse alarme não está mais no PC.",
+    "habit_toggle": "Esse hábito não existe mais no PC.",
+    "mission_done": "Essa missão já não é a de hoje.",
+}
+
+
+def aplicar(op: dict) -> dict:
+    """Aplica e conta como foi: {"id", "ok", "motivo"}. Uma operação ruim não trava as outras."""
+    try:
+        ok, motivo = apply_op(op), ""
+        if not ok:
+            motivo = _NAO_COUBE.get(str(op.get("op")), "O PC não conseguiu aplicar.")
+    except Exception:  # noqa: BLE001
+        log.exception("Operação da nuvem falhou (%s)", op.get("op"))
+        ok, motivo = False, "Deu erro no PC ao aplicar."
+    return {"id": op.get("id"), "ok": bool(ok), "motivo": motivo}
+
+
+def _aplicar_novas(ops: list[dict]) -> tuple[list[dict], int]:
+    """V9.6.3 (mobile): o que já foi aplicado e a nuvem ainda não confirmou fica anotado. Antes, se a resposta se perdia no
+    caminho, a rodada seguinte aplicava tudo de novo (tarefa e copo d'água em dobro)."""
+    feitas = safe_io.read_json(_PATH) if _PATH.exists() else {}
+    feitas = dict(feitas) if isinstance(feitas, dict) else {}
+    resultados, novas = [], 0
+    for op in ops:
+        chave = f"{op.get('id')}|{op.get('at')}"
+        if chave not in feitas:
+            feitas[chave] = aplicar(op)
+            safe_io.write_json(_PATH, feitas)
+            novas += int(feitas[chave]["ok"])
+        resultados.append(feitas[chave])
+    return resultados, novas
+
+
+def sair_de_todos() -> str:
+    """Derruba quem entrou pela nuvem: "ok", "pendente" (tenta de novo sozinho) ou "desligada"."""
+    from modules import device_access
+
+    if not enabled():
+        return "desligada"
+    device_access.nuvem_a_derrubar(True)
+    try:
+        r = _request("POST", "/logout-all", headers={"X-Jarvis-Nuvem": _key(), "Content-Type": "application/json"}, json={})
+        r.raise_for_status()
+    except Exception as exc:  # noqa: BLE001 - sem internet, ou site numa versão antiga
+        log.warning("Modo nuvem: não consegui desconectar os aparelhos da nuvem agora (%s). Tento de novo.", exc)
+        return "pendente"
+    device_access.nuvem_a_derrubar(False)
+    return "ok"
+
+
 def _find(items: list[dict], field: str, text: str) -> dict | None:
     want = _norm(text or "")
     if not want:
@@ -338,12 +400,12 @@ def _http() -> requests.Session:
     return _session
 
 
-def _request(method: str, sleep=time.sleep, **kwargs) -> requests.Response:
+def _request(method: str, path: str = "", sleep=time.sleep, **kwargs) -> requests.Response:
     """GET/POST na nuvem com nova tentativa quando a conexão cai (SSL cortado, reset, tempo esgotado)."""
     global _session
     for attempt in range(len(RETRY_DELAYS_S) + 1):
         try:
-            return _http().request(method, _base(), timeout=15, **kwargs)
+            return _http().request(method, _base() + path, timeout=15, **kwargs)
         except (requests.exceptions.SSLError, requests.exceptions.ConnectionError, requests.exceptions.Timeout):
             _session = None  # conexão estragada: abre outra
             if attempt == len(RETRY_DELAYS_S):
@@ -358,15 +420,11 @@ def sync_once() -> dict:
     r = _request("GET", headers=headers)
     r.raise_for_status()
     data = r.json()
-    applied = 0
-    for op in data.get("ops", []):
-        try:
-            if apply_op(op):
-                applied += 1
-        except Exception as exc:  # noqa: BLE001 - uma operação ruim não trava as outras
-            log.warning("Operação da nuvem ignorada (%s): %s", op.get("op"), exc)
-    r = _request("POST", headers=headers, json={"ack": data.get("last_id", 0), "snapshot": snapshot()})
+    resultados, applied = _aplicar_novas(data.get("ops", []))
+    r = _request("POST", headers=headers, json={"ack": data.get("last_id", 0), "snapshot": snapshot(), "results": resultados})
     r.raise_for_status()
+    if resultados:
+        safe_io.write_json(_PATH, {})  # a nuvem confirmou
     if applied:
         log.info("Modo nuvem: %d mudança(s) do celular aplicada(s) no PC.", applied)
     return {"applied": applied, "ops": len(data.get("ops", []))}
@@ -391,7 +449,11 @@ async def sync_loop() -> None:
         log.info("Modo nuvem: sem JARVIS_NUVEM_CHAVE no .env, sincronização desligada.")
         return
     await asyncio.sleep(8)  # deixa o JARVIS terminar de subir
+    from modules import device_access
+
     while True:
+        if device_access.nuvem_a_derrubar():
+            await asyncio.to_thread(sair_de_todos)
         if profiles.is_owner_active():
             try:
                 res = await asyncio.to_thread(sync_once)

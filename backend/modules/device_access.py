@@ -15,7 +15,6 @@ Agora:
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import secrets
 import threading
@@ -24,6 +23,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from config import settings
+from core import safe_io
 
 log = logging.getLogger("jarvis.device_access")
 
@@ -35,6 +35,9 @@ BLOCK_BASE = 15 * 60
 BLOCK_MAX = 24 * 3600
 TOUCH_EVERY = 60
 EVENT_KEEP = 200
+# V9.6.3 (mobile): a chave de um aparelho valia para sempre. Agora vence com 30 dias SEM USO; abrir a central renova.
+# O serviço de avisos do app usa a chave do QR, então ele não conta como uso.
+SESSAO_DIAS = 30
 
 # o que a chave de pareamento (a do QR) ainda pode fazer depois da migração
 PAIRING_ROUTES = {
@@ -76,7 +79,7 @@ def _load() -> dict:
     data = {}
     try:
         if _path().exists():
-            data = json.loads(_path().read_text(encoding="utf-8")) or {}
+            data = safe_io.read_json(_path()) or {}
     except (OSError, ValueError):
         log.warning("aparelhos.json ilegível; começando do zero")
         data = {}
@@ -92,7 +95,7 @@ def _load() -> dict:
 
 def _save() -> None:
     try:
-        _path().write_text(json.dumps(_state, ensure_ascii=False, indent=2), encoding="utf-8")
+        safe_io.write_json(_path(), _state)
     except OSError:
         log.exception("Não consegui salvar aparelhos.json")
 
@@ -129,17 +132,28 @@ def pairing_key() -> str:
 
 
 def classify(token: str) -> tuple[str, Optional[dict]]:
-    """("device", aparelho) | ("pairing", None) | ("revoked", aparelho) | ("invalid", None) | ("none", None)"""
+    """("device", aparelho) | ("pairing", None) | ("revoked", aparelho) | ("expired", aparelho) | ("invalid", None) | ("none", None)"""
     if not token:
         return "none", None
     h = _hash(token)
     with _lock:
         for dev in _load()["devices"].values():
             if secrets.compare_digest(dev.get("hash", ""), h):
-                return ("revoked", dev) if dev.get("revoked") else ("device", dev)
+                if dev.get("revoked"):
+                    return "revoked", dev
+                return ("expired", dev) if vencido(dev) else ("device", dev)
     if secrets.compare_digest(token, pairing_key()):
         return "pairing", None
     return "invalid", None
+
+
+def vence_em(dev: dict) -> float:
+    """Quando a chave deste aparelho vence, se ele não for mais usado."""
+    return float(dev.get("seen_ts") or 0) + SESSAO_DIAS * 86400
+
+
+def vencido(dev: dict) -> bool:
+    return _now() > vence_em(dev)
 
 
 def pairing_allowed(method: str, path: str) -> bool:
@@ -249,7 +263,8 @@ def decide(req_id: str, approve: bool) -> bool:
 
 
 def public(dev: dict) -> dict:
-    return {k: dev.get(k) for k in ("id", "name", "kind", "created", "last_seen", "ip")}
+    return {k: dev.get(k) for k in ("id", "name", "kind", "created", "last_seen", "ip")} | {
+        "expires": datetime.fromtimestamp(vence_em(dev)).isoformat(timespec="seconds"), "expired": vencido(dev)}
 
 
 def list_devices() -> list[dict]:
@@ -290,6 +305,16 @@ def remove_all() -> int:
         add_event("warn", f"Todos os aparelhos desconectados ({count}) e QR code trocado.", "")
         _save()
         return count
+
+
+def nuvem_a_derrubar(valor: Optional[bool] = None) -> bool:
+    """V9.6.3 (mobile): "desconectar todos" também vale para a nuvem. Sem internet na hora, fica anotado até conseguir."""
+    with _lock:
+        st = _load()
+        if valor is not None and bool(st.get("nuvem_a_derrubar")) != valor:
+            st["nuvem_a_derrubar"] = valor
+            _save()
+        return bool(st.get("nuvem_a_derrubar"))
 
 
 # --------------------------------------------------------------------------- limite de uso

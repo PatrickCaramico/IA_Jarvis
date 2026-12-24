@@ -19,7 +19,7 @@ export default function SecurityLayer() {
     if (BACKEND_ON_THIS_PC) return undefined;
     if (needsDeviceKey() && !inCloud()) setGate({ reason: "new" });
     const on = (e) => {
-      if (!inCloud()) setGate({ reason: e.detail?.code === "device_revoked" ? "revoked" : "new" });
+      if (!inCloud()) setGate({ reason: { device_revoked: "revoked", device_expired: "vencido" }[e.detail?.code] || "new" });
     };
     window.addEventListener("jarvis-device-access", on);
     return () => window.removeEventListener("jarvis-device-access", on);

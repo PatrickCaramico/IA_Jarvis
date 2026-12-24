@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import PinPad from "./PinPad.jsx";
 import DeskLock from "./DeskLock.jsx";
-import { cloud, cloudToken, setCloudToken } from "../utils/cloudApi.js";
+import { cloud, cloudToken, renewCloudToken, setCloudToken } from "../utils/cloudApi.js";
 import { applyAccessibility, applyBackground, applyTheme } from "../utils/theme.js";
 
-// V6.6.5: porta de entrada do MODO NUVEM. Pede o PIN da nuvem (uma vez a cada 60 dias neste aparelho)
+// V6.6.5: porta de entrada do MODO NUVEM. Pede o PIN da nuvem (V9.6.3: de novo só depois de 30 dias sem usar)
 // e entrega as configurações da central (onReady). Depois disso, a central de sempre abre por cima do
 // adaptador da nuvem (utils/cloudShim.js): mesmo layout do app e do site.
 
@@ -107,6 +107,7 @@ export default function CloudMode({ onReady, onBack }) {
     if (!logged || !status?.configured) return;
     // confere a chave (pode ter vencido) antes de abrir a central
     cloud("/state")
+      .then(() => renewCloudToken()) // V9.6.3 (mobile): abrir renova os 30 dias
       .then(() => onReady(status))
       .catch((err) => {
         if (err.status === 401) setLogged(false);

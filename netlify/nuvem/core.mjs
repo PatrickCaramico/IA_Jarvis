@@ -14,7 +14,10 @@
 import { worldLayer, worldSummary } from "./world.mjs";
 
 export const TZ = "America/Sao_Paulo";
-const TOKEN_DAYS = 60;
+// V9.6.3 (mobile): 30 dias SEM USAR. Abrir a central pela nuvem renova (/session/renew); a consulta de avisos com o app
+// fechado não renova, senão um celular esquecido numa gaveta valeria para sempre
+const TOKEN_DAYS = 30;
+const MAX_FEITAS = 60;
 const MAX_HISTORY = 24;
 const MAX_ITEMS = 120;
 const MAX_FEED = 60;
@@ -110,15 +113,32 @@ function sameText(a, b) {
   return diff === 0;
 }
 
-export async function makeToken(secret, nowMs = Date.now()) {
+/** `geracao` sobe a cada "sair de todos": as chaves da geração anterior deixam de valer na hora. */
+export async function makeToken(secret, nowMs = Date.now(), geracao = 0) {
   const exp = Math.floor(nowMs / 1000) + TOKEN_DAYS * 86400;
-  return `${exp}.${await hmac(secret, `nuvem:${exp}`)}`;
+  return `${exp}.${geracao}.${await hmac(secret, `nuvem2:${exp}:${geracao}`)}`;
 }
 
-export async function checkToken(secret, token, nowMs = Date.now()) {
-  const [exp, sig] = String(token || "").split(".");
-  if (!exp || !sig || !/^\d+$/.test(exp) || Number(exp) * 1000 < nowMs) return false;
-  return sameText(sig, await hmac(secret, `nuvem:${exp}`));
+export async function checkToken(secret, token, nowMs = Date.now(), geracao = 0) {
+  const parts = String(token || "").split(".");
+  const exp = parts[0];
+  if (!/^\d+$/.test(exp) || Number(exp) * 1000 < nowMs) return false;
+  // chave no formato antigo (exp.assinatura): vale até a primeira renovação ou até o primeiro "sair de todos"
+  if (parts.length === 2) return geracao === 0 && sameText(parts[1], await hmac(secret, `nuvem:${exp}`));
+  if (parts.length !== 3 || parts[1] !== String(geracao)) return false;
+  return sameText(parts[2], await hmac(secret, `nuvem2:${exp}:${geracao}`));
+}
+
+const tokenEnd = (token) => Number(String(token).split(".")[0]);
+
+async function sessionGen(store) {
+  return Number((await store.get("sessao"))?.geracao) || 0;
+}
+
+async function logoutAll(store, now) {
+  const geracao = (await sessionGen(store)) + 1;
+  await store.set("sessao", { geracao, em: now.stamp });
+  return geracao;
 }
 
 // --------------------------------------------------------------------------- estado (listas)
@@ -330,8 +350,66 @@ async function recordOp(store, op, now) {
   const log = (await store.get("ops")) || { seq: 0, items: [] };
   log.seq += 1;
   log.items.push({ ...op, id: log.seq, at: now.stamp });
-  if (log.items.length > 500) log.items = log.items.slice(-500);
+  const fora = log.items.length > 500 ? log.items.splice(0, log.items.length - 500) : [];
   await store.set("ops", log);
+  // V9.6.3 (mobile): antes as mais antigas sumiam caladas quando o PC ficava muito tempo desligado
+  if (fora.length) await guardaFeitas(store, fora, () => ({ estado: "falhou", motivo: "O PC ficou tempo demais desligado e a fila encheu." }), now);
+}
+
+// --------------------------------------------------------------------------- V9.6.3 (mobile): o que aconteceu com cada comando
+// Tudo que se faz fora de casa espera o PC. Antes a operação sumia da fila quando ele a buscava, tendo dado certo ou não.
+const diaHora = (s) => (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(s || "") ? `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}` : "");
+
+export function describeOp(op) {
+  const t = clean(op.texto, 80);
+  switch (op.op) {
+    case "shopping_add": return `Compras: ${(op.itens || []).map((i) => clean(i, 40)).join(", ")}`.slice(0, 120);
+    case "shopping_set": return op.comprado === false ? `Voltar para a lista: ${t}` : `Marcar como comprado: ${t}`;
+    case "shopping_remove": return `Tirar das compras: ${t}`;
+    case "shopping_clear": return op.tudo ? "Limpar a lista de compras" : "Tirar os comprados da lista";
+    case "task_add": return `Tarefa: ${t}`;
+    case "task_done": return `Concluir tarefa: ${t}`;
+    case "task_remove": return `Apagar tarefa: ${t}`;
+    case "reminder_add": return `Lembrete: ${t} (${diaHora(op.data_hora)})`;
+    case "reminder_remove": return `Apagar lembrete: ${t}`;
+    case "alarm_add": return `Alarme das ${clean(op.hora, 5)}`;
+    case "alarm_remove": return `Apagar alarme das ${clean(op.hora, 5)}`;
+    case "water_add": return `Água: ${Math.round(Number(op.ml) || 0)} ml`;
+    case "water_undo": return "Desfazer o último copo de água";
+    case "water_goal": return `Meta de água: ${Math.round(Number(op.goal_ml) || 0)} ml`;
+    case "place_set": return `Lugar salvo: ${clean(op.nome, 40)}`;
+    case "fin_action": return "Anotação financeira";
+    case "habit_toggle": return op.feito === false ? "Desmarcar hábito" : "Marcar hábito";
+    case "mission_done": return "Marcar missão do dia";
+    case "holo_save": return "Salvar apresentação";
+    case "holo_delete": return "Apagar apresentação";
+    default: return "Mudança nas listas";
+  }
+}
+
+async function guardaFeitas(store, ops, resultado, now) {
+  const antes = (await store.get("ops_feitas")) || [];
+  const chave = (o) => `${o.id}|${o.at}`;
+  const novas = ops.map((o) => ({ id: o.id, at: o.at, texto: describeOp(o), em: now.stamp, ...resultado(o) }));
+  const ids = new Set(novas.map(chave));
+  const corte = addDays(now.date, -30);
+  const todas = [...antes.filter((o) => !ids.has(chave(o)) && o.em >= corte), ...novas];
+  // o que falhou e ainda não foi visto não sai para dar lugar ao que deu certo
+  const sobra = todas.length - MAX_FEITAS;
+  let tirar = Math.max(0, sobra);
+  await store.set("ops_feitas", todas.filter((o) => !(tirar > 0 && !(o.estado === "falhou" && !o.visto) && tirar--)).slice(-200));
+}
+
+/** Os comandos feitos fora de casa: o que espera o PC, o que falhou e o que ele já executou. */
+async function commandList(store) {
+  const pend = ((await store.get("ops")) || { items: [] }).items;
+  const feitas = (await store.get("ops_feitas")) || [];
+  const itens = [
+    ...feitas.filter((o) => o.estado === "falhou" && !o.visto).reverse(),
+    ...pend.map((o) => ({ id: o.id, at: o.at, texto: describeOp(o), estado: "pendente" })).reverse(),
+    ...feitas.filter((o) => o.estado !== "falhou" || o.visto).reverse(),
+  ].slice(0, 80);
+  return { itens, pendentes: pend.length, falhas: feitas.filter((o) => o.estado === "falhou" && !o.visto).length };
 }
 
 /** Muda o estado (e guarda a operação para o PC). */
@@ -361,8 +439,17 @@ function missionsSummary(m, pending = []) {
   };
 }
 
-export async function receiveSnapshot(store, { ack = 0, snapshot = {} }, now = spNow()) {
+export async function receiveSnapshot(store, { ack = 0, snapshot = {}, results = null }, now = spNow()) {
   const log = (await store.get("ops")) || { seq: 0, items: [] };
+  const buscadas = log.items.filter((o) => o.id <= Number(ack || 0));
+  if (buscadas.length) {
+    const res = new Map((Array.isArray(results) ? results : []).map((r) => [Number(r?.id), r]));
+    await guardaFeitas(store, buscadas, (o) => {
+      const r = res.get(o.id);
+      if (!r) return { estado: "recebido" }; // PC numa versão que ainda não conta o resultado
+      return r.ok ? { estado: "executado" } : { estado: "falhou", motivo: clean(r.motivo, 120) || "O PC não conseguiu aplicar." };
+    }, now);
+  }
   log.items = log.items.filter((o) => o.id > Number(ack || 0));
   const state = await loadState(store);
   const pick = (list, fields) => (Array.isArray(list) ? list.slice(0, MAX_ITEMS).map((i) => Object.fromEntries(fields.filter((f) => i[f] !== undefined).map((f) => [f, i[f]]))) : null);
@@ -395,7 +482,9 @@ export async function receiveSnapshot(store, { ack = 0, snapshot = {} }, now = s
   }
   pruneWater(state.agua, now);
   await saveState(store, state, Object.keys(EMPTY));
-  await store.set("ops", log);
+  // lê de novo: um comando dado no celular enquanto a foto era gravada sumia da fila
+  const fila = (await store.get("ops")) || log;
+  await store.set("ops", { ...fila, items: fila.items.filter((o) => o.id > Number(ack || 0)) });
   if (snapshot.financas && typeof snapshot.financas === "object") { // V7.10: só o resumo financeiro
     const f = snapshot.financas;
     const num = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : 0);
@@ -1408,6 +1497,13 @@ async function runAction(store, action, now) {
   }
 }
 
+// V9.6.3 (mobile): a nuvem não manda no PC. Resposta fixa, para a IA nunca dizer "desligando" sem ter como desligar
+export const PC_COMMAND_REPLY = "Isso eu só faço ligado direto ao seu PC, senhor. Abra pelo Wi-Fi de casa ou pelo Tailscale; pela nuvem, cuido das listas e da conversa.";
+const PC_COMMAND = /^(?!.*\b(?:pesquis|procur|busc|compr|preco|youtube|video|receita)\w*)(?:(?:ei |ok )?jarvis )?(?:por favor )?(?:(?:pode|poderia|quero que voce) )?(?:deslig|reinici|suspend|hibern|bloque|desbloque|trav|destrav|lig|abr|fech|minimiz|maximiz|aument|diminu|abaix|mut|execut|rod|instal|desinstal)\w*\b.*\b(?:o|no|do|meu|ao|pelo) (?:pc|computador|notebook)(?: por favor| agora| de casa)*$/;
+export function isPcCommand(text) {
+  return PC_COMMAND.test(norm(text).replace(/[^\w\s]/g, " ").replace(/\s+/g, " ").trim());
+}
+
 export async function chat({ store, env, fetchFn, message, now = spNow(), canMusic = false }) {
   const text = clean(message, 1200);
   if (!text) throw new HttpError(400, "Mensagem vazia.");
@@ -1421,6 +1517,7 @@ export async function chat({ store, env, fetchFn, message, now = spNow(), canMus
     await store.set("conversa", history.slice(-MAX_HISTORY));
     return { reply: fixed, actions: [] };
   }
+  if (isPcCommand(text)) return { reply: PC_COMMAND_REPLY, actions: [] };
   const cfg = llmConfig(env);
   if (!cfg) {
     return {
@@ -1530,7 +1627,8 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
         delete fails[ip];
         await store.set("falhas", fails);
       }
-      return json({ token: await makeToken(secret, nowMs), dias: TOKEN_DAYS });
+      const token = await makeToken(secret, nowMs, await sessionGen(store));
+      return json({ token, dias: TOKEN_DAYS, vence: tokenEnd(token) });
     }
 
     // ---- sincronização com o PC (chave do PC, não o PIN)
@@ -1541,12 +1639,36 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
         return json({ ops: log.items, last_id: log.items.at(-1)?.id || 0 });
       }
       if (path === "/sync" && method === "POST") return json(await receiveSnapshot(store, await body(req), now));
+      if (path === "/sync/logout-all" && method === "POST") { // "desconectar todos" no PC derruba também a nuvem
+        await logoutAll(store, now);
+        return json({ ok: true });
+      }
       throw new HttpError(404, "Rota não encontrada.");
     }
 
     // ---- daqui para baixo: só com a chave do PIN
     const auth = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || url.searchParams.get("token") || "";
-    if (!(await checkToken(secret, auth, nowDate.getTime()))) throw new HttpError(401, "Entre com o PIN do modo nuvem.");
+    const geracao = await sessionGen(store);
+    if (!(await checkToken(secret, auth, nowDate.getTime(), geracao))) throw new HttpError(401, "Entre com o PIN do modo nuvem.");
+
+    // ---- V9.6.3 (mobile): sessão e estado dos comandos
+    if (path === "/session/renew" && method === "POST") {
+      const token = await makeToken(secret, nowDate.getTime(), geracao);
+      return json({ token, dias: TOKEN_DAYS, vence: tokenEnd(token) });
+    }
+    if (path === "/logout-all" && method === "POST") {
+      await logoutAll(store, now);
+      return json({ ok: true });
+    }
+    if (path === "/ops" && method === "GET") {
+      const perfil = (await store.get("perfil")) || {};
+      return json({ ...(await commandList(store)), sincronizado_em: perfil.atualizado_em || null, agora: now.stamp, vence: tokenEnd(auth) });
+    }
+    if (path === "/ops/seen" && method === "POST") {
+      const feitas = (await store.get("ops_feitas")) || [];
+      await store.set("ops_feitas", feitas.map((o) => (o.estado === "falhou" ? { ...o, visto: true } : o)));
+      return json(await commandList(store));
+    }
 
     if (path === "/state" && method === "GET") {
       await tick(store, now);

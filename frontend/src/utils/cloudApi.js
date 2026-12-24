@@ -1,5 +1,5 @@
 // V6.6: cliente do MODO NUVEM (funções do Netlify em /api/cloud). Funciona com o notebook desligado.
-// A chave vem do PIN do modo nuvem e fica guardada neste aparelho (60 dias).
+// A chave vem do PIN do modo nuvem e fica guardada neste aparelho (30 dias sem usar; abrir renova).
 // V6.6.3: só no CELULAR (Chrome do celular e app Android). No computador, sempre o site normal (PC).
 import { IS_JARVIS_APP } from "./device.js";
 
@@ -77,4 +77,23 @@ export async function cloud(path, { method = "GET", body, timeout = 25000 } = {}
   return data;
 }
 
-export const change = (op) => cloud("/change", { method: "POST", body: op });
+/** V9.6.3 (mobile): renova o acesso ao abrir. Sem conseguir, a chave atual continua valendo até o prazo dela. */
+export async function renewCloudToken() {
+  try {
+    const { token } = await cloud("/session/renew", { method: "POST" });
+    if (token) setCloudToken(token);
+  } catch (err) {
+    if (err.status === 401) throw err;
+  }
+}
+
+/** Avisa o cartão da nuvem de que há comando novo esperando o PC. */
+export function cloudChanged() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("jarvis-cloud-changed"));
+}
+
+export async function change(op) {
+  const res = await cloud("/change", { method: "POST", body: op });
+  cloudChanged();
+  return res;
+}

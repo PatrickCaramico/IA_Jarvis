@@ -72,7 +72,8 @@ export default function SecuritySettings({ api }) {
   }, [load]);
 
   const remove = async (d) => {
-    if (!window.confirm(`Remover "${d.name}"? Ele vai precisar pedir acesso de novo (com aprovação no PC).`)) return;
+    if (!window.confirm(d.this ? "Sair deste aparelho? Para voltar, será preciso pedir acesso e permitir no PC."
+      : `Remover "${d.name}"? Ele vai precisar pedir acesso de novo (com aprovação no PC).`)) return;
     try {
       await api(`/api/security/devices/${d.id}`, { method: "DELETE" });
       setMsg(`${d.name} removido.`);
@@ -82,10 +83,13 @@ export default function SecuritySettings({ api }) {
     }
   };
   const removeAll = async () => {
-    if (!window.confirm("Desconectar TODOS os aparelhos e trocar o QR code? Cada um vai precisar pedir acesso de novo.")) return;
+    if (!window.confirm("Desconectar TODOS os aparelhos, também os que entraram pela nuvem, e trocar o QR code? Cada um vai precisar pedir acesso de novo.")) return;
     try {
       const r = await api("/api/security/disconnect-all", { method: "POST" });
-      setMsg(`${r.removed} aparelho(s) desconectado(s). O QR code foi trocado.`);
+      setMsg(`${r.removed} aparelho(s) desconectado(s). O QR code foi trocado.${{
+        ok: " Quem estava pela nuvem também saiu.",
+        pendente: " A nuvem não respondeu agora: quem estava por ela ainda não saiu, e eu continuo tentando.",
+      }[r.nuvem] || ""}`);
       load();
     } catch (err) {
       setMsg(err.message);
@@ -113,8 +117,11 @@ export default function SecuritySettings({ api }) {
               <div className="min-w-0 flex-1">
                 <div className="text-xs text-white truncate">{d.name}{d.this && <span className="ml-2 text-[10px] text-emerald-300">(ESTE APARELHO)</span>}</div>
                 <div className="text-[10px] text-cyan-300/60">Último acesso {when(d.last_seen)} · {d.ip}</div>
+                <div className={`text-[10px] ${d.expired ? "text-amber-200" : "text-cyan-300/60"}`}>
+                  {d.expired ? "Acesso vencido por falta de uso" : `Sem usar, vence em ${when(d.expires)}`}
+                </div>
               </div>
-              <button type="button" onClick={() => remove(d)} className="text-[10px] font-['Orbitron'] px-2 py-1 rounded border border-red-400/50 text-red-200 hover:bg-red-500/10">REMOVER</button>
+              <button type="button" onClick={() => remove(d)} className="text-[10px] font-['Orbitron'] px-2 py-1 rounded border border-red-400/50 text-red-200 hover:bg-red-500/10">{d.this ? "SAIR" : "REMOVER"}</button>
             </li>
           ))}
         </ul>
@@ -123,6 +130,7 @@ export default function SecuritySettings({ api }) {
             DESCONECTAR TODOS E TROCAR O QR CODE
           </button>
         )}
+        {!data.local && <Note>Para desconectar todos de uma vez, use esta mesma tela no PC: um celular perdido não pode tirar você.</Note>}
       </Section>
 
       <Section title="APARELHO NOVO">

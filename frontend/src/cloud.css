@@ -210,7 +210,29 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  pointer-events: none;
+  cursor: pointer;
 }
+.cloud-pill.is-ok { border-color: rgba(34, 211, 238, 0.55); color: #a5f3fc; }
+.cloud-pill.is-falha { border-color: rgba(248, 113, 113, 0.75); color: #fecaca; }
+/* V9.6.3 (mobile): cartão da nuvem (estado do PC, comandos feitos fora de casa e sessão) */
+.cst-fundo { position: fixed; inset: 0; z-index: 95; background: rgba(1, 6, 18, 0.7); display: flex; align-items: flex-end; justify-content: center; }
+.cst {
+  width: min(520px, 100%); max-height: 82dvh; overflow-y: auto; padding: 16px 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  border-radius: 18px 18px 0 0; border: 1px solid var(--g-edge); background: var(--g-menu); color: #e0f2fe; font: 500 0.95rem/1.4 "Rajdhani", system-ui, sans-serif;
+}
+.cst h2 { margin: 0; font: 700 0.85rem/1.3 "Orbitron", system-ui, sans-serif; letter-spacing: 0.08em; color: #a5f3fc; }
+.cst h3 { margin: 16px 0 6px; font: 700 0.72rem/1.3 "Orbitron", system-ui, sans-serif; letter-spacing: 0.08em; color: #c4b5fd; }
+.cst p { margin: 6px 0 0; }
+.cst-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cst ul { margin: 0; padding: 0; list-style: none; }
+.cst li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border-top: 1px solid rgba(200, 236, 255, 0.1); }
+.cst li small { grid-column: 1 / -1; color: rgba(224, 242, 254, 0.7); }
+.cst-estado { font-weight: 700; color: #a5f3fc; }
+.cst-estado.is-pendente { color: #fde68a; }
+.cst-estado.is-falhou { color: #fecaca; }
+.cst-estado.is-executado { color: #a7f3d0; }
+.cst button { min-height: 44px; padding: 0 14px; border-radius: 11px; border: 1px solid var(--g-edge-hi); background: transparent; color: inherit; font: inherit; }
+.cst button.is-sair { border-color: rgba(248, 113, 113, 0.5); color: #fecaca; }
+.cst-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 /* abre espaço para o aviso logo abaixo do topo da central */
 [data-cloud] .hl-center { padding-top: 30px; }
