@@ -45,4 +45,4 @@ def briefing_ajuste(ctx: SkillContext, tamanho: str = "", noticias: Optional[boo
         return SkillResult(speech="Certo, senhor. No bom dia, só o que importa: agenda, pendência, e-mail, conta, clima e poucas notícias."
                            if tamanho == "curto" else "Certo, senhor. O bom dia volta a trazer todos os assuntos.")
     prefs.update({"briefing_noticias": noticias})
-    return SkillResult(speech="Certo, senhor. O bom dia curto volta a trazer notícias." if noticias else "Certo, senhor. Bom dia sem notícias.")
+    return SkillResult(speech="Certo, senhor. O bom dia volta a trazer notícias." if noticias else "Certo, senhor. Bom dia sem notícias.")

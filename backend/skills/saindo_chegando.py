@@ -238,7 +238,8 @@ def cheguei_em_casa(ctx: SkillContext) -> SkillResult:
         since, fonte = saiu, f"fora por {o_que_perdi._fmt_minutes(now - saiu)}"  # noqa: SLF001
     else:
         since, fonte = o_que_perdi.window(now)
-    d = o_que_perdi.digest(datetime.fromtimestamp(since))
+    # o histórico é do dono: no perfil de outra pessoa, só as boas-vindas
+    d = {"items": [], "speech": ""} if not o_que_perdi._so_ele() else o_que_perdi.contar_agora(since)  # V9.6.3: inclui o tempo desligado, e a volta automática não repete
     falas = ["Bem-vindo de volta, senhor."]
     falas.append(d["speech"] or "Nada importante aconteceu enquanto esteve fora.")
     snap = data.get("musica")
@@ -251,8 +252,7 @@ def cheguei_em_casa(ctx: SkillContext) -> SkillResult:
             falas.append("Quer que eu volte a música de onde parou?")
     data.pop("saiu_em", None)
     _save(data)
-    rows = d["items"] or [{"label": "✓", "value": "nada importante"}]
-    card = {"type": "skill", "data": {"tag": "BEM-VINDO DE VOLTA", "source": fonte, "rows": rows[:8]}}
+    card = {"type": "skill", "data": {"tag": "BEM-VINDO DE VOLTA", "source": fonte, "rows": o_que_perdi.linhas(d["items"])}}
     return SkillResult(speech=" ".join(falas), cards=[card])
 
 

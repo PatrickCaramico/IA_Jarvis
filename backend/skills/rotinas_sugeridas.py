@@ -79,6 +79,10 @@ def rotina_do_que_fiz(ctx: SkillContext) -> SkillResult:
     return SkillResult(speech=fala, cards=cards, pending=True)
 
 
+def quando_a_ultima() -> float:
+    return _ultima["em"] if _ultima["chaves"] else 0.0
+
+
 def parar_a_ultima() -> str:
     """ "não sugere mais isso", sem a pergunta na tela: a rotina sugerida há pouco ("" = não foi ela). A skill que ouve a
     frase é a parar_sugestoes (memoria_proativa)."""

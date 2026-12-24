@@ -373,7 +373,8 @@ async def reminder_due(info: dict) -> None:
     private = access.is_restricted()
     from modules import event_log  # V9.6.2: fica no histórico para o "o que eu perdi?"
 
-    await asyncio.to_thread(event_log.add, "reminder", str(info.get("texto") or "lembrete"), str(info.get("hora") or ""))
+    await asyncio.to_thread(event_log.add, "reminder", str(info.get("texto") or "lembrete"), str(info.get("hora") or ""),
+                            reminders.identidade(info.get("id"), info["venceu"]) if info.get("venceu") else "")
     await runtime.manager.broadcast({"type": "reminder_due", "id": info.get("id"), "hora": info.get("hora"),
                                      "atrasado": info.get("atrasado", False),
                                      # V9.6.3: o sinal tocava no meio da partida e da gravação

@@ -249,6 +249,12 @@ def take_held() -> list[dict]:
     return out
 
 
+def devolver_held(itens: list[dict]) -> None:
+    """V9.6.3: a entrega falhou (nenhuma tela, voz muda): voltam para a frente da fila, na ordem em que chegaram."""
+    _held[:0] = itens
+    del _held[:-HELD_MAX]
+
+
 async def triggers_watcher_loop() -> None:
     """Gatilhos condicionais (4.2): chuva amanhã, jogo em breve, processador alto, água atrasada."""
     while True:
@@ -392,10 +398,9 @@ async def _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extr
     if perguntar:
         confirm.offer(*pergunta)
         confirm.registrar(fala or text)
-        if kind == "sugestao":
-            _sugestao.update(pergunta=pergunta, em=time.time())
         _voz["ultima"] = time.monotonic()
-        runtime.track(_perguntar(d["id"], fala or text, d["forcar"], pergunta[1], ao_perguntar))
+        runtime.track(_perguntar(d["id"], fala or text, d["forcar"], pergunta[1],
+                                 _sugerida(pergunta, ao_perguntar) if kind == "sugestao" else ao_perguntar))
     elif vai_falar:
         await _falar_aviso(kind, shown if locked else (fala or text), d["forcar"], d["id"], text, ao_falar)
     elif acao == "falar":
@@ -421,19 +426,46 @@ _sugestao: dict = {"pergunta": None, "em": 0.0}  # a última sugestão perguntad
 SUGESTAO_VALE_S = 30 * 60
 
 
+def _sugerida(pergunta: tuple[str, dict], ao_perguntar: Callable[[], None] | None) -> Callable[[], None]:
+    """"Isso" é a última sugestão que o senhor OUVIU: antes valia desde a decisão, mesmo se a voz não saísse."""
+    def dita() -> None:
+        if ao_perguntar:
+            ao_perguntar()
+        _sugestao.update(pergunta=pergunta, em=time.time())
+    return dita
+
+
+def quando_a_ultima() -> float:
+    return _sugestao["em"]
+
+
 def recusar_ultima_sugestao() -> str:
-    """V9.6.3: recusa de vez a última sugestão, qualquer que seja a origem ("" = não era daqui; quem chamou continua)."""
+    """V9.6.3: recusa de vez a última sugestão, qualquer que seja a origem. "" = nenhuma nos últimos 30 minutos.
+
+    Antes, a que não era reconhecida aqui passava adiante, e quem respondia era a origem seguinte: "não sugere isso de
+    novo" sobre um remetente do e-mail desligava uma rotina sugerida antes."""
     pergunta, em = _sugestao["pergunta"], _sugestao["em"]
     if not pergunta or time.time() - em > SUGESTAO_VALE_S:
         return ""
     tipo, dados = pergunta
+    confirm.cancel(dados)
     if tipo == "routine":
         routine.dismiss(dados["key"], forever=True)
         fala = f"Entendido, senhor. Não sugiro mais {dados['label']}."
     elif dados.get("origin") == "atencao":
         fala = atencao.nunca_sugerir(dados["args"]["categoria"])
+    elif dados.get("rotina_sugerida"):
+        from modules import rotinas_sugeridas
+
+        fala = rotinas_sugeridas.recusar(dados["rotina_sugerida"], sempre=True)
+    elif dados.get("proativo"):
+        from modules import perfil_vivo
+        from skills.memoria_proativa import KINDS
+
+        perfil_vivo.never(dados["proativo"])
+        fala = f"Entendido, senhor. Não sugiro mais {KINDS.get(dados['proativo'], 'isso')}."
     else:
-        return ""  # rotinas sugeridas e memória proativa têm a própria recusa
+        fala = "Certo, senhor, deixo como está. Essa não tem como desligar de vez por voz; não mexi em mais nada."
     _sugestao["pergunta"] = None
     return fala
 

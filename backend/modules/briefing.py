@@ -322,7 +322,7 @@ def _email_segment(tri: dict) -> dict:
     if tri.get("error"):
         card.update(title="Caixa indisponível", footer=tri["error"])
         return {"tab": "email", "progress": "Verificando e-mails importantes...",
-                "speech": "Não consegui acessar sua caixa de entrada agora.", "card": card}
+                "speech": "Não consegui acessar sua caixa de entrada agora.", "card": {**card, "falhou": True}}
     if card["to_act"]:
         card["title"] = "Pedem sua atenção"
         senders = ", ".join(dict.fromkeys(i["sender"] for i in card["items"][:2]))
@@ -702,8 +702,8 @@ def _curto(segments: list[dict], noticias: bool) -> list[dict]:
     for s in segments:
         por.setdefault(s["tab"], s)
     email = por.get("email")
-    if email and not email["card"].get("to_act"):
-        por.pop("email")
+    if email and not email["card"].get("to_act") and not email["card"].get("falhou"):
+        por.pop("email")  # a caixa que não respondeu fica: calar parecia "nenhum e-mail"
     news = [s for s in segments if s["card"].get("kind") == "news"][:CURTO_NOTICIAS] if noticias else []
     return [por[t] for t in ("agenda", "tarefas", "email", "contas", "clima") if t in por] + news
 
@@ -742,8 +742,10 @@ async def build_morning_briefing() -> dict:
     ajustes = await asyncio.to_thread(prefs.get_all)
     curto, com_noticias = bool(ajustes.get("briefing_curto", True)), bool(ajustes.get("briefing_noticias", True))
     themes = news_themes()
-    if curto:  # poucas: uma manchete de cada um dos 2 primeiros temas
-        themes = [{**t, "count": 1} for t in themes[:CURTO_NOTICIAS]] if com_noticias else []
+    if not com_noticias:  # vale também para o completo (antes, "sem notícias" só mudava o curto)
+        themes = []
+    elif curto:  # poucas: uma manchete de cada um dos 2 primeiros temas
+        themes = [{**t, "count": 1} for t in themes[:CURTO_NOTICIAS]]
 
     def ideas_from_google() -> None:
         # V9.5.6: o que foi anotado no app do Google Tarefas (lista "Ideias JARVIS") entra antes de ler os projetos
@@ -818,6 +820,8 @@ async def build_morning_briefing() -> dict:
     first_task = (pending_list[0].get("texto") or "") if pending_list else ""
     closing = _closing(weather_seg["card"] if weather_seg else None, len(agenda_seg["card"]["items"]),
                        email_seg["card"]["to_act"], pending, first_task, upcoming[0] if upcoming else None)
+    if curto:  # o conselho final repetia a tarefa e o compromisso ditos segundos antes
+        closing = "Por enquanto é isso, senhor."
 
     # V9.6.2: Leitura JARVIS, de 1 a 3 observações cruzando o que o briefing já leu (nada inventado). Vai à parte
     # ("insight") e é falada por último, antes do conselho final; sem observação, o briefing termina como antes.
@@ -835,7 +839,9 @@ async def build_morning_briefing() -> dict:
     )) if not curto else None  # V9.6.3: no curto, só a ordem de importância
     spoken = [*segments, insight] if insight else segments
     health_note = await _health_note()
-    speech = " ".join(p for p in [greeting, opening_speech, health_note, *(s["speech"] for s in spoken), closing] if p)
+    if health_note:  # quem fala parte por parte usa a abertura: a nota só existia no texto corrido e nunca era dita
+        opening_speech = f"{opening_speech} {health_note}"
+    speech = " ".join(p for p in [greeting, opening_speech, *(s["speech"] for s in spoken), closing] if p)
     used_tabs = {s["tab"] for s in spoken}
     return {
         "insight": insight,

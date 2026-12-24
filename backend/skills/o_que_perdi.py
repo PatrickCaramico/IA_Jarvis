@@ -9,7 +9,7 @@ lembrete que tocou, o aviso que o JARVIS deu e as notificações ficavam espalha
 
 V9.6.3: conta também o tempo em que o JARVIS não rodou (modules/ausencia.py): o que venceu, as contas, o e-mail importante e
 o backup que não saiu. O resumo automático sai uma vez por volta e só com o que ainda não foi contado; em jogo, gravação,
-partida e visita ele espera. "O que você fez enquanto estava desligado?" responde a verdade: nada.
+partida, foco, silêncio, noite e visita ele espera, e só conta como dito depois de chegar à tela ou à voz. "O que você fez enquanto estava desligado?" responde a verdade: nada.
 
 As fontes são o histórico (`event_log`: avisos, timers, lembretes, rotinas, falhas), as notificações do Windows (se a
 central de notificações estiver ligada) e o próximo compromisso das próximas 2 horas.
@@ -22,7 +22,7 @@ import re
 import time
 from collections import Counter
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Callable, Iterable, Optional
 
 from core.skills import Permission, SkillContext, SkillResult, service, skill
 
@@ -34,15 +34,33 @@ MIN_AWAY_S = 600  # resumo automático só depois de 10 min fora
 INTERVAL_S = 15
 DEFAULT_WINDOW_H = 2
 
-ESPERAM = {"gamer", "estudio", "jogo", "partida"}  # contextos em que o resumo da volta espera a hora boa
-ESPERA_MAX_S = 6 * 3600  # depois disso, o resumo que esperou não interessa mais (a pergunta continua valendo)
+ESPERAM = {"gamer", "estudio", "jogo", "partida"}  # nem os avisos guardados aparecem
+CALADOS = {"foco", "silencio", "noite"}  # os avisos guardados aparecem sem voz; o resumo da volta espera poder falar
+ESPERA_MAX_S = 6 * 3600  # depois disso, em vez do resumo inteiro, só um aviso de que ele ficou guardado
+GUARDADO_S = 24 * 3600  # por quanto tempo "o que eu perdi?" ainda alcança esse resumo
+TENTA_DE_NOVO_S = 60
 
-# last_away = (início, fim) em epoch; esperando = a volta que ainda não foi contada
-_state: dict = {"away_since": None, "last_away": None, "esperando": None}
+# last_away = (início, fim) em epoch; esperando = a volta que ainda não foi contada; guardado = a que venceu a espera e só
+# foi avisada; tentar = quando tentar de novo uma entrega que falhou
+_state: dict = {"away_since": None, "last_away": None, "esperando": None, "guardado": None, "tentar": 0.0}
 
 
 def reset_for_tests() -> None:
-    _state.update(away_since=None, last_away=None, esperando=None)
+    _state.update(away_since=None, last_away=None, esperando=None, guardado=None, tentar=0.0)
+
+
+Novo = Callable[[str], bool]
+
+
+def _tudo(_ident: str) -> bool:
+    return True
+
+
+def _so_ele() -> bool:
+    """Central liberada e no perfil do dono: o histórico, as contas e o e-mail são dele."""
+    from modules import access, profiles
+
+    return not access.is_restricted() and profiles.is_owner_active()
 
 
 # ------------------------------------------------------------------ resumo
@@ -75,7 +93,11 @@ def _events_since(since: datetime) -> list[dict]:
     return out
 
 
-def _notifications_since(since: datetime) -> Counter:
+def _ident(e: dict) -> str:
+    return e.get("ref") or f"{e.get('kind')}:{e.get('at')}:{e.get('message')}:{e.get('detail')}"
+
+
+def _notifications_since(since: datetime, novo: Novo, ids: list[str]) -> Counter:
     from modules import notifications, prefs
 
     if not prefs.get_all().get("notifications_enabled"):
@@ -83,7 +105,9 @@ def _notifications_since(since: datetime) -> Counter:
     counts: Counter = Counter()
     for n in notifications.items():
         try:
-            if datetime.fromisoformat(n.get("received", "")) >= since:
+            ident = f"notificacao:{n.get('app')}:{n.get('received')}:{n.get('id') or n.get('title')}"
+            if datetime.fromisoformat(n.get("received", "")) >= since and novo(ident):
+                ids.append(ident)
                 counts[n.get("app") or "aplicativo"] += 1
         except ValueError:
             continue
@@ -120,26 +144,29 @@ def _next_commitment(now: datetime) -> Optional[str]:
     return f"{title}, às {when.strftime('%H:%M')}"
 
 
-def digest(since: datetime, now: Optional[datetime] = None) -> dict:
-    """{"items": [{"label", "value"}], "speech": str, "count": int} do que aconteceu desde `since`."""
+def digest(since: datetime, now: Optional[datetime] = None, novo: Novo = _tudo) -> dict:
+    """{"items": [{"label", "value"}], "speech": str, "count": int, "ids"} do que aconteceu desde `since`. novo(ident) deixa
+    de fora o que já foi contado; a contagem e a frase saem só do que sobrou."""
     now = now or datetime.now()
-    events = _events_since(since)
+    events = [e for e in _events_since(since) if novo(_ident(e))]
     rows: list[dict] = []
     phrases: list[str] = []
 
     timers = [e["message"] for e in events if e.get("kind") == "timer"]
     rems = [e["message"] for e in events if e.get("kind") == "reminder"]
-    alerts = [e.get("detail") or e.get("message") for e in events if e.get("kind") == "trigger"]
+    avisos = [(e.get("message"), e.get("detail") or e.get("message")) for e in events if e.get("kind") == "trigger"]
+    alerts = [texto for _tipo, texto in avisos]
     routines = [re.sub(r"^(?:Protocolo|Rotina)\s+", "", e.get("message", "")) for e in events if e.get("kind") == "protocol"]
     errors = [e for e in events if e.get("kind") == "error"]
-    notes = _notifications_since(since)
+    ids = [_ident(e) for e in events if e.get("kind") in {"timer", "reminder", "trigger", "protocol", "error"}]
+    notes = _notifications_since(since, novo, ids)
 
     for t in timers:
         rows.append({"label": "⏱ Timer", "value": f"{t} terminou"})
     for r in rems:
         rows.append({"label": "⏰ Lembrete", "value": r})
-    for a in alerts:
-        rows.append({"label": "🔔 Aviso", "value": a})
+    for tipo, a in avisos:
+        rows.append({"label": "✉ E-mail" if str(tipo).startswith("email") else "🔔 Aviso", "value": a})
     for r in routines:
         rows.append({"label": "🔁 Rotina", "value": r})
     if notes:
@@ -172,7 +199,7 @@ def digest(since: datetime, now: Optional[datetime] = None) -> dict:
         rows.append({"label": "📅 A seguir", "value": nxt})
         phrases.append(f"A seguir: {nxt}.")
     count = len(timers) + len(rems) + len(alerts) + len(routines) + sum(notes.values()) + len(errors)
-    return {"items": rows, "count": count, "speech": " ".join(phrases[:3])}
+    return {"items": rows, "count": count, "speech": " ".join(phrases[:3]), "ids": ids}
 
 
 def _quando(ts: float) -> str:
@@ -181,14 +208,23 @@ def _quando(ts: float) -> str:
     return f"{d:%H:%M}" if dias == 0 else f"ontem, às {d:%H:%M}" if dias == 1 else f"{d:%d/%m}, às {d:%H:%M}"
 
 
-def pendente(desde: float, ate: float) -> dict:
-    """O que ficou esperando enquanto ele não rodava: {"items", "speech", "count"}. Só dados guardados neste PC: o e-mail
-    é o que a caixa de entrada já conferiu, sem abrir a internet aqui."""
-    from modules import atencao, reminders
+def _maiuscula(t: str) -> str:
+    return t[:1].upper() + t[1:]
+
+
+def pendente(desde: float, ate: float, novo: Novo = _tudo) -> dict:
+    """O que ficou esperando enquanto ele não rodava: {"items", "speech", "count", "ids"}. Só dados guardados neste PC: o
+    e-mail é o que a caixa de entrada já conferiu, sem abrir a internet aqui.
+
+    Venceu ou chegou naquele tempo, ou é coisa de agora? Antes as duas se misturavam, e a conta de amanhã parecia ter
+    acontecido com o PC desligado. O que é de agora vem com "conferi agora"."""
+    from modules import atencao, caixa_entrada, reminders
     from skills import contas, guardiao_dados
 
     rows: list[dict] = []
-    frases: list[str] = []
+    ids: list[str] = []
+    la: list[str] = []  # frases do que houve naquele tempo
+    agora_: list[str] = []  # frases do que está valendo agora
 
     def fonte(fn) -> None:
         try:
@@ -199,56 +235,97 @@ def pendente(desde: float, ate: float) -> dict:
     def lembretes() -> None:
         venc = []
         for r in reminders.get_reminders(only_pending=False):
-            try:
-                em = datetime.fromisoformat(str(r.get("data_hora") or "")[:19]).timestamp()
-            except ValueError:
-                continue
-            if desde <= em <= ate:
-                venc.append((em, r.get("texto") or "Lembrete"))
+            # o que se repete (ou foi adiado) já está com a data nova; venceu_em é a data em que ele venceu
+            for quando in dict.fromkeys(str(r.get(c) or "")[:16] for c in ("venceu_em", "data_hora")):
+                try:
+                    em = datetime.fromisoformat(quando).timestamp()
+                except ValueError:
+                    continue
+                ident = reminders.identidade(r.get("id"), quando.replace("T", " "))
+                if desde <= em <= ate and novo(ident):
+                    ids.append(ident)
+                    venc.append((em, r.get("texto") or "Lembrete"))
         for em, texto in sorted(venc):
             rows.append({"label": "⏰ Venceu", "value": f"{texto} ({_quando(em)})"})
         if venc:
-            frases.append(f"venceu o lembrete {min(venc)[1]}" if len(venc) == 1 else f"venceram {len(venc)} lembretes")
+            la.append(f"venceu o lembrete {min(venc)[1]}" if len(venc) == 1 else f"venceram {len(venc)} lembretes")
 
     def contas_() -> None:
         hoje = datetime.now().date()
-        achadas = []
+        de = min(datetime.fromtimestamp(desde).date(), hoje - timedelta(days=5))
+        antes, valendo = [], []
         for c in contas._load()["contas"]:  # noqa: SLF001
-            p = contas._proximo(c, hoje)  # noqa: SLF001
-            if p and (p[1] - hoje).days <= 1:
-                n = (p[1] - hoje).days
-                achadas.append((p[1], str(c["nome"]), "venceu" if n < 0 else "vence hoje" if n == 0 else "vence amanhã"))
-        for venc, nome, estado in sorted(achadas):
-            rows.append({"label": "🧾 Conta", "value": f"{nome}: {estado} ({venc:%d/%m})"})
-        if achadas:
-            _venc, nome, estado = min(achadas)
-            frases.append(f"a conta {nome} {estado}" if len(achadas) == 1 else f"{len(achadas)} contas pedem atenção")
+            for ym, venc in contas.em_aberto(c, de, hoje + timedelta(days=1)):
+                n = (venc - hoje).days
+                estado = "venceu" if n < 0 else "vence hoje" if n == 0 else "vence amanhã"
+                ident = f"conta:{c['nome']}:{ym}:{estado}"
+                if novo(ident):
+                    ids.append(ident)
+                    (antes if n < 0 and venc >= datetime.fromtimestamp(desde).date() else valendo).append((venc, str(c["nome"]), estado))
+        for lista, rotulo, frases in ((antes, "🧾 Conta", la), (valendo, "🧾 Conta, conferi agora", agora_)):
+            for venc, nome, estado in sorted(lista):
+                rows.append({"label": rotulo, "value": f"{nome}: {estado} ({venc:%d/%m})"})
+            if lista:
+                _v, nome, estado = min(lista)
+                frases.append(f"a conta {nome} {estado}" if len(lista) == 1 else f"{len(lista)} contas {'venceram' if lista is antes else 'pedem atenção'}")
+
+    def email() -> None:
+        chegou = [i for i in caixa_entrada.estado().get("importantes") or []
+                  if desde <= float(i["ts"]) <= ate and novo(f"email:{i['uid']}")]
+        if chegou:
+            n = len(chegou)
+            ids.extend(f"email:{i['uid']}" for i in chegou)
+            texto = "1 e-mail importante" if n == 1 else f"{n} e-mails importantes"
+            rows.append({"label": "✉ E-mail", "value": f"{texto}. Pergunte o que pede sua atenção no e-mail"})
+            la.append(f"{'chegou' if n == 1 else 'chegaram'} {texto}")
 
     def guardados() -> None:
-        n = len(atencao.retidos())
+        novos = [i for i in (f"guardado:{r['id']}" for r in atencao.retidos()) if novo(i)]
+        n = len(novos)
         if n:
-            rows.append({"label": "🔔 Guardados", "value": f"{n} {'aviso' if n == 1 else 'avisos'}. Diga: o que você segurou para mim?"})
-            frases.append("guardei 1 aviso" if n == 1 else f"guardei {n} avisos")
+            ids.extend(novos)
+            rows.append({"label": "🔔 Guardados, conferi agora", "value": f"{n} {'aviso' if n == 1 else 'avisos'}. Diga: o que você segurou para mim?"})
+            agora_.append("tenho 1 aviso guardado" if n == 1 else f"tenho {n} avisos guardados")
 
     def backup() -> None:
         d = guardiao_dados._load()  # noqa: SLF001
-        if d.get("ultimo") and guardiao_dados.backup_devido(d, datetime.now()):
-            rows.append({"label": "💾 Backup", "value": "não saiu no horário; faço agora que voltei"})
-            frases.append("o backup atrasou")
+        if d.get("falhou_em"):  # antes, a falha de hoje escondia o atraso, e sem nenhum backup feito ninguém avisava
+            ident, valor, frase = f"backup:falhou:{d['falhou_em']}", "o último automático falhou. Diga: faz um backup", "o backup automático falhou"
+        elif d.get("ultimo") and guardiao_dados.backup_devido(d, datetime.now()):
+            ident, valor, frase = f"backup:{d.get('ultimo_auto') or d['ultimo']}", "não saiu no horário; faço agora que voltei", "o backup atrasou"
+        else:
+            return
+        if novo(ident):
+            ids.append(ident)
+            rows.append({"label": "💾 Backup, conferi agora", "value": valor})
+            agora_.append(frase)
 
-    for fn in (lembretes, contas_, guardados, backup):
+    for fn in (lembretes, contas_, email, guardados, backup):
         fonte(fn)
-    return {"items": rows, "count": len(rows), "speech": (_join(frases)[:1].upper() + _join(frases)[1:] + ".") if frases else ""}
+    frases = [_maiuscula(_join(la)) + "."] if la else []
+    if agora_:
+        frases.append(f"Conferi agora: {_join(agora_)}.")
+    return {"items": rows, "count": len(rows), "speech": " ".join(frases), "ids": ids}
 
 
 def _card(title_source: str, d: dict) -> dict:
-    rows = d["items"] or [{"label": "✓", "value": "nada importante"}]
-    return {"type": "skill", "data": {"tag": "ENQUANTO O SENHOR ESTEVE FORA", "source": title_source, "rows": rows[:8]}}
+    return {"type": "skill", "data": {"tag": "ENQUANTO O SENHOR ESTEVE FORA", "source": title_source, "rows": linhas(d["items"])}}
+
+
+def linhas(items: list[dict], maximo: int = 8) -> list[dict]:
+    """O que não cabe no cartão é dito em número: antes sumia sem aviso."""
+    if len(items) <= maximo:
+        return items or [{"label": "✓", "value": "nada importante"}]
+    return items[:maximo - 1] + [{"label": "＋", "value": f"mais {len(items) - maximo + 1} no histórico"}]
 
 
 def window(now_ts: Optional[float] = None) -> tuple[float, str]:
-    """Desde quando contar: a ausência em curso, a última (se acabou há menos de 30 min) ou as últimas 2 horas."""
+    """Desde quando contar: o resumo que ficou guardado, a ausência em curso, a última (se acabou há menos de 30 min) ou as
+    últimas 2 horas."""
     now_ts = now_ts or time.time()
+    g = _state["esperando"] or _state["guardado"]
+    if g and now_ts - g[1] <= GUARDADO_S:
+        return g[0], f"desde {_quando(g[0])}"
     if _state["away_since"]:
         return _state["away_since"], f"fora há {_fmt_minutes(now_ts - _state['away_since'])}"
     last = _state["last_away"]
@@ -272,8 +349,16 @@ def _parse_desligado(norm: str, _o: str = "") -> Optional[dict]:
 
 
 def _periodo(p: dict) -> str:
+    """V9.6.3: "O PC ficou desligado" só até ele ligar; se o JARVIS só subiu depois, isso é dito à parte."""
+    fim = p.get("religou") or p["fim"]
     causa = {"pc": "O PC ficou desligado", "suspenso": "O PC ficou suspenso"}.get(p["motivo"], "Fiquei fora do ar")
-    return f"{causa} por {_fmt_minutes(p['fim'] - p['inicio'])}, até {_quando(p['fim'])}"
+    texto = f"{causa} por {_fmt_minutes(fim - p['inicio'])}, até {_quando(fim)}"
+    if p.get("religou"):
+        texto += f", e eu só voltei a funcionar {_fmt_minutes(p['fim'] - fim)} depois"
+    return texto
+
+
+SO_DELE = "Isso eu só conto com a central liberada no perfil do dono, senhor."
 
 
 @skill(
@@ -290,13 +375,15 @@ def _periodo(p: dict) -> str:
 def enquanto_desligado(ctx: SkillContext, sonho: bool = False) -> SkillResult:
     from modules import ausencia
 
+    if not _so_ele():  # o motor já barra visita e Modo Família; o perfil de outra pessoa passava
+        return SkillResult(ok=False, speech=SO_DELE)
     nada = ("Não, senhor. Desligado eu não sonho nem trabalho; o máximo que conto são os bits que ficaram no lugar." if sonho
             else "Nada, senhor. Desligado eu não ouço, não vigio e não aviso.")
     p = ausencia.ultimo_parado()
     if not p:
         return SkillResult(speech=nada + ("" if sonho else " E não fiquei desligado nas últimas 24 horas."))
     d = pendente(p["inicio"], p["fim"])
-    depois = f"Ao voltar, conferi: {d['speech'][:1].lower()}{d['speech'][1:]}" if d["speech"] else "Ao voltar, conferi e não ficou nada pendente."
+    depois = d["speech"] or "Ao voltar, conferi e não ficou nada pendente."
     return SkillResult(speech=f"{nada} {_periodo(p)}. {depois}", cards=[_card(_periodo(p), d)], data={"count": d["count"]})
 
 
@@ -316,9 +403,11 @@ def enquanto_desligado(ctx: SkillContext, sonho: bool = False) -> SkillResult:
     examples=["o que eu perdi?", "o que aconteceu enquanto eu estava fora?"],
 )
 def o_que_perdi(ctx: SkillContext) -> SkillResult:
+    if not _so_ele():
+        return SkillResult(ok=False, speech=SO_DELE)
     since_ts, label = window()
     try:
-        d = _com_parado(digest(datetime.fromtimestamp(since_ts)), since_ts)
+        d = contar_agora(since_ts)
     except Exception:  # noqa: BLE001
         log.exception("Falha ao montar o resumo do que o senhor perdeu")
         return SkillResult(ok=False, speech="Não consegui montar o resumo agora, senhor. Tento de novo em instantes.")
@@ -388,78 +477,111 @@ def merge_held(d: dict, held: list[dict]) -> dict:
     if len(extra) > 1:
         first = f"{len(extra)} avisos. O último: {first}"
     speech = " ".join(x for x in (first, d["speech"]) if x)
-    return {"items": rows, "count": d["count"] + len(extra), "speech": speech,
+    return {**d, "items": rows, "count": d["count"] + len(extra), "speech": speech,
             "cards": [h["card"] for h in extra if h.get("card")]}
 
 
-def _com_parado(d: dict, desde: float) -> dict:
-    """V9.6.3: se o JARVIS ficou parado dentro do período, junta o que ficou esperando e diz que não acompanhou."""
+def montar(desde: float, novo: Novo = _tudo, held: Iterable[dict] = ()) -> dict:
+    """V9.6.3: o resumo inteiro. Se o JARVIS ficou parado no período, começa pelo que ficou esperando e diz que não
+    acompanhou; o lembrete que venceu nesse tempo não aparece de novo como "tocou"."""
     from modules import ausencia
 
     p = ausencia.ultimo_parado()
     if not p or p["fim"] < desde:
-        return d
-    extra = pendente(p["inicio"], p["fim"])
-    vistos = {r["value"] for r in d["items"]}
-    rows = [r for r in extra["items"] if r["value"] not in vistos]
+        return merge_held(digest(datetime.fromtimestamp(desde), novo=novo), list(held))
+    extra = pendente(p["inicio"], p["fim"], novo)
+    ditos = set(extra["ids"])
+    d = merge_held(digest(datetime.fromtimestamp(desde), novo=lambda i: i not in ditos and novo(i)), list(held))
     parado = {"label": "⏻ Parado", "value": _periodo(p) + ". Não acompanhei nada nesse tempo."}
     speech = " ".join(x for x in (_periodo(p) + ".", extra["speech"], d["speech"]) if x)
-    return {**d, "items": [parado, *rows, *d["items"]], "count": d["count"] + len(rows), "speech": speech}
+    return {**d, "items": [parado, *extra["items"], *d["items"]], "count": d["count"] + extra["count"], "speech": speech,
+            "ids": extra["ids"] + d["ids"]}
 
 
-def _so_novos(d: dict) -> dict:
-    """V9.6.3: tira da volta o que já foi contado noutra volta e não mudou. Sem nada novo, não há resumo."""
+def contar_agora(desde: float) -> dict:
+    """O senhor perguntou (ou disse "cheguei"): conta tudo, e a volta que esperava não repete."""
     from modules import ausencia
 
-    fatos = [r["value"] for r in d["items"] if not r["label"].startswith(("📅", "⏻"))]
-    novos = set(ausencia.novos(fatos))
-    if len(novos) == len(set(fatos)):
-        return {**d, "fatos": fatos}
-    rows = [r for r in d["items"] if r["value"] in novos or r["label"].startswith(("📅", "⏻"))]
-    n = len(novos)
-    return {**d, "items": rows, "count": n, "fatos": sorted(novos),
-            "speech": (f"{n} novidade{'s' if n > 1 else ''}. " + " ".join(f"{v.rstrip('.')}." for v in fatos[:3] if v in novos)) if n else ""}
+    d = montar(desde)
+    ausencia.contar(d["ids"])
+    _state.update(esperando=None, guardado=None)
+    return d
 
 
-async def _welcome_back(start: float, end: float, held: Optional[list[dict]] = None) -> None:
-    from core import runtime, session, speech
-    from modules import access, focus, triggers
+async def _entregar(evento: dict, fala: str) -> bool:
+    """Tela e voz. True se chegou a pelo menos uma das duas: só então o resumo conta como dito."""
+    from core import runtime, speech
+    from modules import access
 
-    d = await asyncio.to_thread(digest, datetime.fromtimestamp(start))
-    d = await asyncio.to_thread(_com_parado, d, start)
-    d = await asyncio.to_thread(_so_novos, merge_held(d, held or []))
+    telas = await runtime.manager.broadcast(evento)
+    await asyncio.sleep(3)  # deixa terminar o "acesso liberado"
+    if access.is_restricted():  # travou nesses segundos: nada pessoal em voz
+        return telas != 0
+    return await speech.say_quietly(fala) is not False or telas != 0
+
+
+async def _welcome_back(start: float, end: float, held: Optional[list[dict]] = None) -> bool:
+    """Conta a volta. False = não era hora ou não chegou a ninguém: quem chamou guarda e tenta de novo."""
+    from core import session
+    from modules import atencao, ausencia
+
+    if not _so_ele() or session.busy or await asyncio.to_thread(atencao.contexto) in ESPERAM | CALADOS:
+        return False
+    novo = await asyncio.to_thread(ausencia.so_novo)
+    d = await asyncio.to_thread(montar, start, novo, held or [])
     if not d["count"]:
         log.info("Volta depois de %s: nada para contar.", _fmt_minutes(end - start))
-        return
-    if access.is_restricted():
-        return  # bloqueada: nada pessoal na tela nem em voz (o resumo fica para o "o que eu perdi?")
+        return True
+    if time.time() - end > ESPERA_MAX_S and not held:
+        # antes, o resumo que esperou demais era jogado fora sem o senhor saber
+        n = d["count"]
+        texto = (f"Senhor, guardei o resumo de quando o senhor esteve fora: {n} {'novidade' if n == 1 else 'novidades'}. "
+                 "Para ouvir, pergunte o que eu perdi.")
+        if not await _entregar({"type": "response", "text": texto, "local": True}, texto):
+            return False
+        _state["guardado"] = (start, end)
+        return True
+    if not await _entregar({"type": "response", "text": d["speech"], "local": True,
+                            "cards": [_card(f"{_fmt_minutes(end - start)} fora", d)] + d.get("cards", [])},
+                           f"Bem-vindo de volta, senhor. {d['speech']}"):
+        return False
+    await asyncio.to_thread(ausencia.contar, d["ids"])
+    return True
+
+
+def _contar_held(held: list[dict]) -> None:
+    """Os avisos já mostrados não voltam no resumo que ainda está esperando."""
     from modules import ausencia
 
-    await asyncio.to_thread(ausencia.contar, d["fatos"])  # antes de falar: se cair no meio, não repete
-    await runtime.manager.broadcast({"type": "response", "text": d["speech"], "local": True,
-                                     "cards": [_card(f"{_fmt_minutes(end - start)} fora", d)] + d.get("cards", [])})
-    focus_on = focus.session.active and focus.session.phase == "work"
-    if focus_on or session.busy or triggers.is_quiet(datetime.now(triggers.SP_TZ)):
-        return
-    await asyncio.sleep(3)  # deixa terminar o "acesso liberado"
-    runtime.track(speech.say_quietly(f"Bem-vindo de volta, senhor. {d['speech']}"))
+    textos = {h["text"] for h in held}
+    ausencia.contar([_ident(e) for e in _events_since(datetime.now() - timedelta(days=1))
+                     if e.get("kind") == "trigger" and e.get("detail") in textos])
 
 
-async def _show_held(held: list[dict]) -> None:
+async def _show_held(held: list[dict]) -> bool:
     """Os avisos guardados com a central travada, ao liberar: cartão na tela e uma frase (fora do silêncio)."""
     from core import runtime, speech
-    from modules import prefs, triggers
+    from modules import atencao, prefs, triggers
 
     d = merge_held({"items": [], "count": 0, "speech": ""}, held)
     if not d["count"]:
-        return
-    await runtime.manager.broadcast({"type": "response", "text": d["speech"], "local": True, "cards": [
-        {"type": "skill", "data": {"tag": "ENQUANTO A CENTRAL ESTAVA TRAVADA", "source": "avisos", "rows": d["items"][:8]}}]
+        return True
+    telas = await runtime.manager.broadcast({"type": "response", "text": d["speech"], "local": True, "cards": [
+        {"type": "skill", "data": {"tag": "ENQUANTO A CENTRAL ESTAVA TRAVADA", "source": "avisos", "rows": linhas(d["items"])}}]
         + d.get("cards", [])})
-    if prefs.is_silent_mode() or triggers.is_quiet(datetime.now(triggers.SP_TZ)):
-        return
+    if telas != 0:
+        await asyncio.to_thread(_contar_held, held)
+    if (prefs.is_silent_mode() or triggers.is_quiet(datetime.now(triggers.SP_TZ))
+            or await asyncio.to_thread(atencao.contexto) in CALADOS):
+        return telas != 0
     await asyncio.sleep(3)  # deixa terminar o "acesso liberado"
+    if telas == 0:  # sem tela, só conta se a voz sair
+        if await speech.say_quietly(f"Senhor, enquanto a central estava travada: {d['speech']}") is False:
+            return False
+        await asyncio.to_thread(_contar_held, held)
+        return True
     runtime.track(speech.say_quietly(f"Senhor, enquanto a central estava travada: {d['speech']}"))
+    return True
 
 
 async def _voltou_a_rodar(parado: Optional[dict]) -> None:
@@ -471,7 +593,7 @@ async def _voltou_a_rodar(parado: Optional[dict]) -> None:
 
 @service("presenca")
 async def presenca_loop() -> None:
-    from core import watchers
+    from core import session, watchers
     from modules import access, atencao, ausencia, modo_gamer, prefs
 
     try:
@@ -487,25 +609,33 @@ async def presenca_loop() -> None:
             idle = 0 if gamer else await asyncio.to_thread(_idle_seconds)
             locked = access.is_restricted()
             back = step(time.time(), idle, locked and not gamer)
-            # V9.6.3: no jogo ou gravando, o resumo e os avisos guardados esperam a hora boa
-            espera = locked or gamer or await asyncio.to_thread(atencao.contexto) in ESPERAM
-            held = [] if espera else watchers.take_held()  # V9.6.2: avisos que chegaram com a central travada
+            # V9.6.3: no jogo ou gravando, o resumo e os avisos guardados esperam a hora boa; no foco, no silêncio e à
+            # noite, só o resumo espera (ele é falado), e os avisos guardados aparecem na tela
+            ctx = await asyncio.to_thread(atencao.contexto)
+            espera = locked or gamer or ctx in ESPERAM
             guardada = _state["esperando"]
-            if guardada and time.time() - guardada[1] > ESPERA_MAX_S:
-                guardada = _state["esperando"] = None
             if guardada and back:
                 back = (min(guardada[0], back[0]), back[1])
-            elif guardada and not espera and idle <= BACK_IDLE_S:
-                back = guardada
-            if espera:
-                _state["esperando"] = back or guardada
+            volta = back or guardada
+            if not (await asyncio.to_thread(prefs.get_all)).get("o_que_perdi_auto", True):
+                volta = None
+            _state["esperando"] = volta
+            if espera or time.time() < _state["tentar"]:  # a última entrega falhou: tudo espera um minuto
                 continue
-            if back:
-                _state["esperando"] = None
-            if back and (await asyncio.to_thread(prefs.get_all)).get("o_que_perdi_auto", True):
-                await _welcome_back(*back, held=held)
-            elif held:  # volta curta (ou resumo desligado): os avisos guardados aparecem mesmo assim
-                await _show_held(held)
+            pronta = (volta and (back or idle <= BACK_IDLE_S) and ctx not in CALADOS and not session.busy
+                      and _so_ele())
+            held = watchers.take_held()  # V9.6.2: avisos que chegaram com a central travada
+            if held and not back and pronta and time.time() - volta[1] > ESPERA_MAX_S:
+                pronta = False  # primeiro os avisos; o recado do resumo velho sai na próxima rodada
+            if pronta:
+                if await _welcome_back(*volta, held=held) is False:
+                    _state["tentar"] = time.time() + TENTA_DE_NOVO_S
+                    watchers.devolver_held(held)
+                else:
+                    _state["esperando"] = None
+            elif held and await _show_held(held) is False:  # volta curta (ou resumo desligado ou esperando)
+                _state["tentar"] = time.time() + TENTA_DE_NOVO_S
+                watchers.devolver_held(held)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001

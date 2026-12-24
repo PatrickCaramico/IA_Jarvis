@@ -1080,8 +1080,12 @@ def mark_suggested(kind: str, key: str, now_ts: Optional[float] = None) -> None:
         _save(data)
 
 
-def last_kind() -> str:
-    return str(proactive_state().get("ultimo_tipo") or "")
+def last_kind(ate_s: Optional[float] = None) -> str:
+    """O tipo da última sugestão; com ate_s, só se ela foi feita há no máximo tantos segundos."""
+    est = proactive_state()
+    if ate_s is not None and time.time() - float(est.get("ultima") or 0) > ate_s:
+        return ""
+    return str(est.get("ultimo_tipo") or "")
 
 
 def reset_for_tests() -> None:

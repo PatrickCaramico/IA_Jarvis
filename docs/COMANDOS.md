@@ -403,15 +403,16 @@ Para o canal. O JARVIS não publica nada.
 
 | Exemplo | O que faz |
 | --- | --- |
-| "O que você fez enquanto a máquina estava desligada?" | A verdade: nada. Diz por quanto tempo o PC ficou desligado ou suspenso e o que conferiu ao voltar: lembrete que venceu, conta, avisos guardados e backup atrasado. |
+| "O que você fez enquanto a máquina estava desligada?" | A verdade: nada. Diz por quanto tempo o PC ficou desligado ou suspenso e, se foi o caso, quanto demorei para voltar depois que ele ligou. Conta o que venceu nesse tempo (lembrete, conta, e-mail importante) e, à parte, o que "conferi agora" (conta de hoje ou amanhã, avisos guardados, backup atrasado ou que falhou). Só com a central liberada, no perfil do dono. |
 | "Você sonha quando eu desligo?" | Um não curto, com uma pitada de humor, e o que ficou pendente. |
-| (na volta ou ao religar) | Um resumo só, uma vez, com o que ainda não foi contado. Sem novidade, silêncio. Em jogo, Modo Gamer, gravação ou partida, espera acabar (até 6 horas). "O que eu perdi?" conta tudo de novo. |
-| "Bom dia" | Curto, por importância: agenda, pendência, e-mail que pede ação, conta (vencida ou até 3 dias), clima e até 2 notícias. |
+| (na volta ou ao religar) | Um resumo só, uma vez, com o que ainda não foi contado. Sem novidade, silêncio. Em jogo, Modo Gamer, gravação, partida, foco, silêncio, à noite ou com visita, espera acabar; só conta como dito quando chega à tela ou à voz. Depois de 6 horas de espera, digo só quantas novidades ficaram guardadas. "O que eu perdi?" conta tudo de novo. |
+| "Bom dia" | Curto, por importância: agenda, pendência, e-mail que pede ação, conta (vencida ou até 3 dias), clima e até 2 notícias. Sem repetir no fim o que já foi dito. Se o e-mail não responder, eu aviso. |
 | "Quero o briefing completo" / "quero o briefing curto" | Muda o tamanho do "bom dia". O completo traz também próximos dias, ideias, jogo, saúde e Leitura. |
-| "Briefing sem notícias" / "briefing com notícias" | Vale para o curto. As chaves ficam em Configurações › Geral › BRIEFING DO DIA. |
-| "Não sugere isso de novo" | A última sugestão não volta mais, mesmo que a pergunta já tenha saído da tela (até 30 min). Toda sugestão de rotina diz o motivo: "Sugiro porque o senhor faz isso toda sexta". |
+| "Briefing sem notícias" / "briefing com notícias" | Vale para o curto e para o completo. As chaves ficam em Configurações › Geral › BRIEFING DO DIA. |
+| "Não sugere isso de novo" | A última sugestão não volta mais, mesmo que a pergunta já tenha saído da tela (até 30 min). Se não for de rotina, aniversário, pendência ou aviso, não mexo em mais nada; sem sugestão recente, pergunto qual. Toda sugestão de rotina diz o motivo. "Toda sexta" só depois de três sextas em quatro semanas, e só é oferecida na sexta. |
 
-O arquivo `data/ausencia.json` guarda só horários e uma impressão do que já foi contado, nunca o texto.
+O arquivo `data/ausencia.json` guarda só horários e uma impressão do que já foi contado, nunca o texto. A impressão depende de uma chave
+cifrada que só abre neste PC, no seu usuário do Windows.
 
 ### Tela Hoje e menu por intenção (V9.6.3, `modules/hoje.py` e `frontend/src/utils/menu.js`)
 
