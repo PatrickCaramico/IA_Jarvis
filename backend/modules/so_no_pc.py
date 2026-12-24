@@ -44,13 +44,20 @@ ROTAS: tuple[tuple[str, str], ...] = (
     ("/api/webcam", "A câmera do PC"),
     ("/api/voice/wake", "O microfone do PC"),
     ("/api/lock/mic", "O microfone do PC"),
+    ("/api/voice/mic/eventos", "O microfone do PC"),
+    ("/api/voice/mic/ordem", "O microfone do PC"),
     ("/api/face", "A câmera do PC"),
     ("/api/auth/verify", "A câmera do PC"),  # ligava a câmera da casa a pedido do celular; ali a entrada é pelo PIN
     ("/api/notifications", "Os avisos do Windows"),
     ("/api/auth/lock-key", "A tecla de acesso"),
+    ("/api/lock/log", "O registro do bloqueio"),  # quem tentou entrar e quando: a leitura também fica aqui
+    ("/api/lock/background", "A foto do bloqueio"),  # é uma foto pessoal; o celular usa o fundo padrão
+    ("/api/triggers", "Os gatilhos"),
+    ("/api/routine", "Os hábitos"),
 )
 # do microfone, o celular só lê o estado (GET /api/voice/mic): nunca liga, nunca ouve
-_SO_LEITURA = (("/api/voice/mic", "O microfone do PC"), ("/api/lock/background", "O fundo do bloqueio"), ("/api/lock/log", "O registro do bloqueio"))
+# e dos atalhos, só os nomes: gravar um era escolher, de longe, o que o PC abre
+_SO_LEITURA = (("/api/voice/mic", "O microfone do PC"), ("/api/shortcuts", "Mudar atalho"))
 
 # Todas as habilidades destes módulos, menos as que só anotam, param algo ou dizem um estado
 MODULOS = ("skills.diario_saude", "skills.memoria_controle", "skills.memoria_busca", "skills.perfil", "skills.segundo_cerebro",
@@ -81,6 +88,8 @@ PREFS_SO_PC = frozenset({
     # saúde, memória e fontes
     "checkin_saude", "checkin_saude_hora", "checkin_saude_dia", "saude_resumo_semanal", "saude_cartao_hoje",
     "memory_auto_learn", "calendar_ics_url", "skills_disabled",
+    # o que o PC abre ou roda sozinho: um protocolo gravado pelo celular podia ter o passo "liga o microfone"
+    "triggers", "protocols", "custom_shortcuts", "modo_gamer",
 })
 # destas, a aparência: a própria tela de bloqueio do celular precisa ler para se desenhar
 PREFS_LEITURA = frozenset({
@@ -119,9 +128,42 @@ def preferencias(chaves: Iterable[str]) -> list[str]:
     return sorted(set(chaves) & PREFS_SO_PC)
 
 
+def contagens(itens: Iterable[dict]) -> list[dict]:
+    """As contagens regressivas sem as de assunto pessoal ("cirurgia", "audiência do meu irmão")."""
+    from modules import rota_ia
+
+    return [c for c in itens or [] if not rota_ia.tem_dado_pessoal(str(c.get("title") or ""))]
+
+
+FA_SO_PC = frozenset({"cinema", "sala", "assento"})  # onde o senhor vai estar, e a que horas
+
+
 def prefs_para_fora(dados: dict[str, Any]) -> dict[str, Any]:
-    """As preferências como outro aparelho as lê. Antes iam todas, até o endereço secreto da agenda."""
-    return {k: v for k, v in dados.items() if k not in PREFS_SO_PC or k in PREFS_LEITURA}
+    """As preferências como outro aparelho as lê. Antes iam todas, até o endereço secreto da agenda. As que guardam texto livre
+    ou outras coisas dentro saem filtradas: a chave ser inofensiva não diz nada do conteúdo."""
+    from modules import perfil_vivo, rota_ia
+
+    fora = {k: v for k, v in dados.items() if k not in PREFS_SO_PC or k in PREFS_LEITURA}
+    if "modo_gamer" in dados:
+        fora["modo_gamer"] = {"ativo": bool((dados["modo_gamer"] or {}).get("ativo"))}
+    if isinstance(fora.get("modo_fa"), dict):
+        fora["modo_fa"] = {k: v for k, v in fora["modo_fa"].items() if k not in FA_SO_PC}
+    if "countdowns" in fora:
+        fora["countdowns"] = contagens(fora["countdowns"])
+    frase = str(fora.get("lock_phrase") or "")
+    if frase and (rota_ia.tem_dado_pessoal(frase) or perfil_vivo.birthday_of(frase)):
+        fora["lock_phrase"] = ""  # volta a de sempre
+    if fora.get("lock_background") == "foto":
+        fora["lock_background"] = "padrao"
+    return fora
+
+
+def ajuste_de_fora(patch: dict[str, Any], atual: dict[str, Any]) -> dict[str, Any]:
+    """O outro aparelho devolve o Modo Fã inteiro, sem o que não lhe foi mostrado: sem isto, marcar um item apagava o cinema."""
+    if isinstance(patch.get("modo_fa"), dict):
+        novo = {k: v for k, v in patch["modo_fa"].items() if k not in FA_SO_PC}
+        return {**patch, "modo_fa": {**(atual.get("modo_fa") or {}), **novo}}
+    return patch
 
 
 def acao(entrada: dict[str, Any]) -> bool:
@@ -138,6 +180,12 @@ def para_fora(evento: Any, so_aqui: bool = False) -> Any:
     so_aqui = o pedido em andamento é de uma habilidade que só responde neste PC (runtime.so_neste_pc)."""
     if not isinstance(evento, dict):
         return evento
+    from modules import diario_saude
+
+    if evento.get("type") == "response" and diario_saude.EMERGENCIA in str(evento.get("text") or ""):
+        if so_aqui or evento.get("so_pc"):  # o 192 nunca é segurado; o resto da resposta é
+            return {"type": "response", "text": diario_saude.EMERGENCIA, "cards": [], "local": True}
+        return evento
     if so_aqui and evento.get("type") not in _NEUTROS:
         return None
     if evento.get("so_pc") or evento.get("type") in EVENTOS or (evento.get("type") == "alert" and evento.get("trigger") == "checkin"):
@@ -149,6 +197,8 @@ def para_fora(evento: Any, so_aqui: bool = False) -> Any:
         return {"type": tipo, **microfone.para_fora(evento)}
     if tipo == "prefs_updated":
         return prefs_para_fora(evento)
+    if tipo == "countdowns":
+        return {**evento, "items": contagens(evento.get("items"))}
     if evento.get("readiness"):  # os números do relógio no fim do briefing
         return {**evento, "readiness": None}
     return evento

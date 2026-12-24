@@ -161,13 +161,13 @@ def test_anotar_pelo_celular_so_confirma(real_skills, de_fora):  # noqa: F811
 
 
 # ------------------------------------------------------------------ 4. preferências
-LIVRES = set("""ai_name color_theme background_style widgets widget_layout custom_shortcuts llm_provider personality_mode search_mode
+LIVRES = set("""ai_name color_theme background_style widgets widget_layout llm_provider personality_mode search_mode
 default_search_mode deep_search_allowed deep_search_daily_limit silent_mode fan_mode_enabled fan_team fan_auto_on_match_day fan_shout_enabled
 briefing_entry unlock_greeting voz_baixa voz_baixa_antes voz_normal_ate resposta_curta voice_style briefing_curto briefing_noticias
 briefing_news_themes acoes_retencao_dias always_on keep_awake abrir_ao_entrar abrir_bloqueio_migrado avisar_ligar_desligar news_notify_enabled
-audio_output_device site_window_mode site_browser countdowns modo_fa modo_gamer intro_song intro_song_on_entry intro_song_morning
+audio_output_device site_window_mode site_browser countdowns modo_fa intro_song intro_song_on_entry intro_song_morning
 aviso_falado_minutos auto_optimize_enabled music_volume briefing_pause_music briefing_end_volume intro_song_morning_day intro_song_morning_ok_day
-fan_intro_playlist_uri timer_voz_final o_que_perdi_auto water_vessel water_quick_ml water_sound water_pace_hint triggers protocols
+fan_intro_playlist_uri timer_voz_final o_que_perdi_auto water_vessel water_quick_ml water_sound water_pace_hint
 routine_suggestions_enabled sfx_volume sfx_mode a11y_text_scale a11y_high_contrast a11y_reduce_motion""".split())
 
 
@@ -188,7 +188,7 @@ def test_o_celular_nao_muda_o_que_e_so_do_pc(celular, corpo):  # noqa: F811
 def test_o_celular_le_as_preferencias_sem_as_sensiveis(celular):  # noqa: F811
     prefs.update(calendar_ics_url="https://exemplo.invalid/segredo.ics")
     for dados in (celular.get("/api/prefs").json(), celular.patch("/api/prefs", json={"color_theme": "blue"}).json()):
-        assert not {"calendar_ics_url", "mic_mode", "camera_index", "voice_listener_enabled", "checkin_saude", "memory_auto_learn"} & set(dados)
+        assert not {"triggers", "protocols", "custom_shortcuts", "calendar_ics_url", "mic_mode", "camera_index", "voice_listener_enabled", "checkin_saude", "memory_auto_learn"} & set(dados)
         assert "segredo" not in str(dados)
     dados = celular.get("/api/prefs").json()
     assert dados["color_theme"] == "blue" and "lock_accent" in dados

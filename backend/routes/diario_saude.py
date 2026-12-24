@@ -120,7 +120,7 @@ def _sinal(a: dict) -> bool:
 async def _dizer(fala: str, forcar: bool = False) -> None:
     from core import runtime, speech
 
-    runtime.track(speech.say_quietly(fala, forcar=forcar))
+    runtime.track(speech.say_quietly(fala, forcar=forcar, privada=True))
 
 
 @router.get("")

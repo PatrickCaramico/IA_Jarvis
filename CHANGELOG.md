@@ -15,6 +15,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O JARVIS abre sempre na central, não mais no Modo Desk.
 
 **📱 App do celular**
+- **Memória para fora só por lista do que pode:** gostos, rotina e preferências do JARVIS. Pessoas, lugares, trabalho e "outros" não saem, mesmo sem palavra suspeita. Vale também para o texto "sobre mim".
+- Registro e foto do bloqueio só abrem no PC. O celular usa o fundo padrão.
+- Atalhos, protocolos, gatilhos e sites do Modo Gamer só mudam no PC; o celular vê os nomes. Cinema, sala e assento do Modo Fã e contagem de assunto pessoal também ficam no PC. Rotina pedida pelo celular não abre o que é só do PC.
+- **O 192 sai sempre:** no silencioso, no Modo Gamer e no aparelho que pediu, e pode ser repetido no celular.
+- Lembrete pessoal que tocou sozinho não é repetido pelo celular, e fala do diário não se repete nem no PC.
+- A busca guarda quais conversas são só do PC, e o JARVIS não aprende fatos com elas.
+- Quem já tem PIN lê "Toque em ENTRAR COM PIN". Antes o celular mandava criar um.
 - **Alarme e lembrete não somem mais do celular.** A lista do PC e a da nuvem se juntam: uma só cancela o que veio da outra se o item foi mesmo apagado. Mandar lembretes para o resumo não cala alarme. Celular desligado na hora: toca ao ligar.
 - **Um aviso por assunto**, mesmo depois de reiniciar o JARVIS. Duas contas ou duas encomendas diferentes agora são dois avisos.
 - Remédio, microfone, segurança, família e check-in chegam ao celular sem o texto.

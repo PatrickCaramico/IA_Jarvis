@@ -78,13 +78,13 @@ _CAT_HINTS: list[tuple[str, re.Pattern]] = [
     ("pessoas", re.compile(r"\b(?:mae|pai|esposa|esposo|marido|mulher|namorad\w|filh\w|irma\w?|av[oó]\w?|tio|tia|"
                            r"prim\w|amig\w|chefe|sogr\w|cunhad\w|neto|neta|afilhad\w|padrinho|madrinha|cachorro|gato|"
                            r"se chama|aniversario)\b")),
-    ("rotina", re.compile(r"\b(?:treina|acorda|dorme|almoca|janta|todo dia|todos os dias|toda|todas as|segunda|terca|"
+    ("rotina", re.compile(r"\b(?:treino|acordo|durmo|almoco|janto|costumo|treina|acorda|dorme|almoca|janta|todo dia|todos os dias|toda|todas as|segunda|terca|"
                           r"quarta|quinta|sexta|sabado|domingo|as \d{1,2}h|\d{1,2}h\b|de manha|a noite|costuma|rotina)\b")),
     ("lugares", re.compile(r"\b(?:mora|morar|bairro|cidade|rua|casa d\w|apartamento|academia|escritorio|"
                            r"viaj\w+|praia|restaurante|mercado|lugar)\b")),
     ("trabalho", re.compile(r"\b(?:trabalh\w+|empresa|emprego|cargo|profissao|e programador|desenvolvedor|estud\w+|"
                             r"faculdade|curso|projeto|cliente|reuniao)\b")),
-    ("gostos", re.compile(r"\b(?:gosta|prefere|adora|ama|odeia|detesta|nao gosta|favorit\w|time|torce|musica|banda|"
+    ("gostos", re.compile(r"\b(?:gosto|prefiro|adoro|amo|odeio|detesto|torco|gosta|prefere|adora|ama|odeia|detesta|nao gosta|favorit\w|time|torce|musica|banda|"
                           r"filme|serie|comida|cafe|cha|bebe|come|hobby|joga)\b")),
 ]
 
@@ -781,12 +781,29 @@ def pergunta_sobre(message: str, f: dict[str, Any]) -> bool:
     return bool(quer) and (len(quer & tem) >= 2 or quer <= tem)
 
 
-def pode_sair(f: dict[str, Any]) -> bool:
-    """V9.6.3 (mobile): este fato pode ir para a nuvem ou responder a outro aparelho? Fora: privado, vencido, senha, saúde,
-    dinheiro e família."""
+# V9.6.3 (mobile): para fora só vai o que foi aprovado: gostos, rotina e como o JARVIS deve se portar. Antes ia tudo o que não
+# tivesse uma palavra proibida, e "Reúne na Acme às 9h" ou "A Ana faz anos em maio" passavam por não terem nenhuma
+SAI_DAQUI = frozenset({"gostos", "rotina", "jarvis"})
+_IDENTIFICA = re.compile(r"\d{4,}|\(\d{2}\)|@|\b(?:cep|endereco|avenida|av|travessa|alameda|rodovia|condominio|bloco|apto|telefone|whatsapp|zap|"
+                         r"numero d\w+|e ?mail|anos em|nasceu|nascimento|chefe|colegas?|vizinh\w+)\b")
+# nome próprio depois de "com o", "da", "na": pessoa, empresa ou lugar que nenhuma palavra denuncia
+_NOME_PROPRIO = re.compile(r"\b(?:[Cc]om|[Pp]ara|[Pp]ra|[Dd][ao]s?|[Nn][ao]s?|[Ee]m|[Aa]o?|[Àà])\s+(?:[oa]s?\s+)?(?!J(?:arvis|ARVIS|\.A))[A-ZÀ-Ý]")
+_TORCE = re.compile(r"\b[Tt]or[cç]\w+\s+(?:para|pra|pel[oa])\s+(?:[oa]\s+)?")
+
+
+def texto_pode_sair(texto: str, categoria: Optional[str] = None) -> bool:
+    """Uma frase solta ou o texto de um fato. A categoria guardada não basta: a frase também não pode falar de gente, lugar ou trabalho."""
     from modules import rota_ia
 
-    return not f.get("privada") and not vencida(f) and not rota_ia.tem_dado_pessoal(f["texto"])
+    n = norm(texto)
+    if (categoria or categorize(texto)) not in SAI_DAQUI or any(rx.search(n) for c, rx in _CAT_HINTS if c not in SAI_DAQUI):
+        return False
+    return not (_IDENTIFICA.search(n) or _NOME_PROPRIO.search(_TORCE.sub("", texto)) or birthday_of(texto) or rota_ia.tem_dado_pessoal(texto))
+
+
+def pode_sair(f: dict[str, Any]) -> bool:
+    """V9.6.3 (mobile): este fato pode ir para a nuvem ou responder a outro aparelho?"""
+    return not f.get("privada") and not vencida(f) and texto_pode_sair(f["texto"], f.get("categoria") or "outros")
 
 
 def cita_privada(texto: str) -> bool:

@@ -538,6 +538,13 @@ async def check_once(now: Optional[datetime] = None) -> list[str]:
 
 
 async def _run_and_tell(key: str, label: str, reason: str) -> None:
+    from core import runtime
+
+    with runtime.turno_proprio():  # V9.6.3 (mobile)
+        await _rodar_e_contar(key, label, reason)
+
+
+async def _rodar_e_contar(key: str, label: str, reason: str) -> None:
     """Roda a rotina sozinha e conta (tela; voz fora do modo silencioso). O protocols.run já registra no histórico."""
     from core import runtime, speech, watchers
     from modules import acoes, prefs, protocols, rotina_previa

@@ -115,6 +115,14 @@ export function pautaLabel(card) {
 // 10 s e a tela volta ao normal. Antes ele ficava ali até a próxima tentativa.
 export const LOCK_ALERT_MS = 10_000;
 
+/** V9.6.3 (mobile): o recado de quem toca em entrar por outro aparelho. temPin null = ainda não sei. Antes mandava criar um PIN mesmo
+ *  para quem já tinha. */
+export function recadoPin(temPin) {
+  if (temPin === true) return "Pelo celular a entrada é com PIN. Toque em ENTRAR COM PIN.";
+  if (temPin === false) return "Pelo celular a entrada é com PIN, e ainda não há um. Crie no PC, em Configurações › Bloqueio.";
+  return "Pelo celular a entrada é com PIN.";
+}
+
 /** Há um aviso na tela de bloqueio para limpar? (falhou, ou ficou uma mensagem solta na tela pronta) */
 export function lockAlertToClear(phase, message) {
   return phase === "failed" || (phase === "ready" && Boolean(message));

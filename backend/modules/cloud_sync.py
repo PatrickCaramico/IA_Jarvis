@@ -280,11 +280,11 @@ def _holo_saved() -> list:
 
 
 def _sobre() -> str:
-    """V9.6.3 (mobile): o texto "sobre mim" sem as frases de saúde, dinheiro ou dado de acesso. Antes ia inteiro."""
-    from modules import rota_ia
+    """V9.6.3 (mobile): do texto "sobre mim", só as frases de gosto e rotina (a mesma regra da memória). Antes ia inteiro."""
+    from modules import perfil_vivo
 
     frases = re.split(r"(?<=[.!?;])\s+|\n+", about.get_about() or "")
-    return " ".join(f for f in frases if f.strip() and not rota_ia.tem_dado_pessoal(f))[:600]
+    return " ".join(f for f in frases if f.strip() and perfil_vivo.texto_pode_sair(f))[:600]
 
 
 def _memorias() -> list[str]:

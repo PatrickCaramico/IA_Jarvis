@@ -118,7 +118,7 @@ def add_conversation(user: str, assistant: str, so_pc: bool = False) -> None:
     _save(data)
     from modules import memory_index  # V9.0: e no arquivo pesquisável (todas as conversas, não só as 20 últimas)
 
-    memory_index.add_conversation(user, assistant)
+    memory_index.add_conversation(user, assistant, so_pc=so_pc)
 
 
 def last_exchange() -> Optional[dict[str, Any]]:

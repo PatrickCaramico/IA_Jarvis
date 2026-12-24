@@ -2,6 +2,7 @@
 
 import logging
 import asyncio
+import contextlib
 import contextvars
 import secrets
 from fastapi import WebSocket
@@ -225,16 +226,43 @@ manager = ConnectionManager()
 _turno: contextvars.ContextVar[dict | None] = contextvars.ContextVar("turno_so_neste_pc", default=None)
 
 
+# O bilhete nasce com o pedido (comecar_turno) ou, fora dele, com um trecho (turno_proprio: rotina no horário, missão, botão da
+# tela), e morre junto. Antes, marcar sem pedido em andamento deixava a marca no laço de fundo, e tudo o que ele avisasse dali em
+# diante deixava de chegar ao celular.
 def comecar_turno() -> None:
     _turno.set({"so_pc": False})
+
+
+def em_pedido() -> bool:
+    """Alguém pediu isto agora? Falso para aviso, rotina no horário e missão (o bilhete deles é avulso)."""
+    t = _turno.get()
+    return t is not None and not t.get("avulso")
+
+
+def bilhete_avulso() -> None:
+    """Para uma tarefa com contexto só dela (uma missão)."""
+    _turno.set({"so_pc": False, "avulso": True})
+
+
+@contextlib.contextmanager
+def turno_proprio():
+    """Um trecho com o próprio bilhete, se ainda não houver um."""
+    if _turno.get() is not None:
+        yield
+        return
+    t = _turno.set({"so_pc": False, "avulso": True})
+    try:
+        yield
+    finally:
+        _turno.reset(t)
 
 
 def marcar_so_neste_pc() -> None:
     t = _turno.get()
     if t is None:
-        _turno.set({"so_pc": True})
-    else:
-        t["so_pc"] = True
+        log.warning("Marca de \"só neste PC\" fora de um pedido: ignorada (use runtime.turno_proprio).")
+        return
+    t["so_pc"] = True
 
 
 def so_neste_pc() -> bool:

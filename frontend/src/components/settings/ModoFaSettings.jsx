@@ -3,6 +3,7 @@
 // em "modo_fa" (o backend valida e guarda os marcos já avisados).
 import { useEffect, useState } from "react";
 import { Note, Section, SelectRow, Toggle } from "./SettingsControls.jsx";
+import { TELA_REMOTA } from "../../utils/api.js";
 import { CHECKLIST, SAIR_OPCOES, toInput } from "../../utils/modoFa.js";
 
 const FIELDS = [
@@ -43,7 +44,7 @@ export default function ModoFaSettings({ prefs, onPatch }) {
           hint="Até o senhor assistir, as notícias que falam do filme somem dos cartões, do briefing, do bloqueio e dos avisos. Por voz: “desliga o escudo anti-spoiler”. (V9.6.3)"
           onChange={(v) => save({ escudo_spoiler: v })} />
 
-        {FIELDS.map(([key, label, ph]) => (
+        {FIELDS.filter(([key]) => !TELA_REMOTA || key === "titulo").map(([key, label, ph]) => (
           <label key={key} className="block py-1">
             <span className="block text-xs font-['Orbitron'] text-cyan-200 pb-1">{label}</span>
             <input value={form[key]} maxLength={60} placeholder={ph}
@@ -58,6 +59,7 @@ export default function ModoFaSettings({ prefs, onPatch }) {
             onChange={(e) => setForm((f) => ({ ...f, sessao: e.target.value }))} onBlur={() => commit("sessao")}
             className="rounded border border-cyan-500/30 bg-black/50 px-2 py-1.5 text-xs text-cyan-100" />
         </label>
+        {TELA_REMOTA && <Note>Cinema, sala e assento ficam só no PC.</Note>}
         <Note>Sem sessão, a contagem vai até a estreia ({st.estreia ? st.estreia.split("-").reverse().join("/") : "17/12"}).</Note>
 
         <SelectRow label="Avisar a hora de sair" value={String(st.sair_antes_min ?? 60)}

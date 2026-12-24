@@ -129,6 +129,15 @@ def recomecar() -> None:
 # ------------------------------------------------------------------ emergência (vale em qualquer estado, sem IA e sem gravar)
 EMERGENCIA = ("Senhor, isso precisa de ajuda agora. Ligue 192, o SAMU, ou vá ao pronto-socorro mais perto, sem dirigir. "
               "Se houver alguém por perto, chame e não fique sozinho.")
+
+
+def e_socorro(texto: str) -> bool:
+    """A fala é uma das orientações fixas de ajuda (192 ou CVV)? Essas saem sempre e podem ser repetidas em qualquer aparelho."""
+    from modules import wellbeing
+
+    return EMERGENCIA in (texto or "") or wellbeing.CRISIS_REPLY in (texto or "")
+
+
 _SINAIS = re.compile(
     r"\b(?:dor(?:es)?\s+(?:\w+\s+){0,2}?(?:no|do|em)\s+(?:meu\s+)?peito|peito\s+(?:\w+\s+){0,2}?(?:doendo|doi|apertad\w|apertando)|"
     r"doi\s+(?:\w+\s+)?(?:o|no)\s+(?:meu\s+)?peito|(?:aperto|pressao|pontada|queimacao)\s+no\s+peito|falta\s+de\s+ar(?!\s+cond)|"

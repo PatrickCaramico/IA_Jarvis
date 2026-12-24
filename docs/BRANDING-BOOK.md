@@ -1061,6 +1061,13 @@ O celular é companheiro do PC, não uma porta para a casa. Diário de saúde, m
 têm botão nele, e o PC recusa o pedido com uma frase só: "Isso fica só no seu PC, senhor. Daqui eu não abro." Sem tela de
 erro e sem insistir. Sintoma contado pelo celular ouve que o diário fica no PC; emergência ouve o 192, sempre.
 
+### Celular: o que não aparece (V9.6.3, 24/12)
+
+- Aba que o PC recusaria (Automação, Modo Gamer, Atalhos) não aparece no celular. No Modo Fã, no lugar dos campos: "Cinema, sala e assento ficam só no PC."
+- Bloqueio com foto escolhida no PC: o celular usa o fundo padrão, sem moldura vazia.
+- Entrada: "Pelo celular a entrada é com PIN. Toque em ENTRAR COM PIN." para quem já tem; "Crie no PC, em Configurações › Bloqueio" só para quem não tem.
+- Pedido de repetir uma fala do diário: "Isso eu não repito em voz alta, senhor. Está no seu diário, na tela."
+
 ### Celular: estado real e sessão (V9.6.3, 24/12)
 
 O aviso do topo é um botão, com palavra e cor: ciano "PC ligado", âmbar "PC sem sinal desde 15:09" ou "2 esperando o PC", vermelho

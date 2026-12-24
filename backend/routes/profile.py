@@ -221,6 +221,8 @@ async def update_prefs(req: PrefsRequest) -> dict:
 
     if voice_route.is_remote() and so_no_pc.preferencias(patch):  # V9.6.3 (mobile)
         raise HTTPException(status_code=403, detail="Câmera, microfone, bloqueio, memória e diário de saúde só se ajustam no próprio PC, senhor.")
+    if voice_route.is_remote():
+        patch = so_no_pc.ajuste_de_fora(patch, prefs.get_all())
     if "color_theme" in patch and patch["color_theme"] not in prefs.THEMES:
         raise HTTPException(
             status_code=400,

@@ -67,7 +67,12 @@ async def delete_site(name: str) -> dict:
 @router.get("/api/shortcuts")
 async def get_shortcuts() -> dict:
     """Lista os atalhos personalizados."""
-    return {"shortcuts": prefs.get_shortcuts()}
+    from core import voice_route
+
+    atalhos = prefs.get_shortcuts()
+    if voice_route.is_remote():  # V9.6.3 (mobile): só os nomes; o endereço do site pode ter chave de acesso
+        atalhos = {nome: {"apps": [], "urls": []} for nome in atalhos}
+    return {"shortcuts": atalhos}
 
 
 @router.post("/api/shortcuts")
@@ -431,11 +436,18 @@ async def shopping_clear(all: bool = False) -> dict:  # noqa: A002
     return {"removed": removed, "items": shopping.list_items()}
 
 
+def _contagens() -> list[dict]:
+    from core import voice_route
+    from modules import countdowns, so_no_pc
+
+    itens = countdowns.list_countdowns()
+    return so_no_pc.contagens(itens) if voice_route.is_remote() else itens
+
+
 @router.get("/api/countdowns")
 async def get_countdowns() -> dict:
-    from modules import countdowns
 
-    return {"items": countdowns.list_countdowns()}
+    return {"items": _contagens()}
 
 
 @router.delete("/api/countdowns/{countdown_id}")
@@ -444,7 +456,7 @@ async def delete_countdown(countdown_id: int) -> dict:
 
     removed = countdowns.remove(countdown_id=countdown_id)
     await countdowns._announce()  # noqa: SLF001
-    return {"removed": removed, "items": countdowns.list_countdowns()}
+    return {"removed": removed, "items": _contagens()}
 
 
 @router.get("/api/briefing/news-themes")
@@ -500,6 +512,12 @@ class ProtocolRunRequest(BaseModel):
 async def list_protocols() -> dict:
     """Protocolos salvos (ou os exemplos padrão) e as ações disponíveis."""
     user = (await asyncio.to_thread(prefs.get_all)).get("protocols") or {}
+    from core import voice_route
+
+    if voice_route.is_remote():  # V9.6.3 (mobile): o nome e quantos passos; o que cada um diz ou abre fica no PC
+        nomes = {k: {"label": p.get("label", k), "steps": [{"action": s.get("action")} for s in p.get("steps") or []]}
+                 for k, p in protocols.all_protocols(user).items()}
+        return {"protocols": nomes, "using_defaults": not user, "defaults": {}, "actions": []}
     return {
         "protocols": protocols.all_protocols(user),
         "using_defaults": not user,
