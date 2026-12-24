@@ -170,6 +170,7 @@ class PrefsRequest(BaseModel):
     camera_guard_auto_lock: bool | None = None
     camera_guard_away_minutes: int | None = None
     camera_guard_lock_windows: bool | None = None
+    aviso_falado_minutos: int | None = None  # V9.6.3
     usb_alert_enabled: bool | None = None
     auto_optimize_enabled: bool | None = None
     avisar_ligar_desligar: bool | None = None

@@ -81,7 +81,7 @@ def test_intruder_saves_photo_and_warns(quiet):
     ev = sec._load()["events"][-1]
     assert ev["kind"] == "intruso" and (lock_log.INTRUDERS_DIR / ev["photo"]).read_bytes() == b"\xff\xd8foto"
     assert notified[0][0] == "🚨 Pessoa não reconhecida"
-    assert said == ["Não reconheço quem está aí. O acesso continua bloqueado e o dono foi avisado."]
+    assert said == []  # V9.6.3: nada de falar para a sala vazia; vai a foto ao celular e o resumo na volta
 
 
 def test_stranger_locks_the_central(quiet):

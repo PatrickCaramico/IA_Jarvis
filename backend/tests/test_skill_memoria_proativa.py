@@ -134,6 +134,7 @@ def test_offered_on_the_spot_is_not_offered_again(screen, monkeypatch):
 
 # ------------------------------------------------------------------ limites
 def test_at_most_one_suggestion_per_hour(screen):
+    prefs.update(aviso_falado_minutos=0)  # o relógio do teste anda, o de verdade não
     said("preciso ligar pro dentista", days_ago=5)
     said("preciso renovar o passaporte", days_ago=4)
     assert check()["kind"] == "pendencia"
@@ -174,6 +175,7 @@ def test_never_in_meeting_game_recording_or_locked(screen, monkeypatch, credenti
 
 
 def test_stop_suggesting_this_is_forever(screen):
+    prefs.update(aviso_falado_minutos=0)  # o relógio do teste anda, o de verdade não
     said("preciso ligar pro dentista", days_ago=5)
     assert check()
     answer = run(confirm.answer("para de sugerir isso"))

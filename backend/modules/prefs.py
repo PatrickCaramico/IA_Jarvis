@@ -93,6 +93,7 @@ _DEFAULTS: dict[str, Any] = {
     "camera_guard_enabled": True,
     "camera_guard_auto_lock": True,       # V9.3: com o vigia ligado, bloqueia a central se o senhor sair ou se for outra pessoa
     "camera_guard_away_minutes": 5,       # V9.3: minutos sem o senhor na frente do PC para bloquear sozinho
+    "aviso_falado_minutos": 60,           # V9.6.3: o mesmo tipo de aviso fala (e a segurança vai ao celular) 1x neste tempo
     "camera_guard_lock_windows": False,   # V9.3: ao bloquear sozinho, bloqueia também o Windows (Win+L)
     "usb_alert_enabled": True,            # V9.3: avisa quando um pendrive/HD externo é ligado
     "auto_optimize_enabled": True,        # V9.3: 1x por dia, com o PC parado, procura o que dá para limpar (só sugere)
@@ -232,6 +233,8 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
         # V8.13.1: 1 e 2 minutos para bloquear mais rápido quando você sai de perto
         if isinstance(v, bool) or v not in {0, 1, 2, 5, 10, 15, 30}:
             return "lock_auto_relock_minutes deve ser 0, 1, 2, 5, 10, 15 ou 30."
+    if "aviso_falado_minutos" in patch and patch["aviso_falado_minutos"] not in {0, 30, 60, 120, 240}:  # V9.6.3
+        return "aviso_falado_minutos deve ser 0, 30, 60, 120 ou 240."
     if "camera_guard_away_minutes" in patch:  # V9.3
         v = patch["camera_guard_away_minutes"]
         if isinstance(v, bool) or v not in {2, 3, 5, 10, 15}:

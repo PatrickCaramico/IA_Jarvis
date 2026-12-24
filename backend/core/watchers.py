@@ -228,7 +228,7 @@ async def news_watcher_loop() -> None:
         await asyncio.sleep(news_alerts.EVERY_SECONDS)
 
 
-TRIGGER_LOCKED_TEXT = "Tenho um aviso novo, senhor. Libere a central para ver os detalhes."
+TRIGGER_LOCKED_TEXT = "Guardei um aviso, senhor. Mostro quando o senhor entrar."
 
 # V9.6.2: os avisos que chegam com a central travada ficam guardados aqui e aparecem quando ela é liberada
 # (skills/o_que_perdi.py). Antes, a tela dizia "libere a central para ver os detalhes" e, ao liberar, não vinha nada.
@@ -304,7 +304,11 @@ async def _falar_agrupados() -> None:
     if not vao:
         return
     _voz["ultima"] = time.monotonic()
-    textos = [TRIGGER_LOCKED_TEXT] if access.is_restricted() else list(dict.fromkeys(a["fala"] for a in vao))
+    if access.is_restricted():  # V9.6.3: travou enquanto esperavam: já estão na tela
+        for a in vao:
+            await asyncio.to_thread(atencao.corrigir_registro, a["id"], "tela", "a central travou antes da minha vez de falar")
+        return
+    textos = list(dict.fromkeys(a["fala"] for a in vao))
     resto = f" E mais {len(textos) - 3} na tela." if len(textos) > 3 else ""
     if await speech.say_quietly(" ".join(textos[:3]) + resto) is False:
         for a in vao:
@@ -356,6 +360,11 @@ async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento
     if locked:
         hold(kind, text)
     vai_falar = acao == "falar" and falar
+    if vai_falar and access.is_restricted() and not d["forcar"]:
+        # V9.6.3: travada ou com visita, só o crítico e o que tem hora marcada falam. Antes, a sala vazia ouvia "tenho um
+        # aviso, libere a central", e ao liberar era só o aviso
+        c = atencao.info(kind)
+        vai_falar = c.urgencia == "critica" or c.marcado
     alto = tts.falar_alto(atencao.fura_sussurro(kind))  # V9.6.3: o sussurro da noite não abaixa a emergência
     try:
         return await _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extra, pergunta, ao_perguntar)

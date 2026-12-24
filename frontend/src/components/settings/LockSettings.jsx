@@ -250,7 +250,7 @@ export default function LockSettings({ api, prefs, onPatch }) {
       <Section title="VIGIA DA CÂMERA E SEGURANÇA">
         <Toggle
           label="Vigia da câmera"
-          hint="Ligado por padrão (V9.6.2). Tudo no PC, nenhuma foto sai dele. Bloqueada: olha a cada ~20 s e avisa (com foto) se aparecer alguém que não é de casa. Liberada: confere a cada ~60 s e bloqueia se o senhor sair ou se outra pessoa estiver sozinha. A luz da câmera acende rapidinho a cada olhada."
+          hint="Ligado por padrão (V9.6.2). Tudo no PC, nenhuma foto sai dele. Bloqueada: só olha se alguém mexer no teclado ou no mouse; quem passa na frente não gera nada. Se for alguém que não é de casa, a foto vai para o seu celular e para o relatório. Liberada: confere a cada 1 ou 2 minutos e bloqueia se o senhor sair ou se outra pessoa estiver sozinha. A luz da câmera acende rapidinho a cada olhada."
           checked={Boolean(prefs.camera_guard_enabled)}
           onChange={(v) => onPatch({ camera_guard_enabled: v })}
         />
@@ -265,11 +265,15 @@ export default function LockSettings({ api, prefs, onPatch }) {
               onChange={(v) => onPatch({ camera_guard_lock_windows: v })} />
           </>
         )}
+        <SelectRow label="Repetir o mesmo tipo de aviso" value={prefs.aviso_falado_minutos ?? 60}
+          onChange={(v) => onPatch({ aviso_falado_minutos: Number(v) })}
+          options={[[30, "A cada 30 minutos"], [60, "1 vez por hora"], [120, "A cada 2 horas"], [240, "A cada 4 horas"], [0, "Sem limite"]]} />
+        <Note>Vale para a voz e para o aviso de segurança no celular. O resto da mesma hora entra num resumo só, quando o senhor volta. Timer, lembrete, remédio e emergência não têm limite.</Note>
         <Toggle label="Avisar quando ligarem um pendrive ou HD externo" checked={prefs.usb_alert_enabled !== false}
           onChange={(v) => onPatch({ usb_alert_enabled: v })} />
         <Toggle label="Otimização do dia" hint="Uma vez por dia, com o PC parado, procura temporários, lixeira e programas que abrem com o Windows. Só sugere: nada é apagado sem o senhor mandar."
           checked={prefs.auto_optimize_enabled !== false} onChange={(v) => onPatch({ auto_optimize_enabled: v })} />
-        <Note>O relatório de segurança abre sozinho ao entrar na central quando há novidade, com a foto de quem tentou entrar em destaque, e fecha sozinho em 15 segundos (o mouse em cima pausa). Também: "Jarvis, relatório de segurança".</Note>
+        <Note>O relatório de segurança abre sozinho uma vez por novidade, ao entrar na central, com a foto de quem tentou entrar em destaque, e fecha sozinho em 15 segundos (o mouse em cima pausa). Também: "Jarvis, relatório de segurança".</Note>
       </Section>
 
       <Section title="HISTÓRICO DE ACESSOS">

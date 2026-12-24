@@ -248,7 +248,7 @@ async def dizer_aviso(rid: str, text: str, forcar: bool = False) -> bool:
 
 
 LOCKED_ALERT = (
-    "Senhor, um alarme ou lembrete que o senhor programou acabou de disparar. Libere a central para ver os detalhes."
+    "Senhor, um alarme ou lembrete que o senhor programou acabou de disparar."
 )
 
 

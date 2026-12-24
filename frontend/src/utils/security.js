@@ -15,7 +15,8 @@ export function whenText(iso, now = new Date()) {
 
 /** Ao entrar na central: abre o relatório sozinho só quando há novidade. */
 export function shouldAutoOpen(report) {
-  return Boolean(report && Number(report.unseen) > 0);
+  // V9.6.3: o PC diz se a novidade já abriu o relatório uma vez (antes, reabria a cada entrada até ser fechado)
+  return Boolean(report && Number(report.unseen) > 0 && report.auto_open !== false);
 }
 
 // V9.6.2: o relatório que abre SOZINHO (ao entrar na central) fecha sozinho depois disso; antes ficava na tela até

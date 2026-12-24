@@ -3,8 +3,8 @@
 Tudo local: nenhuma imagem sai do PC (o rosto é comparado pelo modules/face.py, como no desbloqueio).
 
 Vigia da câmera (desligado por padrão; "liga o vigia da câmera" ou Configurações > Bloqueio):
-  - central BLOQUEADA: olha a cada ~20 s. Pessoa que não é de casa em duas olhadas seguidas = aviso no celular e na
-    tela, a foto vai para o relatório e o JARVIS diz que não a reconhece;
+  - central BLOQUEADA: só olha se alguém mexer no teclado ou no mouse (V9.6.3: quem só passa não liga a câmera). Pessoa
+    que não é de casa em duas olhadas seguidas = foto no relatório e aviso no celular, no máximo um por hora, sem voz;
   - central LIBERADA: olha a cada ~60 s. Outra pessoa sozinha na frente do PC = bloqueia a central (com foto);
     o senhor fora da frente do PC por X minutos = bloqueia sozinho (e o Windows também, se escolhido).
 Pendrive: avisa quando um pendrive/HD externo é ligado (e registra).
@@ -18,8 +18,10 @@ import asyncio
 import logging
 import os
 import re
+import threading
 import time
 import uuid
+from collections import deque
 from datetime import datetime
 from typing import Optional
 
@@ -33,10 +35,14 @@ _PATH = settings.DATA_DIR / "seguranca.json"
 MAX_EVENTS = 200
 ALERT_KINDS = {"intruso", "estranho", "tentativa", "usb", "otimizacao"}
 KIND_LABEL = {"intruso": "Pessoa não reconhecida", "estranho": "Bloqueio: outra pessoa", "tentativa": "Tentativa de entrar",
-              "usb": "Pendrive", "otimizacao": "Otimização", "ausente": "Bloqueio: o senhor saiu"}
+              "duvida": "Rosto em dúvida", "usb": "Pendrive", "otimizacao": "Otimização", "ausente": "Bloqueio: o senhor saiu"}
 LOCKED_EVERY_S = 20
 UNLOCKED_EVERY_S = 60
 EVENT_COOLDOWN_S = 5 * 60
+LOCKED_MAX_S = 5 * 60  # V9.6.3: a cada tentativa seguida a olhada espera o dobro, até isto
+UNLOCKED_LEVE_S = 120  # V9.6.3: liberada e sem bloqueio automático, a olhada só conta a presença (menos que PRESENCE_GAP_S)
+CALADO = {"gamer", "estudio", "foco", "silencio"}  # V9.6.3: o resumo da volta espera estes momentos passarem
+_lock = threading.RLock()
 PRESENCE_GAP_S = 150  # sem o senhor por mais que isso = saiu da frente do PC
 
 
@@ -58,15 +64,70 @@ def _save(data: dict) -> None:
 
 
 def add_event(kind: str, text: str, photo: Optional[str] = None, extra: Optional[dict] = None) -> dict:
-    data = _load()
     ev = {"id": uuid.uuid4().hex[:12], "at": datetime.now().isoformat(timespec="seconds"), "kind": kind, "text": text}
     if photo:
         ev["photo"] = photo
     if extra:
         ev.update(extra)
-    data["events"] = (data["events"] + [ev])[-MAX_EVENTS:]
-    _save(data)
+    with _lock:
+        data = _load()
+        data["events"] = (data["events"] + [ev])[-MAX_EVENTS:]
+        _save(data)
     return ev
+
+
+# ------------------------------------------------------------------ V9.6.3: avisar uma vez
+def avisar_celular(titulo: str, texto: str, foto: Optional[str] = None, agora: Optional[float] = None) -> bool:
+    """A primeira tentativa vai para o celular; as outras do mesmo período só entram no relatório e no resumo da volta."""
+    from core import runtime
+    from modules import atencao
+
+    agora = agora or time.time()
+    with _lock:
+        data = _load()
+        if 0 <= agora - float(data.get("celular_em") or 0) < atencao.limite_falado_s():
+            return False
+        data["celular_em"] = agora
+        _save(data)
+    runtime.notify("security", titulo, texto, photo=foto)
+    return True
+
+
+def _pode_contar() -> bool:
+    from modules import atencao, profiles
+
+    return profiles.is_owner_active() and atencao.contexto() not in CALADO
+
+
+def resumo_da_volta() -> str:
+    """O que o senhor ainda não ouviu sobre quem tentou usar o PC, dito uma vez, ao entrar de verdade. "" = nada novo.
+
+    Antes, cada entrada contava as falhas do rosto (até as do próprio dono) e o relatório reabria até ser fechado."""
+    if not _pode_contar():
+        return ""
+    with _lock:
+        data = _load()
+        desde = max(data.get("contado_em") or "", data.get("seen_at") or "")
+        novos = [e for e in data["events"] if e["kind"] in PEOPLE_KINDS and e["at"] > desde]
+        if not novos:
+            return ""
+        data["contado_em"] = datetime.now().isoformat(timespec="seconds")
+        _save(data)
+    n = len(novos)
+    return (f" Enquanto o senhor esteve fora, houve {n} {'tentativa' if n == 1 else 'tentativas'} de alguém que não reconheço"
+            f"{', às ' if n == 1 else '; a última, às '}{novos[-1]['at'][11:16]}. Está no relatório.")
+
+
+def abrir_sozinho(data: dict) -> bool:
+    """O relatório abre sozinho uma vez por novidade."""
+    return any(e["at"] > (data.get("aberto_em") or "") for e in unseen(data)) and _pode_contar()
+
+
+def marcar_aberto() -> None:
+    with _lock:
+        data = _load()
+        data["aberto_em"] = datetime.now().isoformat(timespec="seconds")
+        _save(data)
 
 
 def unseen(data: Optional[dict] = None) -> list[dict]:
@@ -115,9 +176,10 @@ def confirm_owner(event_id: str) -> dict:
 
 
 def mark_seen() -> None:
-    data = _load()
-    data["seen_at"] = datetime.now().isoformat(timespec="seconds")
-    _save(data)
+    with _lock:
+        data = _load()
+        data["seen_at"] = datetime.now().isoformat(timespec="seconds")
+        _save(data)
 
 
 def summary_speech(events: list[dict]) -> str:
@@ -152,6 +214,17 @@ class CameraGuard:
         self.present_since: Optional[float] = None
         self.absences = 0
         self.day = ""
+        self.seguidas = 0  # V9.6.3: tentativas desde que alguém começou a mexer
+        self.olhadas: deque = deque(maxlen=400)  # (quando, quanto durou), para o autodiagnóstico
+
+    def ritmo(self, locked: bool, auto_lock: bool) -> int:
+        if locked:
+            return min(LOCKED_MAX_S, LOCKED_EVERY_S * 2 ** min(self.seguidas, 6))
+        return UNLOCKED_EVERY_S if auto_lock else UNLOCKED_LEVE_S
+
+    def parou(self) -> None:
+        """Ninguém mexendo (ou visita): o que foi visto antes não vale para a próxima pessoa."""
+        self.unknown_streak = self.seguidas = 0
 
     def _due(self, kind: str, now: float, cooldown: float) -> bool:
         if now - self.last_event.get(kind, -1e12) < cooldown:
@@ -162,7 +235,7 @@ class CameraGuard:
     def step(self, now: float, locked: bool, look: dict, away_minutes: int = 5, auto_lock: bool = True) -> list[str]:
         if self.was_locked is not False and not locked:  # acabou de liberar: o dono está aí
             self.last_owner = now
-            self.unknown_streak = 0
+            self.unknown_streak = self.seguidas = 0
         self.was_locked = locked
         known, unknown = int(look.get("known") or 0), int(look.get("unknown") or 0)
         today = time.strftime("%Y-%m-%d", time.localtime(now))
@@ -180,6 +253,7 @@ class CameraGuard:
         if locked:
             if self.unknown_streak >= 2 and self._due("intruso", now, EVENT_COOLDOWN_S):
                 actions.append("intruso")
+                self.seguidas += 1
         elif self.unknown_streak >= 2 and auto_lock and self._due("estranho", now, EVENT_COOLDOWN_S):
             actions.append("estranho")
         elif (auto_lock and not known and not unknown and self.last_owner is not None
@@ -209,7 +283,7 @@ def _lock_windows() -> None:
 
 
 async def _on_action(action: str, look: dict) -> None:
-    from core import runtime, speech, watchers
+    from core import speech, watchers
     from modules import access, lock_log
 
     p = _prefs()
@@ -219,22 +293,20 @@ async def _on_action(action: str, look: dict) -> None:
         photo = saved.name if saved else None
     hhmm = datetime.now().strftime("%H:%M")
     if action == "intruso":
-        text = f"Uma pessoa que não reconheço apareceu na frente do PC às {hhmm}, com a central bloqueada."
-        add_event("intruso", text, photo)
-        runtime.notify("security", "🚨 Pessoa não reconhecida", text + (" Toque para ver a foto." if photo else ""), photo=photo)
-        await watchers.deliver_alert("vigia", "Pessoa não reconhecida na frente do PC. O dono foi avisado.", evento=False,
-                                     publico=True, celular=None,
-                                     fala="Não reconheço quem está aí. O acesso continua bloqueado e o dono foi avisado.")
+        text = f"Uma pessoa que não reconheço mexeu no PC às {hhmm}, com a central bloqueada."
+        await asyncio.to_thread(add_event, "intruso", text, photo)
+        # V9.6.3: sem voz nem aviso na tela (era dito para a sala vazia ou para a visita): celular e resumo da volta
+        await asyncio.to_thread(avisar_celular, "🚨 Pessoa não reconhecida", text + (" Toque para ver a foto." if photo else ""), photo)
     elif action == "estranho":
         access.lock("camera")
         lock_log.add("camera", "lock")
         text = f"Às {hhmm}, outra pessoa estava sozinha na frente do PC com a central aberta: bloqueei a central."
         add_event("estranho", text, photo)
-        runtime.notify("security", "🔒 Central bloqueada", text + (" Toque para ver a foto." if photo else ""), photo=photo)
+        await asyncio.to_thread(avisar_celular, "🔒 Central bloqueada", text + (" Toque para ver a foto." if photo else ""), photo)
         await speech.broadcast_access()
         if p.get("camera_guard_lock_windows"):
             await asyncio.to_thread(_lock_windows)
-        runtime.track(speech.say_quietly("Não reconheço quem está aí. Bloqueei a central por segurança."))
+        await watchers.deliver_alert("vigia", "Bloqueei a central por segurança.", evento=False, publico=True, celular=None, falar=False)
     elif action == "ausente":
         access.lock("ausente")
         lock_log.add("away", "lock")
@@ -255,7 +327,7 @@ def _refs():
 @service("vigia_camera")
 async def camera_loop() -> None:
     from core import session
-    from modules import access, face
+    from modules import access, espera_rosto, face
 
     errors = 0
     while True:
@@ -265,12 +337,19 @@ async def camera_loop() -> None:
             await asyncio.sleep(10)
             continue
         locked = access.is_restricted()
-        await asyncio.sleep(LOCKED_EVERY_S if locked else UNLOCKED_EVERY_S)
+        await asyncio.sleep(_guard.ritmo(locked, bool(p.get("camera_guard_auto_lock", True))))
+        locked = access.is_restricted()
+        # V9.6.3: visita é gente de fora mesmo, e com a central travada só interessa quem mexe no PC
+        if access.get_state() == access.GUEST or (locked and not await asyncio.to_thread(espera_rosto.alguem_mexendo)):
+            _guard.parou()
+            continue
         if session.busy or session.auth_lock.locked():
             continue  # a câmera está sendo usada (desbloqueio, visão da IA): olha na próxima
         try:
             async with session.auth_lock:
+                t0 = time.monotonic()
                 look = await asyncio.to_thread(face.look_once, _refs())
+            _guard.olhadas.append((time.time(), time.monotonic() - t0))
             errors = 0
         except Exception:  # noqa: BLE001 - sem câmera ou ocupada por outro programa: tenta de novo mais tarde
             errors += 1

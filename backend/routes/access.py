@@ -10,7 +10,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel
 from config import settings
 from modules import face, prefs, spotify, sports_provider, water
-from modules import access, lock_log, lock_pin, profiles
+from modules import access, espera_rosto, lock_log, lock_pin, profiles
 from modules import tts as tts_module
 from fastapi import APIRouter
 from core import runtime, session, speech
@@ -53,7 +53,7 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
     """
     req = req or VerifyRequest()
     mode = req.mode if req.mode in {"login", "recheck"} else "login"
-    trigger = req.trigger if req.trigger in {"button", "clap", "wake", "key"} else "button"
+    trigger = req.trigger if req.trigger in {"auto", "button", "clap", "wake", "key"} else "button"
     if not face.has_profile():
         raise HTTPException(status_code=404, detail="Nenhuma foto de perfil cadastrada.")
     # V9.4: com a tecla de acesso ligada, a câmera só começa depois da tecla certa. Antes, espaço, clique, palmas ou
@@ -65,6 +65,11 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
             raise HTTPException(status_code=429, detail="Muitas teclas erradas. Espere 2 minutos ou entre com o PIN.")
         if not lock_key.matches(req.key):
             raise HTTPException(status_code=403, detail="Para entrar, aperte a tecla de acesso e olhe para a câmera.")
+    if mode == "login":  # V9.6.3: sem sinal de intenção, ou logo depois de uma falha, a câmera nem liga
+        recusa = await asyncio.to_thread(espera_rosto.recusa, trigger)
+        if recusa is not None:
+            return {"verified": False, "skipped": True, "name": "", "message": recusa, "mode": mode,
+                    "failures_since_last": False, "access": access.snapshot(), "profile": profiles.active_id()}
 
     # V9.3: o vigia da câmera usa a câmera por ~0,5 s a cada olhada: espera um pouco antes de dizer "ocupado"
     for _ in range(12):
@@ -152,12 +157,8 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
             session.face_ok_at = time.monotonic()  # V5.1: libera "Esqueci o PIN" por alguns minutos
             if mode == "login":
                 access.unlock(method)
-                failures = lock_log.failures_before_last_success()
-                if failures:
-                    failures_note = (
-                        f" Houve {failures} tentativa{'s' if failures != 1 else ''} não "
-                        f"reconhecida{'s' if failures != 1 else ''} desde o último acesso."
-                    )
+                espera_rosto.reset()
+                failures_note = await asyncio.to_thread(_resumo_da_volta)
                 who = f", {name}" if name else ""
                 from modules import entry_greeting
 
@@ -173,6 +174,8 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
                 message = f"Identidade confirmada{', ' + name if name else ''}."
         else:
             photo = None
+            if mode == "login":
+                espera_rosto.falhou()
             # V9.3: com o vigia da câmera ligado, a foto de quem falhou também vai para o relatório de segurança.
             # V9.4: guardar a foto agora vem ligado (lock_save_failed_photo); dá para desligar em Configurações.
             if photos_on() and result["saw_face"] and pending["last_jpeg"]:
@@ -180,11 +183,13 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
                 photo = saved.name if saved else None
             if mode == "login" and result["saw_face"]:
                 text = f"Tentativa de entrar pelo rosto não reconhecida às {time.strftime('%H:%M')}."
-                _security_event("tentativa", text, photo)
+                # V9.6.3: na zona de dúvida fica no relatório, sem contar como tentativa de outra pessoa
+                duvida = float(result.get("score") or 0) >= face.DOUBT_MIN
+                await asyncio.to_thread(_security_event, "duvida" if duvida else "tentativa", text, photo)
                 # V9.6.2: rosto bem longe do dono (fora da zona de dúvida) = outra pessoa: o celular recebe a foto.
                 # Na zona de dúvida é quase sempre o próprio dono de lado ou com outra luz: não vira alarme no celular.
-                if photo and float(result.get("score") or 0) < face.DOUBT_MIN:
-                    runtime.notify("security", "🚨 Rosto não reconhecido", text + " Toque para ver a foto.", photo=photo)
+                if photo and not duvida:
+                    await asyncio.to_thread(_avisar_celular, "🚨 Rosto não reconhecido", text + " Toque para ver a foto.", photo)
             if mode == "recheck":
                 message = "Rosto não reconhecido."
                 if prefs.get_all().get("clap_relock_on_fail") and access.enforcement_active():
@@ -202,7 +207,10 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
             runtime.track(_send_face_card(mode, result.get("profile_id") if refs else None))
         await speech.broadcast_access()
         # Libera busy ao final da fala de feedback
-        if message:
+        if message and not result["verified"] and trigger == "auto":  # V9.6.3: ninguém pediu: só a tela diz que não deu
+            session.busy = False
+            await runtime.manager.broadcast({"type": "state", "state": "idle"})
+        elif message:
             runtime.track(speech.speak(message, release_busy=True))
         else:  # V7.2: desbloqueio sem saudação (já cumprimentou há pouco): entra em silêncio
             session.busy = False
@@ -344,17 +352,10 @@ async def pin_verify(req: PinRequest, request: Request) -> dict:
     if result["verified"]:
         lock_log.add("pin", "ok")
         access.unlock("pin")
-        failures = lock_log.failures_before_last_success()
+        espera_rosto.reset()
         await speech.broadcast_access()
         name = face.get_name()
-        note = (
-            (
-                f" Houve {failures} tentativa{'s' if failures != 1 else ''} não reconhecida{'s' if failures != 1 else ''}"
-                " desde o último acesso."
-            )
-            if failures
-            else ""
-        )
+        note = await asyncio.to_thread(_resumo_da_volta)
         message = f"Acesso liberado por PIN{', ' + name if name else ''}.{note}"
         # V6.5.3: a fala varia (a mensagem na tela continua dizendo que foi pelo PIN)
         from modules import entry_greeting, phrases
@@ -494,9 +495,30 @@ async def snap_attempt(text: str) -> None:
     if look.get("jpeg"):
         saved = await asyncio.to_thread(lock_log.save_intruder, look["jpeg"])
         photo = saved.name if saved else None
-    _security_event("tentativa", text, photo)
-    if photo:
-        runtime.notify("security", "🚨 Tentativa de entrar", text + " Toque para ver a foto.", photo=photo)
+    duvida = bool(look.get("doubtful")) and not look.get("unknown")  # V9.6.3: quase sempre é o próprio dono de lado
+    await asyncio.to_thread(_security_event, "duvida" if duvida else "tentativa", text, photo)
+    if photo and not duvida:
+        await asyncio.to_thread(_avisar_celular, "🚨 Tentativa de entrar", text + " Toque para ver a foto.", photo)
+
+
+def _avisar_celular(titulo: str, texto: str, foto: Optional[str]) -> None:
+    try:
+        from skills import seguranca
+
+        seguranca.avisar_celular(titulo, texto, foto)
+    except Exception:  # noqa: BLE001
+        log.exception("Não consegui avisar o celular da tentativa de acesso")
+
+
+def _resumo_da_volta() -> str:
+    """V9.6.3: o que houve na ausência, uma vez só (skills/seguranca). A entrada nunca depende dele."""
+    try:
+        from skills import seguranca
+
+        return seguranca.resumo_da_volta()
+    except Exception:  # noqa: BLE001
+        log.exception("Não consegui montar o resumo de segurança da volta")
+        return ""
 
 
 def _security_event(kind: str, text: str, photo: Optional[str] = None) -> None:
@@ -589,7 +611,7 @@ async def security_report(limit: int = 30) -> dict:
                 item["scan"] = e["scan"]
             events.append(item)
         p = prefs.get_all()
-        return {"events": events, "unseen": len(news), "speech": seguranca.summary_speech(seguranca.unseen(data)),
+        return {"events": events, "unseen": len(news), "auto_open": seguranca.abrir_sozinho(data), "speech": seguranca.summary_speech(seguranca.unseen(data)),
                 "guard": {"camera": bool(p.get("camera_guard_enabled")), "usb": bool(p.get("usb_alert_enabled", True)),
                           "optimize": bool(p.get("auto_optimize_enabled", True)), "has_face": face.has_profile()}}
 
@@ -617,6 +639,15 @@ async def security_era_eu(event_id: str) -> dict:
     text = ("Obrigado, senhor. Guardei essa foto para reconhecê-lo melhor"
             + (f" e tirei {n} avisos." if n > 1 else " e tirei o aviso."))
     return {"ok": True, **out, "text": text}
+
+
+@router.post("/api/security/opened")
+async def security_opened() -> dict:
+    """V9.6.3: o relatório abriu sozinho: a mesma novidade não o abre de novo na próxima entrada."""
+    from skills import seguranca
+
+    await asyncio.to_thread(seguranca.marcar_aberto)
+    return {"status": "ok"}
 
 
 @router.post("/api/security/seen")

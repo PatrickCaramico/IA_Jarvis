@@ -247,7 +247,7 @@ Uma rotina não chama outra e não roda ação que pede "sim" (apagar, fechar pr
 | (sozinho) | Ficou 5 min sem mexer no PC ou bloqueou a central? Ao voltar, depois de 10 min ou mais, aparece o cartão "ENQUANTO O SENHOR ESTEVE FORA" e ele fala, em até 3 frases: timers que terminaram, lembretes que tocaram, avisos, rotinas que rodaram, notificações (se a central de notificações estiver ligada), falhas (só a contagem) e o próximo compromisso das próximas 2 horas. Sem novidade, fica calado; com a central bloqueada, não mostra nada; no foco, no modo silencioso e no horário de silêncio, só o cartão. |
 | "O que eu perdi?" / "o que aconteceu enquanto eu estava fora?" / "me põe a par" | O mesmo resumo, da última ausência (se acabou há menos de 30 min) ou das últimas 2 horas. |
 | "Desliga o resumo da volta" / "liga o resumo da volta" | Para (ou volta a) falar sozinho na volta; a pergunta continua valendo. |
-| (ao liberar a central) | V9.6.2: os avisos que chegaram com a central travada (a tela só dizia "Tenho um aviso novo, senhor. Libere a central para ver os detalhes") aparecem ao liberar, mesmo numa volta curta: cartão "ENQUANTO A CENTRAL ESTAVA TRAVADA" (com o cartão da escalação, se for o caso) e uma frase. Guarda até 10. |
+| (ao liberar a central) | V9.6.2: os avisos que chegaram com a central travada (a tela só diz "Guardei um aviso, senhor. Mostro quando o senhor entrar.", sem voz) aparecem ao liberar, mesmo numa volta curta: cartão "ENQUANTO A CENTRAL ESTAVA TRAVADA" (com o cartão da escalação, se for o caso) e uma frase. Guarda até 10. |
 
 ### Saindo de casa / chegando (V9.6.2, skill `saindo_chegando`)
 
@@ -386,6 +386,21 @@ Para o canal. O JARVIS não publica nada.
 | "Gravei o vídeo da tier list" / "o vídeo do setup está editado" / "publiquei o vídeo da tier list" (`estudio_etapa`) | Etapas: ideia → roteiro → gravado → editado → publicado. O nome precisa bater com a maioria das palavras do título; com dois vídeos parecidos, ele pergunta qual. Voltar de etapa (ex.: publicado → gravado) pede "sim". |
 | "Títulos para o vídeo da tier list" (`estudio_titulos`) | A IA sugere 5 títulos, a descrição e as tags; copia tudo (ação: troca a área de transferência). O canal é só entretenimento de games: nada sobre vida profissional, carreira, tecnologia, desenvolvimento ou suporte técnico. |
 | "Checklist de publicação" (`estudio_checklist`) | Miniatura, título, descrição, capítulos, tags, legenda, tela final e comentário fixado. |
+
+### Segurança sem repetir (V9.6.3, `skills/seguranca/` e `modules/espera_rosto.py`)
+
+- **Quem só passa não gera nada.** Com a central travada, o vigia só liga a câmera se alguém mexer no teclado ou no mouse. Com visita ou no Modo
+  Família, ele descansa.
+- **Tentativa de verdade:** a foto vai para o celular uma vez por hora; as outras da mesma hora se juntam. Nada é falado no PC. Na volta, uma
+  frase só ("Enquanto o senhor esteve fora, houve 2 tentativas...") e o relatório abre uma vez por novidade.
+- **Rosto em dúvida** (quase sempre o senhor de lado) fica no relatório, mas não conta como tentativa de outra pessoa.
+- **Reconhecimento ao abrir a página** espera alguém mexer no PC. Depois de uma falha, voz e palmas esperam 20 s, 40 s, 80 s, até 15 min. O
+  botão, a tecla de acesso e o PIN valem sempre.
+- **Central travada:** só o crítico e o que tem hora marcada falam. O resto fica guardado e aparece quando o senhor entra.
+- **Mesmo tipo de aviso:** fala no máximo uma vez por hora (Configurações › Bloqueio › Repetir o mesmo tipo de aviso). Crítico, com hora marcada e
+  com a regra "sempre me interrompe" não têm limite.
+- "O que quebrou?" mostra quanto a câmera trabalhou na última hora e se ela está pesando.
+- O limiar do rosto, o PIN, os perfis e a visita não mudaram.
 
 ### Modo Gamer (V9.6.3, skill `modo_gamer` e `modules/modo_gamer.py`)
 
@@ -987,7 +1002,7 @@ Habilidades plug-and-play (pasta `backend/skills/`). Funcionam pela frase exata 
 
 | Diga | O que acontece |
 |---|---|
-| "Liga o vigia da câmera" / "desliga o vigia da câmera" (ou Configurações › Bloqueio) | Precisa da foto do rosto cadastrada. **Bloqueada:** olha a cada ~20 s; se alguém que não é de casa aparecer em duas olhadas seguidas, guarda a foto, avisa no celular e na tela e diz "Não reconheço quem está aí". **Liberada:** confere a cada ~60 s; se outra pessoa estiver sozinha na frente do PC, bloqueia a central (com foto); se o senhor sair por 2 a 15 minutos (escolha), bloqueia sozinho (e o Windows também, se marcado). A luz da câmera acende rapidinho a cada olhada. **No celular (V9.6.2):** o aviso de pessoa não reconhecida (vigia, PIN errado com estranho na frente ou rosto bem diferente do dono) leva a foto; ao tocar nele, o app abre a foto em tela cheia (`/api/mobile/intruder-photo`, sempre com a chave de pareamento). |
+| "Liga o vigia da câmera" / "desliga o vigia da câmera" (ou Configurações › Bloqueio) | Precisa da foto do rosto cadastrada. **Bloqueada:** só olha enquanto alguém mexe no PC (V9.6.3); se quem não é de casa aparecer em duas olhadas seguidas, guarda a foto e avisa no celular, no máximo 1 vez por hora, sem falar para a sala vazia. Na volta, um resumo único. **Liberada:** confere a cada ~60 s; se outra pessoa estiver sozinha na frente do PC, bloqueia a central (com foto); se o senhor sair por 2 a 15 minutos (escolha), bloqueia sozinho (e o Windows também, se marcado). A luz da câmera acende rapidinho a cada olhada. **No celular (V9.6.2):** o aviso de pessoa não reconhecida (vigia, PIN errado com estranho na frente ou rosto bem diferente do dono) leva a foto; ao tocar nele, o app abre a foto em tela cheia (`/api/mobile/intruder-photo`, sempre com a chave de pareamento). |
 | "Relatório de segurança" / "alguém tentou entrar?" / "alguém mexeu no meu PC?" | Fala o resumo e abre a janela **🛡️ SEGURANÇA**: quem tentou entrar ou apareceu sem ser reconhecido (com a foto; toque para ampliar), pendrives ligados, bloqueios automáticos e a otimização do dia (com **VER E LIMPAR**). Ao entrar na central, ela **abre sozinha** quando há novidade, com a foto de quem tentou entrar em destaque, e **fecha sozinha em 15 s** (V9.6.2; o mouse em cima pausa). O vigia da câmera vem ligado desde a V9.6.2. Na foto em destaque ele pergunta **"Era o senhor?"**: **ERA EU** guarda a foto como referência extra do seu rosto (até 8; o vigia e o desbloqueio passam a reconhecê-lo também de lado, de óculos ou com outra luz) e tira esse aviso e os outros em que o senhor agora é reconhecido; **NÃO ERA EU** mantém o aviso. Enquanto não responde, a janela não fecha sozinha. Também na paleta Ctrl+K. |
 | "Há quanto tempo eu estou no PC?" / "o que eu estou fazendo?" | Com o vigia ligado: há quanto tempo o senhor está na frente do PC e quantas vezes saiu hoje (sugere uma pausa depois de 1 h 30). Não descreve a cena (nada vai para a IA). |
 | Sozinho: pendrive | Um pendrive ou HD externo ligado no PC vira aviso na tela e no celular, com a letra e o tamanho, e entra no relatório. |

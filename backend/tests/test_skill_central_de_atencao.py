@@ -137,6 +137,7 @@ def test_repetido_segurado_conta_as_vezes(monkeypatch):
 
 
 def test_avalanche_vira_uma_fala_so(monkeypatch, saida):
+    prefs.update(aviso_falado_minutos=0)  # aqui se testa outra regra; o limite por hora tem os testes dele
     monkeypatch.setattr(watchers, "AGRUPA_VOZ_S", 0.6)
 
     async def go():
@@ -230,6 +231,7 @@ def test_ignorar_so_com_ordem_e_nunca_o_critico(saida):
 
 
 def test_regra_vence_a_sugestao_e_nada_muda_sem_o_sim(monkeypatch, saida):
+    prefs.update(aviso_falado_minutos=0)  # aqui se testa outra regra; o limite por hora tem os testes dele
     monkeypatch.setattr("skills.tempo_de_tela.idle_seconds", lambda: 0)
     avisar(*[("entrega", f"Entrega {i}.") for i in range(5)])
     data = atencao._fila()  # noqa: SLF001
