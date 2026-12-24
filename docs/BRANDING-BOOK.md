@@ -1083,6 +1083,9 @@ A sessão mostra a data em que vence.
 
 ### Celular: textos dos avisos (V9.6.3, 24/12)
 - Assunto sensível chega genérico: *“Um lembrete pessoal chegou. Os detalhes estão no PC.”*, *“Alerta de segurança no PC. Os detalhes estão no relatório de segurança.”*
+- Lembrete comum vai por extenso; o que fala de saúde, senha ou documento toca assim: *“Hora de um lembrete pessoal, senhor. O texto está na sua lista de lembretes.”* Alarme com nome sensível: *“Está na hora, senhor.”*
+- Sem rede, o aviso tocado abre numa janela simples do Android, com o mesmo texto da notificação e um botão *Fechar*.
+- Muitos comandos sem dar certo viram uma linha com a conta: *“Mais 52 comandos antigos”*. A lista cresce com *Ver mais*.
 - Aviso antigo: *“Esse aviso já expirou neste celular.”* Nunca abre uma tela vazia.
 - Falha de consulta é dita com o próximo passo: *“A última tentativa não alcançou nem o PC nem a nuvem. Tento de novo sozinho.”*
 

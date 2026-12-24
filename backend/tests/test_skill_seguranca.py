@@ -70,7 +70,7 @@ def quiet(isolated_data, monkeypatch):
         said.append(text)
 
     monkeypatch.setattr(runtime.manager, "broadcast", fake_broadcast)
-    monkeypatch.setattr(runtime, "notify", lambda kind, title, body, photo=None, **k: notified.append((title, body)))
+    monkeypatch.setattr(runtime, "notify", lambda kind, title, body, photo=None, **k: notified.append((title, body)) or {"id": 1})
     monkeypatch.setattr(speech, "say_quietly", fake_say)
     return sent, notified, said
 

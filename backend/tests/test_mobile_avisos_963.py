@@ -67,11 +67,11 @@ def test_seguranca_avisa_de_novo_depois_de_uma_hora(fila):
 def test_agenda_do_celular_so_com_o_que_vem_pela_frente(isolated_data):
     agora = datetime.now().replace(second=0, microsecond=0)
     perto = agora + timedelta(hours=2)
-    reminders.add_reminder("ligar para a clínica", perto)
+    reminders.add_reminder("ligar para a oficina", perto)
     reminders.add_reminder("daqui a um mês", agora + timedelta(days=30))
     itens = celular.agenda(agora)
-    assert [i["corpo"] for i in itens] == ["ligar para a clínica"]
-    assert itens[0]["ref"] == celular.ref(f"{perto:%Y-%m-%d %H:%M}", "ligar para a clínica") and itens[0]["quando"] == int(perto.timestamp() * 1000)
+    assert [i["corpo"] for i in itens] == ["ligar para a oficina"]
+    assert itens[0]["ref"] == celular.ref(f"{perto:%Y-%m-%d %H:%M}", "ligar para a oficina") and itens[0]["quando"] == int(perto.timestamp() * 1000)
 
 
 def test_agenda_de_outro_perfil_nao_apaga_a_do_dono(isolated_data, monkeypatch):

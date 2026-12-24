@@ -17,11 +17,20 @@ export const naJanela = (j, quando) => j.split(";").filter(Boolean).some((x) => 
   return quando >= Number(de) && (ate === "" || quando <= Number(ate));
 });
 
+/** Identidade de um aviso já lido: o número e a hora. Só o número colidia quando a fila do PC recomeçava do zero. */
+export const chaveLido = (a) => `${a.id}|${a.quando}`;
+
+/** O aviso tocado vem do app com a origem na frente ("pc-12", "nuvem-3") ou pelo lembrete ("lembrete-<ref>"). */
+export function mesmoAviso(tocado, a, origem) {
+  const id = String(tocado?.id || "");
+  return id === `${origem}-${a.id}` || Boolean(a.ref && id === `lembrete-${a.ref}`);
+}
+
 /** O que chegou com o app fechado e ninguém leu nem dispensou: o importante primeiro, depois do mais novo para o mais antigo. */
 export function resumoDosAvisos(itens, janelas = "", lidos = []) {
   return (itens || [])
-    .filter((n) => !naJanela(janelas, horaDoAviso(n)) && !lidos.includes(String(n.id)))
-    .map((n) => ({ id: String(n.id), titulo: n.title || "JARVIS", corpo: n.body || "", quando: horaDoAviso(n), importante: n.nivel === "importante", pedir: n.pedir || null }))
+    .filter((n) => !naJanela(janelas, horaDoAviso(n)) && !lidos.includes(chaveLido({ id: n.id, quando: horaDoAviso(n) })))
+    .map((n) => ({ id: String(n.id), ref: n.ref || "", titulo: n.title || "JARVIS", corpo: n.body || "", quando: horaDoAviso(n), importante: n.nivel === "importante", pedir: n.pedir || null }))
     .sort((a, b) => Number(b.importante) - Number(a.importante) || b.quando - a.quando);
 }
 

@@ -267,7 +267,8 @@ async def avisos_na_central(desde: int = -1) -> dict:
     feed = runtime.notifications_since(max(desde, 0))
     if desde < 0:
         return {"itens": [], "ultimo": feed["latest"], "dono": True}
-    return {"itens": feed["items"][-30:], "ultimo": feed["latest"], "dono": True}
+    # a fila inteira (50): com o corte em 30, dispensar o resumo dava por lidos avisos que não tinham aparecido
+    return {"itens": feed["items"], "ultimo": feed["latest"], "dono": True}
 
 
 _INTRUDER_RE = re.compile(r"^tentativa_\d{8}_\d{6}(?:_\d+)?\.jpg$")
@@ -282,8 +283,13 @@ async def mobile_intruder_photo(request: Request, name: str = "") -> FileRespons
     token = request.headers.get("X-Jarvis-Token") or request.query_params.get("token") or ""
     if not secrets.compare_digest(token, runtime.ACCESS_TOKEN):
         raise HTTPException(status_code=401, detail="Chave de pareamento ausente ou inválida.")
-    from modules import lock_log
+    from modules import access, lock_log, profiles
 
+    # V9.6.3 (mobile): com visita, modo família ou outro perfil a foto não abre, como o resto do que é do dono. Com a central travada
+    # abre sempre: é quando ele está fora e precisa ver quem tentou entrar
+    estado = access.effective_state()
+    if estado != access.LOCKED and (estado != access.UNLOCKED or access.familia() or not profiles.is_owner_active()):
+        raise HTTPException(status_code=403, detail="A foto só abre para o dono. Saia do modo família no PC.")
     if not _INTRUDER_RE.match(name or ""):
         raise HTTPException(status_code=400, detail="Foto inválida.")
     path = lock_log.INTRUDERS_DIR / name

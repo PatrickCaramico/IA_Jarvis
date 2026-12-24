@@ -15,6 +15,15 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - O JARVIS abre sempre na central, não mais no Modo Desk.
 
 **📱 App do celular**
+- **Nuvem sem listas trocadas:** lista, fila do PC e agenda são gravadas juntas. Dois pedidos ao mesmo tempo, ou o PC sincronizando no meio, não apagam mais um ao outro nem aplicam em dobro.
+- **Lembrete de saúde, senha ou documento não mostra o texto na notificação**, nem no lembrete que toca no próprio celular, nem pela nuvem. O lembrete comum continua por extenso. Aviso sem categoria e o de saúde do JARVIS também saem genéricos.
+- Desconectar do PC ou da nuvem tira da barra só o que era dali. Conectar de novo no mesmo PC continua de onde parou.
+- A foto de segurança abre só para o dono, menos com a central travada. No máximo uma por hora, com qualquer título.
+- A agenda do celular não cancela mais um lembrete só porque a lista foi cortada. Apagar no minuto em que ele toca vale. O que se apaga ou cria enquanto o JARVIS fala o lembrete não se perde mais. Um alarme estragado não derruba os outros.
+- Lembrete que não pôde aparecer (notificação bloqueada) não conta como avisado. O que foi calado no PC volta a tocar se o celular sair dele.
+- Abrir o app respeita a espera depois de falhas, e celular sem conexão configurada não conta falha.
+- Sem rede, tocar num aviso abre o texto guardado, ou diz que expirou.
+- Comandos feitos fora de casa: lista com "Ver mais", e falha não vista nunca é trocada nem esquecida.
 - **Memória para fora só por lista do que pode:** gostos, rotina e preferências do JARVIS. Pessoas, lugares, trabalho e "outros" não saem, mesmo sem palavra suspeita. Vale também para o texto "sobre mim".
 - Registro e foto do bloqueio só abrem no PC. O celular usa o fundo padrão.
 - Atalhos, protocolos, gatilhos e sites do Modo Gamer só mudam no PC; o celular vê os nomes. Cinema, sala e assento do Modo Fã e contagem de assunto pessoal também ficam no PC. Rotina pedida pelo celular não abre o que é só do PC.

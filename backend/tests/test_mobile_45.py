@@ -59,11 +59,11 @@ def test_notifications_feed_needs_token_even_locally():
     t = runtime.ACCESS_TOKEN
     start = client.get(f"/api/mobile/notifications?since=-1&token={t}").json()
     assert start["items"] == []
-    runtime.notify("reminder", "Lembrete do JARVIS", "Ligar para o dentista")
+    runtime.notify("reminder", "Lembrete do JARVIS", "Ligar para o encanador", categoria="lembrete")
     runtime.notify("fan", "⚽ GOL DO PALMEIRAS!", "Palmeiras 1 a 0 Remo.")
     got = client.get(f"/api/mobile/notifications?since={start['latest']}", headers={"X-Jarvis-Token": t}).json()
     assert [n["title"] for n in got["items"]] == ["Lembrete do JARVIS", "⚽ GOL DO PALMEIRAS!"]
-    assert got["items"][0]["body"] == "Ligar para o dentista"  # o celular pareado recebe o texto completo
+    assert got["items"][0]["body"] == "Ligar para o encanador"  # o celular pareado recebe o texto do lembrete comum
     again = client.get(f"/api/mobile/notifications?since={got['latest']}&token={t}").json()
     assert again["items"] == []
 

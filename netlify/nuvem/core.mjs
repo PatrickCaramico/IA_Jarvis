@@ -10,7 +10,7 @@
 //
 // Este arquivo não depende do Netlify: recebe o armazenamento, as variáveis e o fetch por parâmetro
 // (assim os testes rodam com Node puro, em netlify/nuvem/core.test.mjs).
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { worldLayer, worldSummary } from "./world.mjs";
 
@@ -19,6 +19,7 @@ export const TZ = "America/Sao_Paulo";
 // fechado não renova, senão um celular esquecido numa gaveta valeria para sempre
 const TOKEN_DAYS = 30;
 const MAX_FEITAS = 60;
+const MAX_FALHAS = 200; // falhas ainda não vistas guardadas uma a uma; as mais antigas viram uma linha só, com a conta
 const MAX_HISTORY = 24;
 const MAX_ITEMS = 120;
 const MAX_FEED = 60;
@@ -168,16 +169,30 @@ const EMPTY = {
 };
 
 export async function loadState(store) {
-  const state = {};
-  await Promise.all(Object.keys(EMPTY).map(async (k) => {
-    const v = await store.get(k);
-    state[k] = v ?? EMPTY[k]();
-  }));
-  return state;
+  const doc = await store.get("estado");
+  if (doc) return completo(doc);
+  // V9.6.3 (mobile): antes cada lista era uma chave; na primeira gravação elas se juntam em "estado"
+  const antigo = {};
+  await Promise.all([...Object.keys(EMPTY), "ops"].map(async (k) => { antigo[k] = await store.get(k); }));
+  antigo.removidos = await store.get("agenda_removidos");
+  return completo(antigo);
 }
 
-async function saveState(store, state, keys) {
-  await Promise.all(keys.map((k) => store.set(k, state[k])));
+const completo = (d) => ({
+  ...Object.fromEntries(Object.entries(EMPTY).map(([k, vazio]) => [k, d[k] ?? vazio()])),
+  ops: d.ops ?? { seq: 0, items: [] }, // o que espera o PC
+  removidos: d.removidos ?? {}, // o que saiu da agenda, com a hora em que tocaria
+});
+
+/** V9.6.3 (mobile): listas, fila do PC e removidos moram num documento só, gravado com `mudar`. Antes eram chaves soltas: dois
+ * pedidos juntos salvavam cada um a sua lista, e a fila dizia uma coisa e a tela outra. `fn` muda o estado e pode rodar de novo. */
+async function mudarEstado(store, fn) {
+  const semente = (await store.get("estado")) ? null : await loadState(store);
+  return mudar(store, "estado", (v) => {
+    const s = completo(v ?? structuredClone(semente) ?? {});
+    fn(s);
+    return s;
+  });
 }
 
 function findByText(list, field, text) {
@@ -360,17 +375,32 @@ function pruneWater(agua, now) {
 }
 
 // --------------------------------------------------------------------------- operações pendentes para o PC
-async function recordOp(store, op, now) {
+/** Muda as listas (se `aplica`) e põe a operação na fila do PC, numa gravação só. `uid` é o que torna isso seguro de repetir: se a
+ * gravação deu certo e só a resposta se perdeu, a segunda volta encontra a operação na fila e não aplica de novo. */
+async function registra(store, op, now, aplica) {
+  const uid = randomUUID();
+  let result;
   let fora = [];
-  await mudar(store, "ops", (v) => {
-    const { seq, items } = v || { seq: 0, items: [] };
-    const fila = [...items, { ...op, id: seq + 1, at: now.stamp }];
+  const state = await mudarEstado(store, (s) => {
+    if (s.ops.items.some((o) => o.uid === uid)) return;
+    if (aplica) {
+      const antes = agendaDe(s);
+      const r = apply(s, op, now);
+      result = r.result;
+      if (r.keys.includes("agua")) pruneWater(s.agua, now);
+      anotarRemovidos(s, antes, horasAtras(now, TOCA_ATRASADO_H), now);
+    }
+    const fila = [...s.ops.items, { ...op, uid, id: s.ops.seq + 1, at: now.stamp }];
     fora = fila.slice(0, Math.max(0, fila.length - 500));
-    return { seq: seq + 1, items: fila.slice(fora.length) };
+    s.ops = { seq: s.ops.seq + 1, items: fila.slice(fora.length) };
   });
   // V9.6.3 (mobile): antes as mais antigas sumiam caladas quando o PC ficava muito tempo desligado
   if (fora.length) await guardaFeitas(store, fora, () => ({ estado: "falhou", motivo: "O PC ficou tempo demais desligado e a fila encheu." }), now);
+  return { state, result };
 }
+
+/** Só a fila: o que a nuvem não aplica (finanças, hábitos, apresentações). */
+const recordOp = (store, op, now) => registra(store, op, now, false);
 
 // --------------------------------------------------------------------------- V9.6.3 (mobile): o que aconteceu com cada comando
 // Tudo que se faz fora de casa espera o PC. Antes a operação sumia da fila quando ele a buscava, tendo dado certo ou não.
@@ -408,26 +438,47 @@ const naoVista = (o) => o.estado === "falhou" && !o.visto;
 
 async function guardaFeitas(store, ops, resultado, now) {
   const novas = ops.map((o) => ({ id: o.id, at: o.at, texto: describeOp(o), em: now.stamp, ...resultado(o) }));
-  const ids = new Set(novas.map(chaveOp));
   const corte = addDays(now.date, -30);
   await mudar(store, "ops_feitas", (antes) => {
-    // o que falhou e ninguém viu não sai: nem para dar lugar ao que deu certo, nem por idade, nem por quantidade
-    const todas = [...(antes || []).filter((o) => !ids.has(chaveOp(o)) && (o.em >= corte || naoVista(o))), ...novas];
+    const chegou = new Map(novas.map((o) => [chaveOp(o), o]));
+    // a mesma operação contada de novo (o PC repetiu o envio) não apaga o que já se sabia dela: só "recebido" ganha um resultado
+    const velhas = (antes || []).map((o) => {
+      const nova = chegou.get(chaveOp(o));
+      chegou.delete(chaveOp(o));
+      return nova && o.estado === "recebido" ? nova : o;
+    });
+    // o que falhou e ninguém viu não sai: nem para dar lugar ao que deu certo, nem por idade
+    const todas = [...velhas.filter((o) => o.em >= corte || naoVista(o)), ...chegou.values()];
     let tirar = Math.max(0, todas.length - MAX_FEITAS);
-    return todas.filter((o) => !(tirar > 0 && !naoVista(o) && tirar--));
+    return juntaAntigas(todas.filter((o) => !(tirar > 0 && !naoVista(o) && tirar--)));
   });
 }
 
+const quantas = (lista) => lista.reduce((n, o) => n + (o.n || 1), 0);
+
+/** Teto das falhas não vistas: as mais antigas viram uma linha com a conta. O número de falhas continua certo. */
+function juntaAntigas(lista) {
+  const falhas = lista.filter(naoVista);
+  if (falhas.length <= MAX_FALHAS) return lista;
+  const velhas = new Set(falhas.slice(0, falhas.length - MAX_FALHAS + 1));
+  const n = quantas([...velhas]);
+  const ultima = [...velhas].at(-1);
+  return [{ id: "antigas", at: ultima.at, em: ultima.em, n, estado: "falhou", texto: `Mais ${n} comandos antigos`, motivo: "Não deram certo no PC. São muitos para mostrar um a um." },
+    ...lista.filter((o) => !velhas.has(o))];
+}
+
 /** Os comandos feitos fora de casa: o que espera o PC, o que falhou e o que ele já executou. */
-async function commandList(store) {
-  const pend = ((await store.get("ops")) || { items: [] }).items;
+async function commandList(store, limite = 50) {
+  const pend = (await loadState(store)).ops.items;
   const feitas = (await store.get("ops_feitas")) || [];
   const falhas = feitas.filter(naoVista).reverse();
-  const outras = [
+  const todas = [
+    ...falhas,
     ...pend.map((o) => ({ id: o.id, at: o.at, texto: describeOp(o), estado: "pendente" })).reverse(),
     ...feitas.filter((o) => !naoVista(o)).reverse(),
-  ].slice(0, 80);
-  return { itens: [...falhas, ...outras], pendentes: pend.length, falhas: falhas.length };
+  ];
+  // por partes: a tela pede mais quando o senhor quer ver
+  return { itens: todas.slice(0, limite), total: todas.length, pendentes: pend.length, falhas: quantas(falhas) };
 }
 
 /** O que ainda vai tocar: { ref: "AAAA-MM-DD HH:MM" }. */
@@ -436,26 +487,24 @@ const agendaDe = (state) => Object.fromEntries([
   ...state.alarmes.filter((a) => validStamp(a.proximo)).map((a) => [refDe(a.proximo, `alarme ${a.hora}`), a.proximo]),
 ]);
 
-/** O que saiu da agenda antes da hora: é a prova que o celular exige para cancelar algo que já agendou. */
-async function anotarRemovidos(store, antes, depois, now) {
-  const sairam = Object.entries(antes).filter(([ref, quando]) => !depois[ref] && quando > now.stamp);
-  if (!sairam.length) return;
-  await mudar(store, "agenda_removidos", (v) => Object.fromEntries([...Object.entries(v || {}).filter(([, q]) => q > now.stamp), ...sairam].slice(-100)));
+// o celular que estava desligado ainda toca um lembrete até 12 h depois (Regras.ATRASADO_MS): a prova vale esse tempo todo
+const TOCA_ATRASADO_H = 12;
+const horasAtras = (now, h) => new Date(Date.parse(`${now.stamp.replace(" ", "T")}:00Z`) - h * 3600_000).toISOString().slice(0, 16).replace("T", " ");
+
+/** O que saiu da agenda: é a prova que o celular exige para cancelar algo que já agendou. `desde`: a partir de que hora conta
+ * (antes só valia o que ainda ia tocar, e o que se apagava no minuto do disparo tocava mesmo assim). */
+function anotarRemovidos(s, antes, desde, now) {
+  const depois = agendaDe(s);
+  const sairam = Object.entries(antes).filter(([ref, quando]) => !depois[ref] && quando >= desde);
+  const corte = horasAtras(now, TOCA_ATRASADO_H);
+  s.removidos = Object.fromEntries([...Object.entries(s.removidos).filter(([, q]) => q >= corte), ...sairam].slice(-300));
 }
 
 /** Muda o estado (e guarda a operação para o PC). */
 export async function change(store, op, now = spNow()) {
-  const state = await loadState(store);
-  const antes = agendaDe(state);
-  const { keys, result } = apply(state, op, now);
-  if (keys.includes("agua")) pruneWater(state.agua, now);
-  await recordOp(store, op, now); // primeiro a fila: é dela que o PC refaz as listas
-  await saveState(store, state, keys);
-  await anotarRemovidos(store, antes, agendaDe(state), now);
-  return { state, result };
+  return registra(store, op, now, true);
 }
 
-/** O PC mandou a foto das listas dele: ela vira o estado e as operações ainda não confirmadas são reaplicadas. */
 /** V8.1: resumo das missões e da ofensiva (só números e textos curtos), com as marcadas fora de casa. */
 function missionsSummary(m, pending = []) {
   if (!m || typeof m !== "object") return null;
@@ -472,8 +521,25 @@ function missionsSummary(m, pending = []) {
   };
 }
 
+/** A operação espera o PC e a foto que ele mandou ainda não a conhece: aplica por cima. Só nas listas que vieram na foto: nas
+ * outras ela já está aplicada, e repetir faria a tarefa em dobro. */
+function reaplica(s, op, veio, diaDaAgua, now) {
+  const dia = op.date || (validStamp(op.at) ? op.at.slice(0, 10) : now.date);
+  if (["water_add", "water_undo"].includes(op.op) && dia !== diaDaAgua) return;
+  const rascunho = { ...s };
+  for (const k of Object.keys(EMPTY)) if (!veio.has(k)) rascunho[k] = structuredClone(s[k]);
+  try {
+    apply(rascunho, { ...op, date: dia }, now);
+  } catch {
+    return; // a operação não cabe mais (o item já sumiu no PC, por exemplo)
+  }
+  for (const k of veio) s[k] = rascunho[k];
+}
+
+/** O PC mandou a foto das listas dele: ela vira o estado e as operações ainda não confirmadas são reaplicadas. Tudo numa gravação
+ * só, e repetir o mesmo envio dá no mesmo. */
 export async function receiveSnapshot(store, { ack = 0, snapshot = {}, results = null }, now = spNow()) {
-  const log = (await store.get("ops")) || { seq: 0, items: [] };
+  const log = structuredClone((await loadState(store)).ops);
   const buscadas = log.items.filter((o) => o.id <= Number(ack || 0));
   if (buscadas.length) {
     const res = new Map((Array.isArray(results) ? results : []).map((r) => [Number(r?.id), r]));
@@ -483,42 +549,43 @@ export async function receiveSnapshot(store, { ack = 0, snapshot = {}, results =
       return r.ok ? { estado: "executado" } : { estado: "falhou", motivo: clean(r.motivo, 120) || "O PC não conseguiu aplicar." };
     }, now);
   }
-  log.items = log.items.filter((o) => o.id > Number(ack || 0));
-  const state = await loadState(store);
-  const antes = agendaDe(state);
   const pick = (list, fields) => (Array.isArray(list) ? list.slice(0, MAX_ITEMS).map((i) => Object.fromEntries(fields.filter((f) => i[f] !== undefined).map((f) => [f, i[f]]))) : null);
   const compras = pick(snapshot.compras, ["id", "texto", "comprado", "criado_em"]);
   const tarefas = pick(snapshot.tarefas, ["id", "texto", "concluida", "criada_em", "concluida_em"]);
-  const lembretes = pick(snapshot.lembretes, ["id", "texto", "data_hora", "disparado", "criado_em", "recorrencia", "dias"]);
-  const alarmes = pick(snapshot.alarmes, ["id", "hora", "dias", "rotulo", "proximo", "criado_em"]);
-  if (compras) state.compras = compras;
-  if (tarefas) state.tarefas = tarefas;
-  if (lembretes) state.lembretes = lembretes;
-  if (alarmes) state.alarmes = alarmes;
-  if (snapshot.agua && typeof snapshot.agua === "object") {
-    const goal = Number(snapshot.agua.goal_ml);
-    if (goal >= 500 && goal <= 10000) state.agua.goal_ml = goal;
-    const sk = snapshot.agua.streak;
-    if (sk && /^\d{4}-\d{2}-\d{2}$/.test(sk.date || "")) {
-      state.agua.streak = { date: sk.date, base: Math.max(0, Math.round(Number(sk.base) || 0)), best: Math.max(0, Math.round(Number(sk.best) || 0)) };
+  // um item estragado fica de fora: antes ele derrubava a agenda inteira
+  const lembretes = pick(snapshot.lembretes, ["id", "texto", "data_hora", "disparado", "criado_em", "recorrencia", "dias"])?.filter((r) => typeof r.texto === "string" && validStamp(r.data_hora));
+  const alarmes = pick(snapshot.alarmes, ["id", "hora", "dias", "rotulo", "proximo", "criado_em"])?.filter((a) => validHour(a.hora) && validStamp(a.proximo));
+  const agua = snapshot.agua && typeof snapshot.agua === "object";
+  const veio = new Set(Object.entries({ compras, tarefas, lembretes, alarmes, agua }).filter(([, v]) => v).map(([k]) => k));
+  const final = await mudarEstado(store, (state) => {
+    const antes = agendaDe(state);
+    if (compras) state.compras = structuredClone(compras);
+    if (tarefas) state.tarefas = structuredClone(tarefas);
+    if (lembretes) state.lembretes = structuredClone(lembretes);
+    if (alarmes) state.alarmes = structuredClone(alarmes);
+    if (agua) {
+      const goal = Number(snapshot.agua.goal_ml);
+      if (goal >= 500 && goal <= 10000) state.agua.goal_ml = goal;
+      const sk = snapshot.agua.streak;
+      if (sk && /^\d{4}-\d{2}-\d{2}$/.test(sk.date || "")) {
+        state.agua.streak = { date: sk.date, base: Math.max(0, Math.round(Number(sk.base) || 0)), best: Math.max(0, Math.round(Number(sk.best) || 0)) };
+      }
+      const today = snapshot.agua.today;
+      if (today && /^\d{4}-\d{2}-\d{2}$/.test(today.date || "")) {
+        state.agua.days[today.date] = { total_ml: Math.max(0, Number(today.total_ml) || 0), logs: Array.isArray(today.logs) ? today.logs.slice(-50) : [] };
+      }
     }
-    const today = snapshot.agua.today;
-    if (today && /^\d{4}-\d{2}-\d{2}$/.test(today.date || "")) {
-      state.agua.days[today.date] = { total_ml: Math.max(0, Number(today.total_ml) || 0), logs: Array.isArray(today.logs) ? today.logs.slice(-50) : [] };
+    state.ops.items = state.ops.items.filter((o) => o.id > Number(ack || 0)); // a fila de agora, com o que chegou enquanto a foto vinha
+    for (const op of state.ops.items) reaplica(state, op, veio, snapshot.agua?.today?.date || now.date, now);
+    pruneWater(state.agua, now);
+    // o que já passou da hora pode ter saído porque o PC tocou: aí quem diz se foi apagado é o PC
+    for (const [ref, q] of Object.entries(snapshot.removidos && typeof snapshot.removidos === "object" ? snapshot.removidos : {}).slice(-300)) {
+      if (/^[0-9a-f]{20}$/.test(ref) && validStamp(q)) state.removidos[ref] = q;
     }
-  }
-  for (const op of log.items) {
-    try {
-      apply(state, op, now);
-    } catch {
-      // a operação não cabe mais (o item já sumiu no PC, por exemplo)
-    }
-  }
-  pruneWater(state.agua, now);
-  await saveState(store, state, Object.keys(EMPTY));
-  await anotarRemovidos(store, antes, agendaDe(state), now);
-  // sobre a fila de agora: um comando dado no celular enquanto a foto era gravada sumia
-  await mudar(store, "ops", (v) => ({ ...(v || log), items: (v || log).items.filter((o) => o.id > Number(ack || 0)) }));
+    anotarRemovidos(state, antes, `${now.stamp}~`, now);
+  });
+  log.items = final.ops.items;
+  if (typeof snapshot.familia === "boolean") await store.set("casa", { familia: snapshot.familia, em: Date.now() });
   if (snapshot.financas && typeof snapshot.financas === "object") { // V7.10: só o resumo financeiro
     const f = snapshot.financas;
     const num = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : 0);
@@ -663,49 +730,75 @@ export async function tick(store, now = spNow()) {
   const fired = [];
   for (const r of state.lembretes) {
     if (!r.disparado && validStamp(r.data_hora) && r.data_hora <= now.stamp) {
-      r.disparado = true;
-      fired.push({ title: "Lembrete do JARVIS", body: r.texto, kind: "reminder", nivel: "importante", ref: refDe(r.data_hora, r.texto) });
+      fired.push({ title: "Lembrete do JARVIS", body: textoDaAgenda("lembrete", r.texto), kind: "reminder", nivel: "importante", ref: refDe(r.data_hora, r.texto) });
     }
   }
-  const keepAlarms = [];
   for (const a of state.alarmes) {
     if (validStamp(a.proximo) && a.proximo <= now.stamp) {
-      fired.push({ title: `Alarme · ${a.hora}`, body: a.rotulo || "Hora de levantar, senhor.", kind: "alarm", nivel: "importante", ref: refDe(a.proximo, `alarme ${a.hora}`) });
-      if (a.dias?.length) {
-        a.proximo = nextAlarm(a.hora, a.dias, now);
-        keepAlarms.push(a);
-      }
-    } else keepAlarms.push(a);
+      fired.push({ title: `Alarme · ${a.hora}`, body: textoDaAgenda("alarme", a.rotulo), kind: "alarm", nivel: "importante", ref: refDe(a.proximo, `alarme ${a.hora}`) });
+    }
   }
-  state.alarmes = keepAlarms;
+  if (fired.length) {
+    // primeiro o aviso, depois a marca: se parar no meio, a próxima consulta repete, e a fila não aceita o mesmo disparo duas vezes
+    for (const n of fired) await pushNotice(store, n, now);
+    const refs = new Set(fired.map((f) => f.ref));
+    await mudarEstado(store, (s) => {
+      for (const r of s.lembretes) if (!r.disparado && refs.has(refDe(r.data_hora, r.texto))) r.disparado = true;
+      s.alarmes = s.alarmes.filter((a) => !refs.has(refDe(a.proximo, `alarme ${a.hora}`)) || (a.dias?.length && validHour(a.hora)))
+        .map((a) => (refs.has(refDe(a.proximo, `alarme ${a.hora}`)) ? { ...a, proximo: nextAlarm(a.hora, a.dias, now) } : a));
+    });
+  }
   // água: a cada 2 h sem registro, das 8h às 22h (no máximo um aviso a cada 2 h)
-  const meta = (await store.get("agua_aviso")) || {};
   const st = waterStatus(state.agua, now);
   const hour = Number(now.time.slice(0, 2));
   const lastLog = st.logs.at(-1)?.time || "08:00";
   const minutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
   const nowMin = minutes(now.time);
-  if (hour >= 8 && hour < 22 && !st.goal_reached && nowMin - minutes(lastLog) >= 120
-      && !(meta.date === now.date && nowMin - minutes(meta.time) < 120)) {
-    fired.push({ title: "Água", body: `Hora de um copo d'água, senhor. Hoje: ${st.total_ml} de ${st.goal_ml} ml.`, kind: "water", nivel: "resumo" });
-    await store.set("agua_aviso", { date: now.date, time: now.time });
-  }
-  if (fired.length) {
-    await saveState(store, state, ["lembretes", "alarmes"]);
-    for (const n of fired) await pushNotice(store, n, now);
+  const recente = (m) => m?.date === now.date && nowMin - minutes(m.time) < 120;
+  if (hour >= 8 && hour < 22 && !st.goal_reached && nowMin - minutes(lastLog) >= 120 && !recente(await store.get("agua_aviso"))) {
+    let minha = false;
+    await mudar(store, "agua_aviso", (m) => {
+      minha = !recente(m); // duas consultas juntas: uma só avisa
+      return minha ? { date: now.date, time: now.time } : m;
+    });
+    if (!minha) return fired;
+    const aviso = { title: "Água", body: `Hora de um copo d'água, senhor. Hoje: ${st.total_ml} de ${st.goal_ml} ml.`, kind: "water", nivel: "resumo" };
+    await pushNotice(store, aviso, now);
+    fired.push(aviso);
   }
   return fired;
 }
 
+// O texto do lembrete aparece em notificação, relógio e carro. O comum vai por extenso (é para isso que ele serve); o de saúde ou
+// com senha e documento vira uma frase genérica. A mesma lista do PC (celular.SENSIVEL; casos em tests/dados/lembretes_sensiveis.json)
+const SENSIVEL = /\b(?:remedi\w*|medicament\w*|comprimid\w*|capsulas?|gotas|insulina|injec\w+|vacina\w*|pomada|antibiotic\w*|pressao|glicose|consultas?|exames?|medic[oa]s?|doutora?|dra?|dentista|psicolog\w*|psiquiatr\w*|terapia|terapeuta|fisioterapia|ginecolog\w*|urolog\w*|cardiolog\w*|dermatolog\w*|oftalmolog\w*|nutricionista|hospital|clinica|laboratorio|cirurgia|tratamento|quimio\w*|receita medica|senhas?|cpf|rg)\b|\b\d+\s*(?:mg|mcg|ui)\b|\btomar\s+(?!(?:um |uma |o |a )?(?:cafe|agua|banho|sol|cha|suco|cerveja|vinho|sorvete|conta|cuidado)\b)/;
+export const textoSensivel = (texto) => SENSIVEL.test(norm(texto || ""));
+export function textoDaAgenda(tipo, texto) {
+  if (textoSensivel(texto)) return tipo === "alarme" ? "Está na hora, senhor." : "Hora de um lembrete pessoal, senhor. O texto está na sua lista de lembretes.";
+  return texto || "Hora de levantar, senhor.";
+}
+
 /** V9.6.3 (mobile): o que tem hora marcada, para o celular agendar nele mesmo e tocar na hora, sem consultar a cada instante. */
-export function phoneAgenda(state, now) {
+export const phoneAgenda = (state, now) => agendaComPrazo(state, now).agenda;
+
+/** `ate`: até que hora a lista está completa. Fora disso, faltar na lista não prova que o item foi apagado (o corte são 7 dias e 30 itens). */
+export function agendaComPrazo(state, now) {
   const ate = `${addDays(now.date, 7)} ${now.time}`;
   const ms = (s) => Date.parse(`${s.replace(" ", "T")}:00-03:00`); // São Paulo não tem mais horário de verão
-  return [
-    ...state.lembretes.filter((r) => !r.disparado && validStamp(r.data_hora)).map((r) => ({ stamp: r.data_hora, tipo: "lembrete", ref: refDe(r.data_hora, r.texto), titulo: "Lembrete do JARVIS", corpo: r.texto })),
-    ...state.alarmes.filter((a) => validStamp(a.proximo)).map((a) => ({ stamp: a.proximo, tipo: "alarme", ref: refDe(a.proximo, `alarme ${a.hora}`), titulo: `Alarme · ${a.hora}`, corpo: a.rotulo || "Hora de levantar, senhor." })),
-  ].filter((i) => i.stamp > now.stamp && i.stamp <= ate).sort((a, b) => a.stamp.localeCompare(b.stamp)).slice(0, 30)
+  const todos = [
+    ...state.lembretes.filter((r) => !r.disparado && validStamp(r.data_hora)).map((r) => ({ stamp: r.data_hora, tipo: "lembrete", ref: refDe(r.data_hora, r.texto), titulo: "Lembrete do JARVIS", corpo: textoDaAgenda("lembrete", r.texto) })),
+    ...state.alarmes.filter((a) => validStamp(a.proximo)).map((a) => ({ stamp: a.proximo, tipo: "alarme", ref: refDe(a.proximo, `alarme ${a.hora}`), titulo: `Alarme · ${a.hora}`, corpo: textoDaAgenda("alarme", a.rotulo) })),
+  ].filter((i) => i.stamp > now.stamp && i.stamp <= ate).sort((a, b) => a.stamp.localeCompare(b.stamp))
     .map(({ stamp, ...i }) => ({ ...i, quando: ms(stamp) }));
+  const agenda = todos.slice(0, 30);
+  return { agenda, ate: todos.length > 30 ? agenda.at(-1).quando - 1 : ms(ate) };
+}
+
+/** O celular é do dono, mas em casa a tela de avisos se fecha com visita ou modo família. Fora, vale a última palavra do PC, por 6 h
+ * (PC desligado não tranca o celular para sempre). */
+async function celularDoDono(store) {
+  const casa = await store.get("casa");
+  return !(casa?.familia && Date.now() - casa.em < 6 * 3600_000);
 }
 
 // --------------------------------------------------------------------------- notícias e clima
@@ -1702,8 +1795,8 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
     if (path.startsWith("/sync")) {
       if (!sameText(req.headers.get("x-jarvis-nuvem") || "", secret)) throw new HttpError(401, "Chave de sincronização inválida.");
       if (path === "/sync" && method === "GET") {
-        const log = (await store.get("ops")) || { seq: 0, items: [] };
-        return json({ ops: log.items, last_id: log.items.at(-1)?.id || 0 });
+        const ops = (await loadState(store)).ops.items.map(({ uid, ...o }) => o);
+        return json({ ops, last_id: ops.at(-1)?.id || 0 });
       }
       if (path === "/sync" && method === "POST") return json(await receiveSnapshot(store, await body(req), now));
       if (path === "/sync/logout-all" && method === "POST") { // "desconectar todos" no PC derruba também a nuvem
@@ -1729,7 +1822,7 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
     }
     if (path === "/ops" && method === "GET") {
       const perfil = (await store.get("perfil")) || {};
-      return json({ ...(await commandList(store)), sincronizado_em: perfil.atualizado_em || null, agora: now.stamp, vence: tokenEnd(auth) });
+      return json({ ...(await commandList(store, Math.min(1000, Math.max(1, Number(url.searchParams.get("limite")) || 50)))), sincronizado_em: perfil.atualizado_em || null, agora: now.stamp, vence: tokenEnd(auth) });
     }
     if (path === "/ops/seen" && method === "POST") {
       // só as que estavam na tela: a falha que chegou enquanto se lia continua esperando
@@ -1763,10 +1856,11 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
       await tick(store, now);
       const since = Number(url.searchParams.get("since") ?? -1);
       const feed = (await store.get("avisos")) || { seq: 0, items: [] };
-      const agenda = phoneAgenda(await loadState(store), now);
+      const state = await loadState(store);
+      const { agenda, ate } = agendaComPrazo(state, now);
       const aqui = new Set(agenda.map((i) => i.ref));
-      const removidos = Object.entries((await store.get("agenda_removidos")) || {}).filter(([ref, q]) => q > now.stamp && !aqui.has(ref)).map(([ref]) => ref);
-      return json({ latest: feed.seq, items: since < 0 ? [] : feed.items.filter((i) => i.id > since), agenda, tipos: ["lembrete", "alarme"], removidos });
+      const removidos = Object.entries(state.removidos).filter(([ref, q]) => q >= horasAtras(now, TOCA_ATRASADO_H) && !aqui.has(ref)).map(([ref]) => ref);
+      return json({ latest: feed.seq, items: since < 0 ? [] : feed.items.filter((i) => i.id > since), agenda, ate, tipos: ["lembrete", "alarme"], removidos, dono: await celularDoDono(store) });
     }
     if (path === "/chat" && method === "POST") {
       const { message, pode_musica: canMusic } = await body(req);

@@ -75,6 +75,12 @@ public class MainActivity extends Activity {
     static boolean mostrando() {
         return visible && centralAberta;
     }
+    /** A central à vista é a do PC. A da nuvem não mostra na hora o que chega: com ela aberta, o aviso ainda é notificação. */
+    static boolean mostrandoPc() {
+        MainActivity a = current();
+        return mostrando() && a != null && isHttp(a.currentUrl) && !CLOUD_HOST.equals(Uri.parse(a.currentUrl).getHost());
+    }
+
     // V5.1.1: atualização automática (o app baixa o APK do PC e se instala pelo PackageInstaller)
     static volatile boolean updateInProgress = false;
     // V6.5.7: a tela viva (o InstallReceiver pede para ELA abrir a confirmação da instalação)
@@ -138,6 +144,8 @@ public class MainActivity extends Activity {
     // V6.0: comandos para a central (atalhos, botão da cortina, compartilhar) esperando a página abrir
     private final ArrayList<String> pendingJs = new ArrayList<>();
     private volatile boolean pageReady = false;
+    /** O aviso em que se tocou, esperando a central abrir. Sem rede, abre aqui mesmo, com o que o celular guardou. */
+    private JSONObject avisoPendente = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -201,6 +209,7 @@ public class MainActivity extends Activity {
                     offlineScreen = false;
                     retryHandler.removeCallbacks(retryRunnable);
                     pageReady = true;
+                    NotifyService.respondeu(MainActivity.this);
                     // a central (React) precisa de um instante para montar antes de receber comandos
                     retryHandler.postDelayed(MainActivity.this::flushJs, 1800);
                 }
@@ -267,6 +276,7 @@ public class MainActivity extends Activity {
                         view.loadUrl(SETUP + "#offline&wait=" + wait + "&n=" + retryAttempt + (h.isEmpty() ? "" : "&host=" + h));
                         retryHandler.removeCallbacks(retryRunnable);
                         retryHandler.postDelayed(retryRunnable, wait * 1000L);
+                        avisoSemRede();
                     } else {
                         view.loadUrl(SETUP + "#erro" + (h.isEmpty() ? "" : "&host=" + h));
                     }
@@ -368,6 +378,23 @@ public class MainActivity extends Activity {
             pendingJs.clear();
         }
         for (String js : now) web.evaluateJavascript(js, null);
+        if (avisoPendente != null) {
+            web.evaluateJavascript(event("jarvis-app-aviso", avisoPendente), null);
+            avisoPendente = null;
+        }
+    }
+
+    /** Nem o PC nem a nuvem responderam: mostra o aviso tocado (ou que ele expirou). O texto é o mesmo que estava na notificação. */
+    private void avisoSemRede() {
+        if (avisoPendente == null || isFinishing()) return;
+        JSONObject a = avisoPendente;
+        avisoPendente = null;
+        boolean expirou = a.optBoolean("expirou");
+        new AlertDialog.Builder(this)
+                .setTitle(expirou ? "JARVIS" : a.optString("titulo", "JARVIS"))
+                .setMessage(expirou ? "Esse aviso já expirou neste celular. Os avisos ficam aqui por 3 dias." : a.optString("corpo"))
+                .setPositiveButton("Fechar", null)
+                .show();
     }
 
     private static String event(String name, JSONObject detail) {
@@ -828,7 +855,11 @@ public class MainActivity extends Activity {
             JSONObject aviso = id == null ? null : NotifyService.guardado(this, id);
             String foto = aviso == null ? "" : aviso.optString("foto");
             if (!foto.isEmpty()) showIntruder(foto); // V9.6.2: pessoa não reconhecida: a foto dela por cima do JARVIS
-            else queueJs(event("jarvis-app-aviso", aviso != null ? aviso : expirado()));
+            else {
+                avisoPendente = aviso != null ? aviso : expirado();
+                if ("none".equals(currentNetType())) avisoSemRede();
+                else if (pageReady && isHttp(currentUrl) && sameHost(Uri.parse(currentUrl))) flushJs();
+            }
             if (!isHttp(currentUrl)) loadSavedOrSetup();
             setIntent(new Intent(this, MainActivity.class)); // não reabre ao girar a tela
             return true;
@@ -947,8 +978,11 @@ public class MainActivity extends Activity {
     private void connect(String url) {
         Uri antes = savedUri();
         String chave = Uri.parse(url.trim()).getQueryParameter("token");
-        if (antes != null && !String.valueOf(antes.getQueryParameter("token")).equals(String.valueOf(chave))) NotifyService.esquecer(this, "pc"); // outro PC
-        prefs.edit().putString(KEY_URL, url.trim()).putLong("notify_since", -1).apply();
+        boolean outro = antes == null || !String.valueOf(antes.getQueryParameter("token")).equals(String.valueOf(chave));
+        prefs.edit().putString(KEY_URL, url.trim()).commit(); // antes de esquecer: uma consulta no meio já vê que a conta mudou
+        // outro PC (ou outra chave): os avisos, os lembretes e a contagem do anterior saem. O mesmo PC em outro endereço continua de onde parou
+        if (outro) NotifyService.esquecer(this, "pc");
+        NotifyService.refeito(this, "pc");
         web.loadUrl(url.trim());
         enableNotifications(true);
         checkForUpdate(url.trim());
@@ -1581,8 +1615,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setCloudToken(String token) {
             if (currentUrl == null || !CLOUD_HOST.equals(Uri.parse(currentUrl).getHost())) return;
-            prefs.edit().putString(KEY_CLOUD_TOKEN, token == null ? "" : token.trim()).apply();
-            if (token == null || token.trim().isEmpty()) NotifyService.esquecer(MainActivity.this, "nuvem"); // V9.6.3 (mobile): saiu da nuvem
+            String antes = prefs.getString(KEY_CLOUD_TOKEN, "");
+            String novo = token == null ? "" : token.trim();
+            prefs.edit().putString(KEY_CLOUD_TOKEN, novo).commit();
+            // V9.6.3 (mobile): saiu da nuvem, ou entrou de novo depois de "sair de todos" (renovar a mesma entrada não mexe em nada)
+            if (novo.isEmpty() || Regras.outraConta(antes, novo)) NotifyService.esquecer(MainActivity.this, "nuvem");
+            if (!novo.isEmpty() && !novo.equals(antes)) NotifyService.refeito(MainActivity.this, "nuvem");
             if (token != null && !token.trim().isEmpty() && notificationsOn()) runOnUiThread(() -> NotifyService.start(MainActivity.this));
         }
 

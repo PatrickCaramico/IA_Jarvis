@@ -26,7 +26,7 @@ def cena(isolated_data, monkeypatch):
 
     monkeypatch.setattr(runtime.manager, "broadcast", tela)
     monkeypatch.setattr(runtime.manager, "send_local", tela)
-    monkeypatch.setattr(runtime, "notify", lambda tipo, titulo, corpo, photo=None, **k: c["celular"].append((titulo, corpo, photo)))
+    monkeypatch.setattr(runtime, "notify", lambda tipo, titulo, corpo, photo=None, **k: c["celular"].append((titulo, corpo, photo)) or {"id": 1})
     monkeypatch.setattr(speech, "say_quietly", voz)
     monkeypatch.setattr(speech, "speak", voz)
     monkeypatch.setattr(tts, "stop_playback", lambda: None)

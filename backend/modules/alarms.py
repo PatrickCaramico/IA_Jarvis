@@ -54,18 +54,40 @@ def configure(broadcast=None, speak=None, is_restricted=None, calado=None) -> No
 def _load() -> list[dict]:
     try:
         data = json.loads(_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
     except (OSError, ValueError):
         return []
+    bons = [a for a in data if _valido(a)] if isinstance(data, list) else []
+    if isinstance(data, list) and len(bons) < len(data):
+        log.warning("Ignorei %d alarme(s) sem hora ou data válida.", len(data) - len(bons))
+    return bons
 
 
-def _save(items: list[dict]) -> None:
+def _valido(a) -> bool:
+    """V9.6.3 (mobile): um alarme estragado não toca, mas também não derruba os outros (antes parava a lista, o vigia e a agenda do
+    celular)."""
+    try:
+        datetime.strptime(a["hora"], "%H:%M")
+        _when(a)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return True
+
+
+def _refs(items: list[dict]) -> dict[str, str]:
     from modules import celular
 
-    # V9.6.3 (mobile): alarme apagado ou mudado aqui para de tocar também no celular
-    celular.anotar_removidos(*({celular.ref(a["proximo"], f"alarme {a['hora']}"): a["proximo"] for a in lista} for lista in (_load(), items)))
+    return {celular.ref(a["proximo"], f"alarme {a['hora']}"): a["proximo"] for a in items}
+
+
+def _save(items: list[dict], tocou: Optional[dict] = None) -> None:
+    """tocou: o alarme que saiu ou mudou de data porque chegou a hora dele, como estava antes."""
+    from modules import celular
+
+    antes = _refs(_load())
     _PATH.parent.mkdir(parents=True, exist_ok=True)
     _PATH.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+    # V9.6.3 (mobile): alarme apagado ou mudado aqui para de tocar também no celular (só depois de salvo)
+    celular.anotar_removidos(antes, _refs(items), _refs([tocou]) if tocou else ())
 
 
 def _when(a: dict) -> datetime:
@@ -281,12 +303,13 @@ async def check_due(now: Optional[datetime] = None) -> None:
         ring_now = False
     else:
         ring_now = True
+    era = dict(a)
     if a.get("dias"):
         h, mi = (int(x) for x in a["hora"].split(":"))
         a["proximo"] = when.next_on_days(h, mi, a["dias"], max(now, _when(a))).strftime("%Y-%m-%d %H:%M")
     else:
         items = [x for x in items if x.get("id") != a["id"]]
-    _save(items)
+    _save(items, tocou=era)
     if ring_now and not (_calado and await _calado(a)):
         await ring(a)
 

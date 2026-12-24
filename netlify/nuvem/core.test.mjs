@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { apply, checkToken, describeOp, EMERGENCY_REPLY, HEALTH_DIARY_REPLY, handle, isPcCommand, loadState, makeToken, nextAlarm, parseReply, parseRss, receiveSnapshot, refDe, spNow, tick } from "./core.mjs";
+import { agendaComPrazo, apply, checkToken, describeOp, EMERGENCY_REPLY, HEALTH_DIARY_REPLY, handle, isPcCommand, loadState, makeToken, nextAlarm, parseReply, parseRss, receiveSnapshot, refDe, spNow, textoSensivel, tick } from "./core.mjs";
 
 function memStore() {
   const data = new Map();
@@ -118,7 +118,7 @@ test("avisos: lembrete vencido e alarme repetido viram notificação uma vez só
   const fired = await tick(store, now);
   assert.deepEqual(fired.map((f) => f.kind).sort(), ["alarm", "reminder"]);
   assert.equal((await tick(store, now)).length, 0);
-  assert.equal((await store.get("alarmes"))[0].proximo, "2026-11-20 09:35");
+  assert.equal((await loadState(store)).alarmes[0].proximo, "2026-11-20 09:35");
   const token = await login(store);
   const feed = await call(store, "/notifications?since=0", { token });
   assert.equal(feed.data.items.length, 2);
@@ -457,7 +457,7 @@ test("finanças fora de casa: só o resumo na nuvem; anotações vão para o PC"
   assert.equal(r.done.length, 1); // divida_add (cadastrar) não roda fora de casa
   assert.match(r.done[0], /vai para o PC/);
   assert.match(sent.systemInstruction.parts[0].text, /R\$ 7\.300,50/);
-  const ops = (await store.get("ops")).items;
+  const ops = (await store.get("estado")).ops.items.map(({ uid, ...o }) => o);
   assert.deepEqual(ops.at(-1), { op: "fin_action", acao: { tipo: "divida_pagar", nome: "Carro", valor: null }, id: ops.at(-1).id, at: ops.at(-1).at });
 });
 
@@ -602,16 +602,16 @@ test("fila cheia vira falha à vista, e comando dado durante a sincronização n
   let vez = false;
   store.set = async (k, v) => {
     await set(k, v);
-    if (k === "tarefas" && !vez) {
+    if (k === "ops_feitas" && !vez) {
       vez = true;
-      const log = await store.get("ops");
-      await set("ops", { seq: 502, items: [...log.items, { op: "task_add", texto: "no meio", id: 502, at: "2026-11-13 09:38" }] });
+      await call(store, "/change", { method: "POST", token, body: { op: "task_add", texto: "no meio" } });
     }
   };
   await receiveSnapshot(store, { ack: 501, snapshot: { tarefas: [] }, results: [] }, spNow(NOW));
   ops = (await call(store, "/ops", { token })).data;
   assert.equal(vez, true);
   assert.deepEqual(ops.itens.filter((i) => i.estado === "pendente").map((i) => i.texto), ["Tarefa: no meio"]);
+  assert.deepEqual((await loadState(store)).tarefas.map((t) => t.texto), ["No meio"]); // e a tela mostra o mesmo que a fila
 });
 
 test("a nuvem não manda no PC: resposta fixa, sem IA", async () => {
@@ -635,16 +635,16 @@ test("todo comando aceito tem um nome para o histórico", () => {
 test("V9.6.3 mobile: a nuvem diz o que é importante e manda a agenda para o celular tocar sozinho", async () => {
   const store = memStore();
   const token = await login(store);
-  await store.set("lembretes", [{ id: 1, texto: "consulta", data_hora: "2099-01-01 10:00", disparado: false }]);
+  await store.set("lembretes", [{ id: 1, texto: "reunião", data_hora: "2099-01-01 10:00", disparado: false }]);
   const longe = await call(store, "/notifications?since=0", { token });
   assert.deepEqual(longe.data.agenda, []); // só os próximos 7 dias
   const { phoneAgenda } = await import("./core.mjs");
   const now = { date: "2026-12-24", time: "09:00", stamp: "2026-12-24 09:00" };
-  const itens = phoneAgenda({ lembretes: [{ texto: "consulta", data_hora: "2026-12-24 10:00" }, { texto: "passou", data_hora: "2026-12-24 08:00" }], alarmes: [{ hora: "07:00", proximo: "2026-12-25 07:00" }] }, now);
-  assert.deepEqual(itens.map((i) => i.corpo), ["consulta", "Hora de levantar, senhor."]);
+  const itens = phoneAgenda({ lembretes: [{ texto: "reunião", data_hora: "2026-12-24 10:00" }, { texto: "passou", data_hora: "2026-12-24 08:00" }], alarmes: [{ hora: "07:00", proximo: "2026-12-25 07:00" }] }, now);
+  assert.deepEqual(itens.map((i) => i.corpo), ["reunião", "Hora de levantar, senhor."]);
   assert.equal(itens[0].quando, Date.UTC(2026, 11, 24, 13, 0));
-  assert.equal(itens[0].ref, refDe("2026-12-24 10:00", "consulta"));
-  assert.doesNotMatch(JSON.stringify(itens.map((i) => i.ref)), /consulta/);
+  assert.equal(itens[0].ref, refDe("2026-12-24 10:00", "reuniao"));
+  assert.doesNotMatch(JSON.stringify(itens.map((i) => i.ref)), /reuni/);
 });
 
 /** Como o Netlify: grava só se ninguém gravou no meio. A espera deixa os pedidos se cruzarem. */
@@ -666,16 +666,110 @@ function storeConcorrente() {
   };
 }
 
-test("comandos ao mesmo tempo não se apagam na fila, nem durante a sincronização", async () => {
-  const store = storeConcorrente();
+test("comandos ao mesmo tempo, com a foto do PC e a hora de um lembrete: fila, listas e agenda ficam iguais", async () => {
+  for (let volta = 0; volta < 5; volta += 1) {
+    const store = storeConcorrente();
+    const token = await login(store);
+    const muda = (body) => call(store, "/change", { method: "POST", token, body });
+    await muda({ op: "reminder_add", texto: "agora", data_hora: "2026-11-13 09:00" });
+    await muda({ op: "reminder_add", texto: "apagar", data_hora: "2026-11-14 10:00" });
+    const foto = { tarefas: [{ id: 1, texto: "Do PC", concluida: false }], agua: { goal_ml: 2000, today: { date: "2026-11-13", total_ml: 500, logs: [] } } };
+    await Promise.all([
+      ...Array.from({ length: 6 }, (_, i) => muda({ op: "task_add", texto: `item ${i}` })),
+      ...Array.from({ length: 3 }, (_, i) => muda({ op: "reminder_add", texto: `reunião ${i}`, data_hora: "2026-11-14 11:00" })),
+      muda({ op: "reminder_remove", texto: "apagar", data_hora: "2026-11-14 10:00" }),
+      muda({ op: "water_add", ml: 250 }),
+      receiveSnapshot(store, { ack: 0, snapshot: foto }, spNow(NOW)),
+      receiveSnapshot(store, { ack: 0, snapshot: foto }, spNow(NOW)),
+      tick(store, spNow(NOW)), tick(store, spNow(NOW)),
+    ]);
+    const s = await loadState(store);
+    assert.equal(s.ops.items.length, 13);
+    assert.equal(new Set(s.ops.items.map((o) => o.id)).size, 13);
+    assert.deepEqual(s.tarefas.map((t) => t.texto).sort(), ["Do PC", ...Array.from({ length: 6 }, (_, i) => `Item ${i}`)]);
+    assert.equal(s.agua.days["2026-11-13"].total_ml, 750);
+    const { agenda } = agendaComPrazo(s, spNow(NOW));
+    assert.deepEqual(agenda.map((i) => i.corpo).sort(), ["reunião 0", "reunião 1", "reunião 2"]);
+    assert.deepEqual(Object.keys(s.removidos), [refDe("2026-11-14 10:00", "apagar")]);
+    assert.equal(s.lembretes.find((r) => r.texto === "agora").disparado, true);
+    assert.equal((await store.get("avisos")).items.filter((i) => i.kind === "reminder").length, 1);
+  }
+});
+
+test("gravou e a resposta se perdeu: a segunda volta não aplica de novo", async () => {
+  const store = memStore();
   const token = await login(store);
-  await Promise.all([
-    ...Array.from({ length: 8 }, (_, i) => call(store, "/change", { method: "POST", token, body: { op: "task_add", texto: `item ${i}` } })),
-    receiveSnapshot(store, { ack: 0, snapshot: {} }),
-  ]);
-  const fila = await store.get("ops");
-  assert.equal(fila.items.length, 8);
-  assert.equal(new Set(fila.items.map((o) => o.id)).size, 8);
+  store.update = async (k, fn) => {
+    await store.set(k, fn(await store.get(k)));
+    const novo = fn(await store.get(k));
+    await store.set(k, novo);
+    return novo;
+  };
+  await call(store, "/change", { method: "POST", token, body: { op: "water_add", ml: 250 } });
+  const { data } = await call(store, "/change", { method: "POST", token, body: { op: "task_add", texto: "uma vez" } });
+  const s = await loadState(store);
+  assert.equal(s.tarefas.length, 1);
+  assert.equal(s.agua.days["2026-11-13"].total_ml, 250);
+  assert.equal(s.ops.items.length, 2);
+  assert.ok(data);
+  assert.equal((await call(store, "/sync", { headers: { "X-Jarvis-Nuvem": ENV.JARVIS_NUVEM_CHAVE } })).data.ops[0].uid, undefined);
+});
+
+test("foto repetida ou incompleta dá no mesmo: nada em dobro", async () => {
+  const store = memStore();
+  const token = await login(store);
+  await call(store, "/change", { method: "POST", token, body: { op: "task_add", texto: "esperando" } });
+  await call(store, "/change", { method: "POST", token, body: { op: "water_add", ml: 250 } });
+  for (let i = 0; i < 3; i += 1) await receiveSnapshot(store, { ack: 0, snapshot: { compras: [] } }, spNow(NOW));
+  let s = await loadState(store);
+  assert.equal(s.tarefas.length, 1);
+  assert.equal(s.agua.days["2026-11-13"].total_ml, 250);
+  // o PC contou que falhou; o mesmo envio chega de novo sem o resultado
+  await receiveSnapshot(store, { ack: 1, snapshot: {}, results: [{ id: 1, ok: false, motivo: "cheia" }] }, spNow(NOW));
+  s = await loadState(store);
+  await store.set("estado", { ...s, ops: { seq: 2, items: [{ op: "task_add", texto: "esperando", id: 1, at: spNow(NOW).stamp }, ...s.ops.items] } });
+  await receiveSnapshot(store, { ack: 1, snapshot: {} }, spNow(NOW));
+  const ops = (await call(store, "/ops", { token })).data;
+  assert.equal(ops.falhas, 1);
+  assert.equal(ops.itens[0].estado, "falhou");
+});
+
+test("agenda da nuvem: corte de 30 itens tem prazo, item estragado fica de fora e o texto de saúde não vai", async () => {
+  const now = spNow(NOW);
+  const muitos = Array.from({ length: 35 }, (_, i) => ({ texto: `item ${i}`, data_hora: `2026-11-14 ${String(10 + Math.floor(i / 6)).padStart(2, "0")}:${i % 6}0` }));
+  const r = agendaComPrazo({ lembretes: muitos, alarmes: [] }, now);
+  assert.equal(r.agenda.length, 30);
+  assert.equal(r.ate, r.agenda.at(-1).quando - 1);
+  assert.ok(agendaComPrazo({ lembretes: muitos.slice(0, 3), alarmes: [] }, now).ate > r.ate);
+  const store = memStore();
+  await receiveSnapshot(store, { snapshot: { alarmes: [{ hora: "07:00" }, null, { id: 2, hora: "08:00", proximo: "2026-11-14 08:00", rotulo: "remédio" }].filter(Boolean), lembretes: [{ texto: "sem data" }, { texto: "Tomar o remédio", data_hora: "2026-11-13 09:00", disparado: false }] } }, now);
+  const fired = await tick(store, now);
+  assert.equal(fired.filter((f) => f.kind === "reminder").length, 1);
+  const token = await login(store);
+  const n = (await call(store, "/notifications?since=0", { token })).data;
+  assert.equal(n.agenda.length, 1);
+  assert.doesNotMatch(JSON.stringify([n, await store.get("avisos")]), /rem[eé]dio/i);
+});
+
+test("texto sensível: os mesmos casos do PC", () => {
+  const casos = JSON.parse(readFileSync(new URL("../../backend/tests/dados/lembretes_sensiveis.json", import.meta.url), "utf8"));
+  for (const c of casos) assert.equal(textoSensivel(c.texto), c.sensivel, c.texto);
+});
+
+test("apagado no minuto do disparo ainda vira prova; modo família no PC fecha os avisos por um tempo", async () => {
+  const store = memStore();
+  const token = await login(store);
+  const { stamp } = spNow(NOW);
+  await call(store, "/change", { method: "POST", token, body: { op: "reminder_add", texto: "x", data_hora: stamp } });
+  await call(store, "/change", { method: "POST", token, body: { op: "reminder_remove", texto: "x", data_hora: stamp } });
+  let n = (await call(store, "/notifications?since=0", { token })).data;
+  assert.deepEqual(n.removidos, [refDe(stamp, "x")]);
+  assert.equal(n.dono, true);
+  await receiveSnapshot(store, { snapshot: { familia: true } }, spNow(NOW));
+  n = (await call(store, "/notifications?since=0", { token })).data;
+  assert.equal(n.dono, false);
+  await store.set("casa", { familia: true, em: Date.now() - 7 * 3600_000 });
+  assert.equal((await call(store, "/notifications?since=0", { token })).data.dono, true);
 });
 
 test("falha que ninguém viu não some, nem com muita coisa nova; \"entendi\" marca só o que estava na tela", async () => {
@@ -687,9 +781,14 @@ test("falha que ninguém viu não some, nem com muita coisa nova; \"entendi\" ma
   await receiveSnapshot(store, { ack: 900, snapshot: {}, results: [{ id: 900, ok: true }] }, spNow(NOW));
   const r = await call(store, "/ops", { token });
   assert.equal(r.data.falhas, 251);
-  assert.ok(r.data.itens.some((i) => i.texto === "antiga"));
-  const visto = await call(store, "/ops/seen", { method: "POST", token, body: { vistas: ["1|2026-01-01 10:00"] } });
-  assert.equal(visto.data.falhas, 250);
+  assert.equal(r.data.itens.length, 50); // por partes
+  assert.equal(r.data.total, 200);
+  assert.ok((await store.get("ops_feitas")).length <= 201); // guarda 200 e conta o resto
+  const tudo = (await call(store, "/ops?limite=300", { token })).data.itens;
+  const antigas = tudo.find((i) => i.id === "antigas");
+  assert.match(antigas.texto, /Mais 52 comandos antigos/);
+  const visto = await call(store, "/ops/seen", { method: "POST", token, body: { vistas: [`antigas|${antigas.at}`] } });
+  assert.equal(visto.data.falhas, 199);
 });
 
 test("a nuvem prova o que foi apagado antes da hora, e o mesmo disparo entra uma vez na fila", async () => {
@@ -700,7 +799,7 @@ test("a nuvem prova o que foi apagado antes da hora, e o mesmo disparo entra uma
   const r = await call(store, "/notifications?since=0", { token });
   assert.deepEqual(r.data.removidos, [refDe("2026-11-14 10:00", "consulta")]);
   assert.deepEqual(r.data.tipos, ["lembrete", "alarme"]);
-  await store.set("lembretes", [{ id: 1, texto: "agora", data_hora: "2026-11-13 09:00", disparado: false }]);
+  await store.set("estado", { ...(await loadState(store)), lembretes: [{ id: 1, texto: "agora", data_hora: "2026-11-13 09:00", disparado: false }] });
   await Promise.all([tick(store, spNow(NOW)), tick(store, spNow(NOW))]);
   assert.equal((await store.get("avisos")).items.filter((i) => i.ref === refDe("2026-11-13 09:00", "agora")).length, 1);
 });

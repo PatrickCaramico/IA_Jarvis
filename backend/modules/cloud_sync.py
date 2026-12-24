@@ -295,6 +295,8 @@ def _memorias() -> list[str]:
 
 
 def snapshot() -> dict:
+    from modules import access, celular
+
     st = water.get_status()
     try:
         name = profiles._name(profiles.OWNER_ID, {})  # noqa: SLF001
@@ -327,6 +329,8 @@ def snapshot() -> dict:
         "tarefas": tasks.get_tasks(include_completed=True)[-120:],
         "lembretes": [r for r in reminders.get_reminders(only_pending=True)][:120],
         "alarmes": alarms.list_alarms(),
+        "removidos": celular.removidos(),  # V9.6.3 (mobile): a prova do que foi apagado aqui também chega ao celular pela nuvem
+        "familia": bool(access.familia()) or not profiles.is_owner_active(),  # fora de casa, a tela de avisos segue a mesma regra
         "agua": {"goal_ml": st["goal_ml"], "today": {"date": st["date"], "total_ml": st["total_ml"], "logs": st["logs"]},
                  # V6.8: ofensiva até ontem (a nuvem continua a contagem fora de casa)
                  "streak": {"date": st["date"], "base": st.get("streak_base", 0), "best": st.get("streak_best", 0)}},

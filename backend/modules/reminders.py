@@ -53,17 +53,20 @@ def _load_reminders() -> list[dict]:
         return []
     try:
         data = json.loads(_REMINDERS_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
+        return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
     except (OSError, ValueError):
         return []
 
 
-def _save_reminders(rems: list[dict], caminho=None) -> None:
+def _save_reminders(rems: list[dict], caminho=None, tocou=()) -> None:
     from modules import celular, profiles
 
-    if caminho in (None, _REMINDERS_PATH) and profiles.is_owner_active():  # V9.6.3 (mobile): o celular fica sabendo do que saiu
-        celular.anotar_removidos(*({ref(r): r.get("data_hora", "") for r in lista if not r.get("disparado")} for lista in (_load_reminders(), rems)))
+    # V9.6.3 (mobile): o celular fica sabendo do que saiu, e só depois de salvar (se a gravação falha, nada foi apagado)
+    avisa = caminho in (None, _REMINDERS_PATH) and profiles.is_owner_active()
+    antes = _load_reminders() if avisa else []
     (caminho or _REMINDERS_PATH).write_text(json.dumps(rems, ensure_ascii=False, indent=2), encoding="utf-8")
+    if avisa:
+        celular.anotar_removidos(*({ref(r): str(r.get("data_hora") or "") for r in lista if not r.get("disparado")} for lista in (antes, rems)), tocou)
 
 
 def when_norm(text: str) -> str:
@@ -176,7 +179,7 @@ async def _check_pending(caminho) -> None:
     """Verifica e dispara lembretes agendados cuja data e hora já chegaram."""
     rems = _load_reminders()
     agora = datetime.now()
-    alterado = False
+    tocaram: dict[tuple, dict] = {}  # (id, texto, hora em que venceu) -> como ele fica
 
     for r in rems:
         if not r.get("disparado", False):
@@ -202,7 +205,7 @@ async def _check_pending(caminho) -> None:
                         r["disparado"] = False
                     else:
                         r["disparado"] = True
-                    alterado = True
+                    tocaram[(r.get("id"), r["texto"], venceu)] = r
                     log.info("Disparando lembrete: %s", r["texto"])
                     msg = due_message(r["texto"], alvo, agora)
                     if _due_hook:  # V9.5.6: o aviso na tela vem antes da fala (que pode demorar ou falhar)
@@ -225,8 +228,15 @@ async def _check_pending(caminho) -> None:
                 # V9.5.6: antes passava em silêncio (o lembrete nunca disparava e ninguém sabia por quê)
                 log.warning("Lembrete com data inválida (%r): %s", r.get("data_hora"), r.get("texto"))
 
-    if alterado:
-        _save_reminders(rems, caminho)
+    if tocaram:
+        # V9.6.3 (mobile): a fala demora, e nesse meio a lista pode ter mudado. Antes voltava a lista lida lá em cima: o que o senhor
+        # apagava, adiava ou criava enquanto o lembrete tocava se perdia
+        try:
+            atuais = json.loads(caminho.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            atuais = rems
+        lista = [tocaram.get((x.get("id"), x.get("texto"), x.get("data_hora")), x) for x in atuais if isinstance(x, dict)]
+        _save_reminders(lista, caminho, tocou={ref({"data_hora": venceu, "texto": texto}) for _, texto, venceu in tocaram})
 
 
 async def reminder_worker_loop() -> None:
