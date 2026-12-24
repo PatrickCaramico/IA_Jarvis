@@ -553,6 +553,9 @@ export async function receiveSnapshot(store, { ack = 0, snapshot = {}, results =
       missoes: missionsSummary(dk.missoes, log.items.filter((x) => x.op === "mission_done")),
     });
   }
+  if (snapshot.atencao && typeof snapshot.atencao === "object") { // V9.6.3 (mobile): quantos avisos a central de atenção segura
+    await store.set("atencao", { n: Math.min(99, Math.max(0, Math.floor(Number(snapshot.atencao.n)) || 0)), titulo: clean(snapshot.atencao.titulo, 40) });
+  }
   if (snapshot.tocando && typeof snapshot.tocando === "object") { // V8.12.2: a música do PC para a central no site
     const t = snapshot.tocando;
     const state = ["playing", "paused", "idle", "off", "error"].includes(t.state) ? t.state : "error";
@@ -1749,6 +1752,9 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
         agenda: ((await store.get("perfil")) || {}).agenda || [],
         lugares: await allPlaces(store), // V6.8.3: Central de Agentes
         tocando: (await store.get("tocando")) || null, // V8.12.2: cartão do Spotify da central
+        atencao: (await store.get("atencao")) || null,
+        // o que tocou aqui com o PC desligado (ele, quando volta, manda a lista dele)
+        vencidos: state.lembretes.filter((r) => r.disparado && validStamp(r.data_hora) && Date.parse(`${now.date}T12:00:00Z`) - Date.parse(`${r.data_hora.slice(0, 10)}T12:00:00Z`) <= 2 * 86400000).slice(-10),
         agora: now.stamp,
         sincronizado_em: ((await store.get("perfil")) || {}).atualizado_em || null, // V9.6.3 (mobile): a tela Hoje diz de quando é
       });

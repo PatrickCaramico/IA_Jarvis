@@ -341,10 +341,28 @@ def snapshot() -> dict:
             "lugares": _places(),  # V6.8: o agente de rotas também funciona fora de casa
         },
         "financas": _finance(),
+        "atencao": _atencao(),
         "holo_salvos": _holo_saved(),
         "tocando": _now_playing(),  # V8.12.2: o cartão do Spotify da central no site (antes: sempre "sem sinal")
         "desk": _desk(),  # V8.0: Modo Desk fora de casa (aparência, nível e hábitos; os Copiados ficam no PC)  # V7.14: para rever as apresentações salvas fora de casa  # V7.10: só o resumo (os detalhes ficam no PC)
     }
+
+
+def _atencao() -> dict:
+    """V9.6.3 (mobile): quantos avisos esperam, para a tela Hoje fora de casa. O que é de saúde não entra nem na conta; o tipo só
+    sai se for dos que o celular já mostra por extenso."""
+    try:
+        from modules import atencao, celular, diario_saude
+
+        if diario_saude.com_visita():
+            return {"n": 0, "titulo": ""}
+        itens = [r for r in atencao.retidos() if not atencao.venceu(r) and r["cat"] not in {"remedio", "sono", "checkin"}]
+        cats = {r["cat"] for r in itens}
+        titulo = atencao.info(cats.copy().pop()).rotulo if len(cats) == 1 and cats <= celular.TEXTO_ABERTO else ""
+        return {"n": len(itens), "titulo": titulo}
+    except Exception:  # noqa: BLE001 - sem a fila, a nuvem fica com a última conta, e a tela diz de quando ela é
+        log.exception("Não li a central de atenção para a nuvem")
+        return {}
 
 
 def _now_playing() -> dict:

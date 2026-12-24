@@ -709,3 +709,16 @@ test("a identidade do lembrete é a mesma que o PC calcula", () => {
   const casos = JSON.parse(readFileSync(new URL("../../backend/tests/dados/refs_agenda.json", import.meta.url), "utf8"));
   for (const c of casos) assert.equal(refDe(c.quando, c.texto), c.ref, c.texto);
 });
+
+test("V9.6.3 (mobile): a tela Hoje recebe a conta dos avisos e o lembrete que tocou com o PC desligado", async () => {
+  const store = memStore();
+  const token = await login(store);
+  await receiveSnapshot(store, { snapshot: {
+    atencao: { n: 2, titulo: "entregas", texto: "segredo" },
+    lembretes: [{ id: 1, texto: "Pão", data_hora: "2026-11-13 09:00", disparado: false }, { id: 2, texto: "Velho", data_hora: "2026-11-01 09:00", disparado: true }],
+  } }, spNow(NOW));
+  const st = (await call(store, "/state", { token })).data;
+  assert.deepEqual(st.atencao, { n: 2, titulo: "entregas" });
+  assert.deepEqual(st.vencidos.map((r) => r.texto), ["Pão"]);
+  assert.equal(st.lembretes.length, 0);
+});

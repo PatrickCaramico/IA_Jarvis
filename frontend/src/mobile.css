@@ -242,8 +242,8 @@
 .hj-pc { margin: 0; font-size: 0.95rem; color: rgba(201, 246, 255, 0.8); }
 .hj-pc[data-estado="sem_sinal"], .hj-pc[data-estado="nunca"] { color: #fcd34d; }
 @media (max-width: 760px) {
-  .hl-view { min-height: 40px; margin-left: 0; font-size: 0.7rem; flex: none; }
-  .hl-top-right .hl-btn-power { width: 40px; min-height: 40px; justify-content: center; font-size: 0; } /* só o cadeado: o nome fica no aria-label */
+  .hl-view { margin-left: 0; font-size: 0.7rem; flex: none; }
+  .hl-top-right .hl-btn-power { justify-content: center; font-size: 0; } /* só o cadeado: o nome fica no aria-label */
   .hl-top-right .hl-btn-power i { font-size: 1rem; }
   [data-cloud] .hj-pc { display: none; } /* a faixa NUVEM do topo já diz */
   .hl-root.hl-hoje.hl-right-hidden { grid-template-columns: minmax(0, 1fr) !important; }
@@ -257,5 +257,10 @@
   .hj-cartao > button { min-height: 88px; }
   .hj-vazio { text-align: center; }
   .hj-atalho { min-height: 44px; padding: 8px 16px; }
+}
+/* também de 761 a 900 px (celular deitado, tablet) e em qualquer tela de toque: ali segurar o botão rolava a página e abria o menu */
+@media (max-width: 900px), (pointer: coarse) {
   .hl-mic { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .hl-view { min-width: 44px; min-height: 44px; }
+  .hl-top-right .hl-btn-power { min-width: 44px; min-height: 44px; }
 }

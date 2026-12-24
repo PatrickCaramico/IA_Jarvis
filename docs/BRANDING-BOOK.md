@@ -1068,6 +1068,12 @@ O aviso do topo é um botão, com palavra e cor: ciano "PC ligado", âmbar "PC s
 internet, e isso é dito. Comando nunca some: fica como Esperando o PC, Executado ou Falhou, com o motivo em palavras simples.
 A sessão mostra a data em que vence.
 
+### Celular: toque e microfone (V9.6.3, 24/12)
+- Alvo de toque: 44 px no mínimo em até 900 px de largura e em tela de toque.
+- Microfone ouvindo sempre se vê: a legenda *“OUVINDO · TOQUE P/ ENVIAR”* não some em tela nenhuma, e o toque rápido vibra.
+- Toque interrompido não envia nada.
+- Dado atrasado diz de quando é: *“Não atualizou desde 14:20”*, *“Do PC, 23/12 20:00. Pode ter mudado.”*
+
 ### Celular: textos dos avisos (V9.6.3, 24/12)
 - Assunto sensível chega genérico: *“Um lembrete pessoal chegou. Os detalhes estão no PC.”*, *“Alerta de segurança no PC. Os detalhes estão no relatório de segurança.”*
 - Aviso antigo: *“Esse aviso já expirou neste celular.”* Nunca abre uma tela vazia.

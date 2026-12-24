@@ -4206,6 +4206,7 @@ export default function App() {
         onCancel={handleCancel}
         doing={doing}
         onToggleMic={toggleMic}
+        onCancelMic={cancelMic}
         zenMode={zenMode}
         onToggleZen={() => setZenMode((prev) => !prev)}
         onOpenSettings={() => setShowSettings(true)}

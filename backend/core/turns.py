@@ -208,8 +208,12 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     session.current_stop = stop
     runtime.track(speech.filler_loop(stop))
 
-    def marca() -> dict:  # V9.6.3 (mobile): a troca fica guardada, mas marcada: não volta num pedido de outro aparelho
+    def so_pc() -> dict:
         return {"so_pc": True} if runtime.so_neste_pc() else {}
+
+    def marca() -> dict:  # V9.6.3 (mobile): a troca fica guardada, mas marcada: não volta num pedido de outro aparelho
+        # "em" e "detalhada" dizem ao "mais detalhes" o que ainda vale aprofundar (session.ultima_curta)
+        return {"em": time.time(), **({"detalhada": True} if detalhar else {}), **so_pc()}
 
     async def finish_local(reply: str, extra_cards: list | None = None, speak: bool = True, guardar: str = "",
                            privado: bool = False) -> dict:
@@ -265,7 +269,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
                 {"role": "assistant", "content": guardar or reply, **marca()},
             ]
         )
-        memory.add_conversation(message, guardar or reply, **marca())
+        memory.add_conversation(message, guardar or reply, **so_pc())
         del session.history[:-MAX_HISTORY]
         await runtime.manager.broadcast({"type": "reset"})
         await runtime.manager.broadcast({"type": "response", "text": reply, "cards": cards, "local": True})
@@ -608,10 +612,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         "quero mais detalhes",
         "aprofundar",
     }:
-        last_assistant_turn = next(
-            (h["content"] for h in reversed(session.conversa()) if h.get("role") == "assistant"),
-            None,
-        )
+        last_assistant_turn = session.ultima_curta()
         if last_assistant_turn:
             detalhar = True
             message = (
@@ -887,7 +888,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         cards = []
     cards = list(cards) + take_skill_cards()  # V8.11: cartões das Skills que a IA chamou
     session.history.extend([{"role": "user", "content": message, **marca()}, {"role": "assistant", "content": text, **marca()}])
-    memory.add_conversation(message, text, **marca())
+    memory.add_conversation(message, text, **so_pc())
     del session.history[:-MAX_HISTORY]
     # V6.7.3: aprende sozinho fatos duradouros da frase (em segundo plano, não atrasa a resposta)
     from modules import memory_learn
