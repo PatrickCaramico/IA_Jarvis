@@ -536,7 +536,8 @@ conversa, da busca, dos logs, do desfazer, da nuvem e de toda IA. A voz faz as p
 - **Nunca** diz causa, diagnóstico, remédio ou dose. Com visita ou no Modo Família, o diário não abre nem anota.
 - **Prazo:** dor sai sozinha depois de 1 ano; check-in, depois de 120 dias. O diário avisa 15 dias antes, com GUARDAR SEM PRAZO e PODEM SAIR. O que ainda não foi avisado
   não sai. Sem decisão, o aviso some no dia seguinte e volta uma vez, 3 dias antes da saída. Dá para decidir um por um e desfazer enquanto o registro existe. Se a anotação
-  para a consulta for sair com as dores dela, o aviso e a prévia de apagar dizem. PODE SAIR só vale perto do prazo (45 dias).
+  para a consulta for sair com as dores dela, o aviso e a prévia de apagar dizem. PODE SAIR só vale perto do prazo (45 dias); num registro
+  guardado, é preciso VOLTAR AO PRAZO antes.
 - **Apagar:** se um registro mudou depois da prévia, nada é apagado e ele pede para escolher de novo.
 - **Fora de casa:** a nuvem reconhece os mesmos sinais de emergência do PC, sem IA e sem guardar a frase.
 - PC formatado ou trocado: o diário não abre mais.

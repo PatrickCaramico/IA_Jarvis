@@ -772,6 +772,28 @@ def test_desfazer_a_escolha_recomeca_o_aviso(monkeypatch):
     assert r["a_vencer"] == [a] and not r["registros"][0]["guardado"] and r["registros"][0]["vale_ate"] == "2027-05-31"
 
 
+@pytest.mark.parametrize("dias", [0, 500])  # recém-contado, e guardado com o prazo natural já vencido (sairia na mesma hora)
+def test_guardado_nao_vai_direto_para_pode_sair(monkeypatch, dias):
+    _depois(monkeypatch, 0)
+    a = relata(5, "cabeca", datetime(2026, 1, 1, 10))["id"]
+    b = relata(3, "lombar", datetime(2026, 1, 1, 11))["id"]
+    ds.prazo(v(a, b), "guardar")
+    _depois(monkeypatch, dias)
+    antes = ds.ler()
+    with pytest.raises(ValueError, match="guardado sem prazo"):
+        ds.prazo(v(a), "pode_sair")
+    assert ds.ler() == antes and ds.registros()[0]["guardado"]
+    ds.prazo(v(a), "desfazer")
+    with pytest.raises(ValueError):  # em lote com um guardado, nenhum muda
+        ds.prazo(v(a, b), "pode_sair")
+    if dias:
+        ds.prazo(v(a), "pode_sair")  # perto da saída, depois de voltar ao prazo, vale e ainda dá os 15 dias
+        assert {r["id"] for r in ds.registros()} == {a, b}
+    else:
+        with pytest.raises(ValueError, match="falta muito"):
+            ds.prazo(v(a), "pode_sair")
+
+
 def test_aviso_diz_que_a_anotacao_da_consulta_vai_junto(monkeypatch):
     _depois(monkeypatch, 0)
     ids = [relata(4, "cabeca", datetime(2026, 1, 1 + i, 10))["id"] for i in range(3)]
