@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { abreAqui, abreSintoma, areas, botaoPrazo, consultasJunto, corDoNivel, doisLados, escolhaViva, nomes, podeDoisLados, resumoDor, temHolograma, tocar, versoesDe } from "../src/utils/diarioSaude.js";
+import { abreAqui, abreSintoma, areas, botaoPrazo, consultasJunto, corDoNivel, doisLados, escolhaViva, lados, nomes, podeDoisLados, resumoDor, temHolograma, tocar, versoesDe } from "../src/utils/diarioSaude.js";
 
 const ler = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const REGIOES = [{ id: "cabeca", nome: "cabeça" }, { id: "joelho_d", nome: "joelho direito" }, { id: "joelho_e", nome: "joelho esquerdo" }];
@@ -46,6 +46,12 @@ test("holograma só quando o sintoma tem lugar no corpo", () => {
   assert.equal(temHolograma({ tipo: "outro", regioes: ["mao_d"] }), true);
   assert.equal(temHolograma({ tipo: "", regioes: [] }), false);
   assert.equal(temHolograma(null), false);
+  assert.equal(temHolograma({ tipo: "outro", regioes: [], sem_lado: "braco" }), true);
+});
+
+test("o lado se escolhe por toque, guarda o que já estava marcado e pode ser pulado", () => {
+  assert.deepEqual(lados({ sem_lado: "joelho", regioes: ["cabeca"] }).map(([, r]) => r), [["cabeca", "joelho_d"], ["cabeca", "joelho_e"], ["cabeca", "joelho_d", "joelho_e"]]);
+  assert.match(ler("../src/components/Sintoma.jsx"), /pular\(\{ pulou: "lado" \}\)/);
 });
 
 test("o resumo usa o rótulo de cada sintoma, e só com dor ou mal o check-in abre o Modo Sintoma", () => {
