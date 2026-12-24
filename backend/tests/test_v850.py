@@ -93,7 +93,7 @@ def test_update_route_uses_shared_flow():
     src = (ROOT / "backend" / "routes" / "system.py").read_text(encoding="utf-8")
     assert "return await perform_update(announce=True)" in src and "async def perform_update(announce: bool = True)" in src
     main = (ROOT / "backend" / "main.py").read_text(encoding="utf-8")
-    assert "auto_update.auto_update_loop()" in main
+    assert "runtime.track_service(auto_update.auto_update_loop)" in main
 
 
 def test_desktop_panel_sizes_relaunch_and_reshape():
