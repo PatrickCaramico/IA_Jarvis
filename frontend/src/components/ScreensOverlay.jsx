@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import BriefingScreen from "./BriefingScreen.jsx";
 import DataSourcesScreen from "./DataSourcesScreen.jsx";
+import MemoryScreen from "./MemoryScreen.jsx";
 import FinanceScreen from "./FinanceScreen.jsx";
 import { startPolling } from "../hooks/usePolling.js";
 
@@ -18,6 +19,7 @@ const TABS = [
   ["briefing", "BRIEFING"],
   ["agenda", "AGENDA TÁTICA"],
   ["news", "RADAR DE NOTÍCIAS"],
+  ["memory", "MEMÓRIA"],
   ["datasources", "FONTES DE DADOS"],
   ["finance", "FINANCEIRO"],
   ["system", "NÚCLEO DO SISTEMA"],
@@ -470,6 +472,7 @@ export default function ScreensOverlay({ api, services, connected, onClose, onOp
         {tab === "briefing" && <BriefingScreen onSend={onSend} />}
         {tab === "agenda" && <AgendaScreen api={api} />}
         {tab === "news" && <NewsScreen api={api} />}
+        {tab === "memory" && <MemoryScreen api={api} />}
         {tab === "datasources" && <DataSourcesScreen api={api} />}
         {tab === "finance" && <FinanceScreen api={api} />}
         {tab === "system" && <SystemScreen api={api} services={services} connected={connected} />}

@@ -6,6 +6,7 @@ Agora todas usam `fetch_rates()`, com cache de 60 s: perguntas seguidas não rep
 
 from __future__ import annotations
 
+from modules import servicos
 from services import http_client
 
 API_URL = "https://economia.awesomeapi.com.br/json/last/"
@@ -13,6 +14,7 @@ DEFAULT_PAIRS = ("USD-BRL", "EUR-BRL", "BTC-BRL")
 CACHE_SECONDS = 60
 
 
+@servicos.anotado("cotacoes")
 def fetch_rates(pairs: tuple[str, ...] = DEFAULT_PAIRS, timeout: float = 6) -> dict:
     """Resposta bruta da AwesomeAPI: {"USDBRL": {"bid": "5.4", "name": ..., ...}, ...}."""
     return http_client.get_json(API_URL + ",".join(pairs), timeout=timeout, ttl=CACHE_SECONDS)

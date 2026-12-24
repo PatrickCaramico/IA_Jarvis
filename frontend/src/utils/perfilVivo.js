@@ -43,6 +43,25 @@ export function validityPatch(kind, date = "") {
   return Number.isInteger(dias) && dias > 0 ? { validade: { tipo: "reconfirmar", dias } } : null;
 }
 
+/** V9.6.3: filtros da página Memória. */
+export const SHOW = {
+  todas: { label: "Todas", ok: () => true },
+  vencidas: { label: "Vencidas", ok: (f) => Boolean(f.vencida) },
+  confirmar: { label: "A confirmar", ok: (f) => !f.confirmado_em },
+  privadas: { label: "Privadas", ok: (f) => Boolean(f.privada) },
+};
+
+export const showGroups = (groups, show) => (groups || [])
+  .map((g) => ({ ...g, fatos: (g.fatos || []).filter((SHOW[show] || SHOW.todas).ok) })).filter((g) => g.fatos.length > 0);
+
+export const HIDDEN_TEXT = "Memória privada";
+
+/** O que a tela escreve: a privada fica coberta até o senhor pedir para ver (alguém pode estar ao lado). */
+export const shownText = (fact, open) => (fact?.privada && !open ? HIDDEN_TEXT : fact?.texto || "");
+
+/** As memórias escolhidas, na ordem da tela (a prévia mostra exatamente o que vai sair). */
+export const picked = (groups, ids) => (groups || []).flatMap((g) => g.fatos || []).filter((f) => ids.includes(f.id));
+
 export const WIPE_WORDS = "APAGAR TUDO";
 
 /** Selo de confiança: confirmado (com a data) ou o quanto o JARVIS tem certeza. */
@@ -61,14 +80,14 @@ export function countFacts(groups) {
 }
 
 /** Filtra na tela (sem acento): categoria escolhida e palavras da busca (todas precisam aparecer). */
-export function filterGroups(groups, query = "", category = "") {
+export function filterGroups(groups, query = "", category = "", open = false) {
   const words = strip(query).trim().split(/\s+/).filter(Boolean);
   return (groups || [])
     .filter((g) => !category || g.id === category)
     .map((g) => ({
       ...g,
       fatos: (g.fatos || []).filter((f) => {
-        const hay = strip(`${f.texto} ${g.rotulo}`);
+        const hay = strip(`${shownText(f, open)} ${g.rotulo}`); // a busca não denuncia a privada coberta
         return words.every((w) => hay.includes(w));
       }),
     }))

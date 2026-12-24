@@ -797,6 +797,9 @@ Nada pessoal: a tela continua bloqueada.
   cabe só na pergunta sobre sonhos, em meia frase. O resumo da volta sai uma vez; repetir sem novidade é ruído.
 - **Briefing curto (V9.6.3):** por importância, não por fonte: agenda, pendência, e-mail que pede ação, conta, clima e até 2 notícias.
 - **Sugestão com motivo (V9.6.3):** sempre "Sugiro porque...", com o fato. "Não sugere isso de novo" vale para sempre.
+- **Fontes de dados (V9.6.3):** cinco estados, sempre com palavra: respondendo (verde), atenção (âmbar), fora do ar (vermelho), sem uso recente e não
+  conectada (ciano). O que caiu vem primeiro e diz o que o senhor perde, em âmbar. Nunca "conectado" sem ter respondido, nunca o texto do erro.
+- **Memória (V9.6.3):** a privada aparece como "Memória privada" até ele pedir para ver. Apagar mostra a lista exata, em moldura vermelha.
 - **Menu por intenção (V9.6.3):** sete grupos pelo que o senhor quer fazer, não pelo nome da tela, com busca no topo.
 - **Segurança (V9.6.3):** a marca não fala com sala vazia nem com quem está de passagem, e nunca pede para "liberar a central" por causa de um aviso.
   Travada, a tela diz só "Guardei um aviso, senhor. Mostro quando o senhor entrar." Na volta, uma frase com quantas tentativas e a hora da última.

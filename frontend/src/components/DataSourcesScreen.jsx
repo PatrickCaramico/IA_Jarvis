@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { CONSENT, byGroup, checkedText, sentence, stateOf } from "../utils/dataSources.js";
 
-const CATEGORIES = ["Todas", "Produtividade", "Comunicação", "Finanças", "Sensores e Clima", "Casa e dispositivos"];
+// V9.6.3: antes era um catálogo fixo que dizia "conectado" sem conferir. Agora cada cartão diz se a fonte responde, quando foi
+// a última conferência e o que o senhor perde se ela cair. Conectar pede permissão antes, com o uso explicado.
 
 // V5.6: agenda pelo "endereço secreto no formato iCal" do Google Agenda (sem criar projeto no Google Cloud)
 export function IcsConnect({ api, onDone, hideHelp = false }) {
@@ -42,72 +44,73 @@ export function IcsConnect({ api, onDone, hideHelp = false }) {
 }
 
 export default function DataSourcesScreen({ api }) {
-  const [sources, setSources] = useState([]);
-  const [category, setCategory] = useState("Todas");
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(null); // V9.6.3: a fonte que o senhor está para conectar (lê antes, depois permite)
 
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let active = true;
-    api("/api/datasources")
-      .then((data) => {
-        if (active) {
-          setSources(data.sources || []);
-          setLoading(false);
-        }
-      })
-      .catch(() => active && setLoading(false));
-    return () => { active = false; };
-  }, [api, reload]);
+  const load = useCallback(async (agora = false) => {
+    setBusy(true);
+    setError("");
+    try {
+      setData(await api(`/api/datasources${agora ? "?agora=1" : ""}`, { timeout: 25_000 }));
+    } catch (err) {
+      setError(err.message || "Não consegui ler as fontes agora.");
+    } finally {
+      setBusy(false);
+    }
+  }, [api]);
+  useEffect(() => { load(); }, [load]);
 
-  const filtered = sources.filter((s) => category === "Todas" || s.category === category);
+  const authorize = (path) => {
+    window.open(`${api.baseUrl || "http://localhost:8000"}${path}`, "_blank");
+    setAsking(null);
+  };
 
   return (
     <div className="hs-stack">
-      {/* Filtro por categoria */}
-      <div className="hs-subtabs" role="tablist">
-        {CATEGORIES.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            className={category === cat ? "on" : ""}
-            onClick={() => setCategory(cat)}
-          >
-            {cat.toUpperCase()}
-          </button>
-        ))}
+      <div className="fd-top">
+        <p role="status">{error || data?.resumo || "Conferindo as fontes…"}</p>
+        <button type="button" className="hl-btn" onClick={() => load(true)} disabled={busy}>{busy ? "CONFERINDO…" : "CONFERIR AGORA"}</button>
       </div>
 
-      <div className="hs-grid hs-grid-command">
-        {filtered.map((item) => (
-          <div key={item.id} className="hl-panel hs-ds-card">
-            <div className="hl-panel-head">
-              <span>{item.name}</span>
-              <em className={item.status === "connected" ? "rc-source-connected" : ""}>
-                {item.status === "connected" ? "● CONECTADO" : "＋ DISPONÍVEL"}
-              </em>
-            </div>
-            <div className="hl-panel-body">
-              <p className="hs-ds-desc">{item.description}</p>
-              <div className="hs-ds-meta">
-                <span className="hs-ds-cat">{item.category}</span>
-                {item.id === "calendar" && item.status !== "connected" && (
-                  <button
-                    type="button"
-                    className="hl-btn"
-                    onClick={() => window.open(`${api.baseUrl || "http://localhost:8000"}/api/integrations/google-calendar/authorize`, "_blank")}
-                  >
-                    CONECTAR
-                  </button>
-                )}
-              </div>
-              {item.id === "calendar" && item.status !== "connected" && (
-                <IcsConnect api={api} onDone={() => setReload((n) => n + 1)} />
-              )}
-            </div>
+      {byGroup(data?.sources).map((g) => (
+        <section key={g.name} aria-label={g.name}>
+          <h3 className="fd-group">{g.name.toUpperCase()}</h3>
+          <div className="fd-grid">
+            {g.items.map((f) => {
+              const st = stateOf(f);
+              return (
+                <div key={f.id} className={`hl-panel hs-ds-card fd-card is-${st.tone}`}>
+                  <div className="hl-panel-head"><span>{f.nome}</span><em>{st.icon} {st.label}</em></div>
+                  <div className="hl-panel-body">
+                    <p className="fd-now">{sentence(f.detalhe)}{f.acao && ` ${f.acao}`}</p>
+                    {st.down && <p className="fd-impact">{f.impacto}</p>}
+                    <p className="hs-ds-desc"><b>O que eu uso:</b> {f.uso}{!st.down && <><br /><b>Se cair:</b> {f.impacto}</>}</p>
+                    <div className="hs-ds-meta">
+                      <span className="hs-ds-cat">{checkedText(f.conferido)}</span>
+                      {f.conectar && asking !== f.id && (
+                        <button type="button" className="hl-btn" onClick={() => setAsking(f.id)}>{f.estado === "fora" ? "RECONECTAR" : "CONECTAR"}</button>
+                      )}
+                    </div>
+                    {asking === f.id && (
+                      <div className="hs-ics" role="group" aria-label={`Conectar ${f.nome}`}>
+                        <p className="hs-ds-desc"><b>Antes de conectar.</b> {CONSENT[f.conectar]}</p>
+                        <div className="fd-actions">
+                          {f.conectar === "agenda" && <button type="button" className="hl-btn" onClick={() => authorize("/api/integrations/google-calendar/authorize")}>PERMITIR PELO GOOGLE</button>}
+                          {f.conectar === "spotify" && <button type="button" className="hl-btn" onClick={() => authorize("/api/integrations/spotify/authorize")}>PERMITIR PELO SPOTIFY</button>}
+                          <button type="button" className="hl-btn" onClick={() => setAsking(null)}>AGORA NÃO</button>
+                        </div>
+                        {f.conectar === "agenda" && <IcsConnect api={api} onDone={() => { setAsking(null); load(); }} />}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
-        ))}
-      </div>
+        </section>
+      ))}
     </div>
   );
 }

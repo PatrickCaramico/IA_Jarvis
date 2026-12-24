@@ -24,7 +24,7 @@ import requests
 from config import settings
 from services import http_client, quotes
 from modules.quick_replies import _norm
-from modules import system_control, prefs, tasks, reminders, focus, briefing, spotify, health
+from modules import system_control, prefs, tasks, reminders, focus, briefing, spotify, health, servicos
 from core.safe_io import write_json as safe_write_json
 
 log = logging.getLogger("jarvis.tools")
@@ -1423,6 +1423,7 @@ def weather_card(result: Optional[dict]) -> Optional[dict]:
     }
 
 
+@servicos.anotado("clima")
 def _fetch_weather(city: str) -> Optional[dict]:
     # a posição da cidade quase nunca muda (cache de 1 dia); a previsão, a cada 10 minutos
     geo = http_client.get_json(

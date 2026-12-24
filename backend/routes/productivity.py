@@ -471,7 +471,8 @@ async def skip_briefing_part() -> dict:
 
 @router.get("/api/memory")
 async def get_memory() -> dict:
-    return memory.get_memory()
+    # V9.6.3: o widget fica à vista no HUD; memória privada só aparece na página Memória, a pedido
+    return memory.get_memory(com_privadas=False)
 
 
 class MemoryRequest(BaseModel):
@@ -487,7 +488,7 @@ async def save_memory(req: MemoryRequest) -> dict:
     if item["status"] in {"credencial", "bloqueado", "vazio"}:  # V9.6.3: não diz "ok" para o que não guardou
         raise HTTPException(status_code=400, detail="Não guardei: texto curto, dado de acesso ou assunto bloqueado.")
     event_log.add("memory", f"Memória adicionada: {req.text}")
-    return {"status": "ok", "item": item, "memory": memory.get_memory()}
+    return {"status": "ok", "item": item, "memory": memory.get_memory(com_privadas=False)}
 
 
 # ---------------------------------------------------------------- 4.2: protocolos e gatilhos

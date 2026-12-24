@@ -14,6 +14,7 @@ recusa antes de chegar aqui. O celular segue as mesmas regras de hoje (chave do 
 - PATCH  /api/perfil/{id}/ajustes        {validade?, privada?, tipo?} (V9.6.3; não conta como confirmação)
 - GET    /api/perfil/exportar            tudo o que está guardado, em JSON (V9.6.3)
 - POST   /api/perfil/apagar-tudo         {confirmar: "APAGAR TUDO"} apaga tudo, sem volta (V9.6.3)
+- POST   /api/perfil/apagar-lote         {ids, confirmar: quantas} apaga exatamente as que a prévia mostrou (V9.6.3)
 - POST   /api/perfil/sugestoes           {ligado} liga/desliga as sugestões proativas (ligar limpa os "nunca")
 """
 from __future__ import annotations
@@ -49,6 +50,11 @@ class AjusteIn(BaseModel):
 
 class ApagarTudoIn(BaseModel):
     confirmar: str
+
+
+class LoteIn(BaseModel):
+    ids: list[str]
+    confirmar: int
 
 
 class BlockIn(BaseModel):
@@ -103,6 +109,18 @@ async def apagar_tudo(req: ApagarTudoIn) -> dict:
         raise HTTPException(status_code=400, detail="Escreva APAGAR TUDO para confirmar.")
     n = await asyncio.to_thread(perfil_vivo.apagar_tudo)
     return {"apagadas": n, **(await asyncio.to_thread(_snapshot))}
+
+
+@router.post("/api/perfil/apagar-lote")
+async def apagar_lote(req: LoteIn) -> dict:
+    """Só apaga se a prévia ainda vale: a quantidade confirmada bate e todas continuam lá. Senão, nada é apagado."""
+    ids = set(req.ids)
+    if not ids or req.confirmar != len(ids):
+        raise HTTPException(status_code=400, detail="Veja a prévia e confirme quantas memórias vão ser apagadas.")
+    if ids - {f["id"] for f in await asyncio.to_thread(perfil_vivo.facts)}:
+        raise HTTPException(status_code=409, detail="A lista mudou enquanto o senhor olhava. Não apaguei nada; escolha de novo.")
+    gone = await asyncio.to_thread(perfil_vivo.apagar_ids, sorted(ids))
+    return {"apagadas": len(gone), **(await asyncio.to_thread(_snapshot))}
 
 
 @router.patch("/api/perfil/{fact_id}/ajustes")

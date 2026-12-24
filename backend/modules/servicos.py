@@ -5,6 +5,7 @@ o texto do erro pode ter chave ou pedido do senhor.
 """
 from __future__ import annotations
 
+import functools
 import re
 import time
 from typing import Any, Optional
@@ -42,6 +43,22 @@ def anotar(nome: str, erro: Optional[BaseException] = None) -> None:
     else:
         e["erro"] = time.time()
         e["motivo"], e["acao"] = classificar(erro)
+
+
+def anotado(nome: str):
+    """Decorador: cada chamada da função diz se o serviço respondeu (a página Fontes de dados lê daqui)."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def chamar(*a: Any, **k: Any):
+            try:
+                out = fn(*a, **k)
+            except Exception as exc:
+                anotar(nome, exc)
+                raise
+            anotar(nome)
+            return out
+        return chamar
+    return deco
 
 
 def ultimo(nome: str, validade_s: float) -> Optional[dict[str, Any]]:

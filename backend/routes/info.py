@@ -5,7 +5,7 @@ import asyncio
 from fastapi import HTTPException, Query
 from pydantic import BaseModel
 from config import settings
-from modules import tools, system_monitor, system_control, spotify
+from modules import tools, system_monitor, system_control
 from modules import news_radar
 from fastapi import APIRouter
 from services import quotes
@@ -205,61 +205,9 @@ async def get_finance_data() -> dict:
 
 
 @router.get("/api/datasources")
-async def get_datasources() -> dict:
-    """Catálogo unificado de fontes de dados e canais do JARVIS."""
-    from modules import calendar_hub
+async def get_datasources(agora: bool = False) -> dict:
+    """V9.6.3: as fontes do JARVIS com o estado de verdade (modules/fontes.py). agora=true confere uma por uma."""
+    from modules import fontes
 
-    cal_conn = calendar_hub.connected()  # V5.6: Google pela API ou endereço iCal
-    return {
-        "sources": [
-            {
-                "id": "calendar",
-                "name": "Google Calendar",
-                "category": "Produtividade",
-                "status": "connected" if cal_conn else "available",
-                "description": "Eventos e reuniões sincronizados.",
-            },
-            {
-                "id": "weather",
-                "name": "Open-Meteo",
-                "category": "Sensores e Clima",
-                "status": "connected",
-                "description": "Previsão, sensação térmica e probabilidade de chuva.",
-            },
-            {
-                "id": "news",
-                "name": "Google News RSS",
-                "category": "Comunicação",
-                "status": "connected",
-                "description": "Feed de notícias verificado por tópicos em tempo real.",
-            },
-            {
-                "id": "finance",
-                "name": "AwesomeAPI & brapi",
-                "category": "Finanças",
-                "status": "connected",
-                "description": "Cotações de moedas, câmbio e índices de mercado.",
-            },
-            {
-                "id": "spotify",
-                "name": "Spotify Player",
-                "category": "Comunicação",
-                "status": "connected" if spotify.connected() else "available",
-                "description": "Reprodução de músicas e podcasts no desktop.",
-            },
-            {
-                "id": "bambu",
-                "name": "Impressora 3D Bambu Lab",
-                "category": "Casa e dispositivos",
-                "status": "available",
-                "description": "Protocolo MQTT local para monitorar impressões 3D.",
-            },
-            {
-                "id": "whatsapp",
-                "name": "WhatsApp Bridge",
-                "category": "Comunicação",
-                "status": "available",
-                "description": "Notificações e mensagens prioritárias (experimental).",
-            },
-        ]
-    }
+    lista = await fontes.listar(agora)
+    return {"sources": lista, "resumo": fontes.resumo(lista)}
