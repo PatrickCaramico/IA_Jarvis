@@ -246,7 +246,7 @@ async def _run_step(step: dict) -> Optional[str]:
 
 async def _run_command(phrase: str) -> Optional[str]:
     """V9.6.2: um pedido comum como passo de rotina. Devolve o problema (texto) ou None."""
-    from core import confirm
+    from core import confirm, voice_route
     from core.skills import Permission, executor, registry
     from core.skills.base import SkillContext
     from modules import agents, tools
@@ -261,7 +261,9 @@ async def _run_command(phrase: str) -> Optional[str]:
         if sk.permission == Permission.CRITICAL:
             return f"{phrase} pede confirmação: diga sozinho"
         # depth=1: quem registra o passo no histórico é a rotina (com o motivo certo), não cada skill
-        result = await executor.execute(sk.name, args, SkillContext(message=phrase, norm=norm, origin="rotina", depth=1))
+        # V9.6.3 (mobile): pedida pelo celular, a rotina não abre o que só este PC abre (o passo rodava como se fosse daqui)
+        result = await executor.execute(sk.name, args, SkillContext(message=phrase, norm=norm, origin="rotina", depth=1,
+                                                                    remote=voice_route.is_remote()))
         if result.pending:
             return f"{phrase} ficou esperando o seu sim"
         return None if result.ok else f"{phrase}: {result.speech or 'não deu certo'}"

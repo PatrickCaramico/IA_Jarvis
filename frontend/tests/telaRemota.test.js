@@ -23,3 +23,15 @@ test("o adaptador da nuvem avisa que a tela é remota, e as Configurações não
   assert.match(painel, /useState\(visivel\(initialTab\) \? initialTab : "geral"\)/);
   assert.match(painel, /TELA_REMOTA \? \{\} : \{ camera_index/);
 });
+
+test("o recado do PIN distingue usar de criar", async () => {
+  const { recadoPin } = await import("../src/utils/lockExtras.js");
+  assert.match(recadoPin(true), /Toque em ENTRAR COM PIN/);
+  assert.doesNotMatch(recadoPin(true), /Crie/);
+  assert.match(recadoPin(false), /Crie no PC/);
+  assert.doesNotMatch(recadoPin(null), /Crie|Toque/);
+});
+
+test("abas que o servidor recusa não aparecem no celular", () => {
+  for (const aba of ["automacao", "gamer", "atalhos"]) assert.ok(ABAS_SO_NO_PC.includes(aba));
+});

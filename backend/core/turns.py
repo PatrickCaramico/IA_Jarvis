@@ -242,7 +242,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
             await runtime.manager.broadcast({"type": "response", "text": reply, "cards": merge([]), "local": True,
                                              "so_pc": not voice_route.is_remote()})
             if speak:
-                runtime.track(speech.speak(reply))
+                runtime.track(speech.speak(reply, privada=True))
             return {"status": "ok", "response": reply, "cards": merge([]), "source": "local"}
         cards_task = asyncio.create_task(reactive_cards.detect_reactive_cards(message, reply))
         try:
@@ -893,7 +893,8 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     # V6.7.3: aprende sozinho fatos duradouros da frase (em segundo plano, não atrasa a resposta)
     from modules import memory_learn
 
-    runtime.track(memory_learn.learn_from(message))
+    if not runtime.so_neste_pc():  # V9.6.3 (mobile): o pedido que só este PC responde não vira fato novo da memória
+        runtime.track(memory_learn.learn_from(message))
 
     await runtime.manager.broadcast({"type": "response", "text": text, "cards": cards})
     return {"status": "ok", "response": text, "cards": cards}

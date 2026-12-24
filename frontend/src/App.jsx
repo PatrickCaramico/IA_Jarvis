@@ -71,7 +71,7 @@ import CommandPalette from "./components/CommandPalette.jsx";
 import { startMood } from "./utils/mood.js";
 import { rearmDelay, shouldAutoOpen } from "./utils/security.js";
 import { lockLook, lockLookProps } from "./utils/lockAppearance.js"; // V9.6.2: aparência da tela de bloqueio
-import { LOCK_ALERT_MS, lockAlertToClear, lockKeyPress, pastedImage } from "./utils/lockExtras.js";
+import { LOCK_ALERT_MS, lockAlertToClear, lockKeyPress, pastedImage, recadoPin } from "./utils/lockExtras.js";
 import { reduceMarket } from "./utils/marketStage.js"; // V9.6.2: palco do mercado
 import { entryGreetingText } from "./utils/entryGreeting.js"; // V9.6.2: entrar não começa o briefing
 import RecordingBadge from "./components/RecordingBadge.jsx";
@@ -1216,7 +1216,12 @@ export default function App() {
     if (TELA_REMOTA) { // V9.6.3 (mobile): daqui a câmera da casa não liga; sem PIN, a entrada é no PC
       setScreen("lock");
       setLockPhase("ready");
-      setLockMessage("Pelo celular a entrada é com PIN. Crie o seu no PC, em Configurações › Bloqueio.");
+      setLockMessage(recadoPin(null));
+      const st = await api("/api/auth/pin/status").catch(() => null);
+      if (st) {
+        setHasPin(Boolean(st.has_pin));
+        setLockMessage((m) => (m === recadoPin(null) ? recadoPin(Boolean(st.has_pin)) : m)); // não troca um recado mais novo
+      }
       return;
     }
     setScreen("lock");

@@ -104,7 +104,21 @@ async def _broadcast(m: dict) -> None:
         log.debug("Evento da missão não foi para a tela", exc_info=True)
 
 
+def _um_turno_so(m: dict) -> None:
+    """V9.6.3 (mobile): cada execução tem o próprio bilhete. Um passo que só responde neste PC marca a missão até o fim (e depois de
+    um reinício): o relatório pode citar o que ele disse."""
+    from core import runtime
+
+    runtime.bilhete_avulso()
+    if m.get("so_pc"):
+        runtime.marcar_so_neste_pc()
+
+
 async def _persist(m: dict) -> None:
+    from core import runtime
+
+    if runtime.so_neste_pc():
+        m["so_pc"] = True
     try:
         await asyncio.to_thread(state.save, copy.deepcopy(m))
     except Exception:  # noqa: BLE001 - sem o arquivo a missão segue, mas não retoma num reinício
@@ -216,6 +230,8 @@ def _expired(m: dict) -> bool:
 
 
 async def _run(mid: str) -> None:
+    if _live:
+        _um_turno_so(_live)
     try:
         while True:
             m = _live
@@ -472,6 +488,7 @@ async def _after_yes(mid: str, i: int, inner: dict, used_alt: bool) -> None:
     m = _live
     if not m or m.get("id") != mid:
         return
+    _um_turno_so(m)
     try:
         res = await executor.execute(inner["name"], inner.get("args") or {}, _ctx(m, confirmed=True))
         outcome = await _settle(m, i, res, used_alt=used_alt)

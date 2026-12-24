@@ -39,7 +39,7 @@ def de_fora():
 # rota com cara de assunto privado que o celular PODE usar, e por quê
 LIBERADAS = {
     "/api/voice/mic": "GET: só diz como está o microfone do PC",
-    "/api/voice/interrupt": "cala a voz",
+    "/api/voice/interrupt": "cala a voz", "/api/trigger-jarvis": "a rotina; a câmera segue a regra do aparelho",
     "/api/camera/ask": "foto tirada pelo próprio celular; não abre a câmera da casa",
     "/api/mobile/intruder-photo": "alerta de segurança já decidido pelo dono",
     "/api/profile": "nome e foto", "/api/profile/photo": "nome e foto", "/api/profiles": "", "/api/profiles/lock-info": "",
@@ -53,18 +53,29 @@ LIBERADAS = {
     "/api/setup/proteger-chaves": "recusa outro aparelho", "/api/mobile/notifications": "a fila do celular pareado",
     **{f"/api/biblioteca/{r}": "a biblioteca de PDFs" for r in ("criacoes", "criacoes/{cid}", "criacoes/{cid}/mudar", "criacoes/{cid}/versao",
                                                                "marcacoes", "marcacoes/{mark_id}")},
+    "/api/prefs": "sem as sensíveis (so_no_pc.prefs_para_fora)", "/api/countdowns": "sem as de assunto pessoal",
+    "/api/countdowns/{countdown_id}": "apaga pelo número", "/api/protocols": "só o nome e quantos passos",
+    "/api/protocols/run": "cada passo segue a regra do aparelho que pediu", "/api/shortcuts": "GET: só os nomes; gravar é recusado",
+    "/api/lock/avatar": "desenho do dono, que ele escolheu mostrar no bloqueio", "/api/lock/public-info": "o que o bloqueio mostra a qualquer um",
+    "/api/lock/status": "sem nomes", "/api/lock/summary-data": "jogo e água", "/api/lock/intro-music": "música de entrada",
+    "/api/access/lock": "travar é sempre permitido", "/api/auth/device/unlock": "a entrada deste aparelho",
+    **{f"/api/security/{r}": "aparelhos e entradas: o dono cuida deles também do celular" for r in (
+        "claim", "devices", "devices/{dev_id}", "disconnect-all", "end-migration", "events/{event_id}/era-eu", "https", "opened", "pending",
+        "pending/{req_id}", "report", "seen")},
     "/api/health/report": "saúde do JARVIS, não da pessoa", "/api/system/health-check": "saúde do PC",
 }
 _PRIVADO = re.compile(r"saude|health|memor|perfil|about|notas|clips|mic\b|wake|camera|webcam|face|verify|datasources|brain|/logs|voice|profile"
-                      r"|notifications|island|acoes|audio|skills|presence|ics|cofre|chaves|key")
+                      r"|notifications|island|acoes|audio|skills|presence|ics|cofre|chaves|key|lock|trigger|protocol|shortcut|routine|countdown|prefs|intruder"
+                      r"|security")
 
 
 def test_toda_rota_com_assunto_privado_foi_decidida():
     """Rota nova de saúde, memória, câmera ou microfone precisa entrar na lista do que fica no PC (ou aqui, com o motivo)."""
     # as rotas ficam aninhadas nos roteadores: olhar só main.app.routes via 4 delas, e este teste passava vazio
-    rotas = {r.path for r in _all_routes(main.app.routes) if getattr(r, "methods", None)}
+    rotas = {(m, r.path) for r in _all_routes(main.app.routes) for m in getattr(r, "methods", None) or () if m not in {"HEAD", "OPTIONS"}}
     assert len(rotas) > 200
-    faltam = sorted(p for p in rotas if _PRIVADO.search(p) and p not in LIBERADAS and not so_no_pc.recusa_rota("POST", p))
+    # cada método por si: uma rota que só recusa o POST deixava a leitura aberta, e a varredura não via
+    faltam = sorted(f"{m} {p}" for m, p in rotas if _PRIVADO.search(p) and p not in LIBERADAS and not so_no_pc.recusa_rota(m, p))
     assert faltam == []
 
 

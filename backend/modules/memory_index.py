@@ -29,6 +29,7 @@ MAX_CONVERSAS = 20000  # ~anos de conversa; o arquivo fica pequeno (texto puro)
 KINDS = ("conversa", "nota", "ideia", "memoria", "tarefa", "lembrete", "copiado", "pesquisa")
 KIND_LABEL = {"conversa": "Conversa", "memoria": "Memória", "tarefa": "Tarefa", "lembrete": "Lembrete", "copiado": "Copiado", "nota": "Anotação", "ideia": "Ideia",
               "pesquisa": "Pesquisa"}
+SO_PC_KINDS = {"memoria", "nota", "ideia", "copiado"}
 _lock = threading.Lock()
 
 
@@ -38,10 +39,17 @@ def _connect() -> sqlite3.Connection:
     con.execute("CREATE VIRTUAL TABLE IF NOT EXISTS docs USING fts5(kind UNINDEXED, title, body, at UNINDEXED, "
                 "tokenize = 'unicode61 remove_diacritics 2')")
     con.execute("CREATE TABLE IF NOT EXISTS sources (kind TEXT PRIMARY KEY, stamp TEXT)")
+    # V9.6.3 (mobile): as trocas que só este PC mostra (tabela à parte: a de busca não aceita coluna nova)
+    con.execute("CREATE TABLE IF NOT EXISTS so_pc (id INTEGER PRIMARY KEY)")
     return con
 
 
-def add(kind: str, body: str, title: str = "", at: Optional[str] = None) -> None:
+def _limpar_marcas(con: sqlite3.Connection) -> None:
+    """O SQLite reaproveita o número de uma linha apagada: a marca dela não pode cair em outra."""
+    con.execute("DELETE FROM so_pc WHERE id NOT IN (SELECT rowid FROM docs)")
+
+
+def add(kind: str, body: str, title: str = "", at: Optional[str] = None, so_pc: bool = False) -> None:
     """Guarda um documento (usado para as conversas, que vão se acumulando)."""
     body = (body or "").strip()
     if not body:
@@ -50,21 +58,24 @@ def add(kind: str, body: str, title: str = "", at: Optional[str] = None) -> None
     with _lock:
         con = _connect()
         try:
-            con.execute("INSERT INTO docs (kind, title, body, at) VALUES (?, ?, ?, ?)", (kind, title[:200], body[:4000], at))
+            novo = con.execute("INSERT INTO docs (kind, title, body, at) VALUES (?, ?, ?, ?)", (kind, title[:200], body[:4000], at)).lastrowid
+            if so_pc:
+                con.execute("INSERT OR REPLACE INTO so_pc (id) VALUES (?)", (novo,))
             if kind == "conversa":
                 total = con.execute("SELECT count(*) FROM docs WHERE kind = 'conversa'").fetchone()[0]
                 if total > MAX_CONVERSAS:
                     con.execute("DELETE FROM docs WHERE rowid IN (SELECT rowid FROM docs WHERE kind = 'conversa' "
                                 "ORDER BY at LIMIT ?)", (total - MAX_CONVERSAS,))
+                    _limpar_marcas(con)
             con.commit()
         finally:
             con.close()
 
 
-def add_conversation(user: str, assistant: str) -> None:
+def add_conversation(user: str, assistant: str, so_pc: bool = False) -> None:
     """Uma troca da conversa (chamada por memory.add_conversation). Nunca atrapalha a conversa."""
     try:
-        add("conversa", f"Você: {user.strip()}\nJARVIS: {assistant.strip()}", title=user.strip()[:120])
+        add("conversa", f"Você: {user.strip()}\nJARVIS: {assistant.strip()}", title=user.strip()[:120], so_pc=so_pc)
     except (sqlite3.Error, OSError):
         log.exception("Não consegui guardar a conversa na memória pesquisável")
 
@@ -85,6 +96,7 @@ def esquecer(gone: list[dict]) -> int:
                 for q in buscas:
                     n += con.execute("DELETE FROM docs WHERE rowid IN (SELECT rowid FROM docs WHERE docs MATCH ? "
                                      "AND kind IN ('conversa', 'pesquisa', 'memoria'))", (q,)).rowcount
+            _limpar_marcas(con)
             con.commit()
         finally:
             con.close()
@@ -156,6 +168,7 @@ def refresh() -> int:
                     log.exception("Memória pesquisável: não consegui ler %s", kind)
                     continue
                 con.execute("DELETE FROM docs WHERE kind = ?", (kind,))
+                _limpar_marcas(con)
                 con.executemany("INSERT INTO docs (kind, title, body, at) VALUES (?, ?, ?, ?)",
                                 [(kind, str(t)[:200], str(b)[:4000], str(a)) for t, b, a in docs if str(b).strip()])
                 con.execute("INSERT OR REPLACE INTO sources (kind, stamp) VALUES (?, ?)", (kind, stamp))
@@ -186,6 +199,14 @@ def search(text: str, limit: int = 8, kinds: Optional[list[str]] = None, todas: 
         log.exception("Memória pesquisável: falha ao atualizar o índice")
     limit = max(1, min(50, int(limit)))
     kinds = [k for k in (kinds or []) if k in KINDS]
+    from core import voice_route
+
+    fora = voice_route.is_remote()  # V9.6.3 (mobile): outro aparelho não acha o que só este PC mostra
+    if fora:
+        permitidos = [k for k in KINDS if k not in SO_PC_KINDS]
+        kinds = [k for k in kinds if k in permitidos] if kinds else permitidos
+        if not kinds:
+            return []
     results: list[dict] = []
     from modules import perfil_vivo
 
@@ -198,6 +219,7 @@ def search(text: str, limit: int = 8, kinds: Optional[list[str]] = None, todas: 
                     return []
                 sql = ("SELECT kind, title, snippet(docs, 2, '[', ']', '…', 14), at, title || ' ' || body FROM docs "
                        "WHERE docs MATCH ?" + (f" AND kind IN ({','.join('?' * len(kinds))})" if kinds else "") +
+                       (" AND rowid NOT IN (SELECT id FROM so_pc)" if fora else "") +
                        " ORDER BY bm25(docs) LIMIT ?")
                 # a conversa em que o senhor contou algo privado também não aparece na busca
                 rows = [r for r in con.execute(sql, (q, *kinds, limit + 20)).fetchall() if not perfil_vivo.cita_privada(r[4])][:limit]

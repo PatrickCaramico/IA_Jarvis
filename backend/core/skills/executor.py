@@ -98,6 +98,13 @@ def notify(event: dict) -> None:
 
 
 async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] = None) -> SkillResult:
+    from core import runtime
+
+    with runtime.turno_proprio():  # V9.6.3 (mobile): fora de um pedido, a marca de "só neste PC" acaba com a habilidade
+        return await _execute(name, args, ctx)
+
+
+async def _execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] = None) -> SkillResult:
     ctx = ctx or SkillContext()
     sk = registry.get(name)
     if sk is None:
