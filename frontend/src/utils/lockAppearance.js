@@ -2,14 +2,15 @@
 // bloqueio "com a cara dele": cor de destaque, fundo, relógio, frase de boas-vindas e intensidade da animação, mais
 // temas prontos. Partes puras, testadas em tests/lockAppearance962.test.js; o CSS fica em lock-look.css.
 
-// rgb = a cor do núcleo quando está BLOQUEADO (os outros estados têm cor própria)
+// rgb = a cor do destaque no fundo e no núcleo quando está BLOQUEADO (os outros estados têm cor própria).
+// V9.6.3: vermelho e verde são as cores de erro e de RECONHECIDO; neles o núcleo bloqueado usa o tom vizinho (`nucleo`).
 export const ACCENTS = {
   ciano: { label: "Ciano", rgb: "79, 220, 255" },
   azul: { label: "Azul", rgb: "96, 140, 255" },
   roxo: { label: "Roxo", rgb: "176, 122, 255" },
-  vermelho: { label: "Vermelho", rgb: "255, 86, 86" },
+  vermelho: { label: "Vermelho", rgb: "255, 86, 86", nucleo: "255, 140, 66" },
   dourado: { label: "Dourado", rgb: "255, 196, 70" },
-  verde: { label: "Verde", rgb: "74, 222, 128" },
+  verde: { label: "Verde", rgb: "74, 222, 128", nucleo: "200, 235, 90" },
 };
 
 export const BACKGROUNDS = {
@@ -59,7 +60,7 @@ export function lockLookProps(prefs) {
     "data-lk-bg": look.background,
     "data-lk-clock": look.clock,
     "data-lk-motion": look.motion,
-    style: { "--lk-rgb": accent.rgb },
+    style: { "--lk-rgb": accent.rgb, "--lk-nucleo": accent.nucleo || accent.rgb },
   };
 }
 

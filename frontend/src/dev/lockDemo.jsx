@@ -63,7 +63,7 @@ function Demo() {
         connected={q.get("off") !== "1"}
         caption={q.get("fala") || ""}
         micStatus={app ? null : <MicStatus mic={{ estado: q.get("mic") || "espera", espera_ligada: q.get("mic") !== "desligado" }} connected listening={false} soVer />}
-        onGuest={nada} onNewProfile={app ? null : nada} onChangePhoto={app ? null : nada} onAudio={nada} onUpdate={nada} updateCount={2}
+        onGuest={nada} onNewProfile={app ? null : nada} onCancelScan={() => vivo && setPhase("ready")} onUpdate={nada} updateCount={2}
         silent
       />
     </>

@@ -386,6 +386,13 @@ def _load() -> dict[str, Any]:
             merged["lock_save_failed_photo"] = True
             merged["_v962_vigia"] = True
             _save(merged)
+        # V9.6.3: quem escondia o relógio no Modo Sentinela ("sentinel_show_clock") continua sem ele na tela única.
+        # Uma vez só, e nunca por cima de um relógio que a pessoa já escolheu na aparência.
+        if not merged.get("_v963_relogio"):
+            if data.get("sentinel_enabled") and data.get("sentinel_show_clock") is False and data.get("lock_clock_style", "grande") == "grande":
+                merged["lock_clock_style"] = "escondido"
+            merged["_v963_relogio"] = True
+            _save(merged)
         return merged
     except (OSError, ValueError) as exc:
         log.warning("jarvis_settings.json inválido (%s); usando padrões.", exc)

@@ -16,7 +16,7 @@ def test_news_on_lock_shows_headlines(monkeypatch):
     r = ask("jarvis, quais as notícias de hoje?")
     assert r["public"] and not r["requires_unlock"]
     assert "Chuva em SP" in r["reply"]
-    assert r["card"]["kind"] == "news" and len(r["card"]["items"]) == 2
+    assert "Dólar cai" in r["reply"] and "card" not in r  # V9.6.3: só a fala, sem cartão
 
 
 def test_news_offline_does_not_ask_face(monkeypatch):
@@ -36,8 +36,10 @@ def test_spotify_on_lock(monkeypatch):
     assert ask("jarvis pausa a música")["public"]
     assert ask("jarvis, próxima música")["public"]
     r = ask("jarvis toca minha playlist")
-    assert r["public"] and r["card"]["kind"] == "music"
-    assert ask("jarvis, o que está tocando no spotify?")["reply"].startswith("Tocando Back in Black")
+    assert r["public"] and r["reply"] == "Tocando, senhor."  # V9.6.3: sem o nome
+    o_que = ask("jarvis, o que está tocando no spotify?")
+    assert o_que["requires_unlock"] and "Back in Black" not in o_que["reply"]
+    assert ask("jarvis, o que está tocando no spotify?", "guest")["reply"].startswith("Tocando Back in Black")
     assert calls == ["pause", "next", ("play", "minha playlist", True)]
 
 

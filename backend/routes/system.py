@@ -331,7 +331,10 @@ async def network_access() -> dict:
 
 @router.get("/api/timers")
 async def list_timers() -> dict:
-    return {"timers": tools.get_active_timers_list()}
+    timers = tools.get_active_timers_list()
+    if access.is_restricted():  # V9.6.3: "remédio" ou "ligar para fulano" não aparece com a central bloqueada
+        timers = [{k: t[k] for k in ("id", "seconds_left", "total_seconds", "paused")} | {"label": ""} for t in timers]
+    return {"timers": timers}
 
 
 # V9.6.2: os botões da pílula do timer (central, Modo Desk e ilha). Só com a central liberada (não estão na lista
@@ -716,7 +719,8 @@ async def system_health_check(request: Request) -> dict:
     if access.effective_state() != access.UNLOCKED and not device_access.rate_ok(f"diag:{request.client.host if request.client else '?'}", 60):
         raise HTTPException(status_code=429, detail="Espere um minuto para rodar o diagnóstico de novo.")
 
-    return await health_check.run()
+    relatorio = await health_check.run()
+    return health_check.sem_detalhes(relatorio) if access.is_restricted() else relatorio
 
 
 class PcFixRequest(BaseModel):

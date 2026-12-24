@@ -11,6 +11,12 @@
 .bl-root[data-lk-bg="liso"] { background: #060a13; }
 .bl-root.is-noite::after { content: ""; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); pointer-events: none; }
 
+/* cada parte tem a sua linha: sem relógio nem clima, o núcleo continua no meio e o rodapé embaixo */
+.bl-topo { grid-row: 1; }
+.bl-relogio { grid-row: 2; }
+.bl-meio { grid-row: 3; }
+.bl-pe { grid-row: 4; }
+
 /* topo: estado do Jarvis e do microfone */
 .bl-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .bl-jarvis { --j: 103, 232, 249; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 13px; border-radius: 999px; border: 1px solid rgba(var(--j), 0.4);
@@ -40,7 +46,7 @@
 .is-reconhecido .bl-arco, .is-erro .bl-arco { border-color: rgb(var(--bl)); animation: none; }
 .bl-root[data-lk-motion="forte"] .bl-halo { inset: -32%; }
 .is-parada .bl-nucleo > *, html.is-app-hidden .bl-nucleo > *, html.is-eco .bl-root:not(.is-reconhecendo) .bl-nucleo > * { animation-play-state: paused; }
-.bl-root[data-lk-motion="leve"]:not(.is-reconhecendo) .bl-nucleo > *, html.is-leve .bl-nucleo > *, [data-motion="reduce"] .bl-nucleo > * { animation: none !important; }
+.bl-root[data-lk-motion="leve"] :is(.bl-nucleo > *, .bl-tecla), html.is-leve .bl-nucleo > *, [data-motion="reduce"] .bl-nucleo > * { animation: none !important; }
 @keyframes bl-gira { to { transform: rotate(360deg); } }
 @keyframes bl-respira { from { opacity: 0.55; transform: scale(0.96); } to { opacity: 1; transform: scale(1.03); } }
 @media (prefers-reduced-motion: reduce) { .bl-nucleo > * { animation: none !important; } }
@@ -75,13 +81,16 @@
 .bl-root:has(.pp-root) .bl-nucleo { width: clamp(56px, 10vh, 92px); }
 .bl-root:has(.pp-root) .bl-relogio time { font-size: clamp(1.8rem, 6vh, 3.2rem); }
 .bl-root:has(.pp-root) .bl-relogio p { margin-top: 2px; }
-.pp-root { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pp-root:focus { outline: none; }
+.pp-root:focus-visible .pp-dots { border-bottom-color: #a5f3fc; }
+.pp-root { display: flex; width: 100%; flex-direction: column; align-items: center; gap: 10px; }
 .pp-title { font-weight: 600; color: #cfe3ee; }
-.pp-dots { display: flex; justify-content: center; gap: 12px; min-width: 200px; min-height: 22px; padding-bottom: 6px; border-bottom: 2px solid rgba(var(--bl, 251, 191, 36), 0.5); }
-.pp-dots span { width: 14px; height: 14px; border-radius: 50%; background: rgb(var(--bl, 251, 191, 36)); }
+.pp-conta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pp-dots { display: flex; justify-content: center; gap: 12px; min-width: 200px; min-height: 22px; padding-bottom: 6px; border-bottom: 2px solid rgba(var(--bl, 192, 132, 252), 0.5); }
+.pp-dots span { width: 14px; height: 14px; border-radius: 50%; background: rgb(var(--bl, 192, 132, 252)); }
 .pp-msg { min-height: 1.4em; margin: 0; font-size: 1rem; line-height: 1.4; color: #dff3fb; text-align: center; }
 .pp-msg.is-error { color: #fecdd3; font-weight: 600; }
-.pp-grid { display: grid; grid-template-columns: repeat(3, 88px); gap: 10px; }
+.pp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 88px)); gap: 10px; width: min(284px, 100%); }
 .pp-grid button { height: clamp(48px, 7.4vh, 64px); border-radius: 16px; cursor: pointer; border: 1px solid rgba(148, 200, 220, 0.38); background: rgba(12, 28, 48, 0.92); color: #f0faff;
   font: 500 1.5rem/1 system-ui, "Segoe UI", sans-serif; }
 .pp-grid button:hover:not(:disabled) { background: #15395a; }

@@ -6,7 +6,9 @@
 Pedidos públicos (nível 1): cumprimentos, "tá acordado?", hora, data, clima, quem é o
 JARVIS, contas simples, timers, foco/Pomodoro e status do sistema. V6.6.1: também as manchetes
 do dia e os controles do Spotify (tocar, pausar, próxima, o que está tocando), no bloqueio e no
-modo visitante. Todo o resto é protegido: o JARVIS não executa e só
+modo visitante.
+V9.6.3, o critério do bloqueio é "nada privado": manchetes gerais, uso do processador e fase do Pomodoro
+continuam (não dizem nada da pessoa); música, playlist, cidade e rótulo de timer não saem. Todo o resto é protegido: o JARVIS não executa e só
 avisa que precisa liberar a central (ou recusa, no modo visitante).
 
 As funções locais reaproveitadas (tools._h_*) recebem nome vazio para não revelar dados.
@@ -70,10 +72,18 @@ async def _local(handler, message: str, norm: str) -> Optional[str]:
         return None
 
 
-def _sem_rotulo(reply: str, norm: str) -> str:
-    """V9.6.3: bloqueada, a resposta do timer não conta para que ele é (só repete o que a própria pessoa acabou de dizer)."""
-    for label in {j.get("label") or "" for j in tools._timers.values()}:
-        if label and _norm(label) not in norm:
+def _rotulos() -> set[str]:
+    return {j.get("label") or "" for j in tools._timers.values()} - {""}
+
+
+def _sem_rotulo(reply: str, norm: str, antes: Optional[set[str]] = None) -> str:
+    """V9.6.3: bloqueada, a resposta do timer não conta para que ele é (só repete o que a própria pessoa acabou de dizer).
+
+    `antes`: os rótulos de antes do pedido. O timer cancelado já saiu da lista quando a resposta fica pronta, e o nome dele escapava.
+    O rótulo só é repetido se foi dito inteiro, palavra por palavra ("chá" não se libera com "chamada")."""
+    for label in sorted(_rotulos() | (antes or set()), key=len, reverse=True):
+        dito = _norm(label)
+        if not dito or not re.search(rf"(?<!\w){re.escape(dito)}(?!\w)", norm):
             reply = re.sub(rf"\s+(?:d[eoa]s?|para)\s+{re.escape(label)}(?!\w)", "", reply)
             reply = re.sub(rf"(?<!\w){re.escape(label)}(?!\w)", "um timer", reply)
     return reply
@@ -94,11 +104,30 @@ def is_unlock_only(norm: str) -> bool:
     return bool(norm) and not re.fullmatch(r"abrir|abre|abra", norm) and bool(_UNLOCK_ONLY.fullmatch(norm))
 
 
-def answer_card(question: str, reply: str) -> dict:
-    """V6.5.8: mini janela simples: a pergunta e a resposta."""
-    q = re.sub(r"^\s*(?:ei\s+)?jarvis[\s,!.]*", "", (question or "").strip(), flags=re.I)
-    q = (q[:1].upper() + q[1:]) if q else "Resposta"
-    return {"kind": "answer", "title": q[:80], "text": reply}
+# V9.6.3: bloqueada, o Spotify obedece, mas não diz o nome da música, do artista, da playlist nem do aparelho
+_SPOTIFY_NEUTRAS = ("Spotify pausado", "Avançando", "Voltando", "Reprodução retomada", "Posso tocar")
+
+
+def _musica_sem_nome(reply: str) -> str:
+    if reply.startswith(_SPOTIFY_NEUTRAS):
+        return reply
+    if reply.startswith(("Tocando", "Iniciando")):
+        return "Tocando, senhor."
+    if reply.startswith("Não encontrei"):
+        return "Não encontrei essa música, senhor."
+    return "Não consegui falar com o Spotify agora, senhor."
+
+
+def _clima_sem_cidade(reply: str, norm: str) -> str:
+    """V9.6.3: a cidade configurada diz onde a pessoa mora; só a cidade dita no próprio pedido é repetida."""
+    m = re.match(r"(?:Em|Amanhã em) (.+?)(?:, agora|, o tempo|: previsão)", reply)
+    if m:
+        if _norm(m.group(1).split(",")[0]) in norm:
+            return reply
+        resto = reply[m.end(1):].lstrip(",: ")
+        return f"Amanhã: {resto}" if reply.startswith("Amanhã") else resto[:1].upper() + resto[1:]
+    m = re.match(r"Não encontrei a cidade (.+)\.$", reply)
+    return "Não consegui consultar o clima agora." if m and _norm(m.group(1)) not in norm else reply
 
 
 async def classify_and_answer(message: str, state: str, wake_words: Optional[list[str]] = None) -> dict[str, Any]:
@@ -107,9 +136,9 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
     norm = strip_wake_words(raw_norm, wake_words)
     guest = state == "guest"
 
-    def public(reply: str, action: Optional[str] = None, card: Optional[dict] = None) -> dict[str, Any]:
-        # V6.5.8: card = mini janela da resposta no bloqueio (clima da semana, ou o texto explicado)
-        return {"reply": reply, "public": True, "requires_unlock": False, "action": action, "card": card}
+    def public(reply: str, action: Optional[str] = None) -> dict[str, Any]:
+        # V9.6.3: só a fala. O cartão com a pergunta e a resposta (V6.5.8) saiu da tela e não é mais montado nem enviado
+        return {"reply": reply, "public": True, "requires_unlock": False, "action": action}
 
     familia = access.familia() == "ligada"  # V9.6.3: visita, mas o que é da casa vale; o pessoal pede o rosto
 
@@ -123,19 +152,19 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
 
     crisis = wellbeing.crisis_reply(message)
     if crisis:
-        return {**public(crisis, card=answer_card("Ajuda agora", crisis)), "sigilo": True}
+        return {**public(crisis), "sigilo": True}
     from modules import diario_saude
 
     socorro = diario_saude.emergencia(message)  # V9.6.3 (Baymax): vale para qualquer pessoa, e a frase não fica na tela
     if socorro:
-        return {**public(socorro, card=answer_card("Ajuda agora", socorro)), "sigilo": True}
+        return {**public(socorro), "sigilo": True}
 
     if familia:  # antes do clima e da música: "a gente combinou praia, se o tempo ajudar" é um combinado
         from core.skills import router as casa_router
 
         feito = await casa_router.try_fast_path(message, casa=True)
         if feito is not None and feito.speech:
-            return public(feito.speech, card=answer_card(message, feito.speech))
+            return public(feito.speech)
         if _SAIR_FAMILIA.fullmatch(norm):
             return {"reply": UNLOCK_ONLY_REPLY, "public": False, "requires_unlock": True, "action": "unlock_only"}
 
@@ -169,24 +198,26 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
     # V6.6.1: Spotify no bloqueio também (antes só no modo visitante): "toca minha playlist", "pausa", "próxima"
     if (_MUSIC.search(norm) or "spotify" in norm) and (_MUSIC_CONTEXT.search(norm) or len(norm.split()) <= 3) \
             and not re.search(r"\b(?:abrir|abra|abre)\b", norm):
+        if not guest and ("tocando" in norm or "musica atual" in norm):
+            return protected()  # V9.6.3: o que a pessoa ouve é dela
         music_norm = norm if "spotify" in norm else f"{norm} no spotify"
         reply = await _local(tools._h_spotify, message, music_norm)
         if reply:
-            return public(reply, card={"kind": "music", "title": "Spotify", "text": reply})
+            return public(reply if guest else _musica_sem_nome(reply))
 
     for handler in (tools._h_timer, tools._h_calc, tools._h_weather, tools._h_focus):
-        if handler is tools._h_weather:
-            tools.LAST_WEATHER = None
+        rotulos = _rotulos()
         reply = await _local(handler, message, norm)
         if reply:
             if handler is tools._h_timer:
-                reply = _sem_rotulo(reply, norm)
-            card = tools.weather_card(tools.LAST_WEATHER) if handler is tools._h_weather else None
-            return public(reply, card=card or answer_card(message, reply))
+                reply = _sem_rotulo(reply, norm, rotulos)
+            elif handler is tools._h_weather and not guest:
+                reply = _clima_sem_cidade(reply, norm)
+            return public(reply)
 
     quick = _quick_public(message, norm)
     if quick:
-        return public(quick, card=answer_card(message, quick))
+        return public(quick)
 
     # V6.6.1: manchetes do dia (públicas, iguais às de qualquer site) na tela e na voz
     if _NEWS.search(norm):
@@ -200,14 +231,13 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
         if not items:
             return public("Não consegui buscar as notícias agora, senhor. Tente de novo em instantes.")
         spoken = "; ".join(i["title"] for i in items[:3])
-        return public(f"As principais manchetes, senhor: {spoken}.",
-                      card={"kind": "news", "title": "Notícias de agora", "items": items[:5]})
+        return public(f"As principais manchetes, senhor: {spoken}.")
 
     # V8.11: Skills marcadas como públicas (nada pessoal) também valem no bloqueio e no modo visitante
     from core.skills import router as skills_router
 
     skill_result = await skills_router.try_fast_path(message, public_only=True)
     if skill_result is not None and skill_result.speech:
-        return public(skill_result.speech, card=answer_card(message, skill_result.speech))
+        return public(skill_result.speech)
 
     return protected()

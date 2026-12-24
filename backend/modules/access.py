@@ -261,12 +261,8 @@ _PUBLIC_EXACT = {
     ("POST", "/api/voice/wake/duck"),  # V9.6.2: baixa a música ao ouvir "Jarvis" (nada pessoal)
     ("POST", "/api/cancel"),
     ("POST", "/api/speak"),
-    ("GET", "/api/weather"),
-    ("GET", "/api/timers"),
-    ("GET", "/api/fan/match"),
-    ("GET", "/api/audio"),            # V6.5.8: botão de áudio do bloqueio (caixa de som e microfone do PC)
-    ("POST", "/api/audio"),
-    ("POST", "/api/audio/test"),
+    ("GET", "/api/weather"),          # V9.6.3: bloqueada, só graus e descrição (a rota tira a cidade)
+    ("GET", "/api/timers"),           # V9.6.3: bloqueada, sem o rótulo (a rota tira)
     ("GET", "/api/mobile"),           # V4.5: página de download do app Android (sem token, sem dados)
     ("GET", "/api/mobile/app.apk"),
     ("GET", "/api/mobile/certificado"),  # V7.7: certificado do https (público, sem dados)
@@ -296,7 +292,8 @@ _GUEST_EXTRA = {
     ("GET", "/api/integrations/spotify/now-playing"),
     ("POST", "/api/integrations/spotify/control"),
 }
-# Exceção: trocar a foto bloqueado só vale quando NÃO há PIN (senão vira atalho para burlar o rosto).
+# Exceção: a primeira foto, num PC sem rosto nem PIN. V9.6.3: antes valia também para trocar a foto de quem não tinha PIN,
+# e qualquer pessoa na frente do PC bloqueado punha o próprio rosto no lugar do dono.
 _PROFILE_WRITE = ("POST", "/api/profile")
 
 
@@ -309,8 +306,6 @@ def is_allowed(method: str, path: str, state: Optional[str] = None) -> bool:
     if state == UNLOCKED:
         return True
     key = (method, path.rstrip("/") or "/")
-    if method == "GET" and path.startswith("/api/fan/logo"):
-        return True
     if key in _PUBLIC_EXACT:
         return True
     if any(method == m and path.startswith(p) for m, p in _PUBLIC_PREFIX):
@@ -320,8 +315,8 @@ def is_allowed(method: str, path: str, state: Optional[str] = None) -> bool:
     if state == GUEST and key == ("GET", "/api/familia") and familia() == "ligada":
         return True  # V9.6.3: só o que é da casa
     if key == _PROFILE_WRITE and state == LOCKED:
-        from modules import lock_pin
-        return not lock_pin.has_pin()
+        from modules import face, lock_pin
+        return not face.has_profile() and not lock_pin.has_pin()  # V9.6.3: só o primeiro cadastro
     return False
 
 

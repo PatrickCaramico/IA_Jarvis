@@ -5,8 +5,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   DESCANSO_MS, ESTADOS, ateOProximoMinuto, climaGeral, depoisDoErro, depoisDoRosto, dicaDoEstado, digitoAbrePin, mexeuChamaRosto, estadoDoJarvis, estadoDoNucleo,
-  paradaEm, tempoDaLegenda,
+  erroDaEntrada, paradaEm, teclaDoPin, tempoDaLegenda,
 } from "../src/utils/bloqueio.js";
+import { ACCENTS } from "../src/utils/lockAppearance.js";
 
 const ler = (p) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const app = ler("../src/App.jsx");
@@ -181,7 +182,7 @@ test("parada: a animação para depois de uns segundos; leve nem começa; o rel�
   assert.equal(paradaEm("normal"), 10_000);
   assert.equal(paradaEm("leve"), 0);
   assert.match(desenha({ prefs: { lock_motion: "leve" } }), /is-parada/);
-  assert.doesNotMatch(desenha({ phase: "scanning", prefs: { lock_motion: "leve" } }), /is-parada/);
+  assert.match(desenha({ phase: "scanning", prefs: { lock_motion: "leve" } }), /is-parada/); // leve: nem reconhecendo
   assert.equal(ateOProximoMinuto(60_000 * 5 + 59_000), 1020);
   const src = ler("../src/components/LockScreen.jsx");
   assert.doesNotMatch(src, /setInterval|requestAnimationFrame|useNow/);
@@ -197,4 +198,28 @@ test("estado do Jarvis e tempo da legenda", () => {
   assert.equal(estadoDoJarvis({}).texto, "Jarvis ativo");
   assert.equal(tempoDaLegenda("Ligue agora para o 192."), 60_000);
   assert.equal(tempoDaLegenda("São 19 graus."), 8000);
+});
+
+test("cores: nenhum destaque deixa BLOQUEADO parecido com erro ou RECONHECIDO", () => {
+  const cor = (t) => t.split(",").map(Number);
+  const longe = (a, b) => Math.hypot(...cor(a).map((v, i) => v - cor(b)[i]));
+  const fixas = Object.values(ESTADOS).map((e) => e.cor);
+  const erro = ESTADOS.erro.cor;
+  const ok = ESTADOS.reconhecido.cor;
+  for (const [nome, a] of Object.entries(ACCENTS)) for (const f of [erro, ok]) assert.ok(longe(a.nucleo || a.rgb, f) > 60, `${nome} e ${f}`);
+  assert.equal(new Set(fixas).size, fixas.length, "cada estado tem a sua cor");
+});
+
+test("PIN: de quem é cada tecla", () => {
+  const t = (key, target = "DIV", mais = {}) => teclaDoPin({ key, code: key === " " ? "Space" : key, target: { tagName: target }, ...mais });
+  assert.deepEqual(["7", "Backspace", "Escape", "Enter", " ", "a"].map((k) => t(k)), ["digito", "apagar", "voltar", "entrar", "nada", ""]);
+  assert.deepEqual([t("Enter", "BUTTON"), t(" ", "BUTTON"), t("7", "BUTTON")], ["botao", "botao", "digito"]);
+  assert.deepEqual([t("7", "INPUT"), t("Enter", "SELECT"), t("7", "DIV", { ctrlKey: true })], ["", "", ""]);
+  assert.deepEqual([t("7", "DIV", { repeat: true }), t("Enter", "DIV", { repeat: true })], ["nada", "nada"]);
+  assert.equal(teclaDoPin({ key: "7", target: { tagName: "DIV" } }, true), "");
+});
+
+test("entrada: sem resposta do PC e recusa têm palavras diferentes", () => {
+  assert.equal(erroDaEntrada(new TypeError("Failed to fetch")).erro, "rede");
+  assert.deepEqual(erroDaEntrada({ status: 500, message: "Não deu." }), { erro: "falhou", message: "Não deu." });
 });

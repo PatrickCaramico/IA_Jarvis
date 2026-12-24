@@ -1372,7 +1372,6 @@ _WMO = {0: "céu limpo", 1: "céu predominantemente limpo", 2: "tempo parcialmen
         95: "trovoadas", 96: "trovoadas com granizo", 99: "trovoadas com granizo forte"}
 
 
-LAST_WEATHER: Optional[dict] = None
 _WEEKDAYS_SHORT = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
 
 
@@ -1466,8 +1465,6 @@ async def _h_weather(message: str, norm: str, words: int, name: str) -> Optional
 
     data, place = result["data"], result["place"]
     daily, cur = data.get("daily", {}), data.get("current", {})
-    global LAST_WEATHER
-    LAST_WEATHER = result  # V6.5.8: a mini janela do bloqueio monta o cartão com a mesma consulta
     idx = 1 if tomorrow else 0
     try:
         tmax, tmin = round(daily["temperature_2m_max"][idx]), round(daily["temperature_2m_min"][idx])

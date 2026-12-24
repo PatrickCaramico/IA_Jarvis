@@ -1152,14 +1152,20 @@ Substitui as quatro telas anteriores (Clássica, Orbe, Sentinela e Robô); o que
 
 - **O que aparece:** relógio e data no alto, clima geral ao lado da data (temperatura e tempo, sem a cidade), o núcleo no
   centro, estado do Jarvis no canto esquerdo, indicador do microfone no direito e **⚙ Mais** no rodapé. Mais nada.
-- **Estado por palavra e cor:** BLOQUEADO (cor de destaque), RECONHECENDO, RECONHECIDO (verde), DIGITE O PIN (roxo),
-  NÃO RECONHECIDO, PIN INCORRETO e PIN BLOQUEADO (vermelho). O desenho no núcleo muda junto: nunca só a cor.
+- **Estado por palavra e cor:** BLOQUEADO (cor de destaque), RECONHECENDO (azul `96, 165, 250`), RECONHECIDO (verde `74, 222, 128`),
+  DIGITE O PIN (roxo `192, 132, 252`) e o erro (vermelho `251, 113, 133`): NÃO RECONHECIDO, NÃO VI SEU ROSTO, SEM CÂMERA, PIN INCORRETO, PIN BLOQUEADO, DIGITAL RECUSADA e SEM RESPOSTA.
+  Com destaque vermelho ou verde, o núcleo BLOQUEADO usa laranja (`255, 140, 66`) ou lima (`200, 235, 90`); o fundo fica na cor escolhida. O desenho no núcleo muda junto: nunca só a cor.
 - **Fundo:** quase preto com um clarão ciano no alto e um roxo embaixo. Grade, estrelas e liso continuam valendo; a foto não aparece bloqueada.
 - **Botões:** "Entrar com o rosto" em ciano cheio, "Digitar o PIN" ao lado, 44 px no mínimo, foco com contorno claro.
 - **PIN:** teclado 3 x 4, Apagar e Entrar. As bolinhas aparecem conforme se digita, sem casas vazias que contem o tamanho.
-  Em janela baixa o núcleo sai para o teclado caber; a palavra fica.
+  Em janela baixa o núcleo sai para o teclado caber; a palavra fica. Cabe em 320 px e com zoom de 400%.
+  Parado 45 s, avisa: "Ainda está aí? Os números somem em 15 segundos."
+- **Teclado e leitor de tela:** o PIN abre com o foco nele; Esc devolve o foco ao botão do rosto; o ⚙ Mais segura o foco até fechar; os números digitados são contados em voz, nunca ditos.
+- **O que se responde bloqueado:** hora, data, contas, clima sem a cidade, manchetes gerais, uso do processador e tocar ou pausar música sem dizer o nome.
+  Rótulo de timer, música atual, detalhes do diagnóstico e aparelhos de som pedem a central aberta. A pergunta falada nunca é escrita.
+- **⚙ Mais:** visitante, nova pessoa (com o PIN do dono), atualizar, Modo Desk, diagnóstico (só a situação) e desligar (dois cliques, só neste PC).
 - **Falas:** "Não vi o seu rosto. Pode ser a luz. Digite o PIN.", "A câmera não abriu. Digite o PIN.", "O PIN tem de 4 a 8 números."
-- **Movimento:** o núcleo gira devagar e para depois de 10 s (30 s na animação forte, nunca se move na leve ou no modo leve).
+- **Movimento:** o núcleo gira devagar e para depois de 10 s (30 s na animação forte, na leve ou no modo leve nunca se move, nem reconhecendo).
   Medido em janela WebView2 de 1280 x 720: parada, de cerca de 200% para 0% de um núcleo do processador; recém-aberta, 56%.
 - **Entrada:** RECONHECIDO por meio segundo e a tela Hoje.
 

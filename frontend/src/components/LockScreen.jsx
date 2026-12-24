@@ -67,7 +67,7 @@ function useParada(phase, ms, agora) {
     const dorme = lockSleeping({ hour: agora.getHours(), idleMs: Date.now() - ultimaRef.current, phase });
     document.documentElement.classList.toggle("lock-sleep", dorme);
   }, [agora, phase]);
-  return parada && phase !== "scanning" && phase !== "verified";
+  return !ms || (parada && phase !== "scanning" && phase !== "verified"); // leve (0): nunca se move, nem reconhecendo
 }
 
 /** Clima geral: uma consulta ao abrir e outra a cada 30 min. Sem resposta, a linha não aparece. */
@@ -110,8 +110,16 @@ function Mais({ children, aviso = 0 }) {
   const ref = useRef(null);
   useEffect(() => {
     if (!aberto) return undefined;
+    ref.current?.querySelector(".bl-menu button")?.focus();
     const fora = (e) => { if (!ref.current?.contains(e.target)) setAberto(false); };
     const tecla = (e) => {
+      if (e.key === "Tab") { // o foco fica no menu: do último volta ao primeiro
+        const botoes = [...ref.current.querySelectorAll("button:not(:disabled)")];
+        const i = botoes.indexOf(document.activeElement);
+        e.preventDefault();
+        botoes[(i + (e.shiftKey ? -1 : 1) + botoes.length) % botoes.length]?.focus();
+        return;
+      }
       if (e.key !== "Escape") return;
       e.stopPropagation();
       setAberto(false);
@@ -126,7 +134,7 @@ function Mais({ children, aviso = 0 }) {
   }, [aberto]);
   return (
     <div className="bl-mais" ref={ref}>
-      <button type="button" className="bl-btn is-quieto" aria-expanded={aberto} onClick={() => setAberto((v) => !v)}>
+      <button type="button" className="bl-btn is-quieto" aria-expanded={aberto} aria-haspopup="true" onClick={() => setAberto((v) => !v)}>
         ⚙ Mais{aviso > 0 && <b className="bl-conta" aria-label={`${aviso} ${aviso === 1 ? "atualização disponível" : "atualizações disponíveis"}`}>{aviso}</b>}
       </button>
       {aberto && <div className="bl-menu" role="group" aria-label="Mais opções">{children}</div>}
@@ -140,7 +148,7 @@ export default function LockScreen({
   phoneApp = false, onBiometric = null, // no celular não há câmera do PC: digital ou PIN
   lockKeyOn = false, keyShake = 0, // tecla de acesso ligada: a câmera só começa depois da tecla certa
   connected = true, jarvisState = "idle", listening = false, caption = "", micStatus = null,
-  onGuest = null, onNewProfile = null, onChangePhoto = null, onAudio = null, onUpdate = null, updateCount = 0, updateNote = "", updateProgress = null,
+  onCancelScan = null, onGuest = null, onNewProfile = null, onUpdate = null, updateCount = 0, updateNote = "", updateProgress = null,
   deskOn = false, silent = false, extra = null,
 }) {
   const look = lockLook(prefs);
@@ -165,10 +173,33 @@ export default function LockScreen({
     else if (phase === "failed" && !quieto) soundManager.playAlert(); // tentativa que ninguém pediu não faz barulho
   }, [phase, introSound, silent, quieto]);
 
+  // V9.6.3: saiu do PIN ou cancelou o rosto: o foco volta ao botão de entrar, em vez de se perder no alto da página
+  const acoesRef = useRef(null);
+  const faseAntes = useRef(phase);
+  const cancelouRef = useRef(false);
+  useEffect(() => {
+    const veio = faseAntes.current === "pin" || (faseAntes.current === "scanning" && cancelouRef.current);
+    faseAntes.current = phase;
+    if (phase === "scanning") cancelouRef.current = false;
+    else if (veio && (phase === "ready" || phase === "failed")) acoesRef.current?.querySelector("button")?.focus();
+  }, [phase]);
+  useEffect(() => {
+    if (phase !== "scanning" || !onCancelScan) return undefined;
+    const esc = (e) => {
+      if (e.key !== "Escape" || document.querySelector('[aria-modal="true"]')) return;
+      e.stopPropagation();
+      cancelouRef.current = true;
+      onCancelScan();
+    };
+    window.addEventListener("keydown", esc, true);
+    return () => window.removeEventListener("keydown", esc, true);
+  }, [phase, onCancelScan]);
+
   const props = lockLookProps(prefs);
+  const alerta = estado.id === "erro" && !(phase === "failed" && quieto); // a falha que ninguém pediu não interrompe o leitor de tela
   return (
     <main {...props} className={`bl-root is-${estado.id}${parada ? " is-parada" : ""}${noite ? " is-noite" : ""}`}
-      style={{ ...props.style, "--bl": estado.id === "bloqueado" ? props.style["--lk-rgb"] : estado.cor }}>
+      style={{ ...props.style, "--bl": estado.id === "bloqueado" ? props.style["--lk-nucleo"] : estado.cor }}>
       <header className="bl-topo">
         <span className="bl-jarvis" data-j={jarvis.id} role="status"><i aria-hidden="true" />{jarvis.texto}</span>
         {micStatus}
@@ -184,19 +215,22 @@ export default function LockScreen({
 
       <section className="bl-meio">
         <Nucleo estado={estado} frame={phase === "scanning" || phase === "verified" ? liveScan?.frame : null} />
-        <div className="bl-estado" role="status">
+        <div key={alerta ? "alerta" : "estado"} className="bl-estado" role={alerta ? "alert" : "status"}>
           <h1>{estado.palavra}</h1>
           {dica && <p>{dica}</p>}
         </div>
         {phase === "pin" && pin && <PinPad {...pin} />}
         {keyGate && <span key={keyShake} className={`bl-tecla${keyShake ? " is-errada" : ""}`}>⌨ Tecla de acesso</span>}
         {(parado || phase === "scanning") && (
-          <div className="bl-acoes">
+          <div className="bl-acoes" ref={acoesRef}>
             {parado && phoneApp && onBiometric && <button type="button" className="bl-btn is-forte" onClick={onBiometric}>👆 Entrar com a digital</button>}
             {parado && !phoneApp && !keyGate && onFace && (
               <button type="button" className="bl-btn is-forte" onClick={onFace}>{phase === "failed" ? "Tentar de novo" : "Entrar com o rosto"} <kbd>Espaço</kbd></button>
             )}
             {hasPin && onPin && <button type="button" className={`bl-btn${phoneApp && !onBiometric ? " is-forte" : ""}`} onClick={() => onPin()}>Digitar o PIN</button>}
+            {phase === "scanning" && onCancelScan && (
+              <button type="button" className="bl-btn is-quieto" onClick={() => { cancelouRef.current = true; onCancelScan(); }}>Cancelar <kbd>Esc</kbd></button>
+            )}
             {phase === "failed" && motivo === "rosto" && onNewProfile && (
               <button type="button" className="bl-btn is-quieto" onClick={onNewProfile}>Sou novo aqui</button>
             )}
@@ -213,8 +247,6 @@ export default function LockScreen({
           <Mais aviso={phoneApp ? 0 : updateCount}>
             {onGuest && <button type="button" className="bl-btn" onClick={onGuest}>Modo visitante</button>}
             {onNewProfile && <button type="button" className="bl-btn" onClick={onNewProfile}>Nova pessoa</button>}
-            {onChangePhoto && <button type="button" className="bl-btn" onClick={onChangePhoto}>Trocar a foto do rosto</button>}
-            {onAudio && <button type="button" className="bl-btn" onClick={onAudio}>Som do PC</button>}
             {onUpdate && <button type="button" className="bl-btn" onClick={onUpdate}>{phoneApp ? "Atualizar o app" : "Atualizar"}{!phoneApp && updateCount > 0 ? ` (${updateCount})` : ""}</button>}
             <button type="button" className="bl-btn" aria-pressed={deskOn}
               onClick={() => window.dispatchEvent(new CustomEvent("jarvis-desk-toggle", { detail: !deskOn }))}>Modo Desk: {deskOn ? "ligado" : "desligado"}</button>

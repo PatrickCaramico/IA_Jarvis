@@ -812,6 +812,10 @@ function HudControlsMenu({
         setOpen(false);
         window.dispatchEvent(new CustomEvent("jarvis-open-holo-saved"));
         break;
+      case "audio_pc": // V9.6.3: veio do bloqueio
+        setOpen(false);
+        window.dispatchEvent(new CustomEvent("jarvis-open-audio"));
+        break;
       case "diagnostic":
         setOpen(false);
         window.dispatchEvent(new CustomEvent("jarvis-open-diagnostic"));

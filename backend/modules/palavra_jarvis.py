@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 
 from config import settings
-from modules import diario_saude, prefs
+from modules import prefs
 
 log = logging.getLogger("jarvis.palavra")
 
@@ -689,8 +689,7 @@ async def _conferir_e_fazer(message: Optional[str], na_familia: bool = False, pe
         else:
             log.info("Verificação facial por voz recusada: %s", getattr(exc, "detail", exc))
         reply = _verify_error_reply(exc)
-        await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "question": diario_saude.para_registro(message or ""),
-                                         "card": None, "requires_unlock": False})
+        await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "requires_unlock": False})
         await speech.speak(reply)
         return False
     if not result.get("verified") or not message:
@@ -703,8 +702,7 @@ async def _conferir_e_fazer(message: Optional[str], na_familia: bool = False, pe
     if na_familia:
         pid = profiles.active_id()
         if (pergunta and pergunta["pid"] != pid) or (not pergunta and familia.nao_e_de_quem_pediu(message, pid)):
-            await runtime.manager.broadcast({"type": "sentinel_reply", "text": NAO_E_DE_QUEM_PEDIU, "question": "", "card": None,
-                                             "requires_unlock": False})
+            await runtime.manager.broadcast({"type": "sentinel_reply", "text": NAO_E_DE_QUEM_PEDIU, "requires_unlock": False})
             await speech.speak(NAO_E_DE_QUEM_PEDIU)
             return False
         if pergunta:
@@ -745,10 +743,9 @@ async def restricted_reply(message: str, norm: str) -> Optional[dict]:
             await check_face_and_resume(pending, pergunta)
 
         runtime.track(look_then_verify())
-    await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "question": diario_saude.para_registro(message), "card": None,
-                                     "requires_unlock": False})
+    await runtime.manager.broadcast({"type": "sentinel_reply", "text": reply, "requires_unlock": False})
     return {"status": "ok", "response": reply, "cards": [], "source": "sentinel", "public": True,
-            "requires_unlock": False, "action": "face_offer_" + answer, "card": None}
+            "requires_unlock": False, "action": "face_offer_" + answer}
 
 
 def adapt_locked_result(message: str, result: dict) -> dict:

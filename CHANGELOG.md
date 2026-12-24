@@ -12,6 +12,14 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Entra direto na tela Hoje.** Janela que estava aberta quando bloqueou não reaparece por cima, e o texto de um lembrete só é buscado depois de entrar.
 - **Nenhum botão abre o microfone com a central bloqueada.** O "Jarvis" em espera segue a sua configuração, com o indicador à vista.
 - **Parada, não gasta nada:** o núcleo para de se mover depois de 10 segundos. Neste PC, foi de cerca de 200% para 0% de um núcleo do processador.
+- **Revisão, privacidade:** bloqueado, o PC não manda mais a cidade do clima, o nome do timer, o time, os aparelhos de som nem os detalhes do diagnóstico. "O que está tocando?" pede o rosto; tocar e pausar funcionam, sem dizer o nome. A pergunta que você fez não vai mais para a tela.
+- **Ninguém troca o seu rosto pela tela bloqueada.** Antes, sem PIN, dava. Trocar a foto agora é em Primeiros passos, com a central aberta. "Nova pessoa" só aparece bloqueado se houver PIN, e pede o PIN do dono.
+- **"Som do PC" saiu do bloqueio** e virou **Saída de som** nos Controles.
+- **Alarme tocando ao bloquear** continua com PARAR e SONECA, sem dizer para que é. As outras janelas fecham.
+- **PIN:** parado, avisa 15 segundos antes de apagar os números. Sem resposta do PC ou digital recusada aparecem como erro, em palavras. O teclado cabe em 320 px.
+- **Rosto:** botão **Cancelar** (ou Esc) durante a leitura. Se o rosto confirmar depois de cancelado, a central volta a bloquear.
+- **Cores:** PIN roxo e leitura do rosto azul. Com destaque vermelho ou verde, o núcleo bloqueado usa laranja ou lima, para não parecer erro nem reconhecido.
+- **Animação leve** não se move nunca, nem reconhecendo. Quem escondia o relógio no Modo Sentinela continua sem ele.
 
 **🎬 Modo Fã**
 - **Tom de tirano:** frases de ameaça ("Ajoelhe-se. O fim já tem data marcada.") e **voz sombria**, mais grave e mais lenta enquanto o modo está ligado (Configurações › Modo Fã).
