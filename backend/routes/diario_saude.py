@@ -104,7 +104,7 @@ def _tudo() -> dict:
             "emergencia": ds.EMERGENCIA if a and _sinal(a) else "",
             "comparacao": ds.comparar(d, a) if a and a["passo"] == "confirmar" else ds.comparar(d, ultimo) if ultimo and not a else None,
             "fecho": {"id": ultimo["id"], "consulta": any(ultimo["id"] in c["dores"] for c in d["consulta"])} if ultimo and not a else None,
-            "rever": ds.quando_rever(d["rever"]["em"]) if d.get("rever") else "",
+            "rever": ds.rever_marcado(d),
             "checkin": c.get("estado", "") if hoje else "", "resumo_semanal": bool(prefs.get_all().get("saude_resumo_semanal")) and date.today().weekday() == 6,
             "registros": ds.registros(d), "a_vencer": vencem, "consulta_junto": ds.consultas_junto(d, vencem), "semana": ds.semana(),
             "sugestao": {"id": s["id"], "motivo": s["motivo"]} if s else None,

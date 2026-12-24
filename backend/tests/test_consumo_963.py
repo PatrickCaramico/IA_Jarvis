@@ -212,7 +212,7 @@ def test_no_jogo_e_na_gravacao_fica_para_o_resumo(entregas, ctx):
 def test_memoria_suave_no_jogo_guarda_uma_frase_calma(entregas):
     asyncio.run(sg._alert_ram("ram_suave", 88, "gamer"))  # noqa: SLF001
     texto = atencao.retidos()[-1]["texto"]
-    assert "88% com o senhor jogando" in texto and "Nada urgente" in texto and "quase cheia" not in texto
+    assert "88% enquanto o senhor jogava" in texto and "Nada urgente" in texto and "quase cheia" not in texto
 
 
 def test_memoria_a_ponto_de_travar_avisa_ate_no_jogo(entregas, monkeypatch):
@@ -370,7 +370,7 @@ def test_camera_e_sincronizacao_ao_mesmo_tempo_nao_contam_duas_vezes():
 
 
 def test_threads_do_opencv_contam_para_a_camera_uma_vez_so():
-    antes, depois = (10.0, {1: 5.0, 2: 1.0}), (14.0, {1: 6.0, 2: 1.5, 3: 0.5})
+    antes, depois = {1: 5.0, 2: 1.0, 9: 7.0}, {1: 6.0, 2: 1.5, 3: 0.5}  # a 9 morreu no meio: fica em "telas"
     assert consumo._fora_do_python(antes, depois) == pytest.approx(2.0)  # noqa: SLF001
 
 
@@ -464,3 +464,88 @@ def test_so_conta_o_arquivo_desta_instalacao(monkeypatch, linha, pasta, parte):
 
 def test_os_scripts_do_jarvis_existem_onde_o_medidor_procura():
     assert all((consumo.RAIZ / rel).is_file() for rel in consumo.SCRIPTS)
+
+
+# ------------------------------------------------------------------ revisão dos PRs 234 e 235
+def test_thread_curta_que_morre_no_meio_nao_cai_na_camera():
+    import threading
+
+    def camera():
+        t = threading.Thread(target=_gastar, args=(0.4,))  # nasce e acaba enquanto a câmera trabalha
+        t.start()
+        t.join()
+        _gastar(0.1)
+
+    consumo.conta("camera")(camera)()
+    assert consumo._segundos["camera"] < 0.25  # noqa: SLF001 - antes, levava os 0,5
+
+
+@pytest.mark.skipif(os.name != "nt", reason="lista de threads do Windows")
+def test_a_lista_de_threads_ve_as_do_python_e_as_de_fora():
+    import threading
+
+    pronto, fim = threading.Event(), threading.Event()
+    t = threading.Thread(target=lambda: (_gastar(0.2), pronto.set(), fim.wait(5)))
+    t.start()
+    pronto.wait(5)
+    todas, fora = consumo._threads(), consumo._marco()  # noqa: SLF001
+    fim.set()
+    t.join()
+    assert todas[t.native_id] >= 0.15 and threading.get_native_id() in todas and t.native_id not in fora
+
+
+def test_sem_a_lista_de_threads_a_camera_conta_so_a_dela(monkeypatch):
+    monkeypatch.setattr(consumo, "_threads", lambda: (_ for _ in ()).throw(OSError("negado")))
+    assert consumo.conta("camera")(lambda: 7)() == 7
+
+
+@pytest.mark.parametrize("exe,parte", [(consumo.RAIZ / "data" / "desktop" / "JARVIS.exe", "janelas"), (consumo.RAIZ.parent / "Jogos" / "jarvis.exe", ""),
+                                       (consumo.RAIZ.parent / (consumo.RAIZ.name + "2") / "jarvis.exe", ""), (None, "")])
+def test_jarvis_exe_de_outra_pasta_nao_e_o_jarvis(monkeypatch, exe, parte):
+    def caminho(self):
+        if exe is None:
+            raise PermissionError
+        return str(exe)
+
+    monkeypatch.setattr("psutil.Process", lambda pid: type("P", (), {"exe": caminho})())
+    donos = consumo.do_jarvis({50: _p("JARVIS.exe", 1, 0), 51: _p("msedgewebview2.exe", 50, 0, 2)})
+    assert donos == ({50: parte, 51: parte} if parte else {})
+
+
+@pytest.mark.parametrize("ctx,trecho", [("gamer", "enquanto o senhor jogava"), ("partida", "enquanto o senhor jogava"), ("estudio", "durante a gravação"),
+                                        ("jogo", "com um programa em tela cheia")])
+def test_frase_da_memoria_suave_em_cada_contexto_calado(entregas, ctx, trecho):
+    asyncio.run(sg._alert_ram("ram_suave", 88, ctx))  # noqa: SLF001
+    assert f"a memória ficou em 88% {trecho}. Nada urgente" in atencao.retidos()[-1]["texto"]
+    assert set(sg.DURANTE) == consumo.CALADO
+
+
+def test_leitura_velha_com_o_medidor_parcial_ainda_diz_que_e_parcial():
+    consumo.ULTIMA.update(em=time.time() - 600, m=m(70))
+    consumo.FALHA.update(desde=time.time() - 900)
+    itens = {x["id"]: x for x in asyncio.run(autodiagnostico.ver_peso(False))}
+    assert itens["peso"]["status"] == autodiagnostico.NAO_SEI and "medição parcial" in itens["medidor"]["detalhe"]
+
+
+@pytest.mark.parametrize("partes", [{"janelas": 4.0}, {"janelas": 0.0}])
+def test_peso_baixo_ou_zero_nao_sugere_acao(partes):
+    consumo.ULTIMA.update(em=time.time(), m=m(70, **partes))
+    peso = asyncio.run(autodiagnostico.ver_peso(False))[0]
+    assert peso["status"] == autodiagnostico.OK and peso["acao"] == ""
+
+
+def test_picos_com_o_vigia_desligado_contam_para_o_padrao_depois_de_religar():
+    d, avisos = consumo.ler(), []
+
+    def pico(i, avisar):
+        for j, x in enumerate([m(100)] * 8 + [m(10)] * 6):
+            a = consumo.passo(d, T0 + i * 1800 + j * 15, x, "livre", 90, 5, avisar=avisar)
+            if a:
+                avisos.append(a)
+
+    for i in range(4):
+        pico(i, False)
+    assert avisos == [] and d["avisos"] == {}
+    pico(4, True)  # religou: só um pico novo faz falar, e uma vez
+    pico(5, True)
+    assert [(a["motivo"], a["vezes"]) for a in avisos] == [("padrao", 5)]

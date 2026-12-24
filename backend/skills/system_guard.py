@@ -332,13 +332,16 @@ async def _entregar(text: str, victim: Optional[str], titulo: str, ctx: str, ris
     log.info("Vigia do sistema: %s", text)
 
 
+DURANTE = {"gamer": "enquanto o senhor jogava", "partida": "enquanto o senhor jogava", "estudio": "durante a gravação",
+           "jogo": "com um programa em tela cheia"}
+
+
 async def _alert_ram(kind: str, ram: float, ctx: str) -> None:
     from modules import consumo
 
     if kind == "ram_suave":
         if ctx in consumo.CALADO:  # antes, ia para o resumo com a frase da memória quase cheia, que não era o caso
-            fazendo = consumo.ROTULO_CTX[ctx]
-            await _entregar(f"Senhor, a memória ficou em {ram:.0f}% com o senhor {fazendo}. Nada urgente; "
+            await _entregar(f"Senhor, a memória ficou em {ram:.0f}% {DURANTE[ctx]}. Nada urgente; "
                             "diga 'faz uma auto análise' para ver o que ocupa mais.", None, "🧠 Memória alta", ctx, False)
         else:
             await _soft_alert(ram)

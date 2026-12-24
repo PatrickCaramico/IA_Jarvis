@@ -91,34 +91,46 @@ def _medida(parte: str, fn: Callable, *args: Any, **kw: Any) -> Any:
         creditar(parte, time.thread_time() - ini - dentro)
 
 
-def _cpu_da_thread(t: threading.Thread) -> Optional[float]:
-    """Segundos de processador que esta thread do Python já gastou (None = acabou de fechar)."""
+def _threads() -> dict[int, float]:
+    """{número da thread: segundos de processador} das threads vivas deste programa."""
     if os.name != "nt":
-        try:
-            return time.clock_gettime(time.pthread_getcpuclockid(t.ident))
-        except (OSError, AttributeError):
-            return None
-    k = ctypes.WinDLL("kernel32")
-    k.OpenThread.restype = ctypes.c_void_p
-    h = k.OpenThread(0x0800, False, t.native_id or 0)  # só consulta
-    if not h:
-        return None
+        import psutil
+
+        return {t.id: t.user_time + t.system_time for t in psutil.Process().threads()}
+    nt, k = ctypes.WinDLL("ntdll"), ctypes.WinDLL("kernel32")
+    eu, atual, out = ctypes.c_void_p(-1), ctypes.c_void_p(), {}
     try:
-        v = [ctypes.c_ulonglong() for _ in range(4)]
-        return (v[2].value + v[3].value) / 1e7 if k.GetThreadTimes(ctypes.c_void_p(h), *map(ctypes.byref, v)) else None
+        while True:
+            prox = ctypes.c_void_p()
+            if nt.NtGetNextThread(eu, atual, 0x0800, 0, 0, ctypes.byref(prox)):  # acabou (0x0800: só consulta)
+                return out
+            if atual:
+                k.CloseHandle(atual)
+            atual = prox
+            v = [ctypes.c_ulonglong() for _ in range(4)]
+            if k.GetThreadTimes(atual, *map(ctypes.byref, v)):
+                out[k.GetThreadId(atual)] = (v[2].value + v[3].value) / 1e7
     finally:
-        k.CloseHandle(ctypes.c_void_p(h))
+        if atual:
+            k.CloseHandle(atual)
 
 
-def _marco() -> tuple[float, dict[int, float]]:
-    vivas = {t.ident: _cpu_da_thread(t) for t in threading.enumerate() if t.ident}
-    return time.process_time(), {k: v for k, v in vivas.items() if v is not None}
+def _marco() -> dict[int, float]:
+    """As threads vivas que não são do Python (as do OpenCV ficam vivas entre um trabalho e outro)."""
+    try:
+        todas = _threads()
+    except Exception:  # noqa: BLE001 - sem elas, a câmera conta só a própria thread
+        log.debug("Consumo: sem a lista de threads", exc_info=True)
+        return {}
+    do_python = {t.native_id for t in threading.enumerate()}
+    return {n: v for n, v in todas.items() if n not in do_python}
 
 
-def _fora_do_python(antes: tuple, depois: tuple) -> float:
-    """O que as threads que não são do Python (as do OpenCV) gastaram entre os dois marcos."""
-    do_python = sum(max(0.0, v - antes[1].get(k, 0.0)) for k, v in depois[1].items())
-    return max(0.0, depois[0] - antes[0] - do_python)
+def _fora_do_python(antes: dict[int, float], depois: dict[int, float]) -> float:
+    """O que elas gastaram entre os dois marcos. Soma quem está vivo, e não "o programa menos o Python": assim, uma thread curta
+    que nasce e morre no meio não cai na câmera (fica em "telas"). Limite: outra biblioteca com threads próprias trabalhando
+    exatamente enquanto a câmera trabalha ainda entra na conta dela."""
+    return sum(max(0.0, v - antes.get(n, 0.0)) for n, v in depois.items())
 
 
 _nativo: dict[str, Any] = {"ativos": 0, "marco": None}
@@ -272,12 +284,18 @@ def _script(args: list[str]) -> str:
     return ""
 
 
-def _parte_do_processo(pid: int) -> str:
-    """"" = não é do JARVIS. Vale o arquivo desta instalação: um voice_listener.py de outra pasta é de outro programa."""
+def _na_instalacao(caminho: str) -> bool:
+    return Path(os.path.realpath(caminho)).is_relative_to(os.path.realpath(RAIZ))
+
+
+def _parte_do_processo(pid: int, nome_exe: str = "python.exe") -> str:
+    """"" = não é do JARVIS. Vale o arquivo desta instalação: um voice_listener.py ou jarvis.exe de outra pasta é de outro programa."""
     try:
         import psutil
 
         p = psutil.Process(pid)
+        if nome_exe == "jarvis.exe":  # o app antigo (até a 8.1), que ficava em data/desktop
+            return "janelas" if _na_instalacao(p.exe()) else ""
         script = _script(p.cmdline())
         nome = re.split(r"[\\/]", script)[-1].lower()
         achado = next(((rel, parte) for rel, parte in SCRIPTS.items() if rel.endswith("/" + nome)), None)
@@ -300,13 +318,11 @@ def do_jarvis(f: dict[int, dict[str, Any]]) -> dict[int, str]:
     vivos = set()
     for pid, p in f.items():
         nome = p["nome"].lower()
-        if nome == "jarvis.exe":
-            raiz[pid] = "janelas"
-        elif nome.startswith("python") and pid not in raiz:
+        if (nome == "jarvis.exe" or nome.startswith("python")) and pid not in raiz:
             chave = (pid, p["criado"])
             vivos.add(chave)
             if chave not in _quem:
-                _quem[chave] = _parte_do_processo(pid)
+                _quem[chave] = _parte_do_processo(pid, nome)
             if _quem[chave]:
                 raiz[pid] = _quem[chave]
     for velho in set(_quem) - vivos:
@@ -559,7 +575,9 @@ def passo(d: dict[str, Any], agora: float, m: dict[str, Any], ctx: str, limite: 
 
 
 def _padrao(d: dict[str, Any], agora: float) -> Optional[dict[str, Any]]:
-    """Picos que sozinhos não valem aviso, mas são sempre do mesmo culpado."""
+    """Picos que sozinhos não valem aviso, mas são sempre do mesmo culpado.
+
+    Os medidos com o vigia desligado contam: aconteceram e ninguém foi avisado. O aviso só sai no fim de um pico novo, já com ele ligado."""
     if not d["episodios"]:
         return None
     ult = d["episodios"][-1]

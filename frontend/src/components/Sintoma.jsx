@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DESDE, HORAS_REVER, PERGUNTA, doisLados, lados, nomes, podeDoisLados, resumoDor, temHolograma } from "../utils/diarioSaude.js";
+import { DESDE, HORAS_REVER, PERGUNTA, avisoTroca, doisLados, lados, nomes, podeDoisLados, resumoDor, temHolograma } from "../utils/diarioSaude.js";
 import CorpoHolo, { EscalaDor } from "./CorpoHolo.jsx";
 import Escreve from "./ui/Escreve.jsx";
 
@@ -17,7 +17,7 @@ function Fecho({ dados, pedir }) {
     <div className="ds-sugestao">
       <p className="ds-ok" role="status">Anotado. Fica cifrado, só neste PC.</p>
       <Comparacao c={dados.comparacao} />
-      <p>Se quiser, posso lembrar de rever. Pergunto só com o senhor livre, sem dizer o assunto.{dados.rever && ` Já combinamos às ${dados.rever}: escolher outro horário troca esse por este.`}</p>
+      <p>Se quiser, posso lembrar de rever. Pergunto só com o senhor livre, sem dizer o assunto.{avisoTroca(dados.rever)}</p>
       <div className="ds-linha">{HORAS_REVER.map((h) => <button key={h} type="button" className="lgw-btn" onClick={() => pedir("/rever", { horas: h })}>EM {h} HORAS</button>)}</div>
       <div className="ds-linha">
         {dados.fecho.consulta ? <b>✓ Anotado para a consulta</b> : <button type="button" className="lgw-btn" onClick={() => pedir("/fecho/consulta", {})}>ANOTAR PARA A CONSULTA</button>}
@@ -103,7 +103,7 @@ export default function Sintoma({ dados, pedir, onSemSintoma }) {
         )}
         {fechando && <Fecho dados={dados} pedir={pedir} />}
         {dados.rever && (
-          <div className="ds-linha"><span className="ds-nota">Combinado: pergunto de novo às {dados.rever}.</span>
+          <div className="ds-linha"><span className="ds-nota">Combinado: rever às {dados.rever}.</span>
             <button type="button" className="lgw-btn" onClick={() => pedir("/rever", null, "DELETE")}>NÃO PRECISA MAIS</button></div>
         )}
         {!tipo && !fechando && <Escolha dados={dados} mudar={mudar} cancelar={cancelar} doCheckin={s?.checkin} />}
