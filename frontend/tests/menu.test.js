@@ -5,7 +5,7 @@ import test from "node:test";
 import { CONTROL_ITEMS, controlKey } from "../src/utils/controls.js";
 import { stateView } from "../src/utils/hudCenter.js";
 import { umaPorVez } from "../src/utils/polling.js";
-import { GROUPS, MESMO, byGroup, menuItems, searchMenu, title } from "../src/utils/menu.js";
+import { GROUPS, MESMO, SO_NO_PC, byGroup, menuItems, profileMenu, searchMenu, title } from "../src/utils/menu.js";
 
 const items = menuItems();
 const keys = new Set(items.map((i) => i.key));
@@ -92,4 +92,17 @@ test("o estado é uma palavra só, e sem conexão vence", () => {
   assert.equal(stateView({ state: "speaking", gamer: true }).label, "Falando");
   assert.equal(stateView({}).label, "Pronto");
   assert.equal(stateView({ state: "speaking", connected: false }).label, "Sem conexão");
+});
+
+test("no celular, o que fica só no PC não aparece no menu nem no perfil", () => { // V9.6.3 (mobile)
+  const remoto = menuItems({ remoto: true });
+  const k = new Set(remoto.map((i) => i.key));
+  for (const id of SO_NO_PC) {
+    assert.ok(keys.has(id), `${id} não existe mais no menu do PC`);
+    assert.ok(!k.has(id), id);
+  }
+  assert.ok(!remoto.some((i) => /diário|check-in|\bdor\b|^memória/i.test(i.label)), "sobrou item de saúde ou memória");
+  assert.ok(k.has("nav:configuracoes") && k.has("view:hoje"));
+  const perfil = profileMenu({ remoto: true }).flatMap((s) => s.items.map((i) => i.key));
+  assert.ok(!perfil.includes("nav:memoria") && !perfil.includes("nav:fontes") && perfil.length > 5);
 });

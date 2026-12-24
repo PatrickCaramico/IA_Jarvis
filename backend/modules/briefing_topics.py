@@ -216,6 +216,12 @@ async def _tasks() -> dict:
 
 async def _health() -> dict:
     """Pedido explícito: aqui os números aparecem e os principais são falados."""
+    from core import voice_route
+    from modules import so_no_pc
+
+    if voice_route.is_remote():  # V9.6.3 (mobile)
+        card = {"kind": "health", "label": "SAÚDE", "title": "Só no seu PC", "chip": "privado", "text": so_no_pc.FALA, "footer": ""}
+        return _wrap("saude", [{"progress": "Conferindo...", "card": card, "speech": so_no_pc.FALA}], "Saúde", "fica no PC", "", "")
     tele = health.load_telemetry()
     _, readiness = briefing._health_segment(tele)
     metrics = [

@@ -16,6 +16,7 @@ import AccessibilitySettings from "./settings/AccessibilitySettings.jsx";
 import SitesSettings from "./settings/SitesSettings.jsx";
 import ScreenHead from "./ui/ScreenHead.jsx";
 import useEscape from "../hooks/useEscape.js";
+import { TELA_REMOTA } from "../utils/api.js";
 import JarvisScreenSettings from "./settings/JarvisScreenSettings.jsx"; // V9.6.2: tela do JARVIS
 import PerfilSettings from "./settings/PerfilSettings.jsx"; // V9.6.2: "O que eu sei de você" (perfil vivo)
 import ModoFaSettings from "./settings/ModoFaSettings.jsx"; // V9.6.2: Modo Fã
@@ -41,6 +42,8 @@ const SETTINGS_TABS = [
   ["gamer", "Modo Gamer", "🎮"], // V9.6.3
   ["acessibilidade", "Acessível", "♿"],
 ];
+
+const SO_NO_PC = ["camera", "microfone", "perfil", "checkin"]; // V9.6.3 (mobile): o servidor recusa fora do PC
 
 const THEME_NAMES = {
   blue: "Azul (Núcleo)",
@@ -248,7 +251,7 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
 
         <div className="sp-body">
           <nav className="sp-nav" aria-label="Seções das configurações">
-            {SETTINGS_TABS.map(([key, label, icon]) => (
+            {SETTINGS_TABS.filter(([key]) => !TELA_REMOTA || !SO_NO_PC.includes(key)).map(([key, label, icon]) => (
               <button
                 key={key}
                 type="button"

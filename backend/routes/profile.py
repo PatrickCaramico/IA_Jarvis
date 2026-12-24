@@ -210,6 +210,11 @@ async def get_prefs() -> dict:
 async def update_prefs(req: PrefsRequest) -> dict:
     """Atualiza parcialmente as preferências."""
     patch = {k: v for k, v in req.model_dump().items() if v is not None}
+    from core import voice_route
+    from modules import so_no_pc
+
+    if voice_route.is_remote() and so_no_pc.preferencias(patch):  # V9.6.3 (mobile)
+        raise HTTPException(status_code=403, detail="Câmera, microfone e diário de saúde só se ajustam no próprio PC, senhor.")
     if "color_theme" in patch and patch["color_theme"] not in prefs.THEMES:
         raise HTTPException(
             status_code=400,

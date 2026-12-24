@@ -153,7 +153,9 @@ def _saude() -> Optional[dict]:
     """V9.6.3 (Baymax): só diz que há um check-in ou um registro; o que é fica na tela do diário."""
     from modules import diario_saude, prefs
 
-    if diario_saude.com_visita():
+    from core import voice_route
+
+    if diario_saude.com_visita() or voice_route.is_remote():  # V9.6.3 (mobile): nem que existe um registro
         return None
     p = prefs.get_all()
     try:

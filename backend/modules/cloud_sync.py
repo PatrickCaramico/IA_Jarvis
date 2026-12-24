@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import time
 from datetime import datetime, timedelta
 from typing import Any
@@ -170,15 +171,7 @@ def apply_op(op: dict) -> bool:
             return False
         agents.save_place(nome, endereco)
         return True
-    if kind == "mood_set":  # V6.7: humor registrado fora de casa
-        from modules import wellbeing
-
-        try:
-            day = datetime.strptime(str(op.get("date") or datetime.now().strftime("%Y-%m-%d")), "%Y-%m-%d")
-            wellbeing.log_mood(int(op.get("score", 0)), when=day.replace(hour=datetime.now().hour, minute=datetime.now().minute))
-        except (TypeError, ValueError):
-            return False
-        return True
+    # V9.6.3 (mobile): "mood_set" saiu. A nuvem já não anota humor, e o PC ainda aceitaria uma nota vinda dela
     if kind == "water_goal":
         try:
             water.set_goal(int(op.get("goal_ml", 0)))
@@ -205,6 +198,14 @@ def _holo_saved() -> list:
         return holo_extra.cloud_list()
     except Exception:  # noqa: BLE001
         return []
+
+
+def _sobre() -> str:
+    """V9.6.3 (mobile): o texto "sobre mim" sem as frases de saúde, dinheiro ou dado de acesso. Antes ia inteiro."""
+    from modules import perfil_vivo
+
+    frases = re.split(r"(?<=[.!?;])\s+|\n+", about.get_about() or "")
+    return " ".join(f for f in frases if f.strip() and not perfil_vivo.is_sensitive(f) and not perfil_vivo.is_credential(f))[:600]
 
 
 def snapshot() -> dict:
@@ -247,7 +248,7 @@ def snapshot() -> dict:
             "nome": name if name not in {"Principal", ""} else settings.USER_NAME,
             "assistente": assistant,
             "cidade": settings.WEATHER_CITY,
-            "sobre": (about.get_about() or "")[:600],
+            "sobre": _sobre(),
             "prefs": shared,
             "memorias": memory.facts(30),  # V6.7.3: o JARVIS da nuvem também conhece o senhor
             "agenda": _agenda(),  # V6.7.4: "o que tenho amanhã?" também fora de casa

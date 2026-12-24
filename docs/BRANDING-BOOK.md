@@ -1055,6 +1055,12 @@ sozinho (V6.7.3) guardava frases soltas, sem categoria nem origem, e nada na tel
 - **No código:** `backend/modules/perfil_vivo.py`, `skills/perfil.py`, `skills/memoria_proativa.py`,
   `routes/perfil.py`, `frontend/src/components/settings/PerfilSettings.jsx`, `utils/perfilVivo.js`.
 
+### Celular: o que fica no PC (V9.6.3, 24/12)
+
+O celular é companheiro do PC, não uma porta para a casa. Diário de saúde, memória, fontes, câmera e microfone da casa não
+têm botão nele, e o PC recusa o pedido com uma frase só: "Isso fica só no seu PC, senhor. Daqui eu não abro." Sem tela de
+erro e sem insistir. Sintoma contado pelo celular ouve que o diário fica no PC; emergência ouve o 192, sempre.
+
 ### Recuperação (V9.6.3, 24/12)
 
 - Parte que volta sozinha: um aviso só na tela, sem voz, dizendo qual parte e que o resto não parou. Nada de nome técnico.

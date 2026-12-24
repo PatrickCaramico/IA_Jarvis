@@ -120,8 +120,11 @@ async def handle_voice(message: str) -> Optional[str]:
 
 async def _anotar(score: int) -> str:
     """V9.6.3: guarda sem repetir a nota em voz alta (antes dizia "3 de 5, neutro" para quem estivesse por perto)."""
-    from modules import diario_saude
+    from core import voice_route
+    from modules import diario_saude, so_no_pc
 
+    if voice_route.is_remote():  # V9.6.3 (mobile): humor contado pelo celular não é anotado
+        return so_no_pc.SAUDE_FORA
     if diario_saude.com_visita():
         return "Isso é só seu, senhor. Fica para quando o Modo Família estiver desligado."
     try:

@@ -131,7 +131,10 @@ class ConnectionManager:
         return sorted(seen.values(), key=lambda d: (order.get(d["kind"], 9), d["since"]))
 
     async def broadcast(self, event: dict) -> int:
-        """Envia a todas as telas. Devolve quantas receberam (V9.6.3: o resumo só sai da fila se alguém recebeu)."""
+        """Envia a todas as telas. Devolve quantas receberam (V9.6.3: o resumo só sai da fila se alguém recebeu).
+
+        Com "so_pc": True no aviso (V9.6.3, mobile), só as telas deste PC. Antes, a resposta do diário de saúde pedida no PC aparecia também
+        no celular que estivesse com a central aberta."""
         note_island(event)  # V8.0: a ilha do JARVIS.exe mostra o estado e a última resposta
         targets = list(self.connections)
         from modules import modo_gamer
@@ -139,11 +142,16 @@ class ConnectionManager:
         if modo_gamer.segura_evento(event):  # V9.6.3: nenhum aviso por cima do jogo; o celular continua recebendo
             targets = [ws for ws in targets if not self.is_local(ws)]
         event = modo_gamer.sem_aviso_junto(event)
-        if len(targets) == 1:
-            return int(await self._send(targets[0], event))
-        if targets:
+        from modules import so_no_pc
+
+        fora = so_no_pc.para_fora(event)
+        envios = [(ws, event if self.is_local(ws) else fora) for ws in targets]
+        envios = [(ws, ev) for ws, ev in envios if ev is not None]
+        if len(envios) == 1:
+            return int(await self._send(*envios[0]))
+        if envios:
             # V8.11: todos ao mesmo tempo. Antes um por vez: um celular lento no Wi-Fi atrasava a tela do PC.
-            return sum(await asyncio.gather(*(self._send(ws, event) for ws in targets)))
+            return sum(await asyncio.gather(*(self._send(ws, ev) for ws, ev in envios)))
         return 0
 
     async def _send(self, ws: WebSocket, event: dict) -> bool:

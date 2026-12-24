@@ -858,6 +858,12 @@ Avisos automáticos (gatilhos): chuva amanhã (à noite), jogo começando (com o
 
 "O que você está vendo?" (sem abrir a câmera) continua usando a webcam do PC.
 
+### Celular: o que só abre no PC (V9.6.3)
+
+Diário de saúde, memória, caderno, copiados, fontes de dados, registros, câmera e microfone do PC. Pedidos do celular, tablet
+ou outro computador são recusados no servidor (`backend/modules/so_no_pc.py`). Do celular ainda valem: "anota sobre mim...",
+"desliga o microfone" (só fecha), listas, lembretes, água, agenda, clima, música e as ações de sempre, com as mesmas confirmações.
+
 ### Segurança: aparelhos (V7.6)
 
 | Situação | O que acontece |

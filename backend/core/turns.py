@@ -20,7 +20,7 @@ from modules import (
     water,
     alarms,
 )
-from modules import access, acoes, diario_saude, lock_log, modo_gamer, rede, rota_ia, sentinel
+from modules import access, acoes, diario_saude, lock_log, modo_gamer, rede, rota_ia, sentinel, so_no_pc
 from services.llm_orchestrator import (
     generate_jarvis_response,
     get_quota_cooldown,
@@ -30,7 +30,7 @@ from services.llm_orchestrator import (
     friendly_error,
     take_skill_cards,
 )
-from core import briefing_flow, confirm, fala_curta, runtime, session, speech, reactive_cards, turn_queue, turn_timing
+from core import briefing_flow, confirm, fala_curta, runtime, session, speech, reactive_cards, turn_queue, turn_timing, voice_route
 from core.early_voice import EarlyVoice
 from core.skills import executor as skills_executor
 from core.skills import router as skills_router
@@ -229,7 +229,8 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         # CARDS_WAIT_SECONDS (como a resposta da IA) e o resto chega depois, em "response_cards".
         if privado:  # V9.6.3: dado de saúde: responde, mas a troca não entra na conversa, na busca nem no contexto da IA
             await runtime.manager.broadcast({"type": "reset"})
-            await runtime.manager.broadcast({"type": "response", "text": reply, "cards": merge([]), "local": True})
+            await runtime.manager.broadcast({"type": "response", "text": reply, "cards": merge([]), "local": True,
+                                             "so_pc": not voice_route.is_remote()})
             if speak:
                 runtime.track(speech.speak(reply))
             return {"status": "ok", "response": reply, "cards": merge([]), "source": "local"}
@@ -273,7 +274,10 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         return await finish_local(resposta_rota)
 
     # V9.6.3 (Baymax): o "sim"/"não" a uma pergunta do diário de saúde vem antes de tudo e não entra na conversa
+    fora_do_pc = voice_route.is_remote()  # V9.6.3 (mobile): o diário não abre nem anota de outro aparelho
     if ((confirm.pending() or {}).get("data") or {}).get("saude"):
+        if fora_do_pc and quick_replies._norm(message) in confirm.YES | confirm.NO:
+            return await finish_local(so_no_pc.SAUDE_FORA, privado=True)  # a pergunta continua valendo no PC
         saude_reply = await confirm.answer(quick_replies._norm(message))
         if saude_reply:
             return await finish_local(saude_reply, privado=True)
@@ -289,6 +293,8 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     # um "sim" ou "não" com outra pergunta no ar é daquela pergunta, não do check-in
     de_outra = confirm.pending() and quick_replies._norm(message) in confirm.YES | confirm.NO
     if not de_outra and await asyncio.to_thread(diario_saude.privada, message):
+        if fora_do_pc:
+            return await finish_local(so_no_pc.SAUDE_FORA, privado=True)
         saude_result = await skills_router.try_fast_path(message, name)
         fala = saude_result.speech if saude_result else "O diário de saúde está desligado nas Habilidades, senhor. Não anotei nada."
         return await finish_local(fala, privado=True)

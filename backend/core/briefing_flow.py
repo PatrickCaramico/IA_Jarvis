@@ -316,6 +316,7 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
 
             tts_module.prefetch([opening_text, *(s["speech"] for s in segments), data.get("closing") or ""],
                                 whole=voice_route.current() is not None)
+        so_pc = data["mode"] == "topic:saude" and not voice_route.is_remote()  # V9.6.3 (mobile): pedido no PC, fica no PC
         await runtime.manager.broadcast({
             "type": "briefing_start",
             "mode": data["mode"],
@@ -327,6 +328,7 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
             "text": opening_text,
             "total": len(segments),
             "plan": [seg["card"] for seg in segments],
+            "so_pc": so_pc,
         })
         if opening_text:
             await _say_or_skip(opening_text)
@@ -341,6 +343,7 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
                 "progress": seg["progress"],
                 "card": seg["card"],
                 "text": seg["speech"],
+                "so_pc": so_pc,
             })
             await _say_or_skip(seg["speech"])
         if speech.canceled(turn):
@@ -353,16 +356,18 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
             "cards": cards,
             "readiness": data["readiness"],
             "closing": data["closing"],
+            "so_pc": so_pc,
         })
         text = data["speech"]
         summary_card = {"type": "briefing", "data": {"cards": cards, "closing": data["closing"], "mode": data["mode"]}}
-        session.history.extend([{"role": "user", "content": message}, {"role": "assistant", "content": text}])
-        memory.add_conversation(message, text)
+        if data["mode"] != "topic:saude":  # V9.6.3: os números do relógio não entram na conversa, que vai para a IA e a busca
+            session.history.extend([{"role": "user", "content": message}, {"role": "assistant", "content": text}])
+            memory.add_conversation(message, text)
         del session.history[:-max_history]
         # O Canal Ativo já mostrou cada parte ao vivo; aqui entra só a recomendação com o resumo dos cards
         await runtime.manager.broadcast(
             {"type": "response", "text": data["closing"] or f"{data['opening']}: pronto.", "cards": [summary_card],
-             "local": True}
+             "local": True, "so_pc": so_pc}
         )
         if data["closing"] and not prefs.is_silent_mode():
             await speech.speak(data["closing"], release_busy=False, idle_after=False)

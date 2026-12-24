@@ -805,6 +805,10 @@ def prompt_context(message: str = "", max_chars: int = PROMPT_CHARS, sem=None) -
     _usados.update(ids=[], ts=time.time())
     # V9.6.3: a privada só vai quando a pergunta é sobre ela; dado de acesso (anotação antiga) nunca vai
     items = [f for f in facts() if not is_credential(f["texto"]) and (not f.get("privada") or pergunta_sobre(message, f))]
+    from core import voice_route
+
+    if voice_route.is_remote():  # V9.6.3 (mobile): a memória privada não responde a outro aparelho, nem perguntando dela
+        items = [f for f in items if not f.get("privada")]
     if sem is not None:  # V9.6.3: a IA que não é o Claude não recebe saúde, dinheiro nem família
         items = [f for f in items if not f.get("privada") and not sem(f["texto"])]
     if not items:

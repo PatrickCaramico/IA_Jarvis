@@ -1,7 +1,7 @@
 // V9.6.3: menu lateral por intenção, com busca (utils/menu.js). Antes eram 10 telas soltas, e o resto ficava escondido no
 // CONTROLES ou no Ctrl+K. O CONTROLES e o Ctrl+K continuam iguais.
 import { useEffect, useMemo, useState } from "react";
-import { BACKEND_ON_THIS_PC } from "../utils/api.js";
+import { TELA_REMOTA } from "../utils/api.js";
 import { byGroup, menuItems, searchMenu } from "../utils/menu.js";
 import { APP_VERSION } from "../utils/version.js";
 import PowerOffButton from "./PowerOffButton.jsx";
@@ -39,7 +39,7 @@ function Item({ item, active, onRun }) {
 export default function SideNav({ activeSection, onRun, onClose }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState("hoje");
-  const items = useMemo(() => menuItems({ hide: [...(canCast() ? [] : ["cast"]), ...(BACKEND_ON_THIS_PC ? [] : ["power"])] }), []);
+  const items = useMemo(() => menuItems({ hide: [...(canCast() ? [] : ["cast"]), ...(TELA_REMOTA ? ["power"] : [])], remoto: TELA_REMOTA }), []);
   const found = query.trim() ? searchMenu(items, query) : null;
 
   useEffect(() => {

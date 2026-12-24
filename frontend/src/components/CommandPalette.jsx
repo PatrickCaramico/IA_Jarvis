@@ -1,6 +1,7 @@
 // V9.0: PALETA DE COMANDOS (Ctrl+K). Acha telas, ações, frases das Skills, a memória e os copiados;
 // Enter executa, setas escolhem, Esc fecha. O que não bate com nada vira pergunta para o JARVIS.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { TELA_REMOTA } from "../utils/api.js";
 import { memoryItems, move, rank, skillItems } from "../utils/palette.js";
 
 const KIND_LABEL = { acao: "AÇÃO", skill: "HABILIDADE", memoria: "MEMÓRIA", copiado: "COPIADO", perguntar: "PERGUNTAR" };
@@ -25,7 +26,8 @@ export default function CommandPalette({ api, actions, onClose, onSend, onAction
 
   useEffect(() => { // memória: busca no PC com uma pausa curta enquanto digita
     const q = query.trim();
-    if (q.length < 2) { setMemory([]); return undefined; }
+    // V9.6.3 (mobile): a memória não responde a outro aparelho
+    if (q.length < 2 || TELA_REMOTA) { setMemory([]); return undefined; }
     let alive = true;
     const t = setTimeout(() => {
       api(`/api/search/local?q=${encodeURIComponent(q)}&limit=5`, { timeout: 6000 })

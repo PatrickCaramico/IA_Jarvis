@@ -113,6 +113,10 @@ async def execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] =
                                              f"{max(1, wait // 60)} minuto(s), senhor.")
     if _restricted() and not sk.public and not (sk.casa and _familia()):
         return SkillResult(ok=False, speech="Para isso, preciso que a central esteja liberada, senhor.")
+    from modules import so_no_pc
+
+    if ctx.remote and so_no_pc.habilidade(sk):  # V9.6.3 (mobile): também quando quem pede é a IA ou um "sim" do celular
+        return SkillResult(ok=False, speech=so_no_pc.SAUDE_FORA if sk.sensivel else so_no_pc.FALA, privado=sk.sensivel)
     if ctx.remote and not sk.allow_remote:
         return SkillResult(ok=False, speech=f"Por segurança, {title} só pode ser pedido no próprio computador.")
     try:
@@ -221,8 +225,10 @@ def _log_event(title: str, detail: str) -> None:
 
 async def run_confirmed(data: dict) -> str:
     """O usuário disse "sim" para uma ação crítica pendente (chamado por core/confirm.py)."""
+    from core import voice_route
+
     ctx = SkillContext(message=data.get("message", ""), origin="confirm", confirmed=True,
-                       remote=bool(data.get("remote")))
+                       remote=bool(data.get("remote")) or voice_route.is_remote())  # V9.6.3: vale quem diz o "sim"
     result = await execute(data.get("name", ""), data.get("args") or {}, ctx)
     return result.speech or ("Feito, senhor." if result.ok else "Não consegui concluir, senhor.")
 

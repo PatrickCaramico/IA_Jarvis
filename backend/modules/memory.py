@@ -202,6 +202,11 @@ def handle_voice(norm: str, original: str) -> Optional_str:
             return None
         prazo = " O prazo antigo já tinha passado, então ela ficou sem prazo." if item["prazo_saiu"] else ""
         return f"Guardado na memória, senhor: {fact}. Vou lembrar disso nas próximas conversas.{prazo}"
+    from core import voice_route
+    from modules import so_no_pc
+
+    if voice_route.is_remote() and (_RECALL_RE.match(norm) or _FORGET_RE.match(norm)):  # V9.6.3 (mobile)
+        return so_no_pc.FALA
     if _RECALL_RE.match(norm):
         items = facts(12)
         if not items:
