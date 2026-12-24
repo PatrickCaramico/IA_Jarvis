@@ -786,19 +786,17 @@ def pergunta_sobre(message: str, f: dict[str, Any]) -> bool:
 SAI_DAQUI = frozenset({"gostos", "rotina", "jarvis"})
 _IDENTIFICA = re.compile(r"\d{4,}|\(\d{2}\)|@|\b(?:cep|endereco|avenida|av|travessa|alameda|rodovia|condominio|bloco|apto|telefone|whatsapp|zap|"
                          r"numero d\w+|e ?mail|anos em|nasceu|nascimento|chefe|colegas?|vizinh\w+)\b")
-# nome próprio depois de "com o", "da", "na": pessoa, empresa ou lugar que nenhuma palavra denuncia
-_NOME_PROPRIO = re.compile(r"\b(?:[Cc]om|[Pp]ara|[Pp]ra|[Dd][ao]s?|[Nn][ao]s?|[Ee]m|[Aa]o?|[Àà])\s+(?:[oa]s?\s+)?(?!J(?:arvis|ARVIS|\.A))[A-ZÀ-Ý]")
-_TORCE = re.compile(r"\b[Tt]or[cç]\w+\s+(?:para|pra|pel[oa])\s+(?:[oa]\s+)?")
 
 
 def texto_pode_sair(texto: str, categoria: Optional[str] = None) -> bool:
-    """Uma frase solta ou o texto de um fato. A categoria guardada não basta: a frase também não pode falar de gente, lugar ou trabalho."""
-    from modules import rota_ia
+    """Uma frase solta ou o texto de um fato. A categoria guardada não basta: a frase também não pode falar de gente, lugar ou trabalho.
+    Palavra desconhecida pode ser um nome (com ou sem maiúscula), então a frase fica (modules/palavras_de_fora.py)."""
+    from modules import palavras_de_fora, rota_ia
 
     n = norm(texto)
     if (categoria or categorize(texto)) not in SAI_DAQUI or any(rx.search(n) for c, rx in _CAT_HINTS if c not in SAI_DAQUI):
         return False
-    return not (_IDENTIFICA.search(n) or _NOME_PROPRIO.search(_TORCE.sub("", texto)) or birthday_of(texto) or rota_ia.tem_dado_pessoal(texto))
+    return palavras_de_fora.conhecida(n) and not (_IDENTIFICA.search(n) or birthday_of(texto) or rota_ia.tem_dado_pessoal(texto))
 
 
 def pode_sair(f: dict[str, Any]) -> bool:

@@ -29,7 +29,9 @@ MAX_CONVERSAS = 20000  # ~anos de conversa; o arquivo fica pequeno (texto puro)
 KINDS = ("conversa", "nota", "ideia", "memoria", "tarefa", "lembrete", "copiado", "pesquisa")
 KIND_LABEL = {"conversa": "Conversa", "memoria": "Memória", "tarefa": "Tarefa", "lembrete": "Lembrete", "copiado": "Copiado", "nota": "Anotação", "ideia": "Ideia",
               "pesquisa": "Pesquisa"}
-SO_PC_KINDS = {"memoria", "nota", "ideia", "copiado"}
+# de fora só se acham conversa, tarefa e lembrete, e sem assunto pessoal. A pesquisa guardada é a tela do PC (pergunta e fontes)
+SO_PC_KINDS = {"memoria", "nota", "ideia", "copiado", "pesquisa"}
+_LEGADO = "marca:so_pc"  # em `sources`: as conversas de antes da marca já foram tratadas
 _lock = threading.Lock()
 
 
@@ -41,6 +43,11 @@ def _connect() -> sqlite3.Connection:
     con.execute("CREATE TABLE IF NOT EXISTS sources (kind TEXT PRIMARY KEY, stamp TEXT)")
     # V9.6.3 (mobile): as trocas que só este PC mostra (tabela à parte: a de busca não aceita coluna nova)
     con.execute("CREATE TABLE IF NOT EXISTS so_pc (id INTEGER PRIMARY KEY)")
+    # as conversas guardadas antes da marca não dizem se eram só do PC: na dúvida, todas ficam aqui (uma vez; nada é apagado)
+    if not con.execute("SELECT 1 FROM sources WHERE kind = ?", (_LEGADO,)).fetchone():
+        con.execute("INSERT OR IGNORE INTO so_pc (id) SELECT rowid FROM docs WHERE kind = 'conversa'")
+        con.execute("INSERT INTO sources (kind, stamp) VALUES (?, ?)", (_LEGADO, datetime.now().isoformat(timespec="seconds")))
+        con.commit()
     return con
 
 
@@ -208,7 +215,10 @@ def search(text: str, limit: int = 8, kinds: Optional[list[str]] = None, todas: 
         if not kinds:
             return []
     results: list[dict] = []
-    from modules import perfil_vivo
+    from modules import perfil_vivo, rota_ia
+
+    def esconde(texto: str) -> bool:
+        return perfil_vivo.cita_privada(texto) or (fora and rota_ia.tem_dado_pessoal(texto))
 
     with _lock:
         con = _connect()
@@ -222,7 +232,7 @@ def search(text: str, limit: int = 8, kinds: Optional[list[str]] = None, todas: 
                        (" AND rowid NOT IN (SELECT id FROM so_pc)" if fora else "") +
                        " ORDER BY bm25(docs) LIMIT ?")
                 # a conversa em que o senhor contou algo privado também não aparece na busca
-                rows = [r for r in con.execute(sql, (q, *kinds, limit + 20)).fetchall() if not perfil_vivo.cita_privada(r[4])][:limit]
+                rows = [r for r in con.execute(sql, (q, *kinds, limit + 20)).fetchall() if not esconde(r[4])][:limit]
                 if rows:
                     results = [{"kind": k, "label": KIND_LABEL.get(k, k), "title": t, "snippet": s, "at": a} for k, t, s, a, _ in rows]
                     break

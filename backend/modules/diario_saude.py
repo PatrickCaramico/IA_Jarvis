@@ -131,11 +131,16 @@ EMERGENCIA = ("Senhor, isso precisa de ajuda agora. Ligue 192, o SAMU, ou vá ao
               "Se houver alguém por perto, chame e não fique sozinho.")
 
 
-def e_socorro(texto: str) -> bool:
-    """A fala é uma das orientações fixas de ajuda (192 ou CVV)? Essas saem sempre e podem ser repetidas em qualquer aparelho."""
+def orientacao(texto: str) -> str:
+    """O pedaço fixo de ajuda (192 ou CVV) que há na fala, ou "". É só ele que sai deste PC quando veio junto de dado de saúde."""
     from modules import wellbeing
 
-    return EMERGENCIA in (texto or "") or wellbeing.CRISIS_REPLY in (texto or "")
+    return next((f for f in (EMERGENCIA, wellbeing.CRISIS_REPLY) if f in (texto or "")), "")
+
+
+def e_socorro(texto: str) -> bool:
+    """A fala traz uma das orientações fixas de ajuda? Ela sai sempre, mesmo no silencioso; o que veio junto segue a própria regra."""
+    return bool(orientacao(texto))
 
 
 _SINAIS = re.compile(

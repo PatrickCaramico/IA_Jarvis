@@ -272,6 +272,13 @@ def status_texto(st: dict, now: Optional[datetime] = None) -> str:
     return f"Senhor, faltam {falta_texto(delta)} para {alvo_txt} de {titulo}. {sombria()} Nível de ameaça: {nome}."
 
 
+def sem_lugar(st: dict) -> dict:
+    """V9.6.3 (mobile): o que pode aparecer fora deste PC: a hora sim; o cinema, a sala e o assento não."""
+    from modules import so_no_pc
+
+    return {k: v for k, v in st.items() if k not in so_no_pc.FA_SO_PC}
+
+
 def pendentes(st: dict) -> list[str]:
     return [rotulo for k, rotulo in CHECKLIST if not st["checklist"].get(k)]
 

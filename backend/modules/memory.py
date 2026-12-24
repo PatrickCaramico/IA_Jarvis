@@ -113,7 +113,7 @@ def add_conversation(user: str, assistant: str, so_pc: bool = False) -> None:
         user, assistant = "(pedido para esquecer uma memória)", "Feito, senhor."
     data = _load()
     data["conversation"].append({"user": user, "assistant": assistant, "at": datetime.now().isoformat(timespec="seconds"),
-                                 **({"so_pc": True} if so_pc else {})})  # V9.6.3 (mobile): guardada, mas não vai a outro aparelho
+                                 "so_pc": bool(so_pc)})  # V9.6.3 (mobile): guardada, mas não vai a outro aparelho
     data["conversation"] = data["conversation"][-20:]
     _save(data)
     from modules import memory_index  # V9.0: e no arquivo pesquisável (todas as conversas, não só as 20 últimas)
@@ -169,7 +169,8 @@ def prompt_context() -> str:
     from core import voice_route
 
     fora = voice_route.is_remote()
-    previous = [c for c in data["conversation"] if c.get("at", "") < _BOOT and not (fora and c.get("so_pc"))][-6:]
+    # sem a marca = guardada antes de ela existir: não se sabe, então fica aqui
+    previous = [c for c in data["conversation"] if c.get("at", "") < _BOOT and not (fora and c.get("so_pc", True))][-6:]
     if previous:
         lines = [f"- Usuário: {c['user'][:160]} | JARVIS: {c['assistant'][:200]}" for c in previous]
         parts.append("Conversas recentes de sessões anteriores:\n" + "\n".join(lines))
