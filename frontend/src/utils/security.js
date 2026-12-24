@@ -1,5 +1,5 @@
 // V9.3: relatório de segurança — partes puras, testadas.
-export const KIND_ICON = { intruso: "🚨", estranho: "🔒", tentativa: "🙅", usb: "🔌", otimizacao: "🧹", ausente: "🚶" };
+export const KIND_ICON = { intruso: "🚨", estranho: "🔒", tentativa: "🙅", usb: "🔌", otimizacao: "🧹", ausente: "🚶", semrosto: "⌨️" };
 
 /** "hoje 14:32" / "ontem 09:10" / "21/11 18:05" a partir do ISO local salvo pelo PC. */
 export function whenText(iso, now = new Date()) {
@@ -17,6 +17,15 @@ export function whenText(iso, now = new Date()) {
 export function shouldAutoOpen(report) {
   // V9.6.3: o PC diz se a novidade já abriu o relatório uma vez (antes, reabria a cada entrada até ser fechado)
   return Boolean(report && Number(report.unseen) > 0 && report.auto_open !== false);
+}
+
+/** V9.6.3: em quanto tempo (ms) mexer no PC volta a ligar a câmera sozinho; -1 = não rearma. O PC manda `retry_in`
+ *  (segundos que faltam da espera). Só rearma quem não foi um pedido claro: abriu a página, palmas ou voz. */
+export function rearmDelay(data, trigger) {
+  if (!data || data.verified || !["auto", "clap", "wake"].includes(trigger)) return -1;
+  const wait = Number(data.retry_in);
+  if (Number.isFinite(wait) && wait > 0) return Math.ceil(wait * 1000) + 500;
+  return data.skipped && !data.message ? 0 : -1;
 }
 
 // V9.6.2: o relatório que abre SOZINHO (ao entrar na central) fecha sozinho depois disso; antes ficava na tela até

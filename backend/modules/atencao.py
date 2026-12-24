@@ -398,12 +398,19 @@ def limite_falado_s() -> float:
     return float(prefs.get_all().get("aviso_falado_minutos", 60) or 0) * 60
 
 
-def _ja_falei(cat: str, regra: str, registro: list[dict], agora: float) -> bool:
+def _sem_numero(texto: str) -> str:
+    return re.sub(r"\d+(?:[.,:]\d+)*", "#", _chave(texto))
+
+
+def _ja_falei(cat: str, regra: str, registro: list[dict], agora: float, texto: str = "") -> bool:
     """O mesmo tipo já foi falado há pouco? Crítico, com hora marcada, pedido pelo senhor ou com "sempre" não entram."""
-    c = CATEGORIAS.get(cat)
-    if c is None or c.urgencia == "critica" or c.marcado or regra == "sempre" or cat in SEM_REPETIDO | HORA_MARCADA:
+    c = info(cat)
+    if c.urgencia == "critica" or c.marcado or regra == "sempre" or cat in SEM_REPETIDO | HORA_MARCADA:
         return False
     limite = limite_falado_s()
+    if cat not in CATEGORIAS:  # vigia do "me avisa quando": o mesmo aviso, ainda que com outro número; outro vigia fala
+        return any(r["acao"] == "falar" and r["cat"] == cat and _sem_numero(r["texto"]) == _sem_numero(texto)
+                   and agora - r["ts"] < limite for r in registro)
     return any(r["acao"] == "falar" and info(r["cat"]).rotulo == c.rotulo and agora - r["ts"] < limite for r in registro)
 
 
@@ -455,7 +462,8 @@ def receber(cat: str, text: str, agrupar: bool = True) -> dict[str, Any]:
                     _save_fila(data)
                     return {"acao": "repetido", "motivo": "o mesmo aviso acabou de sair", "ctx": ctx, "forcar": False,
                             "id": r.get("id", ""), "regra": regra}
-        if acao == "falar" and _ja_falei(cat, regra, data["registro"], agora):
+        limitado = acao == "falar" and _ja_falei(cat, regra, data["registro"], agora, text)
+        if limitado:
             acao, motivo, forcar = "tela", f"já falei de {info(cat).rotulo} há pouco, então só mostrei", False
         data["registro"].append({"id": rid, "cat": cat, "texto": text, "ts": agora, "acao": acao, "motivo": motivo, "ctx": ctx,
                                  "presente": presente})
@@ -465,7 +473,7 @@ def receber(cat: str, text: str, agrupar: bool = True) -> dict[str, Any]:
     if acao == "windows":
         _pelo_windows(rid, cat)
     log.info("Central de atenção: %s -> %s (%s)", cat, acao, ctx)  # sem o texto: pode ser pessoal
-    return {"id": rid, "acao": acao, "motivo": motivo, "ctx": ctx, "forcar": forcar, "regra": regra}
+    return {"id": rid, "acao": acao, "motivo": motivo, "ctx": ctx, "forcar": forcar, "regra": regra, "limitado": limitado}
 
 
 def _pelo_windows(rid: str, cat: str) -> None:

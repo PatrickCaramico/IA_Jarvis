@@ -798,6 +798,8 @@ Nada pessoal: a tela continua bloqueada.
 - **Briefing curto (V9.6.3):** por importância, não por fonte: agenda, pendência, e-mail que pede ação, conta, clima e até 2 notícias.
 - **Sugestão com motivo (V9.6.3):** sempre "Sugiro porque...", com o fato. "Não sugere isso de novo" vale para sempre.
 - **Confirmação no Modo Gamer (V9.6.3):** pergunta que ele não ouviu nem viu não aceita "sim". A notificação diz só "Confirmação pendente" e como ouvir.
+- **Segurança (V9.6.3):** nunca fala para a sala vazia nem na frente da visita, e nunca diz um motivo que não sabe ("a câmera não respondeu", não "outro
+  programa está usando"). Senha errada sem rosto é ⌨️, não 🙅.
 - **Fontes de dados (V9.6.3):** cinco estados, sempre com palavra: respondendo (verde), atenção (âmbar), fora do ar (vermelho), sem uso recente e não
   conectada (ciano). O que caiu vem primeiro e diz o que o senhor perde, em âmbar. Nunca "conectado" sem ter respondido, nunca o texto do erro.
 - **Memória (V9.6.3):** a privada aparece como "Memória privada" até ele pedir para ver. Apagar mostra a lista exata, em moldura vermelha.

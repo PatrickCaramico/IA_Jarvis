@@ -61,7 +61,7 @@ def test_pin_unlocks(client):
     assert bad["verified"] is False and bad["remaining_attempts"] == 4
     ok = client.post("/api/auth/pin", json={"pin": "4821"}).json()
     assert ok["verified"] is True
-    assert "houve 1 tentativa" in ok["message"]  # V9.6.3: o resumo único da volta
+    assert "tentativa" not in ok["message"]  # V9.6.3: sem ver o rosto, um PIN errado não vira "alguém que não reconheço"
     assert client.get("/api/tasks").status_code == 200
     entries = lock_log.list_entries()
     assert [e["result"] for e in entries[:2]] == ["ok", "fail"]

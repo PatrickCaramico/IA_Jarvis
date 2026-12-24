@@ -272,7 +272,8 @@ AGRUPA_VOZ_S = 25  # avisos não críticos que chegam logo depois de outro são 
 _voz: dict = {"ultima": 0.0, "fila": [], "tarefa": None}
 
 
-async def _falar_aviso(kind: str, text: str, forcar: bool = False, rid: str = "", inteiro: str = "") -> None:
+async def _falar_aviso(kind: str, text: str, forcar: bool = False, rid: str = "", inteiro: str = "",
+                      ao_falar: Callable[[bool], None] | None = None) -> None:
     """V9.6.3: o primeiro aviso sai na hora; os que chegam em seguida se juntam (antes, um falava por cima do outro).
     text é a fala (genérica com a central travada); inteiro é o aviso, para o caso de ele ir para o resumo."""
     c = atencao.info(kind)
@@ -280,11 +281,20 @@ async def _falar_aviso(kind: str, text: str, forcar: bool = False, rid: str = ""
         runtime.track(speech.dizer_aviso(rid, text, True))
     elif c.urgencia == "critica" or c.marcado or time.monotonic() - _voz["ultima"] >= AGRUPA_VOZ_S or not _voz["ultima"]:
         _voz["ultima"] = time.monotonic()
-        runtime.track(speech.dizer_aviso(rid, text))
+        runtime.track(_dizer_e_contar(rid, text, ao_falar))
     else:
         _voz["fila"].append({"kind": kind, "fala": text, "texto": inteiro or text, "id": rid})
         if _voz["tarefa"] is None or _voz["tarefa"].done():
             _voz["tarefa"] = runtime.track(_falar_agrupados())
+
+
+async def _dizer_e_contar(rid: str, text: str, ao_falar: Callable[[bool], None] | None) -> None:
+    saiu = False
+    try:
+        saiu = await speech.dizer_aviso(rid, text) is not False
+    finally:
+        if ao_falar:
+            ao_falar(saiu)
 
 
 async def _falar_agrupados() -> None:
@@ -325,7 +335,8 @@ async def _perguntar(rid: str, text: str, forcar: bool, data: dict, ao_perguntar
 async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento: bool = True, publico: bool = False,
                         celular: tuple[str, str, str] | None = ("trigger", "Aviso do JARVIS", ""), extra: dict | None = None,
                         travado: str | None = None, so_celular_travado: bool = False, falar: bool = True,
-                        pergunta: tuple[str, dict] | None = None, ao_perguntar: Callable[[], None] | None = None) -> str:
+                        pergunta: tuple[str, dict] | None = None, ao_perguntar: Callable[[], None] | None = None,
+                        ao_falar: Callable[[bool], None] | None = None) -> str:
     """Entrega um aviso: registro, tela, celular e voz (fora do modo silencioso e do horário de silêncio).
 
     V9.6: saiu do triggers_watcher_loop para os vigias do "me avisa quando" (skills/me_avisa.py) usarem o mesmo
@@ -339,7 +350,8 @@ async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento
 
     pergunta=(tipo, dados) é o que o "sim" executa (core/confirm). Só é oferecida se a pergunta (em fala) for mesmo
     falada: antes, no modo silencioso ou segurada, o "sim" ficava valendo para algo que o senhor não ouviu.
-    ao_perguntar roda só depois que a pergunta foi dita (o contexto pode mudar entre a decisão e a voz)."""
+    ao_perguntar roda só depois que a pergunta foi dita (o contexto pode mudar entre a decisão e a voz).
+    ao_falar(saiu) roda quando a voz de um aviso crítico termina ou falha (o resumo de segurança só conta como dito aí)."""
     de_quem = profiles.origem()  # V9.6.3: antes de qualquer espera: o perfil pode trocar no meio
     d = await asyncio.to_thread(atencao.receber, kind, text)
     acao = d["acao"]
@@ -352,7 +364,7 @@ async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento
         if para_celular and atencao.so_no_celular(kind, d):
             runtime.notify(*para_celular, perfil=de_quem)
         return acao
-    if para_celular:
+    if para_celular and not d.get("limitado"):  # V9.6.3: o limite por hora só calava a voz; o celular recebia todos
         runtime.notify(*para_celular, perfil=de_quem)
     locked = access.is_restricted() and not publico
     if locked and so_celular_travado:
@@ -367,12 +379,12 @@ async def deliver_alert(kind: str, text: str, *, fala: str | None = None, evento
         vai_falar = c.urgencia == "critica" or c.marcado
     alto = tts.falar_alto(atencao.fura_sussurro(kind))  # V9.6.3: o sussurro da noite não abaixa a emergência
     try:
-        return await _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extra, pergunta, ao_perguntar)
+        return await _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extra, pergunta, ao_perguntar, ao_falar)
     finally:
         tts.reset_alto(alto)
 
 
-async def _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extra, pergunta, ao_perguntar) -> str:
+async def _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extra, pergunta, ao_perguntar, ao_falar=None) -> str:
     acao = d["acao"]
     perguntar = bool(pergunta) and vai_falar and not locked
     shown = (travado or TRIGGER_LOCKED_TEXT) if locked else (fala or text) if perguntar else text
@@ -385,7 +397,7 @@ async def _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extr
         _voz["ultima"] = time.monotonic()
         runtime.track(_perguntar(d["id"], fala or text, d["forcar"], pergunta[1], ao_perguntar))
     elif vai_falar:
-        await _falar_aviso(kind, shown if locked else (fala or text), d["forcar"], d["id"], text)
+        await _falar_aviso(kind, shown if locked else (fala or text), d["forcar"], d["id"], text, ao_falar)
     elif acao == "falar":
         await asyncio.to_thread(atencao.corrigir_registro, d["id"], "tela", "não era hora de falar, então só mostrei")
         return "tela"

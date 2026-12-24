@@ -238,21 +238,33 @@ CAMERA_LENTA_S = 4.0
 
 async def ver_seguranca(ativo: bool) -> Optional[dict]:
     """V9.6.3: quanto o vigia da câmera trabalhou na última hora, e por quê."""
-    from modules import prefs
+    from modules import espera_rosto, prefs
     from skills import seguranca
 
     if not (await asyncio.to_thread(prefs.get_all)).get("camera_guard_enabled"):
         return None
-    tempos = [d for em, d in list(seguranca._guard.olhadas) if time.time() - em < 3600]  # noqa: SLF001
+    olhadas = [o for o in list(seguranca._guard.olhadas) if time.time() - o[0] < 3600]  # noqa: SLF001
+    falhas = [em for em in list(seguranca._guard.falhas) if time.time() - em < 3600]  # noqa: SLF001
+    tempos = [o[1] for o in olhadas]
+    if falhas and (not olhadas or falhas[-1] > olhadas[-1][0]):
+        return item("seguranca", "Vigia da câmera", ATENCAO,
+                    f"a câmera não respondeu na última olhada, às {time.strftime('%H:%M', time.localtime(falhas[-1]))}",
+                    "Veja se ela está ligada e se outro programa não a está usando.")
+    if espera_rosto.sem_leitura():
+        return item("seguranca", "Vigia da câmera", ATENCAO,
+                    "não consigo ver se há alguém mexendo no PC, então olho pela câmera mais do que precisava",
+                    "Reinicie o JARVIS; se continuar, me conte.")
     if not tempos:
         return item("seguranca", "Vigia da câmera", OK, "não precisou olhar na última hora")
     total, media = sum(tempos), sum(tempos) / len(tempos)
     vezes = f"olhou {len(tempos)} {'vez' if len(tempos) == 1 else 'vezes'} na última hora"
     if media >= CAMERA_LENTA_S:
         return item("seguranca", "Vigia da câmera", ATENCAO, f"{vezes}, e a câmera está demorando {_s(media)} para responder",
-                    "Veja se outro programa está usando a câmera.")
+                    "Não sei o motivo. Vale ver se outro programa está usando a câmera.")
     if total >= CAMERA_PESADA_S:
-        return item("seguranca", "Vigia da câmera", ATENCAO, f"{vezes}, porque alguém ficou mexendo no PC com a central travada",
+        travada = sum(1 for o in olhadas if o[2]) * 2 > len(olhadas)
+        return item("seguranca", "Vigia da câmera", ATENCAO,
+                    f"{vezes}, quase sempre com a central {'travada e o PC em uso' if travada else 'aberta'}",
                     "Se pesar, desligue o vigia em Configurações, Bloqueio.")
     return item("seguranca", "Vigia da câmera", OK, f"{vezes}, {_s(media)} cada")
 

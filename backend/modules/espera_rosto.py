@@ -16,16 +16,20 @@ log = logging.getLogger("jarvis.espera_rosto")
 MEXEU_S = 60
 PRIMEIRA_S = 20
 MAXIMA_S = 15 * 60
-_st = {"falhas": 0, "ate": 0.0}
+SEM_ROSTO_S = 20  # ninguém na frente da câmera: não é um rosto estranho, então a espera é curta e não cresce
+_st = {"falhas": 0, "ate": 0.0, "sem_leitura": 0.0}
 
 
 def reset() -> None:
     _st.update(falhas=0, ate=0.0)
 
 
-def falhou(agora: Optional[float] = None) -> float:
-    """Conta a falha e devolve quantos segundos esperar."""
+def falhou(agora: Optional[float] = None, viu_rosto: bool = True) -> float:
+    """Conta a falha e devolve quantos segundos esperar. Sem rosto, a espera é fixa e não soma com as outras."""
     agora = time.monotonic() if agora is None else agora
+    if not viu_rosto:
+        _st["ate"] = max(_st["ate"], agora + SEM_ROSTO_S)
+        return SEM_ROSTO_S
     espera = min(MAXIMA_S, PRIMEIRA_S * 2 ** min(_st["falhas"], 10))
     _st.update(falhas=_st["falhas"] + 1, ate=agora + espera)
     return espera
@@ -43,7 +47,13 @@ def alguem_mexendo() -> bool:
         return idle_seconds() <= MEXEU_S
     except Exception:  # noqa: BLE001
         log.exception("Não consegui ver se há alguém mexendo no PC")
+        _st["sem_leitura"] = time.time()  # o autodiagnóstico mostra: sem isso, o vigia olha sem precisar
         return True
+
+
+def sem_leitura() -> bool:
+    """Falhou na última hora em saber se alguém mexe no PC?"""
+    return time.time() - _st["sem_leitura"] < 3600
 
 
 def recusa(trigger: str) -> Optional[str]:

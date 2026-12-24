@@ -159,7 +159,8 @@ def test_snap_attempt_ignores_owner_and_works_without_camera(isolated_data, monk
     monkeypatch.setattr(face, "look_once", broken)
     monkeypatch.setattr(access_routes, "_last_snap", float("-inf"))
     asyncio.run(access_routes.snap_attempt("PIN errado"))
-    assert _events()[-1]["kind"] == "tentativa" and "photo" not in _events()[-1]
+    # V9.6.3: sem ver ninguém não dá para dizer que foi outra pessoa: fica no relatório, sem contar como tentativa
+    assert _events()[-1]["kind"] == "semrosto" and "photo" not in _events()[-1] and not seguranca.unseen()
     # V9.6.2: o vigia da câmera vem ligado e também guarda a foto; para "foto desligada", os dois saem
     prefs.update(lock_save_failed_photo=False, camera_guard_enabled=False)
     monkeypatch.setattr(face, "look_once", lambda refs=None: pytest.fail("não devia olhar"))
