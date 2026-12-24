@@ -97,7 +97,7 @@ test("nada na central ouve sozinho: a escuta contínua, as palmas e a voz pela G
 
 test("o indicador está em todas as telas do PC", () => {
   for (const f of ["HudLayout", "HudAmbiente", "DeskApp"]) assert.ok(ler(`../src/components/${f}.jsx`).includes("<MicStatus"), f);
-  assert.ok(ler("../src/App.jsx").includes("status: <MicStatus")); // bloqueio
+  assert.ok(ler("../src/App.jsx").includes("micStatus={IS_JARVIS_APP ? null : <MicStatus")); // bloqueio
   assert.ok(ler("../src/components/IslandApp.jsx").includes("micView(st?.microfone).short"));
   assert.equal(micCaption({ opening: true }), "ABRINDO…");
 });

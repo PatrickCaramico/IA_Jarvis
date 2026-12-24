@@ -85,8 +85,9 @@ def test_frase_tem_os_espacos_limpos():
 
 def test_aparencia_e_lida_com_a_central_bloqueada():
     view = prefs.public_view(prefs.get_all())
-    for key in ("lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_phrase", "lock_motion"):
+    for key in ("lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_motion"):
         assert key in view
+    assert "lock_phrase" not in view  # V9.6.3: a frase é texto do senhor e não aparece mais bloqueada
 
 
 # ------------------------------------------------------------------ foto de fundo
@@ -124,7 +125,7 @@ def test_foto_so_aparece_com_o_fundo_foto_escolhido(client):
     assert client.get("/api/lock/background").status_code == 404
 
 
-def test_ver_a_foto_e_publico_mas_trocar_nao():
-    assert access.is_allowed("GET", "/api/lock/background", access.LOCKED)
+def test_a_foto_de_fundo_nao_sai_bloqueada():
+    assert not access.is_allowed("GET", "/api/lock/background", access.LOCKED)
     assert not access.is_allowed("POST", "/api/lock/background", access.LOCKED)
     assert not access.is_allowed("DELETE", "/api/lock/background", access.LOCKED)

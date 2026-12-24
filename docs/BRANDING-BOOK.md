@@ -1146,6 +1146,23 @@ O JARVIS sabe quanto pesa e assume quando o culpado é ele.
   com câmera, jogando, gravando). Situação ainda não medida não aparece.
 - Código: `modules/consumo.py`, `skills/system_guard.py`, `modules/autodiagnostico.py`.
 
+### Tela de bloqueio única (V9.6.3, 24/12)
+
+Substitui as quatro telas anteriores (Clássica, Orbe, Sentinela e Robô); o que este livro diz delas em versões antigas é histórico.
+
+- **O que aparece:** relógio e data no alto, clima geral ao lado da data (temperatura e tempo, sem a cidade), o núcleo no
+  centro, estado do Jarvis no canto esquerdo, indicador do microfone no direito e **⚙ Mais** no rodapé. Mais nada.
+- **Estado por palavra e cor:** BLOQUEADO (cor de destaque), RECONHECENDO, RECONHECIDO (verde), DIGITE O PIN (roxo),
+  NÃO RECONHECIDO, PIN INCORRETO e PIN BLOQUEADO (vermelho). O desenho no núcleo muda junto: nunca só a cor.
+- **Fundo:** quase preto com um clarão ciano no alto e um roxo embaixo. Grade, estrelas e liso continuam valendo; a foto não aparece bloqueada.
+- **Botões:** "Entrar com o rosto" em ciano cheio, "Digitar o PIN" ao lado, 44 px no mínimo, foco com contorno claro.
+- **PIN:** teclado 3 x 4, Apagar e Entrar. As bolinhas aparecem conforme se digita, sem casas vazias que contem o tamanho.
+  Em janela baixa o núcleo sai para o teclado caber; a palavra fica.
+- **Falas:** "Não vi o seu rosto. Pode ser a luz. Digite o PIN.", "A câmera não abriu. Digite o PIN.", "O PIN tem de 4 a 8 números."
+- **Movimento:** o núcleo gira devagar e para depois de 10 s (30 s na animação forte, nunca se move na leve ou no modo leve).
+  Medido em janela WebView2 de 1280 x 720: parada, de cerca de 200% para 0% de um núcleo do processador; recém-aberta, 56%.
+- **Entrada:** RECONHECIDO por meio segundo e a tela Hoje.
+
 ### Atualização Baymax: check-in e diário de saúde (V9.6.3, 24/12)
 
 Cuidado sem consultório. O JARVIS pergunta uma vez por dia, aceita "hoje não" sem comentário e só anota o que o senhor conta.

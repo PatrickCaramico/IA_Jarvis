@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Note, Section, Toggle } from "./SettingsControls.jsx";
+import { Section } from "./SettingsControls.jsx";
 import { isLockKeyCandidate, keyLabel } from "../../utils/lockExtras.js";
 
-// V9.4: TECLA DE ACESSO e AVATAR do bloqueio (Configurações > Bloqueio).
+// V9.4: TECLA DE ACESSO do bloqueio (Configurações > Bloqueio).
 // Tecla: a câmera só começa a verificar o rosto depois que ela é apertada no teclado do PC. Espaço, clique,
 // "abrir central" deixam de abrir a câmera; o PIN continua como reserva. A tela bloqueada nunca mostra qual é.
-export default function LockKeySection({ api, prefs, onPatch }) {
+export default function LockKeySection({ api }) {
   const [status, setStatus] = useState(null); // { enabled, code, label }
   const [capturing, setCapturing] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -51,7 +51,7 @@ export default function LockKeySection({ api, prefs, onPatch }) {
 
   const btn = "rounded border border-cyan-500/40 bg-black/40 px-3 py-1.5 text-[11px] font-['Orbitron'] text-cyan-200";
   return (
-    <Section title="TECLA DE ACESSO E AVATAR">
+    <Section title="TECLA DE ACESSO">
       <p className="text-[12px] text-cyan-100/80">
         Com a tecla de acesso, o JARVIS só olha o seu rosto depois que a tecla escolhida é apertada no teclado do PC:
         é preciso saber a tecla <b>e</b> ter o rosto. Seis teclas erradas seguidas viram uma tentativa no relatório de
@@ -65,13 +65,6 @@ export default function LockKeySection({ api, prefs, onPatch }) {
         {status?.enabled && <button type="button" className={btn} onClick={turnOff}>DESLIGAR</button>}
       </div>
       {msg && <p className={`text-[12px] ${msg.error ? "text-rose-300" : "text-emerald-300"}`} role="status">{msg.error || msg.ok}</p>}
-      <Toggle
-        label="Avatar holográfico na tela de bloqueio"
-        hint="O PC transforma a foto do seu rosto num holograma (fica salvo em data/avatar_holo.png e nunca sai do PC) e ele aparece no centro do bloqueio. Por voz: 'coloca meu avatar na tela de bloqueio'."
-        checked={Boolean(prefs.lock_avatar_enabled)}
-        onChange={(v) => onPatch({ lock_avatar_enabled: v })}
-      />
-      <Note>Quem estiver na frente do PC verá o holograma do seu rosto. Se preferir não mostrar, deixe o avatar desligado.</Note>
     </Section>
   );
 }

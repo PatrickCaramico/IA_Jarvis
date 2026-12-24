@@ -30,7 +30,6 @@ AWAKE_REPLIES = ("Estou aqui, senhor.", "Sempre, senhor.", "Às suas ordens, sen
 _AWAKE = re.compile(r"^(?:(?:ei|oi|ola|e ai)\s+)?(?:jarvis\s*)?(?:(?:voce\s+)?(?:ta|esta)\s+(?:acordado|ai|on|online|me ouvindo)|acorda|ta ai)?$")
 _LOCK_CMD = re.compile(r"\b(?:bloquear|bloqueie|bloqueia|trancar|tranque|tranca)\b(?:\s+(?:a\s+)?(?:tela|central|sistema|jarvis))?")
 _NEWS = re.compile(r"\b(?:noticias?|manchetes?|novidades)\b")
-_SUMMARY = re.compile(r"\b(?:resumo|o que (?:eu )?tenho (?:pra |para )?hoje|como esta (?:o )?meu dia|meu dia)\b")
 _MUSIC = re.compile(r"\b(?:pausar|pause|pausa|parar a musica|proxima|seguinte|anterior|voltar a musica|continuar|retomar|tocando|musica atual|tocar|toca|toque|play)\b")
 _MUSIC_CONTEXT = re.compile(r"\b(?:musica|musicas|spotify|faixa|som|playlist)\b")
 _SYSTEM_STATUS = re.compile(r"^(?:jarvis\s+)?(?:status|diagnostico)(?:\s+do\s+sistema|\s+dos\s+sistemas)?$")
@@ -71,18 +70,13 @@ async def _local(handler, message: str, norm: str) -> Optional[str]:
         return None
 
 
-def _counts_summary() -> str:
-    """Resumo SEM detalhes (só números) para o modo bloqueado."""
-    try:
-        from modules import reminders, tasks
-        pending = [t for t in tasks.get_tasks(include_completed=False) if not t.get("concluida")]
-        rems = reminders.get_reminders(only_pending=True)
-    except Exception:  # noqa: BLE001
-        return UNLOCK_REPLY
-    t, r = len(pending), len(rems)
-    parts = [f"{t} tarefa{'s' if t != 1 else ''} pendente{'s' if t != 1 else ''}",
-             f"{r} lembrete{'s' if r != 1 else ''} agendado{'s' if r != 1 else ''}"]
-    return f"Você tem {parts[0]} e {parts[1]}. Quer ver? Preciso liberar a central."
+def _sem_rotulo(reply: str, norm: str) -> str:
+    """V9.6.3: bloqueada, a resposta do timer não conta para que ele é (só repete o que a própria pessoa acabou de dizer)."""
+    for label in {j.get("label") or "" for j in tools._timers.values()}:
+        if label and _norm(label) not in norm:
+            reply = re.sub(rf"\s+(?:d[eoa]s?|para)\s+{re.escape(label)}(?!\w)", "", reply)
+            reply = re.sub(rf"(?<!\w){re.escape(label)}(?!\w)", "um timer", reply)
+    return reply
 
 
 # V4.2.2: frases só de liberar a central ("abrir central", "liberar"): escaneia sem pedido pendente.
@@ -100,31 +94,6 @@ def is_unlock_only(norm: str) -> bool:
     return bool(norm) and not re.fullmatch(r"abrir|abre|abra", norm) and bool(_UNLOCK_ONLY.fullmatch(norm))
 
 
-# V9.5.1: "abre o clima", "mostra o mercado"... no bloqueio abrem a janela do cartão na tela (LockDetail), além
-# de responder. Antes só falava (ou nem isso, quando caía no pedido protegido) e nenhuma janela abria.
-_OPEN_VERB = re.compile(r"\b(?:abre|abrir|abra|mostra|mostrar|mostre|ver|veja|exibe|exibir|expande|expandir|amplia|ampliar)\b")
-_OPEN_CARDS = [
-    ("weather", r"clima|tempo|previsao(?: do tempo)?|temperatura", "o clima"),
-    ("rates", r"mercado|dolar|euro|bitcoin|cotac(?:ao|oes)|moedas?", "o mercado"),
-    ("headline", r"manchetes?", "as manchetes"),
-    ("water", r"agua|hidratacao", "a água de hoje"),
-    # (Spotify fica de fora: "abre o Spotify" é abrir o programa no PC, que continua pedindo o rosto)
-    ("today", r"(?:o )?dia de hoje|nascer do sol|por do sol|sol", "o dia de hoje"),
-    ("status", r"sistemas?|status", "os sistemas"),
-]
-OPEN_CARD_NAMES = {key: name for key, _, name in _OPEN_CARDS}
-
-
-def open_card_intent(norm: str) -> Optional[str]:
-    """Qual cartão do bloqueio o pedido manda abrir ("abre o clima" -> "weather"), ou None."""
-    if len(norm.split()) > 7 or not _OPEN_VERB.search(norm):
-        return None
-    for key, rx, _name in _OPEN_CARDS:
-        if re.search(rf"\b(?:{rx})\b", norm):
-            return key
-    return None
-
-
 def answer_card(question: str, reply: str) -> dict:
     """V6.5.8: mini janela simples: a pergunta e a resposta."""
     q = re.sub(r"^\s*(?:ei\s+)?jarvis[\s,!.]*", "", (question or "").strip(), flags=re.I)
@@ -138,14 +107,8 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
     norm = strip_wake_words(raw_norm, wake_words)
     guest = state == "guest"
 
-    opened = open_card_intent(norm)  # V9.5.1: cartão do bloqueio para abrir na tela
-
     def public(reply: str, action: Optional[str] = None, card: Optional[dict] = None) -> dict[str, Any]:
         # V6.5.8: card = mini janela da resposta no bloqueio (clima da semana, ou o texto explicado)
-        # V9.5.1: open = o cartão do bloqueio que abre na tela (aí a mini janela não aparece junto)
-        if opened:
-            return {"reply": reply, "public": True, "requires_unlock": False, "action": action or "open_card",
-                    "card": None, "open": opened}
         return {"reply": reply, "public": True, "requires_unlock": False, "action": action, "card": card}
 
     familia = access.familia() == "ligada"  # V9.6.3: visita, mas o que é da casa vale; o pessoal pede o rosto
@@ -203,11 +166,6 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
         except Exception:  # noqa: BLE001
             return public("Sistemas operacionais, senhor.")
 
-    # V9.5.1: abrir um cartão que não é o clima ("abre o mercado"): a janela mostra tudo; a fala só confirma.
-    # O clima segue adiante e fala a previsão de agora.
-    if opened and opened != "weather":
-        return public(f"Aqui está {OPEN_CARD_NAMES[opened]}, senhor.")
-
     # V6.6.1: Spotify no bloqueio também (antes só no modo visitante): "toca minha playlist", "pausa", "próxima"
     if (_MUSIC.search(norm) or "spotify" in norm) and (_MUSIC_CONTEXT.search(norm) or len(norm.split()) <= 3) \
             and not re.search(r"\b(?:abrir|abra|abre)\b", norm):
@@ -221,6 +179,8 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
             tools.LAST_WEATHER = None
         reply = await _local(handler, message, norm)
         if reply:
+            if handler is tools._h_timer:
+                reply = _sem_rotulo(reply, norm)
             card = tools.weather_card(tools.LAST_WEATHER) if handler is tools._h_weather else None
             return public(reply, card=card or answer_card(message, reply))
 
@@ -249,8 +209,5 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
     skill_result = await skills_router.try_fast_path(message, public_only=True)
     if skill_result is not None and skill_result.speech:
         return public(skill_result.speech, card=answer_card(message, skill_result.speech))
-
-    if _SUMMARY.search(norm) and not guest:
-        return protected(_counts_summary())
 
     return protected()

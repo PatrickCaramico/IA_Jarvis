@@ -135,7 +135,10 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
                 }
             )
             await runtime.manager.broadcast({"type": "state", "state": "idle"})
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
+            if mode == "login":
+                espera_rosto.falhou(viu_rosto=False)  # V9.6.3: câmera que não abre também espera antes de tentar sozinha
+            # V9.6.3: o motivo técnico fica no log (antes a mensagem crua da câmera ia para a tela bloqueada)
+            raise HTTPException(status_code=500, detail="Não consegui usar a câmera agora.") from exc
 
         # Garante que o último quadro chegue antes do fim da verificação
         if pending["future"] is not None:
@@ -225,6 +228,7 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
             "name": name if result["verified"] else "",
             "message": message,
             "mode": mode,
+            "saw_face": bool(result.get("saw_face")),  # V9.6.3: sem rosto, a tela oferece o PIN na hora
             "failures_since_last": failures_note != "",
             "retry_in": round(espera_rosto.restante(), 1),
             "access": access.snapshot(),

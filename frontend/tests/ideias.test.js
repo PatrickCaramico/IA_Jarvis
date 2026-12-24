@@ -22,7 +22,7 @@ test("CONTROLES reorganizados por assunto, com o Bloco de ideias em Anotar e lem
 test("lembrete vencido abre o aviso que fica até OK/ADIAR, com sinal", () => {
   const app = read("../src/App.jsx");
   assert.match(app, /case "reminder_due":[\s\S]{0,200}soundManager\.playAlert\(\)/);
-  assert.equal((app.match(/<ReminderDue api=\{api\}/g) || []).length, 2); // no bloqueio e na central
+  assert.equal((app.match(/<ReminderDue api=\{api\}/g) || []).length, 1); // só na central (V9.6.3: no bloqueio, ele espera)
   const rd = read("../src/components/ReminderDue.jsx");
   assert.match(rd, /\/api\/reminders\/\$\{item\.id\}\/postpone/);
   assert.match(rd, /ADIAR 10 MIN/);

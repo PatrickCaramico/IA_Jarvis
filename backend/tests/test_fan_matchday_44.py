@@ -343,8 +343,8 @@ def test_auto_mode_after_game_does_not_announce_end_again(fan_cache, monkeypatch
     assert sports_provider.take_moments()[0] == []  # o "fim de jogo" já foi dito na ativação
 
 
-def test_fan_toggle_route_works_locked_and_counts_as_manual(fan_cache, monkeypatch, credentials):
-    """Botão do bloqueio: liga/desliga com a central bloqueada; escolha manual não é desfeita sozinha."""
+def test_fan_toggle_route_counts_as_manual(fan_cache, monkeypatch, credentials):
+    """A escolha manual não é desfeita sozinha. V9.6.3: o botão saiu do bloqueio, então bloqueada a rota recusa."""
     from fastapi.testclient import TestClient
 
     import main
@@ -360,9 +360,11 @@ def test_fan_toggle_route_works_locked_and_counts_as_manual(fan_cache, monkeypat
     prefs.update({"fan_mode_enabled": False})
     client = TestClient(main.app)
 
+    assert client.post("/api/fan/toggle", json={}).status_code == 403
+    assert client.patch("/api/prefs", json={"fan_mode_enabled": False}).status_code == 403
+    access.reset_for_tests(access.UNLOCKED)
     assert client.post("/api/fan/toggle", json={}).json()["fan_mode_enabled"] is True
     assert prefs.get_all()["fan_mode_enabled"] is True
-    assert client.patch("/api/prefs", json={"fan_mode_enabled": False}).status_code == 403  # o resto continua travado
 
     # Ligado na mão: o "fim do dia" não desliga sozinho
     sports_provider.set_auto_state(activated_on="2000-01-01")

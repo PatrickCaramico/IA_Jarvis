@@ -39,9 +39,9 @@ test("V9.6.2: texto da ilha", () => {
   assert.equal(islandText([{ id: 1, seconds_left: 30, paused: true }], 0, 0), "⏸ 0:30");
 });
 
-test("V9.6.2: a pílula está na central, no Desk, no bloqueio e na ilha", () => {
+test("V9.6.2: a pílula está na central, no Desk e na ilha (não no bloqueio)", () => {
   const app = read("../src/App.jsx");
-  assert.match(app, /<TimerPill api=\{api\} variant="lock" \/>/);
+  assert.doesNotMatch(app, /<TimerPill api=\{api\} variant="lock"/); // V9.6.3: o rótulo do timer é pessoal
   assert.match(app, /<TimerPill api=\{api\} variant=\{deskMode \? "desk" : "hud"\} controls \/>/);
   const island = read("../src/components/IslandApp.jsx");
   assert.match(island, /useTimers\(api, 3000\)/);

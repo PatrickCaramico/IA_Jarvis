@@ -1,4 +1,4 @@
-"""V9.5.1: comandos no bloqueio. "Abre o clima" abre a janela do cartão (além de falar) e um pedido feito
+"""V9.5.1: comandos no bloqueio. "Abre o clima" responde (V9.6.3: sem cartão na tela) e um pedido feito
 enquanto o JARVIS ainda fala a resposta anterior é atendido (antes voltava 409 e sumia em silêncio)."""
 import asyncio
 
@@ -14,42 +14,19 @@ def ask(text, state="locked"):
     return asyncio.run(sentinel.classify_and_answer(text, state))
 
 
-def test_frases_que_abrem_cartoes():
-    assert sentinel.open_card_intent("abrir clima") == "weather"
-    assert sentinel.open_card_intent("abre o clima") == "weather"
-    assert sentinel.open_card_intent("mostra a previsao do tempo") == "weather"
-    assert sentinel.open_card_intent("abre o mercado") == "rates"
-    assert sentinel.open_card_intent("mostra o dolar") == "rates"
-    assert sentinel.open_card_intent("abre a agua") == "water"
-    assert sentinel.open_card_intent("abre as manchetes") == "headline"
-    assert sentinel.open_card_intent("mostra os sistemas") == "status"
-
-
-def test_frases_que_nao_abrem():
-    assert sentinel.open_card_intent("como esta o clima") is None  # pergunta: só responde
-    assert sentinel.open_card_intent("abre o spotify") is None  # é o programa do PC (protegido)
-    assert sentinel.open_card_intent("abre as minhas tarefas") is None
-    assert sentinel.open_card_intent("abre o clima de amanha em sao paulo e me fala tudo com detalhes") is None
-
-
-def test_abrir_clima_fala_e_abre(monkeypatch):
+def test_abrir_clima_responde_sem_abrir_cartao(monkeypatch):
     monkeypatch.setattr(tools, "_fetch_weather", lambda city: FAKE)
-    r = ask("jarvis, abrir clima")
-    assert r["public"] and not r["requires_unlock"]
-    assert r["open"] == "weather" and r["card"] is None  # a janela do cartão, sem a mini janela junto
-    assert "25 graus" in r["reply"]
+    for frase in ("jarvis, abrir clima", "como está o clima?"):
+        r = ask(frase)
+        assert r["public"] and not r["requires_unlock"] and "open" not in r
+        assert "25 graus" in r["reply"]
 
 
-def test_abrir_mercado_confirma_e_abre():
-    r = ask("abre o mercado")
-    assert r["open"] == "rates" and r["public"]
-    assert r["reply"] == "Aqui está o mercado, senhor."
-
-
-def test_pergunta_normal_nao_abre(monkeypatch):
-    monkeypatch.setattr(tools, "_fetch_weather", lambda city: FAKE)
-    r = ask("como está o clima?")
-    assert r.get("open") is None and r["card"] is not None
+def test_abrir_outros_cartoes_pede_o_rosto():
+    """V9.6.3: os cartões saíram do bloqueio: "aqui está o mercado" não mostraria nada. O pedido roda depois de entrar."""
+    for frase in ("abre o mercado", "abre a água", "mostra os sistemas"):
+        r = ask(frase)
+        assert r["requires_unlock"] and "Aqui está" not in r["reply"], frase
 
 
 def test_spotify_continua_protegido():
@@ -79,8 +56,8 @@ def test_pedido_enquanto_fala_e_atendido(monkeypatch):
     finally:
         session.busy = False
     assert interrupted == [True]
-    assert r["open"] == "rates"
-    assert any(m.get("type") == "sentinel_reply" and m.get("open") == "rates" for m in sent)
+    assert r["requires_unlock"]
+    assert any(m.get("type") == "sentinel_reply" for m in sent)
 
 
 def test_ocupado_de_verdade_responde_com_calma(monkeypatch):

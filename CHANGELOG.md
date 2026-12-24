@@ -4,6 +4,15 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
 ## 9.6.3 — 18 de dezembro de 2026
 
+**🔒 Tela de bloqueio nova**
+- **Uma tela só**, no lugar das quatro (Clássica, Orbe, Sentinela e Robô). O núcleo diz o estado por palavra e cor: BLOQUEADO, RECONHECENDO, RECONHECIDO, DIGITE O PIN e o erro.
+- **Só relógio, data, clima (se ligado) e estado do Jarvis.** Água, Spotify, jogo, mercado, manchetes, avatar, foto de fundo e frase não aparecem mais bloqueados. As escolhas continuam guardadas.
+- **PIN rápido:** digite um número e o teclado já abre com ele. As bolinhas mostram só o que foi digitado. PIN curto avisa sem gastar tentativa; o limite de tentativas é o mesmo.
+- **Rosto sem insistência:** sem rosto, luz ruim ou câmera com erro, o PIN abre na hora. A tentativa sozinha para depois de duas e descansa 5 minutos.
+- **Entra direto na tela Hoje.** Janela que estava aberta quando bloqueou não reaparece por cima, e o texto de um lembrete só é buscado depois de entrar.
+- **Nenhum botão abre o microfone com a central bloqueada.** O "Jarvis" em espera segue a sua configuração, com o indicador à vista.
+- **Parada, não gasta nada:** o núcleo para de se mover depois de 10 segundos. Neste PC, foi de cerca de 200% para 0% de um núcleo do processador.
+
 **🎬 Modo Fã**
 - **Tom de tirano:** frases de ameaça ("Ajoelhe-se. O fim já tem data marcada.") e **voz sombria**, mais grave e mais lenta enquanto o modo está ligado (Configurações › Modo Fã).
 - No bloqueio, a contagem virou uma placa de ferro acima das runas (antes as runas cobriam as legendas).

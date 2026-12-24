@@ -1,24 +1,23 @@
 // V9.6.2: aparência da tela de bloqueio e o relatório de segurança que fecha sozinho.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ACCENTS, PRESETS, PHRASE_MAX, lockLook, lockLookProps, matchingPreset } from "../src/utils/lockAppearance.js";
+import { ACCENTS, PRESETS, lockLook, lockLookProps, matchingPreset } from "../src/utils/lockAppearance.js";
 import { AUTO_CLOSE_S, intruderHero } from "../src/utils/security.js";
 
 test("sem escolha nenhuma: o visual de sempre", () => {
-  assert.deepEqual(lockLook({}), { accent: "ciano", background: "padrao", clock: "grande", motion: "normal", phrase: "" });
+  assert.deepEqual(lockLook({}), { accent: "ciano", background: "padrao", clock: "grande", motion: "normal" });
   assert.deepEqual(lockLook(null).accent, "ciano");
   assert.equal(matchingPreset({}), "classico");
 });
 
-test("valor inválido volta ao padrão e a frase é limpa e cortada", () => {
+test("valor inválido volta ao padrão", () => {
   const look = lockLook({ lock_accent: "rosa", lock_background: "x", lock_clock_style: 3, lock_motion: "turbo",
     lock_phrase: "  Olá,   senhor  " });
   assert.equal(look.accent, "ciano");
   assert.equal(look.background, "padrao");
   assert.equal(look.clock, "grande");
   assert.equal(look.motion, "normal");
-  assert.equal(look.phrase, "Olá, senhor");
-  assert.equal(lockLook({ lock_phrase: "a".repeat(200) }).phrase.length, PHRASE_MAX);
+  assert.equal(look.phrase, undefined); // V9.6.3: a frase não aparece mais bloqueada
   assert.equal(lockLook({ lock_accent: "constructor" }).accent, "ciano");
 });
 
@@ -30,15 +29,12 @@ test("atributos e variáveis do invólucro", () => {
   assert.equal(p["data-lk-clock"], "escondido");
   assert.equal(p["data-lk-motion"], "leve");
   assert.equal(p.style["--lk-rgb"], ACCENTS.vermelho.rgb);
-  assert.equal(p.style["--lk-hue"], `${ACCENTS.vermelho.hue}deg`);
-  assert.equal(p.style["--lk-photo"], undefined);
 });
 
-test("fundo foto: usa a URL; sem URL, volta ao fundo da central", () => {
-  const withUrl = lockLookProps({ lock_background: "foto" }, "http://x/api/lock/background?v=3");
-  assert.equal(withUrl["data-lk-bg"], "foto");
-  assert.equal(withUrl.style["--lk-photo"], 'url("http://x/api/lock/background?v=3")');
-  assert.equal(lockLookProps({ lock_background: "foto" })["data-lk-bg"], "padrao");
+test("V9.6.3: quem tinha uma foto de fundo cai no fundo padrão, sem endereço de imagem nenhum", () => {
+  const p = lockLookProps({ lock_background: "foto", lock_background_v: 3 });
+  assert.equal(p["data-lk-bg"], "padrao");
+  assert.deepEqual(Object.keys(p.style), ["--lk-rgb"]);
 });
 
 test("temas prontos: válidos e reconhecidos", () => {

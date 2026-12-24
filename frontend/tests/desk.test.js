@@ -180,55 +180,7 @@ test("V8.6.2: pílula: cutucar o avatar não abre o painel e avisa quando o app 
   assert.ok(src.includes("if (!startPacman())") && src.includes("feche o app pelo ⏻"));
 });
 
-test("V8.8.0: bloqueio do Desk: falas do balão só com contagens e as peças no lugar", async () => {
-  const src = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/components/DeskLock.jsx", import.meta.url), "utf8"));
-  const phrases = new Function(`return ${src.match(/const PHRASES = (\[[\s\S]*?\]);/)[1]}`)();
-  const bubble = new Function("face", "weather", "now", "PHRASES", src.match(/export function bubbleLines\(face, weather, now = new Date\(\)\) \{([\s\S]*?)\n\}/)[1]);
-  const lines = bubble({ tarefas: 2, lembretes_hoje: 1, proximo_lembrete: "09:00", ofensiva: 3 }, { temperature: 21, description: "céu limpo", rain_probability: 10 }, new Date(2026, 10, 17, 14, 5), phrases);
-  assert.ok(lines[0].startsWith("Boa tarde! Agora são 14:05"));
-  assert.ok(lines.some((l) => l.includes("21°")) && lines.some((l) => l.includes("09:00")) && lines.some((l) => l.includes("2 tarefas")));
-  assert.ok(lines.some((l) => l.includes("3 dias")));
-  assert.equal(bubble(null, null, new Date(2026, 10, 17, 2, 0), phrases)[0].startsWith("Boa noite"), true);
-  const lock = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/components/LockScreen.jsx", import.meta.url), "utf8"));
-  assert.ok(lock.includes("if (deskLock) {") && lock.includes("onMain={handleBtnClick}") && lock.includes("pinBlock={pinBlock}"));
-});
-
-test("V8.8.1: bloqueio do Desk também no celular (PIN/digital, sem o botão do rosto)", async () => {
-  const lock = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/components/LockScreen.jsx", import.meta.url), "utf8"));
-  assert.ok(lock.includes("  if (deskLock) {") && !lock.includes("if (deskLock && !phoneApp)"));
-  // V9.4: o botão do rosto também some com a tecla de acesso ligada (keyGate)
-  assert.ok(lock.includes("mainVisible={!(phase === \"verified\" && autoEntering) && !phoneEntry && !keyGate}") && lock.includes("phoneButtons={phonePinButton}"));
-  const css = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/desk.css", import.meta.url), "utf8"));
-  assert.ok(css.includes("V8.8.1: bloqueio do Modo Desk no celular") && css.includes("env(safe-area-inset-bottom)"));
-});
-
-test("V8.9.0: bloqueio do Desk: fundos animados com semente (V8.16: sem as atividades)", async () => {
-  const fs = await import("node:fs");
-  const bgSrc = fs.readFileSync(new URL("../src/components/DeskLockBg.jsx", import.meta.url), "utf8");
-  const fn = (src, name, args) => src.match(new RegExp(`export function ${name}\\(${args}\\) \\{([\\s\\S]*?)\\n\\}`))[1];
-  const seeded = new Function("seed", fn(bgSrc, "seeded", "seed = 1"));
-  const starField = new Function("n", "seed", "seeded", fn(bgSrc, "starField", "n = 70, seed = 7"));
-  const cityBlocks = new Function("seed", "seeded", fn(bgSrc, "cityBlocks", "seed = 11"));
-  const a = starField(70, 7, seeded);
-  assert.equal(a.length, 70);
-  assert.deepEqual(a, starField(70, 7, seeded), "o mesmo céu toda vez (nada pula ao redesenhar)");
-  assert.ok(a.every((s) => s.x >= 0 && s.x <= 100 && s.y >= 0 && s.y <= 78 && [1, 2, 3].includes(s.size)));
-  const city = cityBlocks(11, seeded);
-  assert.ok(city.length >= 8 && city.at(-1).x + city.at(-1).w >= 100, "os prédios cobrem a largura toda");
-  assert.ok(city.every((b) => b.h >= 18 && b.h <= 52 && b.windows.length >= 3));
-  const ids = [...bgSrc.matchAll(/\{ id: "(\w+)", label/g)].map((m) => m[1]);
-  assert.deepEqual(ids, ["escuro", "estrelas", "aurora", "cidade", "porsol"]);
-  assert.ok(bgSrc.includes('export const BG_KEY = "jarvis.deskLock.bg";') && bgSrc.includes('return LOCK_BGS.some((b) => b.id === id) ? id : "escuro";'));
-
-  // V8.16: as atividades do robô e o jogo saíram (o bloqueio ficou só com o avatar); os fundos continuam leves
-  const css = fs.readFileSync(new URL("../src/desk.css", import.meta.url), "utf8");
-  const block = css.slice(css.indexOf("V8.9.0 (ideia 12)"));
-  assert.ok(!/\bzoom\s*:/.test(block) && !/\b(width|height|left|top)\s*:[^;]*;\s*\}\s*(to|from|\d+%)/.test(block));
-  for (const k of ["html.is-lite .dkl-bg *", "dkl-halo", "dkl-hub", "dkl-side"]) assert.ok(block.includes(k), k);
-  for (const k of ["dkl-walk", "dkl-star", "dkl-need", "dkl-bug"]) assert.ok(!css.includes(k), `${k} saiu`);
-});
-
-test("V8.10.0: varredura do PC lento, bloqueio do robô em todas as versões e fala que não bloqueia pedidos", async () => {
+test("V8.10.0: varredura do PC lento e fala que não bloqueia pedidos", async () => {
   const fs = await import("node:fs");
   const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
   const { barTone, scanFromCards } = await import("../src/utils/pcScan.js");
@@ -242,16 +194,8 @@ test("V8.10.0: varredura do PC lento, bloqueio do robô em todas as versões e f
   const panel = read("../src/components/PcScanPanel.jsx");
   assert.ok(panel.includes("✓ SIM, PODE") && panel.includes('api("/api/pc/fix"'), "corrige só depois do sim");
   const app = read("../src/App.jsx");
-  assert.ok(app.includes("deskLock={deskLockOn /*") && !app.includes("deskLock={deskMode && deskLockOn}"));
   assert.ok(app.includes('busyRef.current = msg.state !== "idle" && msg.state !== "speaking" && msg.state !== "listening";'));
   assert.ok(app.includes("if (scanFromCards(msg.cards)) openPcScan(scanFromCards(msg.cards));"));
   const island = read("../src/components/IslandApp.jsx");
   assert.ok(island.includes("const scan = scanFromCards(r?.cards);"));
-  const cloudSrc = read("../src/components/CloudMode.jsx");
-  const wants = new Function("storage", cloudSrc.match(/export function wantsDeskLock\(storage[^)]*\) \{([\s\S]*?)\n\}/)[1]);
-  const store = (v) => ({ getItem: (k) => (k === "jarvis.deskLock" ? v : null) });
-  assert.equal(wants(store(null)), true, "padrão: o robô também na web/nuvem");
-  assert.equal(wants(store("0")), false);
-  assert.ok(cloudSrc.includes('mainLabel="ENTRAR COM O PIN"') && cloudSrc.includes('title="PIN DA NUVEM"'));
-  assert.ok(read("../src/components/LockScreen.jsx").includes("🤖 BLOQUEIO COM O ROBÔ"));
 });
