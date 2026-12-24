@@ -500,9 +500,15 @@ class Bridge:
 
     def _main_hidden_mark(self, hidden: bool) -> None:
         """V8.7.0: a janela grande escondida congela as animações (antes desenhava tudo, invisível)."""
+        self._mark(self._main, hidden)
+
+    def _mark(self, window, hidden: bool) -> None:
+        """V9.6.3: vale também para a ilha: escondida no topo, ela seguia desenhando 60 quadros por segundo."""
+        if not window:
+            return
         try:
             op = "add" if hidden else "remove"
-            self._main.evaluate_js(f"document.documentElement.classList.{op}('is-app-hidden')")
+            window.evaluate_js(f"document.documentElement.classList.{op}('is-app-hidden')")
         except Exception as exc:  # noqa: BLE001
             log.info("não consegui marcar a janela (%s): %s", "escondida" if hidden else "visível", exc)
 
@@ -566,6 +572,8 @@ class Bridge:
         log.info("ilha: modo %s", mode)
         x, y, w, h = island_position(self._screen_w, self._size, mode, self._pos, self._panel)
         if mode != "mini":
+            if self._hidden:
+                self._mark(self._island, False)
             self._hidden = False  # respondendo ou com o painel aberto: aparece
         elif self._autohide and self._hidden:
             y = hidden_y(h)
@@ -640,6 +648,7 @@ class Bridge:
         if not self._island or not self._hidden:
             return
         self._hidden = False
+        self._mark(self._island, False)
         self._slide(True)
 
     def island_conceal(self) -> None:
@@ -648,6 +657,8 @@ class Bridge:
             return
         self._hidden = True
         self._slide(False)
+        if self._hidden:  # o mouse pode ter voltado enquanto ela subia
+            self._mark(self._island, True)
 
     def _slide(self, down: bool) -> None:
         x, y, _w, h = island_position(self._screen_w, self._size, self._mode, self._pos, self._panel)
@@ -1203,6 +1214,10 @@ def main() -> None:
     if bloqueio:
         log.info("aberto ao entrar no Windows: janela grande na tela de bloqueio")
         bridge._main.events.shown += lambda: _maximizar(bridge._main)
+    # V9.6.3: minimizada também congela
+    bridge._main.events.minimized += lambda: bridge._main_hidden_mark(True)
+    bridge._main.events.restored += lambda: bridge._main_hidden_mark(False)
+    bridge._main.events.maximized += lambda: bridge._main_hidden_mark(False)
     if island_on:  # começa escondida: congela as animações assim que a página carrega
         bridge._main.events.loaded += lambda: bridge._main_hidden_mark(not bridge._main_shown)
     if island_on:
@@ -1213,6 +1228,7 @@ def main() -> None:
         bridge._island = webview.create_window(ISLAND_TITLE, f"{FRONT}/?ilha=1", x=x, y=y, width=w, height=h, frameless=True,
                                               on_top=True, resizable=False, easy_drag=False, background_color="#000000",
                                               js_api=bridge, focus=True, min_size=(120, 30))  # o padrão (200x100) esticava a ilha
+        bridge._island.events.loaded += lambda: bridge._mark(bridge._island, bridge._hidden)  # V9.6.3: a página nova não sabe que está escondida
         bridge._island.events.shown += lambda: shape_window(bridge._island, island_radius("mini", 9999))
         bridge._island.events.shown += lambda: set_window_icon(ISLAND_TITLE)  # V9.5.9
         # V8.6.0: a janelinha do modo Pac-Man (transparente e "atravessável": só o avatar aparece; começa escondida)
