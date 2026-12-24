@@ -3,6 +3,8 @@
 // html.is-eco: as animações CSS param e este relógio gira as mesmas peças a 10 quadros/s — igual no olho, porque
 // os giros são lentos (um fio leva 28 a 70 s por volta), e o navegador só redesenha quando algo muda.
 // Fica parado fora do modo econômico, com a aba escondida, no modo leve e com "reduzir movimento".
+// V9.6.3 (Mega Otimização): na ilha ele vale sempre. O robô "respirando" e a luz da antena, a 60 quadros/s, custavam 60% de
+// um núcleo o dia inteiro (medido no PC); a 10 quadros/s o movimento é o mesmo. Escondida no topo, não desenha nada.
 
 export const FPS = 10;
 
@@ -39,8 +41,27 @@ export const SPINS = [
 
 export function paused(doc = document, win = window) {
   const root = doc.documentElement;
-  return doc.hidden || !root.classList.contains("is-eco") || root.classList.contains("is-lite") || root.dataset.motion === "reduce"
+  return doc.hidden || root.classList.contains("is-app-hidden") || !root.classList.contains("is-eco") || root.classList.contains("is-lite") || root.dataset.motion === "reduce"
     || Boolean(win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+
+// Mais curtas que isto são de momento (a boca falando, mastigando) e ficam lisas.
+export const LENTA_MS = 700;
+
+/** Passa as animações sem fim da ilha para este relógio: pausa cada uma e avança o tempo dela dt segundos.
+ *  As de dentro do painel aberto (.dk-root) ficam lisas: ali o senhor está olhando, e ele fecha sozinho. */
+export function passoDaIlha(anims, dt) {
+  for (const a of anims) {
+    const t = a.effect?.getTiming?.();
+    if (!t || t.iterations !== Infinity || t.duration < LENTA_MS || a.currentTime === null || a.effect.target?.closest?.(".dk-root")) continue;
+    if (a.playState !== "paused") a.pause();
+    a.currentTime = Number(a.currentTime) + dt * 1000;
+  }
+}
+
+export function ilhaAVista(doc = document) {
+  const c = doc.documentElement.classList;
+  return !doc.hidden && c.contains("is-island") && !c.contains("is-app-hidden") && !c.contains("is-lite");
 }
 
 let timer = null;
@@ -54,6 +75,7 @@ export function startSlowSpin() {
     const now = performance.now();
     const dt = Math.min(1, (now - last) / 1000);
     last = now;
+    if (ilhaAVista()) passoDaIlha(document.getAnimations(), dt);
     if (paused()) return;
     const t = now / 1000;
     for (const [sel, period] of SPINS) {

@@ -1055,6 +1055,13 @@ sozinho (V6.7.3) guardava frases soltas, sem categoria nem origem, e nada na tel
 - **No código:** `backend/modules/perfil_vivo.py`, `skills/perfil.py`, `skills/memoria_proativa.py`,
   `routes/perfil.py`, `frontend/src/components/settings/PerfilSettings.jsx`, `utils/perfilVivo.js`.
 
+### Movimento da ilha (V9.6.3, 24/12)
+
+- Recolhida, os movimentos de fundo do robô (respirar, piscar, luz da antena, acessórios) andam a 10 quadros por segundo, na mesma
+  velocidade. Boca falando e painel aberto continuam lisos.
+- Escondida no topo, ou com a janela grande minimizada, nada se move. Animação nova na ilha não precisa de cuidado: o relógio de
+  `utils/slowSpin.js` (`passoDaIlha`) pega sozinho as sem fim com 0,7 s ou mais.
+
 ### Peso do JARVIS e aviso de processador (V9.6.3, 24/12)
 
 O JARVIS sabe quanto pesa e assume quando o culpado é ele.

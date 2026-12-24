@@ -66,6 +66,7 @@ export function startFrameWatch() {
     setEco(forced === "1");
     return () => {};
   }
+  if (new URLSearchParams(window.location.search).get("ilha")) return () => {}; // V9.6.3: a ilha já anda a 10 quadros/s (slowSpin.js)
   let remembered = false;
   try {
     remembered = sessionStorage.getItem(KEY) === "1";
@@ -86,7 +87,7 @@ export function startFrameWatch() {
   const check = async () => {
     if (stopped) return;
     const root = document.documentElement;
-    const motionOff = root.dataset.motion === "reduce" || root.classList.contains("is-lite") || root.classList.contains("is-eco");
+    const motionOff = root.dataset.motion === "reduce" || root.classList.contains("is-lite") || root.classList.contains("is-app-hidden") || root.classList.contains("is-eco");
     if (!document.hidden && !motionOff) {
       const fps = await sample(SAMPLE_MS);
       window.__jarvisFps = [...(window.__jarvisFps || []), Math.round(fps)].slice(-10); // diagnóstico (DevTools)

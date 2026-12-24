@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FPS, breath, nextAngle, paused } from "../src/utils/slowSpin.js";
+import { FPS, breath, ilhaAVista, nextAngle, passoDaIlha, paused } from "../src/utils/slowSpin.js";
 
 test("ângulo anda uma volta por período, nos dois sentidos", () => {
   assert.equal(nextAngle(0, 15, 60), 90);
@@ -27,4 +27,30 @@ test("só gira no modo econômico; parado no modo leve, com movimento reduzido o
   assert.equal(paused(...mk(["is-eco"], "reduce")), true);
   assert.equal(paused(...mk(["is-eco"], undefined, true)), true);
   assert.equal(paused(...mk(["is-eco"], undefined, false, true)), true);
+});
+
+const anim = (duration, iterations, currentTime = 0) => ({
+  playState: "running", currentTime, effect: { getTiming: () => ({ duration, iterations }) }, pause() { this.playState = "paused"; },
+});
+
+test("na ilha, só as animações lentas e sem fim passam para o relógio", () => {
+  const [respira, boca, entrada, pendente] = [anim(3800, Infinity, 500), anim(450, Infinity), anim(2600, 1), anim(3000, Infinity, null)];
+  passoDaIlha([respira, boca, entrada, pendente], 0.1);
+  passoDaIlha([respira, boca, entrada, pendente], 0.1);
+  assert.equal(respira.playState, "paused");
+  assert.equal(Math.round(respira.currentTime), 700); // mesma velocidade, com menos quadros
+  assert.ok([boca, entrada, pendente].every((a) => a.playState === "running"));
+  const noPainel = anim(3800, Infinity);
+  noPainel.effect.target = { closest: (s) => (s === ".dk-root" ? {} : null) };
+  passoDaIlha([noPainel], 0.1);
+  assert.equal(noPainel.playState, "running"); // painel aberto: liso
+});
+
+test("ilha escondida no topo, no modo leve ou fora da tela não anima", () => {
+  const doc = (classes, hidden = false) => ({ hidden, documentElement: { classList: { contains: (c) => classes.includes(c) }, dataset: {} } });
+  assert.equal(ilhaAVista(doc(["is-island"])), true);
+  for (const extra of ["is-app-hidden", "is-lite"]) assert.equal(ilhaAVista(doc(["is-island", extra])), false);
+  assert.equal(ilhaAVista(doc(["is-island"], true)), false);
+  assert.equal(ilhaAVista(doc([])), false); // a central continua com o CSS dela
+  assert.equal(paused(doc(["is-eco", "is-app-hidden"]), {}), true);
 });

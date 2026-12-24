@@ -17,6 +17,10 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 **📱 App do celular**
 - Quando o PC muda de endereço na Wi-Fi de casa, o app procura o JARVIS sozinho e guarda o endereço novo. Antes ele passava a achar que o JARVIS estava desligado. Os avisos do celular também procuram o PC.
 
+**🪶 Ilha leve**
+- O robô da ilha "respirando" gastava 60% de um núcleo do processador o dia inteiro, até com a ilha escondida no topo. Escondida, ela não desenha mais nada; à vista, o movimento é o mesmo com menos quadros.
+- A janela grande também para de desenhar quando é minimizada.
+
 **📊 Medidor de peso e aviso de processador**
 - "Quanto você está pesando?" mede o JARVIS parte por parte, separado dos outros programas. O autodiagnóstico mostra o mesmo.
 - Histórico dos picos dos últimos 7 dias, com horário, causa e o que o senhor fazia: "quais foram os picos do processador?".

@@ -132,7 +132,8 @@ export default function IslandApp() {
     document.documentElement.classList.add("is-island");
     let alive = true;
     const tick = () => api("/api/desk/island").then((d) => alive && setSt(d)).catch(() => alive && setSt((s) => s && { ...s, offline: true }));
-    const music = () => api("/api/integrations/spotify/track").then((d) => alive && setTrack(d || null)).catch(() => {});
+    const escondida = () => document.documentElement.classList.contains("is-app-hidden"); // V9.6.3: no topo, ninguém vê a música
+    const music = () => !escondida() && api("/api/integrations/spotify/track").then((d) => alive && setTrack(d || null)).catch(() => {});
     tick();
     music();
     const a = setInterval(tick, lite ? 3500 : 1200);

@@ -66,6 +66,8 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
 - `modules/consumo.py` (V9.6.3): quanto o JARVIS e o PC usam do processador, por parte (`PARTES`). Um vigia só (`system_guard.watch_loop`) mede e avisa: não crie outro.
   Serviço novo entra na conta sozinho pelo nome (`parte_do_servico`); trabalho que abre threads próprias leva `@consumo.conta("parte")`; ali a câmera conta a própria thread e as vivas que não são do Python; programa novo do JARVIS entra em `SCRIPTS` com o caminho dentro do projeto. Não use `psutil.process_iter` com
   tempos em laço: custa de 1 a 5 s de processador (a `foto()` custa 7 ms). Causa de aviso é sempre a medida; sem culpado claro, a frase diz isso.
+- `frontend/src/utils/slowSpin.js` (V9.6.3): na ilha, toda animação sem fim anda a 10 quadros/s, e escondida (`is-app-hidden`, posta por `Bridge._mark` no `desktop/jarvis_desktop.py`)
+  nada desenha. Antes ela custava 60% de um núcleo parada. Medir a ilha: só numa janela WebView2 (navegador sem janela para de desenhar sozinho e engana).
 - `modules/modo_gamer.py` (V9.6.3): com o Modo Gamer ligado, `atencao.contexto()` é "gamer" e nada fala nem aparece no PC. Evento novo que
   apareça sozinho na tela entra em `SEGURA`; a notificação do Windows (`notificar`) leva só o nome da categoria.
 - `core/confirm.py`: ações que esperam "sim" (`offer(kind, data)` / `answer(norm)`).
