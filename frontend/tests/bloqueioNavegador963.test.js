@@ -678,19 +678,43 @@ test("o PC de mentira não sai da pasta dele nem finge conhecer uma rota", async
 });
 
 // ------------------------------------------------------------------ V9.6.5: conectar o celular
-const AJUDA = { pc: "9.6.4", rede: true, app_no_pc: "9.6.4", app_no_celular: "9.6.3", atualizar: true, celulares: [{ nome: "Celular de teste", ha_s: 40 }],
-  pedidos: 0, nuvem: { ligada: true, ha_s: 60 }, tailscale: false };
+const APARELHO = { id: "a1", nome: "Celular de teste", ha_s: 40, app: "9.6.4", atualizar: true, pediu_s: null };
+const AJUDA = { pc: "9.6.5", rede: true, app_no_pc: "9.6.5", celulares: [APARELHO], remoto: false, pedidos: 0, nuvem: { ligada: true, ha_s: 60 }, tailscale: false };
 const REDE = { url: "http://192.168.0.10:5173/?token=t", app_pair_url: "http://192.168.0.10:8000/api/mobile/pair?token=t", network_mode: true };
 caso("celular: a pergunta abre o passo a passo com o código, cabe em 320 px e fecha com Esc", async () => {
   await abre({ extra: { "/api/mobile/ajuda": AJUDA, "/api/network-access": REDE } }, { largura: 320, altura: 640 });
   await entra();
   pc.avisar({ type: "open_panel", panel: "celular", client_id: null });
   await p.ate(`document.querySelector(".cc-qr canvas")`);
-  assert.equal(await p.ver(`document.querySelectorAll(".cc-passos li.is-ok").length`), 3);
+  assert.equal(await p.ver(`document.querySelectorAll(".cc-passos li.is-ok").length`), 1); // aparelho antigo e uso recente não contam
   assert.match(await p.ver(`document.querySelector(".cc-nova").textContent`), /por cima/);
   assert.ok(await p.ver(`document.querySelector(".jm").scrollWidth <= document.querySelector(".jm").clientWidth`));
   await p.tecla("Escape");
   await p.ate(`!document.querySelector(".cc")`);
+});
+
+caso("celular: o código que atrasa avisa, tenta de novo sozinho e aparece", async () => {
+  await abre({ extra: { "/api/mobile/ajuda": AJUDA, "/api/network-access": { url: "", app_pair_url: "", network_mode: true } } });
+  await entra();
+  pc.avisar({ type: "open_panel", panel: "celular", client_id: null });
+  await p.ate(`document.querySelector(".cc-sem")?.textContent.includes("não está pronto")`);
+  assert.equal(await p.ver(`Boolean(document.querySelector(".cc-qr"))`), false);
+  assert.match(await p.ver(`document.querySelector(".cc-sem button").textContent`), /Tentar de novo/);
+  pc.extra["/api/network-access"] = REDE;
+  await p.ate(`document.querySelector(".cc-qr canvas")`, 9000);
+  assert.equal(await p.ver(`Boolean(document.querySelector(".cc-sem"))`), false);
+});
+
+caso("celular: bloquear ou chegar visita com a janela aberta tira o código da tela", async () => {
+  await abre({ extra: { "/api/mobile/ajuda": AJUDA, "/api/network-access": REDE } });
+  await entra();
+  for (const code of ["locked", "guest"]) {
+    pc.avisar({ type: "open_panel", panel: "celular", client_id: null });
+    await p.ate(`document.querySelector(".cc-qr canvas")`);
+    await p.ver(`window.dispatchEvent(new CustomEvent("jarvis_access_denied", { detail: { code: "${code}" } })), 1`);
+    await p.ate(`!document.querySelector(".cc-qr, .jm")`);
+    if (code === "locked") { await p.ate(`document.querySelector(".bl-root")`); await espera(2500); await entra(); }
+  }
 });
 
 caso("celular: bloqueado, o aviso não abre a janela nem pede o código", async () => {

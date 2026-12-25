@@ -2,6 +2,22 @@
 
 Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
+## 9.6.5 — 25 de dezembro de 2026
+
+**💬 Falas e bom dia de Natal**
+- **Respostas que variam:** confirmação, espera, erro, agradecimento, despedida e "tudo bem?" têm várias opções e nunca repetem a mesma em seguida. A voz e o texto são sempre a mesma frase.
+- **Humor seco e raro:** no máximo uma tirada a cada 45 minutos. Nunca com visita, em jogo, foco, gravação, silêncio ou à noite. As respostas que você editou continuam como estão.
+- **Sem bajulação:** a IA não elogia a pergunta, não abre igual à resposta anterior e não narra o que já está na tela.
+- **Bom dia de Natal e de Ano Novo:** saudação, clima, a agenda se houver e um toque curto. Só se gasta depois de falado: cancelar, a voz falhar ou estar em silêncio não conta. O segundo "bom dia" traz o resumo de sempre.
+- **O que falha é dito:** agenda desconectada ou fora do ar e clima sem resposta aparecem como falha, não como dia livre. Se a voz falhar em todas as partes, o bom dia de festa volta inteiro no próximo pedido; reiniciar o JARVIS não o repete.
+- **Com visita ou no Modo Família,** o "bom dia" vira cumprimento, data e clima, sem nome, cidade nem agenda. O "boa noite" se despede e diz o clima de amanhã.
+
+**📱 Conectar o celular**
+- **"Como conecto no aplicativo mobile?"** abre um passo a passo com o estado de verdade: se o PC aceita o celular, o código, se há aparelho esperando permissão, as versões, o modo nuvem e o que fazer se falhar. O que não deu para medir é dito, e a ajuda abre mesmo assim.
+- **O ✓ só vem do que aconteceu com a ajuda aberta:** o aparelho que você acabou de permitir e um pedido que o PC respondeu. Aparelho antigo na lista não conta.
+- **Versão por aparelho,** e o código que demora é pedido de novo sozinho.
+- **O código dá acesso, então some:** com a central bloqueada, com visita ou no Modo Família a ajuda não abre, e fecha se já estava aberta. Os nomes e o último uso dos aparelhos só aparecem na ajuda do PC.
+
 ## 9.6.4 — 24 de dezembro de 2026
 
 **🎄 Modo Festas**
@@ -14,16 +30,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Saudação para a casa** só a pedido: "deseja feliz Natal para a casa".
 - **Sem peso e sem som:** nada se move no modo leve, em jogo, gravando ou com a tela parada. Bloqueado, só neve e brilho.
 
-**💬 Falas e bom dia de Natal**
-- **Respostas que variam:** confirmação, espera, erro, agradecimento, despedida e "tudo bem?" têm várias opções e nunca repetem a mesma em seguida. A voz e o texto são sempre a mesma frase.
-- **Humor seco e raro:** no máximo uma tirada a cada 45 minutos. Nunca com visita, em jogo, foco, gravação, silêncio ou à noite. As respostas que você editou continuam como estão.
-- **Sem bajulação:** a IA não elogia a pergunta, não abre igual à resposta anterior e não narra o que já está na tela.
-- **Bom dia de Natal e de Ano Novo:** saudação, clima, a agenda se houver e um toque curto. Só se gasta depois de falado: cancelar, a voz falhar ou estar em silêncio não conta. O segundo "bom dia" traz o resumo de sempre.
-- **O que falha é dito:** agenda desconectada ou fora do ar e clima sem resposta aparecem como falha, não como dia livre. Se a voz falhar em todas as partes, o bom dia de festa volta inteiro no próximo pedido; reiniciar o JARVIS não o repete.
-- **Com visita ou no Modo Família,** o "bom dia" vira cumprimento, data e clima, sem nome, cidade nem agenda. O "boa noite" se despede e diz o clima de amanhã.
-
 **📱 Aplicativo do celular**
-- **"Como conecto no aplicativo mobile?"** abre um passo a passo com o estado de verdade: se o PC aceita o celular, o código, se há aparelho esperando permissão, as versões, o modo nuvem e o que fazer se falhar.
 - **Versão instalada e versão do PC** aparecem em Configurações › Acessível › APLICATIVO.
 - Com o app em dia, o botão Atualizar dizia que não conseguiu procurar; agora diz que está em dia.
 - **Fora de casa, nada fixo na barra:** ao abrir esta versão, some o aviso antigo "PC desligado · avisos pela nuvem". O estado da nuvem fica só na tela do app.
