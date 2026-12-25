@@ -143,6 +143,30 @@ def _date_from_text(text: str, now: datetime) -> Optional[tuple[datetime, str]]:
     return target, f"dia {day:02d}/{month:02d}"
 
 
+def _festa_com_hora(text: str, now: datetime) -> Optional[tuple[Optional[datetime], str]]:
+    """V9.6.4: "virada" é a meia-noite de 1º de janeiro; "ceia" é a próxima véspera (24 ou 31/12), na hora dita. (None, "Ceia") = faltou a hora."""
+    t = _norm(text)
+    if re.search(r"\bvirada\b(?!\s+(?:cultural|do\s+mes))", t) or (
+            (now.month, now.day) == (12, 31) and re.search(r"\b(?:ano novo|reveillon)\b", t)):
+        return datetime(now.year + 1, 1, 1), "Virada do ano"
+    if not re.search(r"\bceia\b", t):
+        return None
+    if re.search(r"\bmeia[ -]noite\b", t):
+        hora, minuto = 24, 0
+    else:
+        m = re.search(r"\b(?:as|a)\s+(\d{1,2})(?:\s*(?:h|:)\s*(\d{2}))?\b", t) or re.search(r"\b(\d{1,2})\s*(?:h|:)\s*(\d{2})?", t)
+        if not m or int(m.group(1)) > 23 or int(m.group(2) or 0) > 59:
+            return None, "Ceia"
+        hora, minuto = int(m.group(1)), int(m.group(2) or 0)
+        if hora == 0:
+            hora = 24  # "às 0h30" é depois da véspera
+        elif hora <= 11 and not re.search(r"\bda (?:manha|madrugada)\b", t):
+            hora += 12  # ceia "às 9" é às 21
+    dias = [31] if re.search(r"\b(?:ano novo|reveillon)\b", t) else [24] if "natal" in t else [24, 31]
+    alvos = [datetime(a, 12, d) + timedelta(hours=hora, minutes=minuto) for a in (now.year, now.year + 1) for d in dias]
+    return next(a for a in alvos if a > now), "Ceia"
+
+
 def _find_event(hint: str, now: datetime) -> Optional[dict]:
     """Compromisso da agenda (ou lembrete) cujo título mais combina com o que foi dito."""
     from modules import calendar_hub, reminders
@@ -200,8 +224,15 @@ async def handle_voice(message: str, now: Optional[datetime] = None) -> Optional
     if not rest:
         return "Para quando, senhor? Diga, por exemplo, \"contagem regressiva para a viagem\" ou \"até dia 20 de dezembro\"."
 
+    festa = _festa_com_hora(rest, now)
     found = _date_from_text(rest, now)
-    if found:
+    if festa and festa[0] is None and _find_event(rest, now):
+        festa = None  # a ceia está na agenda, com hora
+    if festa:
+        if festa[0] is None:
+            return "A que horas é a ceia, senhor? Diga, por exemplo: contagem regressiva para a ceia às 22 horas."
+        target, title, all_day = festa[0], festa[1], False
+    elif found:
         target, title, all_day = found[0], found[1], True
         if title.startswith("dia "):
             title = f"Até {title}"

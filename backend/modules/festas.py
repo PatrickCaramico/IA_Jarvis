@@ -9,11 +9,14 @@ Nada daqui é pessoal: datas e ligado/desligado. Por isso o tema também vale no
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Optional
+
+from config import settings
 
 NOMES = {"natal": "Natal", "ano_novo": "Ano Novo"}
 PADRAO: dict[str, Any] = {"ativo": True, "natal": ["12-24", "12-26"], "ano_novo": ["12-31", "01-01"], "desligado": ""}
+_PATH = settings.DATA_DIR / "festas.json"  # a última saudação dita
 MAX_DIAS = 45  # é um tema temporário: um período de meses seria outra coisa
 
 
@@ -97,3 +100,68 @@ def ligar(ativo: bool, hoje: Optional[date] = None) -> dict[str, Any]:
         cfg.update({"desligado": chave} if chave else {"ativo": False})
     prefs.update(festas=cfg)
     return cfg
+
+
+# ------------------------------------------------------------------ bom dia de Natal e de Ano Novo
+SAUDACAO = {"natal": "Feliz Natal", "ano_novo": "Feliz Ano Novo"}
+_DIA = {(12, 25): "natal", (1, 1): "ano_novo"}
+
+
+def _do_dia(now: datetime) -> str:
+    """"natal-2026" se hoje é o dia e o tema não foi desligado."""
+    festa = _DIA.get((now.month, now.day), "")
+    return f"{festa}-{now.year}" if festa and tema(now.date())["festa"] == festa else ""
+
+
+def saudacao(now: Optional[datetime] = None) -> str:
+    """"Feliz Natal" para abrir o briefing do dia, ou "" (outro dia, tema desligado ou já dito)."""
+    from core import safe_io
+
+    chave = _do_dia(now or datetime.now())
+    if not chave or (_PATH.exists() and safe_io.read_json(_PATH).get("saudado") == chave):
+        return ""
+    return SAUDACAO[chave.rsplit("-", 1)[0]]
+
+
+def marcar_saudacao(texto: str, now: Optional[datetime] = None) -> None:
+    """Chame quando o briefing vai mesmo para a voz: montar sem falar não gasta a saudação."""
+    from core import safe_io
+
+    chave = _do_dia(now or datetime.now())
+    if chave and texto.startswith(SAUDACAO[chave.rsplit("-", 1)[0]]):
+        safe_io.write_json(_PATH, {"saudado": chave})
+
+
+# ------------------------------------------------------------------ retrospectiva do ano
+def ano_da_retrospectiva(hoje: Optional[date] = None) -> int:
+    hoje = hoje or date.today()
+    return hoje.year - 1 if hoje.month == 1 else hoje.year
+
+
+def retrospectiva(ano: int) -> dict[str, Any]:
+    """Só o que o senhor autorizou em 24/12/2026: tarefas e missões, quantas ideias, filme e jogos do Palmeiras, tempo de tela.
+    Saúde, água, gastos, agenda e conversa ficam de fora de propósito: não acrescente sem ele pedir."""
+    from modules import desk, desk_missions, ideas, modo_fa, prefs, sports_provider, tasks
+    from skills import tempo_de_tela as tela
+
+    def feita_no_ano(t: dict) -> bool:
+        return re.match(rf"\d\d/\d\d/{ano}", str(t.get("concluida_em") or "")) is not None
+
+    cfg = prefs.get_all()
+    fa = modo_fa.normalize(cfg.get("modo_fa"))
+    viu = bool(fa.get("assistido")) and str(fa.get("assistido_em") or "").startswith(str(ano))
+    dias = sorted(d for d in tela._load()["dias"] if d.startswith(str(ano)))  # noqa: SLF001
+    apps = tela.range_apps(dias)
+    jogos = sports_provider.load_fan_cache().get("score_seen") or {}
+    return {
+        "ano": ano,
+        "tarefas": sum(1 for t in tasks.get_tasks(True) if feita_no_ano(t)),
+        "ofensiva": desk_missions.streak_record(),
+        "xp": int((desk._load().get("xp") or {}).get("total") or 0),  # noqa: SLF001
+        "ideias": sum(1 for i in ideas.list_ideas() if datetime.fromtimestamp(float(i.get("criado") or 0)).year == ano),
+        "filme": {"titulo": fa["titulo"], "nota": fa.get("nota")} if viu else None,
+        "jogos": len(jogos) if cfg.get("fan_team") == "palmeiras" else 0,
+        "tela": sum(apps.values()),
+        "apps": tela.top(apps, 3),
+        "tela_desde": f"{dias[0][8:]}/{dias[0][5:7]}" if dias else "",
+    }

@@ -708,6 +708,14 @@ def _curto(segments: list[dict], noticias: bool) -> list[dict]:
     return [por[t] for t in ("agenda", "tarefas", "email", "contas", "clima") if t in por] + news
 
 
+def _festiva(now: datetime, nome_str: str) -> str:
+    """V9.6.4: no Natal e no Ano Novo, a abertura troca o "bom dia" pela saudação, uma vez. Não vira aviso à parte."""
+    from modules import festas
+
+    oi = festas.saudacao(now)
+    return f"{oi}{nome_str}. Hoje é {_date_line(now)}." if oi else ""
+
+
 async def build_morning_briefing() -> dict:
     """V4.3: briefing em segmentos para o "bom dia".
 
@@ -803,6 +811,7 @@ async def build_morning_briefing() -> dict:
         greeting = phrases.pick("briefing_morning", who=nome_str, day=_date_line(now))
     else:
         greeting = f"{greeting_word(now)}{nome_str}. Hoje é {_date_line(now)}."
+    greeting = _festiva(now, nome_str) or greeting
     greeting += f" {note}" if note else ""
     if deviations:
         opening = f"Atenção a {len(deviations)} {'ponto' if len(deviations) == 1 else 'pontos'}"
@@ -1261,7 +1270,7 @@ async def build_afternoon_briefing() -> dict:
 
     from modules import phrases
 
-    greeting = phrases.pick("briefing_afternoon", who=nome_str, day=_date_line(now))  # V6.5.3: varia
+    greeting = _festiva(now, nome_str) or phrases.pick("briefing_afternoon", who=nome_str, day=_date_line(now))  # V6.5.3: varia
     ahead = [i for i in agenda_seg["card"]["items"]
              if ":" in i["time"] and (_minutes_until(now, i["time"]) or 0) >= 0]
     pending = len(pending_list)
@@ -1314,4 +1323,13 @@ def build_for(mode: str):
 
 
 def text_for(mode: str):
-    return {"evening": generate_evening_briefing, "afternoon": generate_afternoon_briefing}.get(mode, generate_daily_briefing)
+    gerar = {"evening": generate_evening_briefing, "afternoon": generate_afternoon_briefing}.get(mode, generate_daily_briefing)
+
+    async def texto() -> str:
+        from modules import festas
+
+        fala = await gerar()
+        await asyncio.to_thread(festas.marcar_saudacao, fala)  # V9.6.4: esta fala vai para a voz
+        return fala
+
+    return texto

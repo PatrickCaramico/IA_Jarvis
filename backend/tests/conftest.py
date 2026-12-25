@@ -9,6 +9,7 @@ _WRITABLE = (
     ("memory_index", "_DB_PATH", "memoria_busca.db"),  # V9.0
     ("atencao", "_PATH", "atencao.json"),  # V9.6.3
     ("ausencia", "_PATH", "ausencia.json"),  # V9.6.3
+    ("festas", "_PATH", "festas.json"),  # V9.6.4
     ("microfone", "_PATH", "microfone.json"),  # V9.6.3
     ("modo_leve", "_PATH", "modo_leve.json"),  # V9.6.3
     ("recuperacao", "_PATH", "recuperacao.json"),  # V9.6.3
