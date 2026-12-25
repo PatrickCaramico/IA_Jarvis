@@ -130,7 +130,7 @@ async def interrupt() -> None:
     log.info("Fala interrompida por um pedido novo.")
 
 
-async def speak(text: str, release_busy: bool = True, idle_after: bool = True, privada: bool = False) -> bool:
+async def speak(text: str, release_busy: bool = True, idle_after: bool = True, privada: bool = False) -> bool | None:
     """Fala a resposta. V9.6.3: a orientação de emergência sai alta mesmo no silencioso, no sussurro e no Modo Gamer; privada =
     dado de saúde, que "repete" não diz de novo."""
     if not diario_saude.e_socorro(text):
@@ -142,11 +142,12 @@ async def speak(text: str, release_busy: bool = True, idle_after: bool = True, p
         tts_module.reset_alto(alto)
 
 
-async def _speak(text: str, release_busy: bool, idle_after: bool, privada: bool = False, socorro: bool = False) -> bool:
+async def _speak(text: str, release_busy: bool, idle_after: bool, privada: bool = False, socorro: bool = False) -> bool | None:
     """Sintetiza e toca a voz, mantendo o frontend informado sobre cada fase.
 
     idle_after=False (V4.3, briefing em etapas): não volta a tela para "em espera" entre uma parte e outra.
-    V9.5.4: devolve False quando a voz falhou (o briefing segura o cartão em vez de pular para o próximo).
+    V9.5.4: devolve False quando a voz falhou (o briefing segura o cartão em vez de pular para o próximo). V9.6.5: None = calada
+    de propósito (silencioso, Modo Gamer) ou cancelada no meio; True só quando a voz saiu.
     """
     ok = True
     turn = session.turn_id
@@ -169,7 +170,7 @@ async def _speak(text: str, release_busy: bool, idle_after: bool, privada: bool 
                 session.busy = False
             if idle_after:
                 await runtime.manager.broadcast({"type": "state", "state": "idle"})
-        return True
+        return None
 
     await runtime.manager.broadcast({"type": "step", "step": "tts", "status": "active"})
 
@@ -207,7 +208,10 @@ async def _speak(text: str, release_busy: bool, idle_after: bool, privada: bool 
             await generate_and_play_speech(text, on_playback_start=on_start)
         await runtime.manager.broadcast({"type": "step", "step": "tts", "status": "done"})
         if not canceled(turn) and festas.e_a_abertura(text):  # V9.6.5: "Feliz Natal" só se gasta depois de falado
-            runtime.track(asyncio.to_thread(festas.marcar_saudacao, text))
+            try:  # espera gravar: solto em segundo plano, fechar o JARVIS logo depois repetia a saudação
+                await asyncio.to_thread(festas.marcar_saudacao, text)
+            except Exception:  # noqa: BLE001 - a fala saiu; no pior caso, a saudação se repete
+                log.exception("Não anotei a saudação de festa")
     except asyncio.CancelledError:
         raise  # cancelado pelo usuário: o /api/cancel já cuidou do estado da tela
     except Exception:  # noqa: BLE001
@@ -226,7 +230,7 @@ async def _speak(text: str, release_busy: bool, idle_after: bool, privada: bool 
                 session.busy = False
             if idle_after:
                 await runtime.manager.broadcast({"type": "state", "state": "idle"})
-    return ok
+    return None if ok and canceled(turn) else ok
 
 
 async def speak_after(first: asyncio.Task, rest: str) -> None:

@@ -88,10 +88,10 @@ def test_saudacao_uma_vez_por_festa():
     assert festas.saudacao(NATAL) == "Feliz Natal"
     festas.marcar_saudacao("Feliz Natal, senhor.", NATAL)  # nem um "Feliz Natal" que não é a abertura do briefing
     assert festas.saudacao(NATAL) == "Feliz Natal"
-    festas.marcar_saudacao(festas.montar_abertura("Feliz Natal, senhor."), NATAL)
+    festas.marcar_saudacao("Feliz Natal, senhor. Hoje é sexta-feira.", NATAL)
     assert festas.saudacao(NATAL) == ""
     assert festas.saudacao(ANO) == "Feliz Ano Novo"
-    festas.marcar_saudacao(festas.montar_abertura("Feliz Ano Novo."), ANO)
+    festas.marcar_saudacao("Feliz Ano Novo. Hoje é sexta-feira.", ANO)
     assert festas.saudacao(ANO) == "" and festas.saudacao(datetime(2027, 12, 25, 8)) == "Feliz Natal"
 
 

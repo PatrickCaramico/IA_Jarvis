@@ -267,6 +267,9 @@ def _largest_face(faces: list):
 
 # V9.6.5: rosto menor que isto na imagem é de quem passa ao fundo (numa webcam comum, a mais de um metro): conta como ninguém na
 # frente. Antes a câmera comparava e fotografava quem só atravessava a sala. O limiar de reconhecimento não muda.
+# Vale onde se compara ou se guarda foto: desbloqueio (verify_against_profile), vigia e PIN errado (look_once) e a câmera pessoal
+# (webcam_pessoal.match_owner). Ficam de fora de propósito: a foto que o dono escolheu (_embedding, avatar) e detect_presence, que só
+# responde "há alguém?", sem comparar nem guardar; ali, exigir perto trancaria o PC de quem se afastou da mesa sem sair.
 PERTO_MIN = 0.08
 
 
@@ -659,7 +662,7 @@ DOUBT_MIN = 0.28
 @consumo.conta("camera")  # V9.6.3: o OpenCV abre threads próprias
 def look_once(refs: Optional[list[tuple[str, Path]]] = None, warmup: int = 4) -> dict:
     """V9.3: uma olhada pela webcam (local, sem salvar nada): quantos rostos, se algum é de quem está cadastrado e
-    quantos são desconhecidos. Devolve {"faces", "known", "unknown", "doubtful", "best", "jpeg"} — o jpeg (miniatura) só vem
+    quantos são desconhecidos. Devolve {"faces", "longe", "known", "unknown", "doubtful", "best", "jpeg"} — o jpeg (miniatura) só vem
     quando há alguém desconhecido, para o relatório de segurança. A câmera é liberada no final."""
     _load_models()
     references = _reference_embeddings(refs)
@@ -677,7 +680,8 @@ def look_once(refs: Optional[list[tuple[str, Path]]] = None, warmup: int = 4) ->
     if frame is None:
         raise RuntimeError("A câmera não entregou imagem.")
     with _models_lock:  # V9.6.2: as redes não rodam em duas threads ao mesmo tempo
-        faces = _detect(frame)
+        todos = _detect(frame)
+    faces = _de_perto(todos, frame.shape[1])  # V9.6.5: quem está ao fundo não é comparado nem vira motivo de foto
     known = unknown = doubtful = 0
     best = -1.0
     for f in faces:
@@ -701,4 +705,4 @@ def look_once(refs: Optional[list[tuple[str, Path]]] = None, warmup: int = 4) ->
         small = cv2.resize(frame, (int(w * scale), int(h * scale))) if scale < 1 else frame
         ok, buf = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 70])
         jpeg = buf.tobytes() if ok else None
-    return {"faces": len(faces), "known": known, "unknown": unknown, "doubtful": doubtful, "best": round(best, 3), "jpeg": jpeg}
+    return {"faces": len(faces), "longe": len(todos) - len(faces), "known": known, "unknown": unknown, "doubtful": doubtful, "best": round(best, 3), "jpeg": jpeg}

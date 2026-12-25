@@ -40,15 +40,15 @@ Antes: instale o APK novo, abra o app em casa e digite o PIN. Anote o modelo do 
 | 31 | Aviso sem rede | Em modo avião, toque numa notificação na barra | Abre uma janela com o mesmo texto |
 | 32 | Vencido | PC desligado e celular sem rede na hora de um lembrete. Depois, abra pelo 4G | Aparece como vencido uma vez; aberto, não volta |
 | 33 | Foto de segurança | Com o Modo Família ligado no PC, toque num aviso antigo de segurança | Não mostra a foto |
-| 34 | Atualizar por cima | Em casa, com o PC ligado, abra o app antigo. Aceite a atualização quando o Android perguntar | Instala sem pedir PIN de novo; Configurações › Acessível › APLICATIVO mostra 9.6.4 |
+| 34 | Atualizar por cima | Em casa, com o PC ligado, abra o app antigo. Aceite a atualização quando o Android perguntar | Instala sem pedir PIN de novo; Configurações › Acessível › APLICATIVO mostra 9.6.5 |
 | 35 | Nada perdido | Depois de atualizar, confira o tamanho do texto, o modo leve e os avisos do app | Tudo como estava |
-| 36 | Já em dia | Toque em Atualizar com a 9.6.4 instalada, em casa | Diz que o app já está na versão mais nova |
-| 37 | Aviso fixo antigo | Olhe a barra do Android logo depois de abrir a 9.6.4 pela primeira vez | "PC desligado · avisos pela nuvem" some e não volta |
+| 36 | Já em dia | Toque em Atualizar com a 9.6.5 instalada, em casa | Diz que o app já está na versão mais nova |
+| 37 | Aviso fixo antigo | Olhe a barra do Android logo depois de abrir a 9.6.5 pela primeira vez | "PC desligado · avisos pela nuvem" some e não volta |
 | 38 | Barra fora de casa | Saia do Wi-Fi por 2 horas, com o app fechado | Nenhuma notificação sobre nuvem ou estar fora |
 | 39 | Ao abrir fora de casa | Abra pelo 4G e toque no aviso ☁ do topo | Diz se o PC está ligado, a última sincronização e cada pedido: esperando, executado ou falhou |
 | 40 | Festa no celular | Entre 24 e 26/12, abra em casa e toque em Desligar tema | O tema some na hora, no celular e no PC |
-| 41 | Ajuda para conectar | No PC, diga "como conecto no aplicativo mobile?" e siga os passos com um celular novo (ou removido em Aparelhos) | O código abre o aplicativo, o PC mostra PERMITIR, e depois de um pedido o passo 4 fica verde |
-| 42 | Ajuda pelo celular | Faça a mesma pergunta no aplicativo | Ele diz que já está conectado e não mostra código nenhum |
+| 41 | Ajuda para conectar | No PC, diga "como conecto no aplicativo mobile?" e siga os passos com um celular novo (ou removido em Aparelhos) | O código abre o aplicativo, o PC mostra PERMITIR, os passos 3 e 4 só ficam verdes depois de permitir e de fazer um pedido nesse celular |
+| 42 | Ajuda pelo celular | Faça a mesma pergunta no aplicativo | Ele diz que o código só aparece no PC e não mostra código nenhum |
 
 ## Atualizar o app sem perder nada
 
@@ -65,3 +65,15 @@ Antes: instale o APK novo, abra o app em casa e digite o PIN. Anote o modelo do 
 Fora de casa não há atualização do app: nenhuma versão está publicada no GitHub.
 
 Falhou algum? Anote o número, a hora e o que apareceu.
+
+## Câmera do PC: a que distância o rosto deixa de contar
+
+Desde a 9.6.5, rosto que ocupa menos de 8% da largura da imagem conta como "ninguém na frente", e o caminho é o PIN. Pela conta, numa webcam comum
+(abertura de uns 70 graus), isso dá perto de **1,3 m**. É conta, não medida: ela muda com a câmera.
+
+1. Bloqueie a central, sente-se no lugar de sempre e deixe reconhecer. Tem de entrar pelo rosto.
+2. Bloqueie de novo, afaste-se 30 cm e repita, até ela não achar o rosto e pedir o PIN. Meça da câmera ao rosto.
+3. Anote aqui. Distância medida: ______ cm. Câmera: ______. Lugar de sempre: ______ cm.
+4. Peça a alguém para passar atrás, mais longe que isso, com a central travada. O relatório de segurança não pode ganhar foto dessa pessoa.
+
+Se o lugar de sempre ficar a menos de 30 cm do limite, diga: baixo o `PERTO_MIN` em `backend/modules/face.py`.

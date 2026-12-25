@@ -182,7 +182,7 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
 
         modo = briefing.request_mode(norm)
         if modo and not modo.startswith("topic:"):
-            return public(await briefing.para_visita())
+            return public(await briefing.para_visita(modo))
 
     if is_unlock_only(norm):
         if guest and not familia:
