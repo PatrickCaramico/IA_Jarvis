@@ -19,7 +19,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Humor seco e raro:** no máximo uma tirada a cada 45 minutos. Nunca com visita, em jogo, foco, gravação, silêncio ou à noite. As respostas que você editou continuam como estão.
 - **Sem bajulação:** a IA não elogia a pergunta, não abre igual à resposta anterior e não narra o que já está na tela.
 - **Bom dia de Natal e de Ano Novo:** saudação, clima, a agenda se houver e um toque curto. Só se gasta depois de falado: cancelar, a voz falhar ou estar em silêncio não conta. O segundo "bom dia" traz o resumo de sempre.
-- **Com visita ou no Modo Família,** o "bom dia" vira cumprimento, data e clima, sem nome, cidade nem agenda.
+- **O que falha é dito:** agenda desconectada ou fora do ar e clima sem resposta aparecem como falha, não como dia livre. Se a voz falhar em todas as partes, o bom dia de festa volta inteiro no próximo pedido; reiniciar o JARVIS não o repete.
+- **Com visita ou no Modo Família,** o "bom dia" vira cumprimento, data e clima, sem nome, cidade nem agenda. O "boa noite" se despede e diz o clima de amanhã.
 
 **📱 Aplicativo do celular**
 - **Versão instalada e versão do PC** aparecem em Configurações › Acessível › APLICATIVO.

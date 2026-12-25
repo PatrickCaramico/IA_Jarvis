@@ -146,8 +146,6 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
 
     from modules import festas, modo_gamer, phrases, rede
 
-    monkeypatch.setattr(festas, "_montada", "")
-    monkeypatch.setattr(festas, "_vista", "")
     monkeypatch.setattr(festas, "manha_de_festa", lambda now: False)  # rodar os testes em 25/12 não muda o briefing deles
     monkeypatch.setattr(phrases, "VARIAR", False)  # V9.6.5: cada teste confere a frase de sempre; a variação tem teste próprio
 

@@ -622,7 +622,9 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     # Vem antes das respostas instantâneas; frases longas ("bom dia, abre o spotify") seguem o fluxo normal.
     mode = briefing.routine_mode() if routine else (briefing.request_mode(norm_cmd) if len(norm_cmd.split()) <= 6 else None)
     if mode and not force_deep and not mode.startswith("topic:") and await asyncio.to_thread(diario_saude.com_visita):
-        return await finish_local(await briefing.para_visita())  # V9.6.5: pedido com o rosto no Modo Família: a sala ouve
+        # V9.6.5: pedido com o rosto no Modo Família: a sala ouve. Vale para o "bom dia", que não pede nada privado. Decisão: quem
+        # mostrou o rosto e pergunta da agenda ("o que eu tenho amanhã?", curto ou longo) recebe a resposta; é para isso que ele o mostrou
+        return await finish_local(await briefing.para_visita(mode))
     if mode and not force_deep:
         await runtime.manager.broadcast({"type": "reset"})
         await runtime.manager.broadcast({"type": "state", "state": "processing"})

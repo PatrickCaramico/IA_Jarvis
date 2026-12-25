@@ -193,14 +193,22 @@ def _wants(text: str, hints: tuple) -> bool:
     return any(h in lowered for h in hints)
 
 
+_CORTESIA = set("""a agora aqui bem boa bom certamente certeza certo claro com combinado como de deixe desculpe dia então entendi entendido está
+excelente feito imediatamente interessante isso já lá não noite o ok olá ótima ótimo ora pergunta perfeitamente perfeito pode pois ponto por prazer
+prontamente pronto que sem senhor será sim tarde tudo um uma vamos vejamos vem""".split())
+
+
 def _aberturas() -> list[str]:
     """V9.6.5: as primeiras palavras das últimas respostas ("Claro, senhor."), para a IA não repetir. Só frase de até 4 palavras,
-    que não leva assunto nenhum junto."""
+    feita só de palavras de cortesia: "Consulta da Ana amanhã." e "Bruno chegou agora." também são curtas."""
     from core import session
+
+    def limpa(c: str) -> bool:
+        return set(re.findall(r"\w+", c.lower())) <= _CORTESIA and not rota_ia.tem_dado_pessoal(c)
 
     falas = [str(m.get("content") or "") for m in session.conversa() if m.get("role") == "assistant"][-4:]
     curtas = [m.group(0) for f in falas if (m := re.match(r"[^.!?\n]{2,40}[.!]", f)) and len(m.group(0).split()) <= 4]
-    return list(dict.fromkeys(curtas))
+    return list(dict.fromkeys(c for c in curtas if limpa(c)))
 
 
 def _build_prompt(user_text: str, *, routine: bool, frame: bool, camera_asked: bool,

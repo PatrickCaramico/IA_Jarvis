@@ -60,32 +60,35 @@ VOICE_RETRY_S = 1.5  # V9.5.4: espera antes de tentar falar a parte de novo
 MAX_READ_S = 15.0  # V9.5.4: sem voz, o cartão fica no máximo esse tempo na tela
 
 
-async def _say(text: str) -> None:
+async def _say(text: str) -> bool:
+    """Fala uma parte. True = o senhor a recebeu: ouviu, ou leu no silencioso (escolha dele)."""
     if not text:
         await asyncio.sleep(0.8)
-        return
+        return False
     if prefs.is_silent_mode():
         await asyncio.sleep(SILENT_STEP_SECONDS)
-        return
-    if await speech.speak(text, release_busy=False, idle_after=False) is not False:
-        return
+        return True
+    saiu = await speech.speak(text, release_busy=False, idle_after=False)
+    if saiu is not False:
+        return bool(saiu)
     # V9.5.4: a voz falhou (logo depois de ligar o PC, o serviço de voz às vezes ainda não responde). Antes a parte
     # passava na hora: clima, agenda e e-mails voavam pela tela e o briefing "pulava" direto para as notícias.
     # Agora tenta de novo e, se ainda não der, deixa o cartão na tela o tempo de ler.
     log.warning("Briefing: a voz falhou nesta parte; tentando de novo.")
     await asyncio.sleep(VOICE_RETRY_S)
-    if await speech.speak(text, release_busy=False, idle_after=False) is not False:
-        return
+    saiu = await speech.speak(text, release_busy=False, idle_after=False)
+    if saiu is not False:
+        return bool(saiu)
     from core import voice_route
 
     await asyncio.sleep(min(MAX_READ_S, voice_route.estimate_seconds(text)))
+    return False
 
 
-async def _say_or_skip(text: str) -> None:
-    """Fala uma parte; se pedirem "próximo", corta a fala e segue."""
+async def _say_or_skip(text: str) -> bool:
+    """Fala uma parte; se pedirem "próximo", corta a fala e segue. True = ouvida, lida no silencioso ou pulada de propósito."""
     if _skip is None:
-        await _say(text)
-        return
+        return await _say(text)
     _skip.clear()
     talk = asyncio.create_task(_say(text))
     skipped = asyncio.create_task(_skip.wait())
@@ -96,6 +99,7 @@ async def _say_or_skip(text: str) -> None:
             if not task.done():
                 task.cancel()
         await asyncio.gather(talk, skipped, return_exceptions=True)
+    return skipped.done() and not skipped.cancelled() or talk.done() and not talk.cancelled() and talk.exception() is None and talk.result()
 
 
 def _morning_music_wanted() -> bool:
@@ -330,8 +334,9 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
             "plan": [seg["card"] for seg in segments],
             "so_pc": so_pc,
         })
+        recebeu = False
         if opening_text:
-            await _say_or_skip(opening_text)
+            recebeu = await _say_or_skip(opening_text)
         for index, seg in enumerate(segments):
             if speech.canceled(turn):
                 return
@@ -345,14 +350,16 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
                 "text": seg["speech"],
                 "so_pc": so_pc,
             })
-            await _say_or_skip(seg["speech"])
+            recebeu = await _say_or_skip(seg["speech"]) or recebeu
         if speech.canceled(turn):
             return
         _skip = None  # a recomendação final não é pulada
-        if data.get("festivo"):  # V9.6.5: passou inteiro (mesmo sem voz): o próximo "bom dia" é o de sempre
+        # V9.6.5: a versão de festa só se gasta se alguma parte chegou ao senhor. Cancelada (saiu acima), com a voz fora do ar em
+        # todas as partes ou calada pelo Modo Gamer, ela volta inteira no próximo "bom dia"
+        if data.get("festivo") and recebeu:
             from modules import festas
 
-            festas.marcar_vista()
+            await asyncio.to_thread(festas.marcar_vista)
 
         cards = [seg["card"] for seg in segments]
         await runtime.manager.broadcast({
