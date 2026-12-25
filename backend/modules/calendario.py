@@ -73,7 +73,7 @@ def preparar(titulo: str, dia: date, hora: str = "", minutos: int = 60, local: s
                 continue
             comeca = datetime.fromisoformat(f"{e['de']}T{e['inicio']}")
             acaba = datetime.fromisoformat(f"{e['ate']}T{e['fim']}") if e["fim"] else comeca + timedelta(hours=1)
-            if e["fim"] == "00:00":  # "ate" é o dia que acabou: a meia-noite dele é a do dia seguinte
+            if e["fim"] == "00:00" and not e.get("instante"):  # "ate" é o dia que acabou: a meia-noite dele é a do dia seguinte
                 acaba += timedelta(days=1)
             if comeca < fim and inicio < max(acaba, comeca + timedelta(minutes=1)):
                 choque.append(f"{e['titulo']} às {e['inicio']}")

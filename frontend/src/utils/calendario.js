@@ -59,6 +59,7 @@ export function doDia(dados, iso) {
 export function horaDo(e, iso) {
   const curto = (d) => `${d.slice(8)}/${d.slice(5, 7)}`;
   if (e.dia_todo) return e.de === e.ate ? "o dia todo" : `de ${curto(e.de)} a ${curto(e.ate)}`;
+  if (e.de === e.ate && e.inicio === "00:00" && e.fim === "00:00" && !e.instante) return "00:00 às 24:00"; // acaba na meia-noite seguinte
   if (e.de === e.ate) return e.fim && e.fim !== e.inicio ? `${e.inicio} às ${e.fim}` : e.inicio;
   if (iso === e.de) return `${e.inicio}, até ${curto(e.ate)}`;
   return iso === e.ate && e.fim ? `até ${e.fim}` : `desde ${curto(e.de)}, ${e.inicio}`;
@@ -154,10 +155,10 @@ export function daNuvem(st, de, ate) {
     return { id: `nuvem-${i}`, titulo: e.titulo, dia_todo: !hora, de: dia, ate: ultimo, inicio: hora, fim: hora ? e.fim || "" : "", local: e.local || "", lembrete: null, link: "" };
   }).filter((e) => ehDia(e.de) && e.ate >= de && e.de <= ate);
   // PC ou nuvem de antes não dizem até que dia o compromisso vai: aí nenhum dia pode ser dito livre
-  const sabeOFim = (st?.agenda || []).every((e) => ehDia(e.ate));
+  const sabeOFim = (st?.agenda || []).every((e) => ehDia(e.ate) && e.ate >= String(e.inicio || "").slice(0, 10));
   const c = sabeOFim ? st?.agenda_cobre : null;
   const em = st?.agenda_cobre?.em || String(st?.sincronizado_em || "").replace(" ", "T").slice(0, 16);
   return { de, ate, hoje: String(st?.agora || "").slice(0, 10), datas: ehDia(de) && ehDia(ate) ? festasEntre(de, ate) : [], eventos, conectado: Boolean(em), reservado: false, so_leitura: true, fonte: "Próximos 7 dias, enviados pelo PC", em, erro: "",
-    cobre: c ? { de: c.em.slice(0, 10), hora: c.em.slice(11, 16), ate: c.ate } : { de: "", hora: "", ate: "" }, nota: `${SO[st?.agenda_cobre?.so] || "Só a agenda ligada no PC."} Aniversários e datas marcadas, só em casa.`,
+    cobre: c ? { de: c.em.slice(0, 10), hora: c.em.slice(11, 16), ate: c.ate } : { de: "", hora: "", ate: "" }, nota: `${SO[st?.agenda_cobre?.so] || ""} Aniversários e datas marcadas, só em casa.`.trim(),
     aviso: em ? "" : "O PC ainda não mandou a agenda para a nuvem." };
 }

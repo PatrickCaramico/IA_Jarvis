@@ -41,7 +41,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Só a agenda principal** é lida, e a tela diz isso. Com compromissos demais no período, diz até que dia leu, ou que nenhum dia foi lido inteiro.
 - **"10 de janeiro", dito em dezembro,** abre o janeiro que vem. Com o ano dito, vale o ano. "29 de fevereiro" abre o próximo que existir.
 - **Com visita ou no Modo Família,** só as festas aparecem. Bloqueado, o calendário não abre.
-- **Fora de casa,** pela nuvem, mostra os próximos 7 dias que o PC mandou e a hora em que leu a agenda. Fora desses dias, diz que não sabe, em vez de "nenhum compromisso". Viagem de vários dias e o que atravessa a noite aparecem em todos os dias deles, e a tela diz qual agenda foi lida. As festas aparecem; aniversários e datas marcadas, só em casa.
+- **Fora de casa,** pela nuvem, mostra os próximos 7 dias que o PC mandou e a hora em que leu a agenda. Fora desses dias, diz que não sabe, em vez de "nenhum compromisso". Viagem de vários dias e o que atravessa a noite aparecem em todos os dias deles, e a tela diz qual agenda foi lida. Sem hora de fim, o compromisso continua até o fim do dia. As festas aparecem; aniversários e datas marcadas, só em casa.
 
 ## 9.6.4 — 24 de dezembro de 2026
 

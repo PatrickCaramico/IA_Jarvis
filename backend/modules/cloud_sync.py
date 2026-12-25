@@ -405,7 +405,10 @@ AGENDA_MAX = 25
 
 def _acaba(e: dict) -> str:
     """Quando o compromisso termina, para comparar como texto. Meia-noite em ponto é o fim do dia "ate" (24:00), não o começo."""
-    return f"{e['ate']}T{'24:00' if e['fim'] == '00:00' or not e['inicio'] else e['fim'] or e['inicio']}"
+    if e.get("instante"):
+        return f"{e['de']}T{e['inicio']}"
+    # sem hora de fim não sei quando acaba: vale até o fim do dia (revisão do #271; antes saía da nuvem assim que começava)
+    return f"{e['ate']}T{'24:00' if e['fim'] in {'', '00:00'} else e['fim']}"
 
 
 def _agenda() -> list[dict]:
@@ -437,7 +440,7 @@ def _agenda() -> list[dict]:
                 ate = min(ate, (date.fromisoformat(faltam[AGENDA_MAX]["de"]) - timedelta(days=1)).isoformat())
             for e in faltam[:AGENDA_MAX]:
                 items.append({"titulo": e["titulo"][:120], "inicio": e["de"] + (f"T{e['inicio']}:00" if e["inicio"] else ""),
-                              "local": e["local"][:80], "ate": e["ate"], "fim": e["fim"]})
+                              "local": e["local"][:80], "ate": e["ate"], "fim": "" if e.get("instante") else e["fim"]})
             cobre = {"em": em, "ate": ate, "so": "google" if calendar_hub.google_calendar.connected() else "ical"}
     except Exception as exc:  # noqa: BLE001 - agenda fora do ar: manda o que tinha
         log.debug("Agenda indisponível para a nuvem: %s", exc)

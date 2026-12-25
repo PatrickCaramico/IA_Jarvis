@@ -137,7 +137,8 @@ test("nuvem: diz qual agenda foi lida, junto do que só há em casa", () => {
   const nota = (so) => daNuvem({ agenda_cobre: { ...COBRE, so }, agenda: [] }, "2026-12-01", "2026-12-31").nota;
   assert.match(nota("google"), /^Só a agenda principal do Google\. Aniversários e datas marcadas, só em casa\.$/);
   assert.match(nota("ical"), /^Só a agenda do endereço iCal\./);
-  assert.match(nota(""), /^Só a agenda ligada no PC\./);
+  // PC ou nuvem de antes não dizem qual foi: a tela também não diz
+  for (const n of [nota(""), nota(undefined), daNuvem({}, "2026-12-01", "2026-12-31").nota]) assert.equal(n, "Aniversários e datas marcadas, só em casa.");
 });
 
 test("nenhum dia lido inteiro: diz isso, e nunca um período ao contrário", () => {
@@ -148,4 +149,17 @@ test("nenhum dia lido inteiro: diz isso, e nunca um período ao contrário", () 
     assert.doesNotMatch(situacao(d).texto + notaDoDia(d, "2026-12-25"), /24\/12|30\/11|Nenhum compromisso/);
   }
   assert.match(notaDoDia(nuvem, "2026-12-25"), /nenhum dia foi lido inteiro/);
+});
+
+// ------------------------------------------------------------------ revisão do #271
+test("nuvem: fim antes do começo não vale como fim, e nenhum dia é dito livre", () => {
+  const d = daNuvem({ agenda_cobre: COBRE, agenda: [{ titulo: "Viagem", inicio: "2026-12-28", ate: "2026-12-01" }] }, "2026-12-01", "2026-12-31");
+  assert.deepEqual(doDia(d, "2026-12-28").eventos.map((e) => e.titulo), ["Viagem"]);
+  assert.doesNotMatch(notaDoDia(d, "2026-12-29") + rotuloDoDia(d, "2026-12-29"), /Nenhum|sem compromissos/);
+});
+
+test("das 00:00 às 00:00: 24 horas ou só um instante", () => {
+  const e = { dia_todo: false, de: "2026-12-28", ate: "2026-12-28", inicio: "00:00", fim: "00:00" };
+  assert.equal(horaDo(e, "2026-12-28"), "00:00 às 24:00");
+  assert.equal(horaDo({ ...e, instante: true }, "2026-12-28"), "00:00");
 });
