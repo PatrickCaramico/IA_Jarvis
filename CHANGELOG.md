@@ -24,10 +24,12 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
 **☀️ Pergunta da manhã**
 - **Como foi a noite e como foi ontem**, uma vez por dia, logo depois do "bom dia" ou às 10h. Entra no lugar da pergunta das 20h. As frases variam e lembram Natal, Ano Novo, aniversário e datas que você marcar.
-- **Só guarda depois do seu "sim"**, no diário cifrado, com a data e de onde veio. Dá para ver, corrigir e apagar por lá.
+- **Só guarda depois do seu "sim"**, no diário cifrado, com a data e de onde veio cada resposta. Dá para ver, corrigir (a energia também) e apagar por lá. "Não, a ceia foi ótima" corrige só ontem; "não" pergunta o que corrigir.
+- **Resposta com as suas palavras não escapa:** "dormi mal porque acordei várias vezes" ou "a ceia foi ótima" ficam no diário. O que ele não entende é perguntado de novo, sem ir para registro, conversa ou IA. Contar da noite fora da pergunta também é privado.
+- **Não pergunta o que já sabe:** sono já anotado pula para ontem. "Abre o check-in" retoma de onde parou, e abrir antes da hora não gasta a pergunta do dia. Quem tinha escolhido um horário continua com ele.
 - **"Hoje não"** encerra na hora; recusas seguidas espaçam a pergunta, como antes. "Abre o check-in" continua valendo a qualquer hora.
-- **Sono virou dado de saúde:** "dormi bem" vai para o diário cifrado, sem repetir em voz alta, fora da IA e da conversa. O que estava em arquivo aberto é levado para lá.
-- **Datas especiais:** "marca 10 de maio como data especial: formatura". Voltam todo ano.
+- **Sono virou dado de saúde:** "dormi bem" vai para o diário cifrado, sem repetir em voz alta, fora da IA e da conversa. O que estava em arquivo aberto é levado para lá, e só sai do arquivo antigo o que foi trazido.
+- **Datas especiais:** "marca 10 de maio como data especial: formatura". Voltam todo ano. São só suas: com visita, no Modo Família ou pelo celular ele recusa, e o nome aparece na tela, nunca na voz nem no histórico.
 
 **📅 Calendário**
 - **O Google Agenda dentro do Jarvis**, por mês, semana e dia: hora, local e lembrete (quando a agenda informa). Abre por "abre o calendário" ou no menu; tocar num dia mostra o que há nele.

@@ -65,8 +65,9 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   Modo Sintoma: todo sintoma mora em `dores` (sem `tipo` = dor); tipo novo entra em `TIPOS`, e `nivel` e `regioes` podem vir vazios (pergunta pulada).
   Aviso pela conexão ao vivo diz só "releia"; a tela busca em `/api/diario-saude`. Emergência (`emergencia()`) tem texto fixo e expressões iguais em `netlify/nuvem/core.mjs`: mudou um, copie no outro
   (há teste; frases em `tests/dados/emergencia_frases.json`).
-  V9.6.5: a pergunta da manhã (`manha`: sono, ontem, confirmar) fica num rascunho em memória e só o "sim" grava (`guardar_manha`), com `fonte`. Sono mora em `days[dia].sono`, nunca em `sono.json`.
-- `modules/datas_especiais.py` (V9.6.5): que data especial é o dia (festas, aniversários da memória e as marcadas). Voz e visita usam `geral`; nome de pessoa só na tela do dono (`com_pessoas=True`).
+  V9.6.5: a pergunta da manhã (`manha`: sono, ontem, confirmar) fica num rascunho em memória e só o "sim" grava (`guardar_manha`), com a fonte de cada campo (`fontes`).
+  Com a pergunta aberta, o que não é ordem (`e_pedido`) é resposta ou `repete`: nunca caminho comum. Contar da noite é privado sempre (`fala_de_sono`). Check-in aberto por ele é `avulso`: não gasta a pergunta do dia. Sono mora em `days[dia].sono`, nunca em `sono.json`.
+- `modules/datas_especiais.py` (V9.6.5): que data especial é o dia (festas, aniversários da memória e as marcadas). Voz e visita usam `geral`; nome de pessoa só na tela do dono (`com_pessoas=True`). Skill de assunto só do dono que não é saúde leva `so_dono=True` (recusa com visita e de fora antes do "sim").
 - `modules/calendario.py` (V9.6.5): calendário na tela (`/api/calendario`, `components/Calendario.jsx`, contas em `utils/calendario.js`). Lê por `calendar_hub.periodo` (com passados; diz `em` e `erro`, nunca completa o que não leu).
   Só monta a prévia e o endereço do Google (`preparar`): não grava. Com visita, só `tipo` "festa". Pela nuvem, `daNuvem` usa os 7 dias que o PC mandou.
 - `modules/so_no_pc.py` (V9.6.3, mobile): o que só este PC abre (saúde, memória, fontes, câmera, microfone). Vale para rota, skill, preferência e aviso ao vivo; rota nova com esse assunto
