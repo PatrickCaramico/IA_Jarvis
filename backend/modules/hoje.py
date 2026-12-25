@@ -213,7 +213,7 @@ def montar() -> dict[str, Any]:
     ordem = {"agora": 1, "compromisso": 2, "pendencia": 3, "lembretes": 4, "checkin": 5, "clima": 6}
     cartoes.sort(key=lambda c: 0 if c["urgente"] else ordem[c["id"]])
     return {"acesso": "aberto", "modo": {"id": ctx, "rotulo": MODOS[ctx]} if ctx in MODOS else None, "cartoes": cartoes[:MAX_CARTOES],
-            "atalhos": _atalhos([*(_tenta(_fim_de_ano) or []), *(ATALHOS.get(ctx) or _do_modo())]), "pc": _tenta(_pc_no_celular)}
+            "atalhos": _atalhos(_com_o_ano(ATALHOS.get(ctx) or _do_modo())), "pc": _tenta(_pc_no_celular)}
 
 
 def _fim_de_ano() -> list[tuple[str, str]]:
@@ -222,6 +222,11 @@ def _fim_de_ano() -> list[tuple[str, str]]:
 
     hoje = date.today()
     return [("Retrospectiva do ano", "retrospectiva do ano")] if (hoje.month, hoje.day) == (12, 31) and festas.tema(hoje)["festa"] else []
+
+
+def _com_o_ano(lista: list) -> list:
+    """O que está em andamento continua na frente."""
+    return [*lista[:2], *(_tenta(_fim_de_ano) or []), *lista[2:]]
 
 
 def _do_modo() -> list[tuple[str, str]]:
