@@ -180,13 +180,19 @@ def _ics_periodo(raw: bytes, de: date, ate: date) -> list[dict]:
 
     cal = icalendar.Calendar.from_ical(raw)
     out = []
-    for ev in recurring_ical_events.of(cal).between(de, ate + timedelta(days=1)):
+    for ev in cal.walk("VEVENT"):  # sem fim na agenda, a biblioteca inventa um igual ao começo: marco antes, para não virar "acabou na hora"
+        if ev.get("DTEND") is None and ev.get("DURATION") is None:
+            ev.add("X-JARVIS-SEM-FIM", "1")
+    # Revisão do #271: pedindo por dia, o que começou na véspera e acaba de madrugada não vinha. Com hora e um dia de folga de cada lado
+    # vem (o fuso também cabe na folga); periodo() tira o que não é do período
+    comeco = datetime(de.year, de.month, de.day)
+    for ev in recurring_ical_events.of(cal).between(comeco - timedelta(days=1), comeco + timedelta(days=(ate - de).days + 2)):
         try:
             inicio, dia_todo = _to_local_naive(ev.get("DTSTART").dt)
         except Exception:  # noqa: BLE001 - evento sem data: ignora
             continue
         try:
-            fim = _to_local_naive(ev.get("DTEND").dt)[0] if ev.get("DTEND") is not None else inicio + ev.get("DURATION").dt
+            fim = None if ev.get("X-JARVIS-SEM-FIM") else _to_local_naive(ev.get("DTEND").dt)[0] if ev.get("DTEND") is not None else inicio + ev.get("DURATION").dt
         except Exception:  # noqa: BLE001 - sem fim: só o começo
             fim = None
         if str(ev.get("STATUS") or "").upper() == "CANCELLED":
@@ -197,7 +203,9 @@ def _ics_periodo(raw: bytes, de: date, ate: date) -> list[dict]:
 
 def _do_periodo(ident: str, titulo: str, inicio: datetime, fim: Optional[datetime], dia_todo: bool, local: str, lembrete: Optional[int], link: str = "") -> dict:
     primeiro, ultimo = _dias_do_evento(inicio, fim, dia_todo)
-    return {"id": f"{ident}-{inicio:%Y%m%dT%H%M}", "titulo": titulo or "Sem título", "dia_todo": dia_todo, "de": primeiro.isoformat(), "ate": ultimo.isoformat(),
+    # Revisão do #271: das 00:00 às 00:00 do mesmo dia pode ser 24 horas (acaba na meia-noite seguinte) ou duração zero. Os dois saíam
+    # iguais; "instante" marca o segundo
+    return {"instante": bool(fim and fim == inicio and not dia_todo), "id": f"{ident}-{inicio:%Y%m%dT%H%M}", "titulo": titulo or "Sem título", "dia_todo": dia_todo, "de": primeiro.isoformat(), "ate": ultimo.isoformat(),
             "inicio": "" if dia_todo else inicio.strftime("%H:%M"), "fim": fim.strftime("%H:%M") if fim and not dia_todo else "", "local": local,
             "lembrete": lembrete, "link": link if link.startswith("https://") else ""}
 
@@ -216,8 +224,10 @@ def _google_periodo(de: date, ate: date) -> tuple[list[dict], str]:
         except TypeError:
             continue
         out.append(_do_periodo(e["id"], e["titulo"], inicio, fim, dia_todo, e["local"], e["lembrete"], e["link"]))
-    if tudo or not out:
+    if tudo:
         return out, ""
+    if not out:  # revisão do #269: veio cortada e nada serviu: não li nenhum dia (antes contava como período lido inteiro)
+        return out, (de - timedelta(days=1)).isoformat()
     return out, (date.fromisoformat(max(e["de"] for e in out)) - timedelta(days=1)).isoformat()  # vêm por ordem de início: o último dia pode estar pela metade
 
 

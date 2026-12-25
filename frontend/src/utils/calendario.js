@@ -59,6 +59,7 @@ export function doDia(dados, iso) {
 export function horaDo(e, iso) {
   const curto = (d) => `${d.slice(8)}/${d.slice(5, 7)}`;
   if (e.dia_todo) return e.de === e.ate ? "o dia todo" : `de ${curto(e.de)} a ${curto(e.ate)}`;
+  if (e.de === e.ate && e.inicio === "00:00" && e.fim === "00:00" && !e.instante) return "00:00 às 24:00"; // acaba na meia-noite seguinte
   if (e.de === e.ate) return e.fim && e.fim !== e.inicio ? `${e.inicio} às ${e.fim}` : e.inicio;
   if (iso === e.de) return `${e.inicio}, até ${curto(e.ate)}`;
   return iso === e.ate && e.fim ? `até ${e.fim}` : `desde ${curto(e.de)}, ${e.inicio}`;
@@ -74,6 +75,8 @@ export function lembreteDo(e) {
 }
 
 const DOIS = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+/** A leitura parou antes do fim do primeiro dia: não há "de… a…" para dizer (sairia ao contrário: "de 25/12 a 24/12"). */
+const nenhumInteiro = (dados) => Boolean(dados.cobre?.ate && dados.cobre.ate < dados.cobre.de);
 /** V9.6.5 (revisão do #267): li este dia? "sim", "parte" (o primeiro dia que o PC mandou vale a partir da hora em que mandou) ou "nao". */
 export function leitura(dados, iso) {
   if (!dados?.conectado || !dados.em || dados.erro) return "nao";
@@ -91,6 +94,7 @@ export function notaDoDia(dados, iso) {
   if (li === "sim") return vazio ? "Nenhum compromisso neste dia." : "";
   if (li === "parte") return `${vazio ? `Nenhum compromisso depois das ${dados.cobre.hora}. ` : ""}Do começo do dia, eu não sei.`;
   if (!dados.so_leitura) return "Há compromissos demais neste período e não li este dia inteiro. Abra por semana ou por dia.";
+  if (nenhumInteiro(dados)) return "Não sei deste dia: há compromissos demais, e nenhum dia foi lido inteiro.";
   return dados.cobre.ate ? `Não sei deste dia: o PC mandou de ${DOIS(dados.cobre.de)} a ${DOIS(dados.cobre.ate)}.` : "Não sei deste dia: o PC não disse até quando leu a agenda.";
 }
 
@@ -100,7 +104,8 @@ export function situacao(dados, agora = new Date()) {
   if (dados.aviso) return { texto: dados.aviso, erro: false };
   const em = dados.em ? `${dados.em.slice(0, 10) === hojeAqui(agora) ? "hoje" : `${dados.em.slice(8, 10)}/${dados.em.slice(5, 7)}`} às ${dados.em.slice(11, 16)}` : "";
   if (dados.erro) return { texto: `${dados.erro} ${em ? `Estes compromissos são de ${em}.` : "Não mostro compromissos até conseguir ler."}`, erro: true };
-  const cortou = !dados.so_leitura && dados.cobre?.ate ? ` Há compromissos demais neste período: li até ${DOIS(dados.cobre.ate)}.` : "";
+  const cortou = nenhumInteiro(dados) ? " Há compromissos demais: nenhum dia foi lido inteiro."
+    : !dados.so_leitura && dados.cobre?.ate ? ` Há compromissos demais neste período: li até ${DOIS(dados.cobre.ate)}.` : "";
   return { texto: `${em ? `${dados.fonte} · atualizado ${em}` : dados.fonte}${dados.nota ? ` · ${dados.nota}` : ""}${cortou}`, erro: false };
 }
 
@@ -140,16 +145,20 @@ export function festasDoAno(ano) {
 const festasEntre = (de, ate) => [...new Set([de.slice(0, 4), ate.slice(0, 4)])].flatMap((ano) => Object.entries(festasDoAno(Number(ano))))
   .filter(([dia]) => dia >= de && dia <= ate).sort().map(([dia, nome]) => ({ dia, tipo: "festa", nome }));
 
+const SO = { google: "Só a agenda principal do Google.", ical: "Só a agenda do endereço iCal." };
 /** V9.6.5: fora de casa, pela nuvem: só os 7 dias que o PC mandou, com a hora em que mandou. Nada é completado. */
 export function daNuvem(st, de, ate) {
   const eventos = (st?.agenda || []).map((e, i) => {
     const dia = String(e.inicio || "").slice(0, 10);
     const hora = String(e.inicio || "").slice(11, 16);
-    return { id: `nuvem-${i}`, titulo: e.titulo, dia_todo: !hora, de: dia, ate: dia, inicio: hora, fim: "", local: e.local || "", lembrete: null, link: "" };
-  }).filter((e) => ehDia(e.de) && e.de >= de && e.de <= ate);
-  const c = st?.agenda_cobre;
-  const em = c?.em || String(st?.sincronizado_em || "").replace(" ", "T").slice(0, 16);
+    const ultimo = ehDia(e.ate) && e.ate >= dia ? e.ate : dia;
+    return { id: `nuvem-${i}`, titulo: e.titulo, dia_todo: !hora, de: dia, ate: ultimo, inicio: hora, fim: hora ? e.fim || "" : "", local: e.local || "", lembrete: null, link: "" };
+  }).filter((e) => ehDia(e.de) && e.ate >= de && e.de <= ate);
+  // PC ou nuvem de antes não dizem até que dia o compromisso vai: aí nenhum dia pode ser dito livre
+  const sabeOFim = (st?.agenda || []).every((e) => ehDia(e.ate) && e.ate >= String(e.inicio || "").slice(0, 10));
+  const c = sabeOFim ? st?.agenda_cobre : null;
+  const em = st?.agenda_cobre?.em || String(st?.sincronizado_em || "").replace(" ", "T").slice(0, 16);
   return { de, ate, hoje: String(st?.agora || "").slice(0, 10), datas: ehDia(de) && ehDia(ate) ? festasEntre(de, ate) : [], eventos, conectado: Boolean(em), reservado: false, so_leitura: true, fonte: "Próximos 7 dias, enviados pelo PC", em, erro: "",
-    cobre: c ? { de: c.em.slice(0, 10), hora: c.em.slice(11, 16), ate: c.ate } : { de: "", hora: "", ate: "" }, nota: "Aniversários e datas marcadas, só em casa.",
+    cobre: c ? { de: c.em.slice(0, 10), hora: c.em.slice(11, 16), ate: c.ate } : { de: "", hora: "", ate: "" }, nota: `${SO[st?.agenda_cobre?.so] || ""} Aniversários e datas marcadas, só em casa.`.trim(),
     aviso: em ? "" : "O PC ainda não mandou a agenda para a nuvem." };
 }

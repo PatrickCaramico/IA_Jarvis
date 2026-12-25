@@ -304,3 +304,106 @@ def test_festas_iguais_as_da_tela():
     casos = json.loads((Path(__file__).parent / "dados" / "festas_do_ano.json").read_text(encoding="utf-8"))
     for ano, festas in casos.items():
         assert {d.isoformat(): n for d, n in datas_especiais.festas_do_ano(int(ano)).items()} == festas
+
+
+# ------------------------------------------------------------------ revisão do #269
+def _evento(titulo, de, ate, dia_todo=False):
+    ini, fim = datetime.fromisoformat(de), datetime.fromisoformat(ate)
+    return calendar_hub._do_periodo(titulo, titulo, ini, fim, dia_todo, "", None)  # noqa: SLF001
+
+
+def _le(monkeypatch, *eventos, cobre_ate=""):
+    pedidos = []
+
+    def periodo(de, ate, forcar=False):
+        pedidos.append((de, ate))
+        return {"eventos": list(eventos), "em": 1.0, "erro": "", "cobre_ate": cobre_ate}
+
+    monkeypatch.setattr(calendar_hub, "periodo", periodo)
+    return pedidos
+
+
+def test_corte_sem_nenhum_evento_aproveitavel_nao_diz_que_leu_tudo(monkeypatch):
+    monkeypatch.setattr(google_calendar, "connected", lambda: True)
+    monkeypatch.setattr(google_calendar, "events_between", lambda de, ate: ([], False))
+    d = calendario.montar(*DEZ)
+    assert d["eventos"] == [] and d["cobre"] == {"de": "2026-12-01", "hora": "", "ate": "2026-11-30"}
+
+
+def test_choque_ve_o_dia_todo_do_dia_em_que_o_compromisso_termina(monkeypatch):
+    _le(monkeypatch, _evento("Feriado", "2026-12-11", "2026-12-12", True))
+    assert "o dia todo: Feriado" in calendario.preparar("Festa", date(2026, 12, 10), "22:00", 240)["sem_conferir"]
+    assert calendario.preparar("Jantar", date(2026, 12, 10), "22:00", 120)["sem_conferir"] == ""  # acaba à meia-noite em ponto
+
+
+def test_corte_so_avisa_se_cair_antes_do_ultimo_dia_que_interessa(monkeypatch):
+    pedidos = _le(monkeypatch, cobre_ate="2026-12-10")
+    assert calendario.preparar("Almoço", date(2026, 12, 10), "12:00")["sem_conferir"] == ""
+    assert calendario.preparar("Jantar", date(2026, 12, 10), "22:00", 120)["sem_conferir"] == "" and pedidos[-1][1] == date(2026, 12, 10)
+    assert "Não consegui conferir" in calendario.preparar("Festa", date(2026, 12, 10), "22:00", 240)["sem_conferir"]
+
+
+def test_choque_com_o_que_acaba_a_meia_noite(monkeypatch):
+    _le(monkeypatch, _evento("Show", "2026-12-10T20:00", "2026-12-11T00:00"))
+    assert calendario.preparar("Jantar", date(2026, 12, 10), "23:00")["choque"] == ["Show às 20:00"]
+
+
+@pytest.mark.parametrize("frase,dia", [("calendário do dia 29 de fevereiro", "2028-02-29"), ("calendário do dia 29/02", "2028-02-29"), ("calendário do dia 29 de fevereiro de 2024", "2024-02-29")])
+def test_29_de_fevereiro_sem_ano_abre_o_proximo(real_skills, monkeypatch, frase, dia):
+    from skills import datas
+
+    monkeypatch.setattr(datas, "_today", lambda: date(2026, 12, 25))
+    assert registry.match(_norm(frase), frase)[1] == {"vista": "dia", "dia": dia}
+
+
+def test_data_que_nao_existe_continua_sem_data():
+    from skills.datas import parse_date
+
+    assert parse_date("31 de fevereiro") is None and parse_date("29 de fevereiro de 2026") is None
+    assert parse_date("29 de fevereiro", date(2026, 12, 25), "past")[0] == date(2024, 2, 29)
+
+
+# ------------------------------------------------------------------ revisão do #271
+def test_meia_noite_a_meia_noite_e_24_horas_e_o_instante_nao(monkeypatch):
+    _le(monkeypatch, _evento("Plantão", "2026-12-10T00:00", "2026-12-11T00:00"))
+    assert calendario.preparar("Jantar", date(2026, 12, 10), "20:00")["choque"] == ["Plantão às 00:00"]
+    _le(monkeypatch, _evento("Aviso", "2026-12-10T00:00", "2026-12-10T00:00"))
+    assert calendario.preparar("Jantar", date(2026, 12, 10), "20:00")["choque"] == []
+    assert calendario.preparar("Virada", date(2026, 12, 10), "00:00")["choque"] == ["Aviso às 00:00"]
+
+
+def _nuvem_le(monkeypatch, agora, *eventos):
+    """O caminho de verdade: endereço iCal -> calendar_hub.periodo -> o que vai para a nuvem."""
+    from modules import cloud_sync
+
+    corpo = "".join(f"BEGIN:VEVENT\r\nUID:{i}\r\nSUMMARY:{t}\r\n{linhas}\r\nEND:VEVENT\r\n" for i, (t, linhas) in enumerate(eventos))
+    monkeypatch.setattr(calendar_hub, "_fetch", lambda url, force=False: calendar_hub._cache.__setitem__(url, (agora.timestamp(), f"BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{corpo}END:VCALENDAR\r\n".encode())))  # noqa: SLF001
+    monkeypatch.setattr("time.time", lambda: agora.timestamp())
+    monkeypatch.setattr(cloud_sync, "_agenda_cache", {"at": 0.0, "items": []})
+    return [(e["titulo"], e["inicio"], e["ate"], e["fim"]) for e in cloud_sync._agenda()]  # noqa: SLF001
+
+
+def test_ical_de_verdade_viagem_em_andamento_vai_para_a_nuvem(monkeypatch):
+    agenda = _nuvem_le(monkeypatch, datetime(2026, 12, 29, 1, 0),
+                       ("Viagem", "DTSTART;VALUE=DATE:20261227\r\nDTEND;VALUE=DATE:20261231"), ("Festa", "DTSTART:20261228T220000\r\nDTEND:20261229T020000"),
+                       ("Ontem", "DTSTART:20261228T100000\r\nDTEND:20261228T110000"))
+    assert agenda == [("Viagem", "2026-12-27", "2026-12-30", ""), ("Festa", "2026-12-28T22:00:00", "2026-12-29", "02:00")]
+
+
+def test_sem_hora_de_fim_continua_na_nuvem_ate_o_fim_do_dia(monkeypatch):
+    sem_fim = ("Mutirão", "DTSTART:20261229T070000")
+    assert _nuvem_le(monkeypatch, datetime(2026, 12, 29, 8, 0), sem_fim) == [("Mutirão", "2026-12-29T07:00:00", "2026-12-29", "")]
+    assert _nuvem_le(monkeypatch, datetime(2026, 12, 30, 0, 5), sem_fim) == []
+
+
+def test_o_que_foi_so_um_instante_sai_da_nuvem_depois_dele(monkeypatch):
+    instante = ("Aviso", "DTSTART:20261229T000000\r\nDTEND:20261229T000000")
+    assert _nuvem_le(monkeypatch, datetime(2026, 12, 28, 8, 0), instante) == [("Aviso", "2026-12-29T00:00:00", "2026-12-29", "")]
+    assert _nuvem_le(monkeypatch, datetime(2026, 12, 29, 8, 0), instante) == []
+
+
+def test_visao_do_dia_mostra_o_que_veio_da_vespera():
+    raw = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:f\r\nSUMMARY:Festa\r\nDTSTART:20261228T220000\r\nDTEND:20261229T020000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    calendar_hub._cache["https://exemplo.test/segredo.ics"] = (__import__("time").time(), raw)  # noqa: SLF001
+    titulos = lambda d: [e["titulo"] for e in calendario.montar(d, d)["eventos"]]  # noqa: E731
+    assert [titulos(date(2026, 12, d)) for d in (27, 28, 29, 30)] == [[], ["Festa"], ["Festa"], []]

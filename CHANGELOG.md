@@ -25,8 +25,9 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 **☀️ Pergunta da manhã**
 - **Como foi a noite e como foi ontem**, uma vez por dia, logo depois do "bom dia" ou às 10h. Entra no lugar da pergunta das 20h. As frases variam e lembram Natal, Ano Novo, aniversário e datas que você marcar.
 - **Só guarda depois do seu "sim"**, no diário cifrado, com a data e de onde veio cada resposta. Dá para ver, corrigir (a energia também) e apagar por lá. "Não, a ceia foi ótima" corrige só ontem; "não" pergunta o que corrigir.
-- **Resposta com as suas palavras não escapa:** "dormi mal porque acordei várias vezes" ou "a ceia foi ótima" ficam no diário. O que ele não entende é perguntado de novo, sem ir para registro, conversa ou IA. Contar da noite fora da pergunta também é privado.
-- **Não pergunta o que já sabe:** sono já anotado pula para ontem. "Abre o check-in" retoma de onde parou, e abrir antes da hora não gasta a pergunta do dia. Quem tinha escolhido um horário continua com ele.
+- **Resposta com as suas palavras não escapa:** "dormi mal porque acordei várias vezes" ou "a ceia foi ótima" ficam no diário. O que ele não entende é perguntado de novo, sem ir para registro, conversa ou IA. Contar da noite ou de como foi o dia fora da pergunta também é privado, mesmo em forma de pergunta ("você acredita que a ceia foi ótima?") ou com a energia antes ("energia dois, dormi mal"). Se só parte da frase foi anotada, ele diz o que entrou e que o resto não.
+- **Não pergunta o que já sabe:** sono já anotado pula para ontem. "Abre o check-in" retoma de onde parou, e abrir antes da hora não gasta a pergunta do dia. Quem tinha escolhido um horário continua com ele, mesmo se já tinha passado pela primeira 9.6.5.
+- **De onde veio, sem adivinhar:** registro antigo sem essa informação fica sem ela.
 - **"Hoje não"** encerra na hora; recusas seguidas espaçam a pergunta, como antes. "Abre o check-in" continua valendo a qualquer hora.
 - **Sono virou dado de saúde:** "dormi bem" vai para o diário cifrado, sem repetir em voz alta, fora da IA e da conversa. O que estava em arquivo aberto é levado para lá, e só sai do arquivo antigo o que foi trazido.
 - **Datas especiais:** "marca 10 de maio como data especial: formatura". Voltam todo ano. São só suas: com visita, no Modo Família ou pelo celular ele recusa, e o nome aparece na tela, nunca na voz nem no histórico.
@@ -37,10 +38,10 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Diz quando leu a agenda.** Sem conexão, mostra o erro e a última cópia com a hora dela; sem cópia, não afirma que o dia está livre.
 - **Novo compromisso:** você confere a prévia (e o choque de horário) e o Google abre preenchido. Quem salva é você. Quando não dá para conferir o choque (agenda fora do ar, desconectada ou evento de dia todo), a prévia diz.
 - **EDITAR** abre o próprio compromisso no Google, quando a agenda informa o endereço dele. Pelo endereço iCal, abre o dia.
-- **Só a agenda principal** é lida, e a tela diz isso. Com compromissos demais no período, diz até que dia leu.
-- **"10 de janeiro", dito em dezembro,** abre o janeiro que vem. Com o ano dito, vale o ano.
+- **Só a agenda principal** é lida, e a tela diz isso. Com compromissos demais no período, diz até que dia leu, ou que nenhum dia foi lido inteiro.
+- **"10 de janeiro", dito em dezembro,** abre o janeiro que vem. Com o ano dito, vale o ano. "29 de fevereiro" abre o próximo que existir.
 - **Com visita ou no Modo Família,** só as festas aparecem. Bloqueado, o calendário não abre.
-- **Fora de casa,** pela nuvem, mostra os próximos 7 dias que o PC mandou e a hora em que leu a agenda. Fora desses dias, diz que não sabe, em vez de "nenhum compromisso". As festas aparecem; aniversários e datas marcadas, só em casa.
+- **Fora de casa,** pela nuvem, mostra os próximos 7 dias que o PC mandou e a hora em que leu a agenda. Fora desses dias, diz que não sabe, em vez de "nenhum compromisso". Viagem de vários dias e o que atravessa a noite aparecem em todos os dias deles, e a tela diz qual agenda foi lida. Sem hora de fim, o compromisso continua até o fim do dia. As festas aparecem; aniversários e datas marcadas, só em casa.
 
 ## 9.6.4 — 24 de dezembro de 2026
 

@@ -1195,6 +1195,7 @@ Substitui as quatro telas anteriores (Clássica, Orbe, Sentinela e Robô); o que
 - **Cores com um sentido só:** compromisso em ciano, dia escolhido em roxo, data especial em dourado. Hoje é o número dentro da pílula ciano.
 - **Honesto:** embaixo do título, sempre a fonte e a hora da leitura. Erro em laranja, com o que fazer. Dia só é "sem compromisso" quando a agenda foi lida.
   Dia que não foi lido tem a borda tracejada e, ao tocar, diz por quê; o leitor de tela ouve "agenda não conferida neste dia".
+- **Fora de casa:** a nota diz qual agenda foi lida e o que só há em casa. Se nenhum dia foi lido inteiro, diz isso, nunca um período ao contrário.
 - **Prévia sincera:** choque de horário que não deu para conferir aparece escrito, no mesmo laranja do choque.
 - **No celular,** cada compromisso vira um ponto no mês, e o dia escolhido abre embaixo com tudo escrito.
 - **Parado:** nada se move sozinho. Com visita, só as festas; nem a quantidade de compromissos aparece.
@@ -1221,6 +1222,7 @@ Cuidado sem consultório. O JARVIS pergunta uma vez por dia, aceita "hoje não" 
 - **Pergunta da manhã (V9.6.5):** sono e ontem, depois do "bom dia" ou às 10h, no lugar da das 20h. Convite curto e variado; pode citar a data
   ("E ontem, Natal, como foi?"), nunca o nome de alguém nem cobrança. A tela mostra o que ele entendeu e só o "sim" guarda.
   Não entendeu: "Não peguei bem, senhor, e não anotei. A noite foi boa, mais ou menos ou ruim?" "Não" na confirmação: "O que eu corrijo, senhor?", com CORRIGIR na tela.
+  Contou sem a pergunta aberta: "Isso fica só entre nós, senhor. Se quiser guardar no diário, diga: abre o check-in."
 - **Data marcada é assunto do dono:** a voz diz só o dia; o nome fica no cartão. Com visita: "Isso é só seu, senhor."
 - **Tela Hoje:** o cartão diz "Check-in" ou "1 registro recente", nunca o que é. Com visita, some.
 - No código: `modules/diario_saude.py`, `skills/diario_saude.py`, `routes/diario_saude.py`, `DiarioSaude.jsx`, `Sintoma.jsx`, `CorpoHolo.jsx`, `diario-saude.css`.

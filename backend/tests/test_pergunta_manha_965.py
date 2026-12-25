@@ -514,3 +514,308 @@ def test_rota_recusa_o_passo_errado():
     with pytest.raises(HTTPException):
         asyncio.run(rota.checkin(rota.CheckinIn(sono="mal")))  # segundo toque, com a tela velha
     assert ds.rascunho()["sono"] == "bem"
+
+
+# ------------------------------------------------------------------ revisão do #268
+@pytest.mark.parametrize("frase,sono", [("dormi mal porque acordei várias vezes?", "mal"), ("dormi super bem, né?", "muito bem"), ("dormi mal, viu?", "mal")])
+def test_sono_com_interrogacao_e_resposta_e_nao_vaza(mundo, caplog, frase, sono):
+    caplog.set_level(logging.DEBUG)
+    abre_manha()
+    diz(frase)
+    assert ds.rascunho()["sono"] == sono and not vazou(mundo, caplog, frase)
+
+
+@pytest.mark.parametrize("frase", ["a ceia foi ótima, né?", "que ceia boa, né?", "foi cansativo, sabe?", "como sempre, muita comida, né?"])
+def test_ontem_com_interrogacao_e_resposta_e_nao_vaza(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    abre_manha()
+    diz("dormi bem")
+    diz(frase)
+    assert ds.rascunho()["ontem"] and ds.checkin_aberto() == "confirmar" and not vazou(mundo, caplog, frase)
+
+
+@pytest.mark.parametrize("frase", ["dormi mal porque acordei várias vezes?", "dormi bem, né?", "acordei várias vezes de madrugada, viu?", "minha energia é 2?", "a ceia foi ótima, né?", "a ceia foi ótima",
+                                   "ontem foi cansativo", "minha virada foi muito boa, sabe?", "o jantar de Natal foi incrível"])
+def test_fora_da_pergunta_a_interrogacao_nao_abre_a_porta(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    assert ds.privada(frase) and ds.para_registro(frase) == ds.SIGILO
+    assert "só entre nós" in diz(frase)
+    assert not vazou(mundo, caplog, frase) and ds.ler()["days"] == {}
+
+
+@pytest.mark.parametrize("frase", ["que horas são?", "Jarvis, que horas são, hein?", "como foi o jogo ontem?", "vai chover hoje?", "abre o spotify?", "qual a previsão do tempo?", "que dia é hoje?", "quem ganhou o jogo?"])
+def test_pergunta_de_verdade_continua_sendo_pergunta(frase):
+    assert not ds.privada(frase)
+    abre_manha()
+    assert ds.resposta_ao_checkin(frase) is None
+    ds.responder_manha({"sono": "bem"})
+    assert ds.resposta_ao_checkin(frase) is None
+
+
+@pytest.mark.parametrize("frase", ["o jogo foi ótimo", "o filme de ontem foi bom", "ontem foi o jogo do Palmeiras", "a festa começa que horas?", "como foi a ceia?", "energia solar vale a pena"])
+def test_conversa_comum_nao_vira_segredo(frase):
+    assert not ds.privada(frase)
+
+
+@pytest.mark.parametrize("frase,dia", [("Minha energia é 2, dormi mal", {"sono": "mal", "energia": 2}), ("estou com energia 4 e dormi muito bem", {"sono": "muito bem", "energia": 4}),
+                                       ("minha energia hoje é 2, acordei várias vezes", {"energia": 2})])
+def test_energia_antes_do_sono_fora_da_pergunta(mundo, caplog, frase, dia):
+    caplog.set_level(logging.DEBUG)
+    assert ds.para_registro(frase) == ds.SIGILO
+    diz(frase)
+    e = ds.ler()["days"][date.today().isoformat()]
+    assert {k: e[k] for k in ("sono", "energia") if k in e} == dia and not vazou(mundo, caplog, frase)
+
+
+def test_quem_ja_passou_pela_primeira_versao_tambem_tem_o_horario_respeitado(isolated_data):
+    from core import safe_io
+
+    for hora, junto in (("21:30", False), ("10:00", True)):
+        safe_io.write_json(prefs._SETTINGS_PATH, {"checkin_saude_hora": hora, "checkin_saude_bom_dia": True, "_v965_manha": True})  # noqa: SLF001
+        p = prefs.get_all()
+        assert (p["checkin_saude_hora"], p["checkin_saude_bom_dia"]) == (hora, junto)
+
+
+def test_religar_o_bom_dia_depois_fica_ligado(isolated_data):
+    from core import safe_io
+
+    safe_io.write_json(prefs._SETTINGS_PATH, {"checkin_saude_hora": "21:30", "checkin_saude_bom_dia": True, "_v965_manha": True})  # noqa: SLF001
+    assert prefs.get_all()["checkin_saude_bom_dia"] is False
+    prefs.update({"checkin_saude_bom_dia": True})
+    assert prefs.get_all()["checkin_saude_bom_dia"] is True and prefs.get_all()["checkin_saude_hora"] == "21:30"
+
+
+def test_nao_na_confirmacao_renova_o_prazo_e_avisa_a_tela(mundo, monkeypatch):
+    abre_manha()
+    diz("dormi bem")
+    diz("foi corrido")
+    agora = ds.time.monotonic()
+    ds._manha["ate"] = agora + 5  # noqa: SLF001 - quase vencendo
+    d = ds.ler()
+    d["checkin"]["em"] -= ds.ABERTO_S - 5
+    ds.gravar(d)
+    antes = d["checkin"]["em"]
+    mundo["tela"].clear()
+    assert "corrijo" in diz("não")
+    assert ds._manha["ate"] > agora + ds.ABERTO_S - 5 and ds.ler()["checkin"]["em"] > antes + 60  # noqa: SLF001
+    assert any(e.get("type") == "diario_saude" for e in mundo["tela"])
+    diz("ontem foi cansativo")
+    assert ds.rascunho()["ontem"] == "ontem foi cansativo" and ds.rascunho()["sono"] == "bem"
+
+
+def test_nao_com_o_rascunho_vencido_diz_que_venceu():
+    abre_manha()
+    diz("dormi bem")
+    diz("foi corrido")
+    ds._manha["ate"] = 0  # noqa: SLF001
+    assert "vencido" in asyncio.run(skill.recusar("manha", "nao"))
+
+
+def _dia_com(**e):
+    d = ds.ler()
+    d["days"][HOJE.isoformat()] = {"at": "10:00", **e}
+    ds.gravar(d)
+
+
+def test_dia_legado_nao_ganha_fonte_inventada():
+    _dia_com(estado="cansado", dia="foi puxado")  # de antes de haver fonte
+    assert ds.registros()[0]["fonte"] == ""
+    d = ds.ler()
+    ds._por_no_dia(d, HOJE, DEZ, "registro de sono", sono="bem")  # noqa: SLF001
+    ds.gravar(d)
+    assert ds.registros()[0]["fonte"] == "sono: registro de sono"  # os outros dois ficam sem, em vez de "contou no check-in"
+
+
+def test_fonte_unica_antiga_so_vale_para_o_que_ela_explica():
+    _dia_com(sono="mal", estado="cansado", fonte="registro de sono")
+    assert ds.registros()[0]["fonte"] == "sono: registro de sono"
+    _dia_com(sono="mal", dia="corrido", fonte="pergunta da manhã de 25/12")  # podia ser de qualquer um dos dois
+    assert ds.registros()[0]["fonte"] == ""
+
+
+def test_nota_de_humor_tem_a_propria_fonte_e_nao_herda_a_do_estado():
+    ds.responder("cansado")
+    ds.anotar_nota(3)
+    assert ds.registros()[0]["fonte"].startswith("o senhor me disse às")
+    assert "estado" not in ds.ler()["days"][date.today().isoformat()]["fontes"]
+
+
+# ------------------------------------------------------------------ revisão do #270
+@pytest.mark.parametrize("frase", ["você acredita que a ceia foi ótima?", "quem diria, a ceia foi ótima?", "acredita que o Bruno veio jantar?", "sabe que a ceia foi ótima?"])
+def test_contar_ontem_em_forma_de_pergunta_e_resposta(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    abre_manha()
+    diz("dormi bem")
+    diz(frase)
+    assert ds.rascunho()["ontem"] and ds.checkin_aberto() == "confirmar" and not vazou(mundo, caplog, frase)
+
+
+@pytest.mark.parametrize("frase", ["será que dormi mal?", "você acredita que dormi mal?", "quem diria, dormi mal?"])
+def test_contar_da_noite_em_forma_de_pergunta_e_resposta(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    abre_manha()
+    diz(frase)
+    assert ds.rascunho()["sono"] == "mal" and not vazou(mundo, caplog, frase)
+
+
+@pytest.mark.parametrize("frase", ["você acredita que a ceia foi ótima?", "quem diria, a ceia foi ótima?", "será que dormi mal?", "sabe que a ceia foi ótima?", "ontem foi mais ou menos", "a ceia foi mais ou menos, né?",
+                                   "ontem foi um dia cansativo", "ontem foi um dia muito puxado", "minha energia está um pouco baixa"])
+def test_fora_da_pergunta_as_variantes_tambem_param_no_diario(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    assert ds.privada(frase) and ds.para_registro(frase) == ds.SIGILO
+    assert "só entre nós" in diz(frase)
+    assert not vazou(mundo, caplog, frase) and ds.ler()["days"] == {}
+
+
+@pytest.mark.parametrize("frase", ["por que eu durmo mal?", "você sabe como foi a ceia?", "será que vai chover?", "quem ganhou o jogo?", "você sabe que horas são?", "você acredita que vai chover?"])
+def test_pergunta_de_verdade_com_enfeite_continua_pergunta(frase):
+    assert not ds.privada(frase)
+    abre_manha()
+    assert ds.resposta_ao_checkin(frase) is None
+    ds.responder_manha({"sono": "bem"})
+    assert ds.resposta_ao_checkin(frase) is None
+
+
+@pytest.mark.parametrize("frase", ["o jogo foi ótimo", "o filme de ontem foi bom", "ontem foi um jogo bom", "você acredita que o filme foi ruim?", "energia solar vale a pena", "energia 2 da casa", "minha energia foi cortada"])
+def test_conversa_comum_continua_livre(frase):
+    assert not ds.privada(frase)
+
+
+@pytest.mark.parametrize("frase,dia", [("energia 2, dormi mal", {"sono": "mal", "energia": 2}), ("minha energia é dois, dormi mal", {"sono": "mal", "energia": 2}), ("energia um, dormi muito mal", {"sono": "muito mal", "energia": 1}),
+                                       ("dormi bem, energia cinco", {"sono": "bem", "energia": 5}), ("minha energia hoje é quatro", {"energia": 4})])
+def test_energia_sem_minha_e_por_extenso(mundo, caplog, frase, dia):
+    caplog.set_level(logging.DEBUG)
+    assert ds.para_registro(frase) == ds.SIGILO
+    diz(frase)
+    e = ds.ler()["days"][date.today().isoformat()]
+    assert {k: e[k] for k in ("sono", "energia") if k in e} == dia and not vazou(mundo, caplog, frase)
+
+
+def test_fonte_antiga_do_checkin_vale_para_o_estado_e_sobrevive():
+    veio = "o senhor contou no check-in"
+    _dia_com(estado="cansado", score=3, fonte=veio)
+    assert ds.registros()[0]["fonte"] == veio
+    _dia_com(estado="cansado", score=3, dia="foi puxado", fonte=veio)
+    assert ds.registros()[0]["fonte"] == veio
+    d = ds.ler()
+    ds._por_no_dia(d, HOJE, DEZ, "registro de sono", sono="bem")  # noqa: SLF001
+    ds.gravar(d)
+    assert ds.ler()["days"][HOJE.isoformat()]["fontes"] == {"estado": veio, "dia": veio, "sono": "registro de sono"}  # a nota não ganhou fonte
+
+
+CONTA = """eu dormi mal hoje?|hoje dormi mal|dormi pouco|dormi pouquinho|não dormi nada essa noite|a noite foi péssima|minha noite foi boa?|cara, dormi mal|olha, dormi super mal|então, a ceia foi ótima
+que ceia ótima|a ceia ontem foi ótima|a ceia de ontem foi ótima|ontem a ceia foi ótima|o Natal foi maravilhoso|nosso Natal foi lindo|ontem foi ótimo demais|ontem foi bem corrido|ontem foi péssimo|meu dia ontem foi cansativo
+meu dia foi uma correria|ontem foi uma correria|ontem foi legal, sabe?|não foi boa a noite|estou com sono, dormi mal|acordei cansado|acordei cansada?|tô com energia três|energia três e dormi bem|minha energia é três de cinco
+será que a noite foi boa?|sabia que dormi mal?|acho que dormi mal|nossa, que noite ruim|tive uma noite ruim|passei a noite acordado|não preguei o olho|quase não dormi|dormi feito pedra|dormi três horas
+jarvis, você acredita que a ceia foi ótima?|adivinha, dormi mal|pois é, dormi mal|sério que dormi mal?|infelizmente dormi mal|essa noite eu dormi mal|de noite dormi mal|ontem à noite dormi mal
+quem diria, cara, dormi mal?|será que, cara, a ceia foi ótima?|quem diria, sabe que dormi mal?|energia 2, ontem foi cansativo|energia dois, a ceia foi ótima?|energia 2, cara, dormi mal
+quem diria, né, dormi mal?|quem diria, meu amigo, a ceia foi ótima?|será que, meu Deus, a ceia foi ótima?|caramba, a ceia foi ótima?|meu Deus, a ceia foi ótima?|pô, a ceia foi ótima?|não acredito que a ceia foi ótima?
+quem diria meu amigo a ceia foi ótima?|caramba a ceia foi ótima|quem diria, tio Zé, a ceia foi ótima?|será que, dona Maria, dormi mal?|você não vai acreditar, a ceia foi ótima|nossa ceia foi ótima|deixa eu te contar, ontem foi cansativo
+hoje foi bom|foi um dia bom|hoje foi corrido|foi cansativo ontem|tive um dia puxado|foi um ótimo dia|hoje o dia foi puxado|hoje está corrido|energia 2, foi um dia cansativo|energia 2, hoje foi corrido|energia 2, foi cansativo ontem
+energia 2, tive um dia puxado|energia 2, dia cansativo|energia 2, estou cansado|energia 2 da casa, dormi mal|energia 2 do celular, dormi mal
+gente do céu, a ceia foi ótima?|quem diria, Jarvis, meu Deus, ontem foi corrido?|sabe, a noite foi ruim|olha só, dormi mal|sei lá, dormi mal|bom, hoje foi puxado|hoje foi um dia daqueles|foi um dia corrido demais|tive um dia péssimo|que dia cansativo|ontem foi um caos|foi uma correria hoje|não sei se te contei, a ceia foi ótima|juro, a ceia foi ótima?|energia três, estou exausto|energia 2, eu dormi mal|energia 2 porque dormi mal|hoje foi mais ou menos|energia 1, foi péssimo|minha energia é 2, hoje foi corrido|passei um Natal ótimo|obrigado, a ceia foi ótima""".replace("\n", "|").split("|")
+CONVERSA = """a noite de jogos vai ser boa|como dormir melhor?|quantas horas devo dormir?|a festa é que dia?|o jantar está pronto|acorda o pc|o almoço foi pago?|qual a agenda de ontem|energia da casa|o dia está bonito|ontem o Palmeiras ganhou|sabe que dia é hoje?|você acha que chove?|o ano novo cai que dia|a virada do Palmeiras foi incrível|o Natal foi em que dia?|toca a noite foi boa|a virada do jogo foi ótima|que filme bom|que horas é a ceia?|ontem foi o aniversário do Bruno|será que vai chover?|você sabe como foi a ceia?|quem diria, cara, vai chover?|será que, cara, o jogo foi bom?|energia 2 da casa|energia 2, o jogo foi ótimo|energia dois, que horas são?|quem diria, meu amigo, vai chover?|será que, meu Deus, vai chover?|caramba, que horas são?|caramba, o jogo foi ótimo?|foi um jogo bom|hoje foi o jogo|hoje foi bom o jogo|hoje foi feriado|tive uma ideia boa|foi bom o filme ontem|o jogo, foi bom ontem|energia 2, foi bom o jogo|energia 2 do celular|anota: a ceia foi ótima|o dia está lindo|hoje está quente|meu amigo chegou|tipo de energia|abre o spotify, por favor|toca uma música, foi um show bom|qual o placar, foi bom o jogo?|que horas são, por favor?|manda mensagem para Ana: a festa foi ótima|lembra de comprar pão, leite e café|hoje foi quem que ganhou?|quem ganhou ontem, o Palmeiras?|hoje tem jogo?|meu amigo Bruno vem hoje|o dia hoje está quente|me conta uma piada, amigo|foi o Bruno que ligou?|tive uma reunião boa|fala sobre a ceia, resumido|pesquisa: a virada do ano foi boa em Copacabana?|energia nuclear foi boa ideia?|hoje foi lançado o jogo|vai chover hoje, né?|velho oeste é bom?|tipo sanguíneo|po de café acabou|será que, por acaso, hoje tem jogo?|você sabe, por acaso, que horas são?""".split("|")
+
+
+def test_lote_de_frases_do_dia_a_dia():
+    """Uma lista larga, para a próxima mudança no padrão não abrir a porta nem prender a conversa comum."""
+    assert [f for f in CONTA if not ds.privada(f)] == []
+    assert [f for f in CONVERSA if ds.privada(f)] == []
+
+
+# ------------------------------------------------------------------ segunda revisão do #270
+def test_enfeite_empilhado_em_qualquer_ordem():
+    pecas = ["cara", "quem diria", "será que", "sabe que", "você acredita que", "nossa", "jarvis", "sério que"]
+    juntas = [f"{a}, {b}, {c}" for a in pecas for b in pecas for c in pecas]
+    for miolo in ("dormi mal?", "a ceia foi ótima?", "energia 2, dormi mal?"):
+        assert [j for j in juntas if ds.para_registro(f"{j}, {miolo}") != ds.SIGILO] == []
+    for miolo in ("vai chover?", "que horas são?", "quem ganhou o jogo?"):
+        assert [j for j in juntas if ds.privada(f"{j}, {miolo}")] == []
+
+
+def test_enfeite_empilhado_com_a_pergunta_aberta_e_resposta(mundo, caplog):
+    caplog.set_level(logging.DEBUG)
+    abre_manha()
+    diz("quem diria, cara, dormi mal?")
+    assert ds.rascunho()["sono"] == "mal" and ds.checkin_aberto() == "ontem"
+    diz("será que, cara, a ceia foi ótima?")
+    assert ds.rascunho()["ontem"] and ds.checkin_aberto() == "confirmar"
+    assert not vazou(mundo, caplog, "dormi mal") and not vazou(mundo, caplog, "ceia foi")
+
+
+@pytest.mark.parametrize("frase", ["quem diria, cara, dormi mal?", "será que, cara, a ceia foi ótima?", "quem diria, sabe que dormi mal?", "energia dois, a ceia foi ótima?"])
+def test_enfeite_empilhado_fora_da_pergunta_para_no_diario(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    assert "só entre nós" in diz(frase)
+    assert not vazou(mundo, caplog, frase) and ds.ler()["days"] == {}
+
+
+@pytest.mark.parametrize("frase", ["energia 2, ontem foi cansativo", "energia dois, a ceia foi ótima", "minha energia é 2, ontem foi cansativo"])
+def test_energia_sem_minha_seguida_do_dia_anota_a_energia(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    assert ds.para_registro(frase) == ds.SIGILO
+    assert diz(frase) == "Anotei só a energia, senhor. Para guardar o resto, diga: abre o check-in."
+    e = ds.ler()["days"][date.today().isoformat()]
+    assert e["energia"] == 2 and "sono" not in e and "dia" not in e and not vazou(mundo, caplog, frase)
+
+
+@pytest.mark.parametrize("frase", ["energia 2, dormi mal", "minha energia hoje é 4", "dormi bem, energia 4"])
+def test_quando_tudo_foi_anotado_a_fala_continua_a_mesma(mundo, frase):
+    assert diz(frase) == "Anotado no seu diário, senhor."
+
+
+# ------------------------------------------------------------------ terceira revisão do #270
+@pytest.mark.parametrize("frase", ["quem diria, meu amigo, a ceia foi ótima?", "será que, meu Deus, a ceia foi ótima?", "caramba, a ceia foi ótima?", "não acredito que a ceia foi ótima?", "quem diria, tio Zé, a ceia foi ótima?"])
+def test_chamamento_no_meio_aberta_e_resposta_e_fechada_para_no_diario(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    assert "só entre nós" in diz(frase) and ds.ler()["days"] == {}
+    abre_manha()
+    diz("dormi bem")
+    diz(frase)
+    assert ds.rascunho()["ontem"] and ds.checkin_aberto() == "confirmar" and not vazou(mundo, caplog, frase)
+
+
+def test_chamamento_no_meio_do_sono_e_resposta(mundo, caplog):
+    caplog.set_level(logging.DEBUG)
+    abre_manha()
+    diz("quem diria, né, dormi mal?")
+    assert ds.rascunho()["sono"] == "mal" and not vazou(mundo, caplog, "dormi mal")
+
+
+@pytest.mark.parametrize("frase", ["quem diria, meu amigo, vai chover?", "será que, meu Deus, vai chover?", "caramba, que horas são?"])
+def test_pergunta_com_chamamento_continua_pergunta_com_a_manha_aberta(frase):
+    abre_manha()
+    assert ds.resposta_ao_checkin(frase) is None
+    ds.responder_manha({"sono": "bem"})
+    assert ds.resposta_ao_checkin(frase) is None
+
+
+@pytest.mark.parametrize("frase", ["energia 2 da casa, dormi mal", "energia 2 do celular, dormi mal", "energia 2 no celular, dormi mal", "dormi mal, energia 2 da casa"])
+def test_energia_de_outra_coisa_nunca_vira_registro_dele(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    diz(frase)
+    assert all("energia" not in e for e in ds.ler()["days"].values()) and not vazou(mundo, caplog, frase)
+    abre_manha()
+    diz(frase)
+    assert (ds.rascunho() or {}).get("energia") is None
+
+
+SO = "Anotei só {}, senhor. Para guardar o resto, diga: abre o check-in."
+
+
+@pytest.mark.parametrize("frase,fala,campos", [
+    ("energia 2, dormi mal e ontem foi cansativo", SO.format("a noite e a energia"), {"sono": "mal", "energia": 2}),
+    ("dormi mal, energia 2, ontem foi cansativo", SO.format("a noite e a energia"), {"sono": "mal", "energia": 2}),
+    ("dormi mal, ontem foi cansativo", SO.format("a noite"), {"sono": "mal"}),
+    ("energia 2, foi um dia cansativo", SO.format("a energia"), {"energia": 2}),
+    ("energia 2, hoje foi corrido", SO.format("a energia"), {"energia": 2}),
+    ("energia 2, foi cansativo ontem", SO.format("a energia"), {"energia": 2}),
+    ("energia 2, tive um dia puxado", SO.format("a energia"), {"energia": 2}),
+    ("energia 2, eu dormi mal", "Anotado no seu diário, senhor.", {"sono": "mal", "energia": 2}),
+    ("energia 2, cara, dormi mal", "Anotado no seu diário, senhor.", {"sono": "mal", "energia": 2}),
+    ("dormi mal, a noite foi péssima", "Anotado no seu diário, senhor.", {"sono": "mal"})])
+def test_fala_diz_exatamente_o_que_entrou(mundo, caplog, frase, fala, campos):
+    caplog.set_level(logging.DEBUG)
+    assert diz(frase) == fala
+    e = ds.ler()["days"][date.today().isoformat()]
+    assert {k: e[k] for k in ("sono", "energia", "dia") if k in e} == campos and not vazou(mundo, caplog, frase)

@@ -653,12 +653,14 @@ export async function receiveSnapshot(store, { ack = 0, snapshot = {}, results =
       // V6.7.4: compromissos dos próximos 7 dias que o PC leu na agenda (sem nenhuma chave do Google)
       agenda: Array.isArray(p.agenda)
         ? p.agenda.filter((e) => e && typeof e === "object" && /^\d{4}-\d{2}-\d{2}/.test(e.inicio || ""))
-          .map((e) => ({ titulo: clean(e.titulo, 120) || "Compromisso", inicio: String(e.inicio).slice(0, 19), local: clean(e.local, 80) }))
+          .filter((e) => diaDeVerdade(e.inicio.slice(0, 10)))
+          // V9.6.5 (revisão do #269): até que dia vai e a que horas acaba. O que vier estranho sai, e a tela não afirma o que não sabe
+          .map((e) => ({ titulo: clean(e.titulo, 120) || "Compromisso", inicio: String(e.inicio).slice(0, 19), local: clean(e.local, 80),
+            ...(diaDeVerdade(e.ate) && e.ate >= e.inicio.slice(0, 10) ? { ate: e.ate, fim: HORA.test(e.fim || "") ? e.fim : "" } : {}) }))
           .slice(0, 25)
         : [],
       // V9.6.5: de quando a quando o PC leu a agenda. Sem isto, "nada marcado" podia ser só "não li"
-      agenda_cobre: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(p.agenda_cobre?.em || "") && /^\d{4}-\d{2}-\d{2}$/.test(p.agenda_cobre?.ate || "")
-        ? { em: p.agenda_cobre.em, ate: p.agenda_cobre.ate } : null,
+      agenda_cobre: cleanCobre(p.agenda_cobre),
       // V6.8: lugares do agente de rotas ("trabalho" -> endereço)
       lugares: cleanPlaces(p.lugares),
       memorias: Array.isArray(p.memorias) ? p.memorias.filter((m) => typeof m === "string").map((m) => clean(m, 140)).filter(Boolean).slice(-30) : [],
@@ -1017,6 +1019,21 @@ const FORMAT = (
 );
 
 // --------------------------------------------------------------------------- V6.8: sub-agentes (rotas e YouTube)
+const HORA = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+/** Um dia que existe no calendário: "2026-99-99" e "2026-02-30" têm o formato certo e não são dia. */
+function diaDeVerdade(iso) {
+  if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
+}
+
+/** Até quando e de qual agenda o PC leu, ou null. */
+function cleanCobre(c) {
+  const em = typeof c?.em === "string" ? c.em : "";
+  if (em.length !== 16 || em[10] !== "T" || !diaDeVerdade(em.slice(0, 10)) || !HORA.test(em.slice(11)) || !diaDeVerdade(c.ate)) return null;
+  return { em, ate: c.ate, so: ["google", "ical"].includes(c.so) ? c.so : "" };
+}
+
 export function cleanPlaces(p) {
   if (!p || typeof p !== "object" || Array.isArray(p)) return {};
   const out = {};
@@ -1047,12 +1064,13 @@ export async function routeUrl(store, destino, modo = "") {
 }
 
 export function agendaText(agenda, now) {
-  const items = (agenda || []).filter((e) => e.inicio.slice(0, 10) >= now.date);
+  const items = (agenda || []).filter((e) => (e.ate || e.inicio.slice(0, 10)) >= now.date);
   if (!items.length) return "Agenda dos próximos 7 dias: nada marcado (ou a agenda não está conectada no PC).";
   const fmt = (e) => {
     const day = e.inicio.slice(0, 10) === now.date ? "hoje" : `${e.inicio.slice(8, 10)}/${e.inicio.slice(5, 7)}`;
     const time = e.inicio.length > 10 ? ` às ${e.inicio.slice(11, 16)}` : " (dia todo)";
-    return `${day}${time}: ${e.titulo}${e.local ? ` (${e.local})` : ""}`;
+    const vai = e.ate && e.ate !== e.inicio.slice(0, 10) ? ` até ${e.ate.slice(8, 10)}/${e.ate.slice(5, 7)}` : "";
+    return `${day}${time}${vai}: ${e.titulo}${e.local ? ` (${e.local})` : ""}`;
   };
   return `Agenda dos próximos 7 dias (a mais recente que o PC leu): ${items.map(fmt).join("; ")}.`;
 }
