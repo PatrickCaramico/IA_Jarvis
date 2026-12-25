@@ -257,8 +257,9 @@ async def sono_registro(ctx: SkillContext, sono: str = "", energia: Optional[int
         return SkillResult(ok=False, speech="Isso fica só entre nós, senhor. Para anotar a noite, diga, por exemplo: dormi bem, energia 4.")
     await asyncio.to_thread(ds.anotar_sono, sono, energia)
     await diario.avisar_tela()
-    if not sono and ds.so_a_energia(ctx.message):  # 2ª revisão do #270: "anotado" fazia parecer que o resto da frase também entrou
-        return SkillResult(speech="Anotei só a energia, senhor. Para guardar o resto, diga: abre o check-in.")
+    if ds.sobrou(ctx.message):  # 2ª revisão do #270: "anotado" fazia parecer que o resto da frase também entrou
+        o_que = " e ".join([*(["a noite"] if sono else []), *(["a energia"] if energia is not None else [])])
+        return SkillResult(speech=f"Anotei só {o_que}, senhor. Para guardar o resto, diga: abre o check-in.")
     return SkillResult(speech="Anotado no seu diário, senhor.")
 
 
