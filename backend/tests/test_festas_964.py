@@ -159,3 +159,10 @@ def test_botao_da_retrospectiva_so_no_dia_31(monkeypatch, dia, tem):
 
     monkeypatch.setattr(hoje, "date", Hoje)
     assert bool(hoje._fim_de_ano()) is tem  # noqa: SLF001
+
+
+def test_retrospectiva_nao_passa_na_frente_do_modo(monkeypatch):
+    monkeypatch.setattr(hoje, "_fim_de_ano", lambda: [("Retrospectiva do ano", "retrospectiva do ano")])
+    lista = [("A", "a"), ("B", "b"), ("C", "c"), ("D", "d")]
+    pedidos = [a["pedir"] for a in hoje._atalhos(hoje._com_o_ano(lista))]  # noqa: SLF001
+    assert pedidos[:3] == ["a", "b", "retrospectiva do ano"]
