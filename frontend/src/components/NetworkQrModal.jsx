@@ -1,29 +1,51 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import ScreenHead from "./ui/ScreenHead.jsx";
 import useEscape from "../hooks/useEscape.js";
+import ConectarCelular from "./ConectarCelular.jsx";
+import { aoAbrir } from "../utils/conectarCelular.js";
+import { startPolling } from "../utils/polling.js";
 
 // JARVIS no celular. V4.5: duas abas — "App" (pareamento do app Android, recomendado) e
 // "Navegador" (abre a central no navegador do celular, como antes).
-export default function NetworkQrModal({ api, initialUrl = "", onClose }) {
+export default function NetworkQrModal({ api, initialUrl = "", passoAPasso = false, onClose }) {
   const [data, setData] = useState(initialUrl ? { url: initialUrl } : null);
   useEscape(onClose);
-  const [tab, setTab] = useState("app");
+  const [tab, setTab] = useState(passoAPasso ? "passos" : "app"); // V9.6.5: "como conecto no aplicativo?" abre no passo a passo
   const [status, setStatus] = useState("Descobrindo o endereço da rede…");
 
+  const [ajuda, setAjuda] = useState(null);
+  const [inicio, setInicio] = useState(null);
+  const [erro, setErro] = useState(false);
+  const temRef = useRef(false); // já tem o código completo: para de pedir
+
+  const buscarCodigo = useCallback(() => api("/api/network-access", { timeout: 6000 })
+    .then((d) => {
+      if (!d.url) throw new Error("O código não está pronto: o PC está sem endereço de rede. Confira o Wi-Fi ou o cabo.");
+      temRef.current = true;
+      setData(d);
+      setStatus("");
+    })
+    .catch((error) => setStatus(
+      error.message === "Not Found"
+        ? "Reinicie o JARVIS para atualizar o backend e tente novamente."
+        : error.message,
+    )), [api]);
+
+  // V9.6.5: o código que não veio é pedido de novo sozinho; antes a tela mandava apontar para um código que não estava nela
+  useEffect(() => startPolling(() => { if (!temRef.current) buscarCodigo(); }, 5000), [buscarCodigo]);
+  useEffect(() => startPolling(
+    () => api("/api/mobile/ajuda", { timeout: 6000 })
+      .then((d) => { setAjuda(d); setInicio((i) => i || aoAbrir(d)); setErro(false); })
+      .catch(() => setErro(true)),
+    5000,
+  ), [api]);
+
+  // Bloqueou ou chegou visita com a janela aberta: o código (que é a chave) sai da tela na primeira recusa do PC, sem depender do aviso ao vivo
   useEffect(() => {
-    api("/api/network-access")
-      .then((d) => {
-        if (!d.url) throw new Error("Não foi possível descobrir o endereço local.");
-        setData(d);
-        setStatus("");
-      })
-      .catch((error) => setStatus(
-        error.message === "Not Found"
-          ? "Reinicie o JARVIS para atualizar o backend e tente novamente."
-          : error.message,
-      ));
-  }, [api]);
+    window.addEventListener("jarvis_access_denied", onClose);
+    return () => window.removeEventListener("jarvis_access_denied", onClose);
+  }, [onClose]);
 
   const value = tab === "app" ? data?.app_pair_url || "" : data?.url || "";
   const offline = data && data.network_mode === false;
@@ -31,10 +53,10 @@ export default function NetworkQrModal({ api, initialUrl = "", onClose }) {
   return (
     <div className="jm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="jm text-center" role="dialog" aria-modal="true" aria-label="Abrir JARVIS no celular">
-        <ScreenHead icon="📱" title="Parear celular" sub="Só aparelhos na mesma rede Wi-Fi" onClose={onClose} />
+        <ScreenHead icon="📱" title="Conectar celular" sub="Pela rede Wi-Fi de casa" onClose={onClose} />
 
-        <div className="mb-4 grid grid-cols-2 gap-1.5 rounded border border-cyan-500/20 bg-black/40 p-1" role="tablist">
-          {[["app", "App Android"], ["browser", "Navegador"]].map(([key, label]) => (
+        <div className="mb-4 grid grid-cols-3 gap-1.5 rounded border border-cyan-500/20 bg-black/40 p-1" role="tablist">
+          {[["passos", "Passo a passo"], ["app", "Só o código"], ["browser", "Navegador"]].map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -48,13 +70,13 @@ export default function NetworkQrModal({ api, initialUrl = "", onClose }) {
           ))}
         </div>
 
-        {offline && (
+        {offline && tab !== "passos" && (
           <p className="mb-3 rounded border border-amber-400/50 bg-amber-500/10 p-2 text-xs text-amber-200">
             O modo rede está desligado: o celular não alcança o PC. Abra o JARVIS pelo Iniciar-JARVIS-Rede.bat.
           </p>
         )}
 
-        {value ? (
+        {tab === "passos" ? <ConectarCelular s={ajuda} inicio={inicio} erro={erro} qr={data?.app_pair_url || ""} aviso={status || "Preparando o código…"} onTentar={() => { setStatus(""); buscarCodigo(); }} /> : value ? (
           <>
             <div className="mx-auto flex w-fit rounded bg-white p-3">
               <QRCodeCanvas value={value} size={220} includeMargin />
@@ -78,7 +100,10 @@ export default function NetworkQrModal({ api, initialUrl = "", onClose }) {
             </p>
           </>
         ) : (
-          <p className="py-12 text-sm text-arc-300/70">{status}</p>
+          <div className="cc-sem py-12" role="status">
+            <p>{status}</p>
+            <button type="button" className="hj-atalho" onClick={() => { setStatus("Procurando…"); buscarCodigo(); }}>Tentar de novo</button>
+          </div>
         )}
 
         <p className="mt-5 text-xs leading-relaxed text-arc-300/60">

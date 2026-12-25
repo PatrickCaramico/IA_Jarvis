@@ -6,6 +6,7 @@ export const GROUPS = {
   workspace: { label: "Janelas e monitores", icon: "🪟", order: 1 },
   recuperacao: { label: "Recuperação", icon: "🔁", order: 2.2 }, // V9.6.3
   festas: { label: "Festas", icon: "🎄", order: 2.05 }, // V9.6.4
+  conectar_celular: { label: "Conectar o celular", icon: "📱", order: 2.07 }, // V9.6.5
   modo_leve: { label: "Modo leve", icon: "🪶", order: 2.1 }, // V9.6.3
   system_guard: { label: "O PC", icon: "🛡️", order: 2 },
   context_autopilot: { label: "Agenda e reuniões", icon: "📅", order: 3 },

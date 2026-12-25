@@ -8,6 +8,7 @@ const TIPOS = { ".js": "text/javascript", ".css": "text/css", ".html": "text/htm
 export const PIN = "4826";
 const NOVO = () => ({ face: "vazio", demoraRosto: 300, temPin: true, tentativas: 0, travado: null, aberta: false, semRede: false, tocando: false,
   demoraPin: 0, demoraDigital: 0, semAlarme: false, demoraAlarme: 0, naoBloqueia: 0, portaoFora: false, // portaoFora: quem responde é o caminho até o PC (502)
+  extra: {}, // rota -> resposta pronta, só para aquele teste
   prefs: {}, hoje: {}, pedidos: [], desconhecidas: new Set() });
 
 /** O arquivo pedido, sempre dentro da pasta. Página que não existe cai no index.html; caminho que sai da pasta, em nada. */
@@ -75,8 +76,9 @@ export async function abrirServidor(pasta) {
     req.on("end", async () => {
       if (pathname.startsWith("/api")) {
         pc.pedidos.push(`${req.method} ${pathname}`);
-        if (!rotas[pathname]) pc.desconhecidas.add(pathname);
-        const r = rotas[pathname] ? await rotas[pathname](corpo ? JSON.parse(corpo) : {}) : [404, { detail: "Rota que o PC de mentira não conhece." }];
+        const extra = pc.extra[pathname];
+        if (!rotas[pathname] && !extra) pc.desconhecidas.add(pathname);
+        const r = extra ? [200, extra] : rotas[pathname] ? await rotas[pathname](corpo ? JSON.parse(corpo) : {}) : [404, { detail: "Rota que o PC de mentira não conhece." }];
         if (!r) { req.socket.destroy(); return; } // o PC sumiu no meio do pedido
         res.writeHead(r[0], { "content-type": "application/json" });
         res.end(JSON.stringify(r[1]));

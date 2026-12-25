@@ -49,7 +49,7 @@ const OWN = [
   { group: "config", icon: "🛡", label: "Segurança", sub: "Quem tentou entrar", run: palette("security"), keywords: "relatorio intruso camera" },
   { group: "config", icon: "🎙", label: "Microfone", sub: "Espera pelo nome, teste e privacidade", run: palette("microphone"), keywords: "audio entrada dispositivo" },
   { group: "config", icon: "▥", label: "Monitores", sub: "Mandar telas para outro monitor", run: palette("monitors"), keywords: "segunda tela janelas" },
-  { group: "config", icon: "📱", label: "Parear celular", sub: "QR code", run: palette("qr"), keywords: "rede" },
+  { group: "config", icon: "📱", label: "Conectar celular", sub: "Passo a passo e QR code", run: palette("qr"), keywords: "rede parear aplicativo" },
   { group: "config", icon: "≡", label: "Logs", sub: "Eventos e auditoria", run: nav("logs"), keywords: "erros registros" },
   { group: "config", icon: "★", label: "Primeiros passos", sub: "Apresentação e tour", run: nav("onboarding"), keywords: "tutorial ajuda" },
 ];

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import secrets
 import threading
 import time
@@ -161,9 +162,23 @@ def pairing_allowed(method: str, path: str) -> bool:
     return migration_active() or (method.upper(), path) in PAIRING_ROUTES
 
 
-def touch(dev: dict, ip: str) -> None:
+def versao_do_app(agente: str) -> str:
+    m = re.search(r"JarvisApp/(\d[\d.]{0,14})", agente or "")
+    return m.group(1) if m else ""
+
+
+def anotar_pedido(dev: dict) -> None:
+    """V9.6.5: este aparelho fez um pedido e o PC respondeu. Só na memória: serve para o passo "Teste um pedido"."""
+    dev["pedido_ts"] = _now()
+
+
+def touch(dev: dict, ip: str, app: str = "") -> None:
+    """app = versão do aplicativo neste aparelho ("" = navegador, ou não disse: fica a última)."""
     now = _now()
-    if now - dev.get("seen_ts", 0) < TOUCH_EVERY and dev.get("ip") == ip:
+    mudou = bool(app) and dev.get("app") != app
+    if mudou:
+        dev["app"] = app
+    if not mudou and now - dev.get("seen_ts", 0) < TOUCH_EVERY and dev.get("ip") == ip:
         return
     with _lock:
         dev["seen_ts"] = now
@@ -265,6 +280,14 @@ def decide(req_id: str, approve: bool) -> bool:
 def public(dev: dict) -> dict:
     return {k: dev.get(k) for k in ("id", "name", "kind", "created", "last_seen", "ip")} | {
         "expires": datetime.fromtimestamp(vence_em(dev)).isoformat(timespec="seconds"), "expired": vencido(dev)}
+
+
+def celulares() -> list[dict]:
+    """V9.6.5: celulares e tablets liberados e em dia, do usado há menos tempo para o mais antigo, com a versão do aplicativo de cada um."""
+    with _lock:
+        devs = [public(d) | {"app": d.get("app") or "", "pedido_ts": d.get("pedido_ts")} for d in _load()["devices"].values()
+                if not d.get("revoked") and d.get("kind") in {"celular", "tablet"} and not vencido(d)]
+    return sorted(devs, key=lambda d: d.get("last_seen") or "", reverse=True)
 
 
 def list_devices() -> list[dict]:

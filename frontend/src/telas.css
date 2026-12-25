@@ -42,3 +42,27 @@ html[data-mode="fan"]:root :is(.sp-glass, .sec, .ww-glass, .lgw, .opt, .dg, .rn,
 }
 .agh-tabs { scrollbar-color: rgba(79, 220, 255, 0.4) transparent; }
 .jm.is-wide { width: min(576px, 100%); }
+
+/* V9.6.5: passo a passo para conectar o celular (janela Conectar celular) */
+.cc { text-align: left; font: 0.86rem/1.45 system-ui, sans-serif; color: #dff6ff; }
+.cc p { margin: 2px 0 0; color: rgba(214, 243, 255, 0.82); }
+.cc h3 { margin: 18px 0 6px; font: 700 0.76rem "Orbitron", sans-serif; letter-spacing: 0.1em; color: #7fe6ff; }
+.cc-passos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cc-passos li { display: flex; gap: 12px; padding: 12px; border: 1px solid var(--g-edge); border-radius: 12px; background: rgba(255, 255, 255, 0.04); }
+.cc-passos li > div { min-width: 0; flex: 1; }
+.cc-num { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--g-edge-hi); font-weight: 700; font-size: 0.8rem; }
+.cc-passos .is-ok .cc-num { border-color: #34d399; color: #6ee7b7; }
+.cc-passos .is-falta { border-color: rgba(251, 191, 36, 0.6); }
+.cc-passos .is-falta .cc-num { border-color: #fbbf24; color: #fcd34d; }
+.cc-qr { width: fit-content; margin: 10px auto 4px; padding: 8px; background: #fff; border-radius: 8px; }
+.cc-sem { margin-top: 10px; display: grid; gap: 10px; justify-items: center; text-align: center; font-size: 0.86rem; color: #fcd34d; }
+.cc-sem .hj-atalho { min-height: 40px; }
+.cc dl { margin: 0; }
+.cc dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.cc dd { margin: 0; color: #fff; }
+.cc-falhas > div { flex-direction: column; }
+.cc-falhas dt { font-weight: 700; }
+.cc-falhas dd { color: rgba(214, 243, 255, 0.82); }
+.cc .cc-nota { font-size: 0.78rem; color: rgba(253, 230, 138, 0.85); }
+.cc .cc-nova { color: #fcd34d; }
+.cc summary { margin-top: 16px; min-height: 40px; display: flex; align-items: center; cursor: pointer; color: #7fe6ff; }

@@ -40,13 +40,15 @@ Antes: instale o APK novo, abra o app em casa e digite o PIN. Anote o modelo do 
 | 31 | Aviso sem rede | Em modo avião, toque numa notificação na barra | Abre uma janela com o mesmo texto |
 | 32 | Vencido | PC desligado e celular sem rede na hora de um lembrete. Depois, abra pelo 4G | Aparece como vencido uma vez; aberto, não volta |
 | 33 | Foto de segurança | Com o Modo Família ligado no PC, toque num aviso antigo de segurança | Não mostra a foto |
-| 34 | Atualizar por cima | Em casa, com o PC ligado, abra o app antigo. Aceite a atualização quando o Android perguntar | Instala sem pedir PIN de novo; Configurações › Acessível › APLICATIVO mostra 9.6.4 |
+| 34 | Atualizar por cima | Em casa, com o PC ligado, abra o app antigo. Aceite a atualização quando o Android perguntar | Instala sem pedir PIN de novo; Configurações › Acessível › APLICATIVO mostra 9.6.5 |
 | 35 | Nada perdido | Depois de atualizar, confira o tamanho do texto, o modo leve e os avisos do app | Tudo como estava |
-| 36 | Já em dia | Toque em Atualizar com a 9.6.4 instalada, em casa | Diz que o app já está na versão mais nova |
-| 37 | Aviso fixo antigo | Olhe a barra do Android logo depois de abrir a 9.6.4 pela primeira vez | "PC desligado · avisos pela nuvem" some e não volta |
+| 36 | Já em dia | Toque em Atualizar com a 9.6.5 instalada, em casa | Diz que o app já está na versão mais nova |
+| 37 | Aviso fixo antigo | Olhe a barra do Android logo depois de abrir a 9.6.5 pela primeira vez | "PC desligado · avisos pela nuvem" some e não volta |
 | 38 | Barra fora de casa | Saia do Wi-Fi por 2 horas, com o app fechado | Nenhuma notificação sobre nuvem ou estar fora |
 | 39 | Ao abrir fora de casa | Abra pelo 4G e toque no aviso ☁ do topo | Diz se o PC está ligado, a última sincronização e cada pedido: esperando, executado ou falhou |
 | 40 | Festa no celular | Entre 24 e 26/12, abra em casa e toque em Desligar tema | O tema some na hora, no celular e no PC |
+| 41 | Ajuda para conectar | No PC, diga "como conecto no aplicativo mobile?" e siga os passos com um celular novo (ou removido em Aparelhos) | O código abre o aplicativo, o PC mostra PERMITIR, os passos 3 e 4 só ficam verdes depois de permitir e de fazer um pedido nesse celular |
+| 42 | Ajuda pelo celular | Faça a mesma pergunta no aplicativo | Ele diz que o código só aparece no PC e não mostra código nenhum |
 
 ## Atualizar o app sem perder nada
 

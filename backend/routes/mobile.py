@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 from config import settings
@@ -89,6 +89,16 @@ async def mobile_info() -> dict:
         "size_kb": round(APK_PATH.stat().st_size / 1024) if apk_available() else 0,
         "phone_app": LAST_APP_VERSION["value"],  # V6.5.9: versão que o celular pareado informou por último
     }
+
+
+@router.get("/api/mobile/ajuda")
+async def mobile_ajuda(request: Request):
+    """V9.6.5: o estado de cada passo para conectar o celular. Não é pública, e os aparelhos já liberados só saem para este PC."""
+    from modules import access, conectar_celular, diario_saude
+
+    if diario_saude.com_visita():  # a trava geral (access.is_allowed) já fecha; esta não depende da lista de rotas
+        return JSONResponse(status_code=403, content=access.denial_detail(access.GUEST if access.familia() else None))
+    return await asyncio.to_thread(conectar_celular.situacao, not runtime.is_local_conn(request))
 
 
 _PAGE = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
