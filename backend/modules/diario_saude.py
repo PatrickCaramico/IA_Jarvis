@@ -962,17 +962,23 @@ def _nota_5(dito: str) -> int:
 
 
 def _sem_enfeite(n: str) -> str:
-    """A frase sem o "Jarvis" e sem o jeito de contar ("quem diria", "será que"...)."""
-    return _ENFEITE.sub("", _ABERTURA.sub("", n))
+    """A frase sem o "Jarvis" e sem o jeito de contar ("quem diria", "será que"...). Tira até a frase parar de mudar: com uma passada só,
+    "quem diria, cara, dormi mal?" escapava (2ª revisão do #270)."""
+    antes = ""
+    while n != antes:
+        antes, n = n, _ENFEITE.sub("", _ABERTURA.sub("", n))
+    return n
 
 
 def _energia_antes(n: str) -> Optional[tuple[int, str]]:
-    """("minha energia é dois, dormi mal") -> (2, "dormi mal"). "Energia 2" sem "minha" só vale se o resto for da noite dele."""
+    """("minha energia é dois, dormi mal") -> (2, "dormi mal"). "Energia 2" sem "minha" só vale se o resto for da noite, do dia
+    ou da festa dele ("energia 2 da casa" é conversa comum)."""
     m = _ENERGIA_ANTES.match(n)
     if not m:
         return None
-    resto = n[m.end():]
-    return None if m.group("seca") and not _FALA_DE_SONO.match(resto) else (_nota_5(m.group("e")), resto)
+    resto = _sem_enfeite(n[m.end():])
+    dele = re.search(r"\bdormi\b", resto) or _FALA_DE_SONO.match(resto) or _FALA_DO_DIA.match(resto)
+    return None if m.group("seca") and not dele else (_nota_5(m.group("e")), resto)
 
 
 def _conta_de_si(n: str) -> bool:
@@ -987,8 +993,9 @@ def e_pergunta(texto: str, n: str) -> bool:
     if _conta_de_si(_sem_enfeite(n)):  # "sério que dormi mal?"
         return False
     n = re.sub(r"^jarvis\s+", "", n)
-    if m := _ENFEITE.match(n):
-        resto = n[m.end():]
+    resto = _ABERTURA.sub("", n)
+    while m := _ENFEITE.match(resto):  # empilhado também: "quem diria, cara, o Bruno veio jantar?"
+        resto = _ABERTURA.sub("", resto[m.end():])
         if m.group("certo") and (_CONTOU.match(resto) or _ACONTECEU.search(resto)):
             return False
     return bool(_PERGUNTA_CERTA.match(n) or (_PERGUNTA.match(n) and not _RABICHO.search(n)))
@@ -1012,6 +1019,12 @@ def sono_na_frase(texto: str, solto: bool = False) -> dict[str, Any]:
     q = next(nome for nome, rx in _QUALIDADE if re.fullmatch(rx, m.group("q")))
     e = _ENERGIA_NO_MEIO.search(n)
     return {"sono": q, **({"energia": _nota_5(e.group("e"))} if e else {})}
+
+
+def so_a_energia(texto: str) -> bool:
+    """"Energia 2, ontem foi cansativo": só a energia entra no diário, e ele precisa saber que o resto não entrou."""
+    antes = _energia_antes(_sem_enfeite(_RABICHO.sub("", _norm(texto or ""))))
+    return bool(antes and antes[1]) and "sono" not in sono_na_frase(texto, solto=True)
 
 
 def fala_de_sono(texto: str) -> bool:
