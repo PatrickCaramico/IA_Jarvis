@@ -86,10 +86,12 @@ def test_saudacao_uma_vez_por_festa():
     assert festas.saudacao(NATAL) == "Feliz Natal"
     festas.marcar_saudacao("Bom dia, senhor.", NATAL)  # não era a festiva: continua valendo
     assert festas.saudacao(NATAL) == "Feliz Natal"
-    festas.marcar_saudacao("Feliz Natal, senhor.", NATAL)
+    festas.marcar_saudacao("Feliz Natal, senhor.", NATAL)  # nem um "Feliz Natal" que não é a abertura do briefing
+    assert festas.saudacao(NATAL) == "Feliz Natal"
+    festas.marcar_saudacao("Feliz Natal, senhor. Hoje é sexta-feira.", NATAL)
     assert festas.saudacao(NATAL) == ""
     assert festas.saudacao(ANO) == "Feliz Ano Novo"
-    festas.marcar_saudacao("Feliz Ano Novo.", ANO)
+    festas.marcar_saudacao("Feliz Ano Novo. Hoje é sexta-feira.", ANO)
     assert festas.saudacao(ANO) == "" and festas.saudacao(datetime(2027, 12, 25, 8)) == "Feliz Natal"
 
 
@@ -103,17 +105,6 @@ def test_a_abertura_do_briefing_troca_e_nao_soma(monkeypatch):
     assert briefing._festiva(NATAL, ", Ana").startswith("Feliz Natal, Ana. Hoje é ")  # noqa: SLF001
     monkeypatch.setattr(festas, "saudacao", lambda now=None: "")
     assert briefing._festiva(NATAL, ", Ana") == ""  # noqa: SLF001
-
-
-def test_a_fala_do_briefing_gasta_a_saudacao(monkeypatch):
-    ditas = []
-
-    async def texto():
-        return "Feliz Natal, senhor."
-
-    monkeypatch.setattr(briefing, "generate_daily_briefing", texto)
-    monkeypatch.setattr(festas, "marcar_saudacao", ditas.append)
-    assert asyncio.run(briefing.text_for("morning")()) == "Feliz Natal, senhor." and ditas == ["Feliz Natal, senhor."]
 
 
 @pytest.mark.parametrize("frase,agora,alvo,titulo", [

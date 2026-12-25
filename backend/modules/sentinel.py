@@ -177,6 +177,13 @@ async def classify_and_answer(message: str, state: str, wake_words: Optional[lis
     if not norm or _AWAKE.fullmatch(norm) or raw_norm in {_norm(w) for w in wake_words}:
         return public(random.choice(AWAKE_REPLIES), "awake")
 
+    if guest:  # V9.6.5: o "bom dia" da visita e da família: cumprimento, data e clima, sem pedir o rosto
+        from modules import briefing
+
+        modo = briefing.request_mode(norm)
+        if modo and not modo.startswith("topic:"):
+            return public(await briefing.para_visita(modo))
+
     if is_unlock_only(norm):
         if guest and not familia:
             return {"reply": GUEST_REFUSAL, "public": False, "requires_unlock": False, "action": None}

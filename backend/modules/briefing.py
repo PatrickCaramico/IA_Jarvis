@@ -5,6 +5,7 @@ saúde), cada um com a fala e o card que entra na tela enquanto o JARVIS fala de
 O fluxo que fala e envia os cards fica em core/briefing_flow.py.
 """
 import asyncio
+import functools
 import json
 import logging
 import re
@@ -713,7 +714,83 @@ def _festiva(now: datetime, nome_str: str) -> str:
     from modules import festas
 
     oi = festas.saudacao(now)
-    return f"{oi}{nome_str}. Hoje é {_date_line(now)}." if oi else ""
+    return festas.abertura(oi, nome_str, _date_line(now)) if oi else ""
+
+
+async def _manha_de_festa(now: datetime, nome_str: str) -> dict:
+    """V9.6.5: o bom dia de Natal e de Ano Novo, uma vez: saudação, clima, a agenda se houver e um toque curto. E-mail,
+    contas, tarefas e notícias não entram: o segundo "bom dia" traz o resumo de sempre, e o fim avisa isso."""
+    from modules import festas, phrases
+    from modules.tools import _fetch_weather
+
+    async def ler(fn, *args):
+        try:
+            return await asyncio.to_thread(fn, *args), False
+        except Exception:  # noqa: BLE001
+            log.exception("Bom dia de festa: uma parte falhou")
+            return None, True
+
+    ligada = calendar_hub.connected()
+
+    def compromissos() -> list[dict]:
+        return calendar_hub.upcoming_events(days=1, limit=10) if ligada else []
+
+    (tempo, _), (eventos, agenda_falhou) = await asyncio.gather(ler(_fetch_weather, settings.WEATHER_CITY), ler(compromissos))
+    segments = [_weather_segment(tempo) or {  # o clima que falha também é dito: sumir parecia escolha
+        "tab": "clima", "progress": "Consultando o clima...", "speech": "Não consegui ver o clima agora.",
+        "card": {"kind": "agenda", "label": "CLIMA", "items": [], "more": 0, "footer": "", "title": "Clima sem resposta",
+                 "empty_text": "Não consegui ver o clima", "empty_sub": "Tente de novo daqui a pouco"}}]
+    agenda = _agenda_segment(now, eventos or [])
+    if agenda_falhou or not ligada:  # calar parecia "dia livre"
+        fala, titulo, sub = ("Não consegui ler o Google Agenda agora.", "Agenda sem resposta", "Tente de novo daqui a pouco") if ligada else \
+            ("O Google Agenda não está conectado, então não sei dos compromissos de hoje.", "Agenda desconectada", "Conecte em Fontes de dados")
+        agenda["speech"] = fala + (f" {agenda['speech']}" if agenda["card"]["items"] else "")
+        agenda["card"].update(empty_text="Não consegui ler a agenda", empty_sub=sub)
+        if not agenda["card"]["items"]:
+            agenda["card"]["title"] = titulo
+    if agenda_falhou or not ligada or agenda["card"]["items"]:
+        segments.append(agenda)
+    natal = festas.do_dia(now) == festas.SAUDACAO["natal"]
+    greeting = _festiva(now, nome_str)
+    toque = phrases.pick("toque_natal" if natal else "toque_ano_novo")
+    closing = phrases.pick("fecho_festa")
+    usadas = {s["tab"] for s in segments}
+    return {
+        "mode": "morning", "title": "BOM DIA DE NATAL" if natal else "BOM DIA DE ANO NOVO", "festivo": True, "insight": None,
+        "health_note": None, "greeting": greeting, "opening": festas.do_dia(now), "opening_sub": toque.rstrip("."), "opening_speech": toque,
+        "segments": segments, "readiness": None, "closing": closing, "tabs": [t for t in TABS if t["id"] in usadas],
+        "speech": " ".join([greeting, toque, *(s["speech"] for s in segments), closing]),
+    }
+
+
+async def para_visita(modo: str = "morning") -> str:
+    """V9.6.5: com visita ou no Modo Família, o bom dia é genérico: cumprimento, data e clima. Sem nome, cidade, agenda nem
+    aviso de que existe algo pessoal. O "boa noite" se despede e diz o clima de amanhã."""
+    from modules import festas
+    from modules.tools import _WMO, _fetch_weather
+
+    now = datetime.now()
+    oi = festas.do_dia(now)
+    noite = modo == "evening"
+    partes = [f"Boa noite{', e ' + oi[:1].lower() + oi[1:] + ' a todos' if oi else ''}. Bom descanso."] if noite else \
+        [f"{oi + ' a todos' if oi else greeting_word(now)}. Hoje é {_date_line(now)}."]
+    try:
+        tempo = await asyncio.wait_for(asyncio.to_thread(_fetch_weather, settings.WEATHER_CITY), timeout=8)
+        atual, dia = tempo["data"]["current"], tempo["data"]["daily"]
+        if noite:
+            partes.append(f"Amanhã, mínima de {round(dia['temperature_2m_min'][1])} e máxima de {round(dia['temperature_2m_max'][1])} graus.")
+            return " ".join(partes)
+        partes.append(f"Agora faz {round(atual['temperature_2m'])} graus, {_WMO.get(atual.get('weather_code'), 'tempo variável')}, "
+                      f"com máxima de {round(dia['temperature_2m_max'][0])}.")
+    except Exception:  # noqa: BLE001 - sem o clima, fica o cumprimento
+        log.warning("Bom dia da visita: o clima não veio", exc_info=True)
+    return " ".join(partes)
+
+
+async def _briefing_da_visita(modo: str = "morning") -> dict:
+    fala = await para_visita(modo)
+    return {"mode": "visita", "title": "BOA NOITE" if modo == "evening" else "BOA TARDE" if modo == "afternoon" else "BOM DIA", "insight": None, "health_note": None, "greeting": fala, "opening": "", "opening_sub": "",
+            "opening_speech": "", "segments": [], "readiness": None, "closing": "Por enquanto é isso.", "tabs": [], "speech": fala}
 
 
 async def build_morning_briefing() -> dict:
@@ -725,6 +802,10 @@ async def build_morning_briefing() -> dict:
     now = datetime.now()
     user_name = face.get_name()
     nome_str = f", {user_name}" if user_name else ""
+    from modules import festas
+
+    if greeting_word(now) == "Bom dia" and festas.manha_de_festa(now):
+        return await _manha_de_festa(now, nome_str)
 
     async def safe(fn, *args, default=None):
         try:
@@ -1317,19 +1398,21 @@ def routine_mode(hour: int | None = None) -> str:
     return "afternoon" if 12 <= hour < 18 else "morning"
 
 
+def _com_visita() -> bool:
+    """Vale também no pedido liberado pelo rosto durante o Modo Família: quem está na sala ouve."""
+    from modules import diario_saude
+
+    return diario_saude.com_visita()
+
+
 def build_for(mode: str):
     """Construtor do briefing de cada modo (morning | afternoon | evening)."""
+    if _com_visita():
+        return functools.partial(_briefing_da_visita, mode)
     return {"evening": build_evening_briefing, "afternoon": build_afternoon_briefing}.get(mode, build_morning_briefing)
 
 
 def text_for(mode: str):
-    gerar = {"evening": generate_evening_briefing, "afternoon": generate_afternoon_briefing}.get(mode, generate_daily_briefing)
-
-    async def texto() -> str:
-        from modules import festas
-
-        fala = await gerar()
-        await asyncio.to_thread(festas.marcar_saudacao, fala)  # V9.6.4: esta fala vai para a voz
-        return fala
-
-    return texto
+    if _com_visita():
+        return functools.partial(para_visita, mode)
+    return {"evening": generate_evening_briefing, "afternoon": generate_afternoon_briefing}.get(mode, generate_daily_briefing)

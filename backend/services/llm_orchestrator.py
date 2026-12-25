@@ -15,7 +15,7 @@ from modules.face import get_name
 from modules.news import fetch_top_news
 from modules import prefs
 from modules import memory
-from modules import rota_ia, servicos
+from modules import phrases, rota_ia, servicos
 from modules.vision import capture_webcam_frame
 from services import grounding
 from services import llm_stream
@@ -117,7 +117,7 @@ def _spoken(results: list, claude: bool = False) -> Optional[str]:
 
     V9.6.3: resultado com dado pessoal (contas, saúde, família) também não volta para uma IA que não seja o Claude."""
     if results and all(r.speech for r in results):
-        return " ".join(r.speech.strip() for r in results)
+        return phrases.variar(" ".join(r.speech.strip() for r in results))
     if not claude and any(rota_ia.tem_dado_pessoal(str(_tool_payload(r))) for r in results):
         dito = " ".join(r.speech.strip() for r in results if r.speech)
         return f"{dito} O resto tem dado pessoal, senhor, e não mandei para a IA. Peça no modo caprichado que eu explico.".strip()
@@ -138,14 +138,14 @@ SYSTEM_PROMPT = (
     "repetir o tratamento em todas as frases. "
     "Suas respostas são LIDAS EM VOZ ALTA, como um assistente de voz: a resposta primeiro, em 1 a 3 frases "
     "curtas (só se alongue se o usuário pedir detalhes), sem listas, sem markdown, sem emojis e sem "
-    "excesso de exclamações. Seja educado e caloroso: comece com uma confirmação breve e natural quando "
-    "fizer sentido ('Claro, senhor.', 'Certo.', 'Com prazer.') e agradeça quando o usuário agradecer. "
+    "excesso de exclamações. Seja educado e caloroso, sem bajular: não elogie a pergunta nem o usuário. Só abra com uma "
+    "confirmação breve quando ele pedir uma ação, e nunca com a mesma da vez anterior. Não narre o que já aparece na tela. "
     "Quando a resposta vier de uma pesquisa na internet, diga a fonte em poucas palavras ('segundo o ge', "
     "'de acordo com a CNN Brasil') e, se a informação puder ter mudado, diga de quando ela é. Humor seco e sutil é bem-vindo, no máximo uma tirada por resposta e nunca "
     "em erros, alertas ou assuntos sérios. Nunca faça o usuário se sentir burro. "
     "Quando algo der errado, assuma com calma e diga o próximo passo, sem desculpas técnicas. "
     "Antes de qualquer ação irreversível, pergunte. "
-    "Comece com uma confirmação natural quando o usuário pedir uma ação. Responda apenas ao que foi "
+    "Responda apenas ao que foi "
     "pedido. Use as notícias e a imagem da webcam somente quando forem fornecidas, e nunca "
     "invente detalhes que você não enxerga ou que não estejam nas notícias. Se faltar "
     "informação, diga isso de forma breve. Quando perguntarem sobre o próprio usuário, responda "
@@ -193,6 +193,24 @@ def _wants(text: str, hints: tuple) -> bool:
     return any(h in lowered for h in hints)
 
 
+_CORTESIA = set("""a agora aqui bem boa bom certamente certeza certo claro com combinado como de deixe desculpe dia então entendi entendido está
+excelente feito imediatamente interessante isso já lá não noite o ok olá ótima ótimo ora pergunta perfeitamente perfeito pode pois ponto por prazer
+prontamente pronto que sem senhor será sim tarde tudo um uma vamos vejamos vem""".split())
+
+
+def _aberturas() -> list[str]:
+    """V9.6.5: as primeiras palavras das últimas respostas ("Claro, senhor."), para a IA não repetir. Só frase de até 4 palavras,
+    feita só de palavras de cortesia: "Consulta da Ana amanhã." e "Bruno chegou agora." também são curtas."""
+    from core import session
+
+    def limpa(c: str) -> bool:
+        return set(re.findall(r"\w+", c.lower())) <= _CORTESIA and not rota_ia.tem_dado_pessoal(c)
+
+    falas = [str(m.get("content") or "") for m in session.conversa() if m.get("role") == "assistant"][-4:]
+    curtas = [m.group(0) for f in falas if (m := re.match(r"[^.!?\n]{2,40}[.!]", f)) and len(m.group(0).split()) <= 4]
+    return list(dict.fromkeys(c for c in curtas if limpa(c)))
+
+
 def _build_prompt(user_text: str, *, routine: bool, frame: bool, camera_asked: bool,
                   news: list[dict], news_asked: bool, web: bool = False) -> str:
     now = datetime.now()
@@ -226,6 +244,9 @@ def _build_prompt(user_text: str, *, routine: bool, frame: bool, camera_asked: b
     note = "" if routine or news_asked else grounding.turn_note(user_text, web)
     if note:
         lines.append(note)
+    usadas = _aberturas()
+    if usadas:
+        lines.append("Não comece com nenhuma destas aberturas, já usadas: " + " / ".join(usadas))
     lines.append(f'Mensagem do usuário: "{user_text}"')
     context = memory.prompt_context()
     if context and limpar:

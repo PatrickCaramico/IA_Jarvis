@@ -9,6 +9,7 @@ Nada daqui é pessoal: datas e ligado/desligado. Por isso o tema também vale no
 from __future__ import annotations
 
 import re
+import threading
 from datetime import date, datetime
 from typing import Any, Optional
 
@@ -104,7 +105,23 @@ def ligar(ativo: bool, hoje: Optional[date] = None) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ bom dia de Natal e de Ano Novo
 SAUDACAO = {"natal": "Feliz Natal", "ano_novo": "Feliz Ano Novo"}
+_ABERTURA = re.compile(r"^(?:" + "|".join(SAUDACAO.values()) + r")(?:, [^.!?]+)?\. Hoje é ")  # a da visita ("Feliz Natal a todos.") não casa
+_trava = threading.Lock()
 _DIA = {(12, 25): "natal", (1, 1): "ano_novo"}
+
+
+def _marcas() -> dict[str, Any]:
+    """{saudado, visto}: a festa cuja saudação foi ouvida e a que já passou inteira. Fica em arquivo: reiniciar não repete."""
+    from core import safe_io
+
+    return (safe_io.read_json(_PATH) or {}) if _PATH.exists() else {}
+
+
+def _marcar(campo: str, chave: str) -> None:
+    from core import safe_io
+
+    with _trava:
+        safe_io.write_json(_PATH, {**_marcas(), campo: chave})
 
 
 def _do_dia(now: datetime) -> str:
@@ -115,21 +132,45 @@ def _do_dia(now: datetime) -> str:
 
 def saudacao(now: Optional[datetime] = None) -> str:
     """"Feliz Natal" para abrir o briefing do dia, ou "" (outro dia, tema desligado ou já dito)."""
-    from core import safe_io
-
     chave = _do_dia(now or datetime.now())
-    if not chave or (_PATH.exists() and safe_io.read_json(_PATH).get("saudado") == chave):
+    if not chave or _marcas().get("saudado") == chave:
         return ""
     return SAUDACAO[chave.rsplit("-", 1)[0]]
 
 
-def marcar_saudacao(texto: str, now: Optional[datetime] = None) -> None:
-    """Chame quando o briefing vai mesmo para a voz: montar sem falar não gasta a saudação."""
-    from core import safe_io
-
+def do_dia(now: Optional[datetime] = None) -> str:
+    """"Feliz Natal" no dia, já dito ou não: a versão da visita não gasta nem depende da saudação do dono."""
     chave = _do_dia(now or datetime.now())
-    if chave and texto.startswith(SAUDACAO[chave.rsplit("-", 1)[0]]):
-        safe_io.write_json(_PATH, {"saudado": chave})
+    return SAUDACAO[chave.rsplit("-", 1)[0]] if chave else ""
+
+
+def abertura(oi: str, nome_str: str, dia: str) -> str:
+    return f"{oi}{nome_str}. Hoje é {dia}."
+
+
+def e_a_abertura(texto: str) -> bool:
+    """Reconhece pelo próprio texto falado: antes dependia da última abertura montada, e outra montagem no meio a trocava."""
+    return bool(_ABERTURA.match(texto or ""))
+
+
+def marcar_saudacao(texto: str, now: Optional[datetime] = None) -> None:
+    """V9.6.5: só core/speech.py chama, depois que a voz terminou. Antes o briefing marcava ao começar: cancelado ou com a voz
+    fora do ar, o "Feliz Natal" estava gasto sem ninguém ter ouvido."""
+    chave = _do_dia(now or datetime.now())
+    if chave and e_a_abertura(texto):
+        _marcar("saudado", chave)
+
+
+def marcar_vista(now: Optional[datetime] = None) -> None:
+    """A versão de festa passou inteira (ouvida, pulada de propósito ou lida no silêncio)."""
+    chave = _do_dia(now or datetime.now())
+    if chave:
+        _marcar("visto", chave)
+
+
+def manha_de_festa(now: datetime) -> bool:
+    """O bom dia caprichado, uma vez: ainda não dito nem mostrado inteiro."""
+    return bool(saudacao(now)) and _marcas().get("visto") != _do_dia(now)
 
 
 # ------------------------------------------------------------------ retrospectiva do ano

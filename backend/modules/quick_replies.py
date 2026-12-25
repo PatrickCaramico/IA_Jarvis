@@ -13,10 +13,16 @@ from datetime import datetime
 from typing import Optional
 
 from config import settings
+from modules import phrases
 
 log = logging.getLogger("jarvis.quick")
 
 CUSTOM_PATH = settings.DATA_DIR / "respostas.json"
+
+# V9.6.5: respostas que variam enquanto o texto for um destes. Vale o texto, não o lugar na lista: mudar a pergunta não desliga a
+# variação, e resposta editada fica como o senhor escreveu
+_ORIGINAIS = {"obrigado": ["Disponha, {nome}.", "Sempre às ordens, {nome}."],
+              "despedida": ["Até logo, {nome}. Estarei por aqui quando precisar."]}
 
 # "{nome}" vira o seu nome (ou "você" se não houver nome cadastrado).
 # "requer_nome": true -> a regra só vale se houver nome cadastrado.
@@ -43,13 +49,18 @@ DEFAULTS = [
     },
     {
         "perguntas": ["obrigado", "obrigada", "valeu", "muito obrigado", "muito obrigada"],
-        "resposta": ["Disponha, {nome}.", "Sempre às ordens, {nome}."],
+        "resposta": _ORIGINAIS["obrigado"],
     },
     {
         "perguntas": ["tchau", "até logo", "até mais", "falou"],
-        "resposta": "Até logo, {nome}. Estarei por aqui quando precisar.",
+        "resposta": _ORIGINAIS["despedida"][0],
     },
 ]
+
+
+def _intencao(resposta) -> str:
+    textos = resposta if isinstance(resposta, list) else [resposta]
+    return next((k for k, v in _ORIGINAIS.items() if textos and all(t in v for t in textos)), "")
 
 _MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
            "agosto", "setembro", "outubro", "novembro", "dezembro"]
@@ -140,6 +151,11 @@ def _match_custom(norm: str, name: str) -> Optional[str]:
             q_words = len(q.split())
             extra = 5 if q_words >= 3 else 1  # frases curtas só valem se a mensagem for curta também
             if re.search(rf"\b{re.escape(q)}\b", norm) and words <= q_words + extra:
+                key = _intencao(rule.get("resposta"))
+                if key:  # V9.6.5: resposta que o senhor não editou: varia
+                    if key == "despedida" and not 5 <= datetime.now().hour < 20:
+                        key = "despedida_noite"
+                    return phrases.frase(key, who=f", {name}" if name else "")
                 answer = rule.get("resposta", "")
                 if isinstance(answer, list):
                     answer = random.choice(answer) if answer else ""
@@ -164,8 +180,8 @@ def _match_smalltalk(norm: str, name: str) -> Optional[str]:
     if nice:
         parts.append("O prazer é meu.")
     if how:
-        parts.append(random.choice(["Tudo bem por aqui, obrigado por perguntar.", "Tudo ótimo por aqui, obrigado.", "Tudo em ordem por aqui, obrigado por perguntar."]))
-    parts.append(random.choice(["Em que posso ajudar?", "Como posso ajudar?", "O que posso fazer por você?"]))
+        parts.append(phrases.frase("tudo_bem"))
+    parts.append(phrases.frase("oferta"))
     return " ".join(parts)
 
 
