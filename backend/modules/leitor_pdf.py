@@ -333,7 +333,7 @@ async def _speak(text: str) -> bool:
     from core import speech
 
     session.busy = True  # enquanto lê, um pedido novo corta a fala (speech.only_speaking) e é atendido
-    return await speech.speak(text, release_busy=True, idle_after=False)
+    return await speech.speak(text, release_busy=True, idle_after=False) is not False
 
 
 START_WAIT_S = 30.0  # espera a resposta do pedido ("Lendo, senhor.") terminar antes de começar

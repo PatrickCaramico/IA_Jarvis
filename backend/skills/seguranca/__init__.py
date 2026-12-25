@@ -280,6 +280,8 @@ class CameraGuard:
         known, unknown = int(look.get("known") or 0), int(look.get("unknown") or 0)
         ninguem = not known and not unknown and not look.get("doubtful")
         self.calmas = self.calmas + 1 if (known and not unknown) or (locked and ninguem) else 0
+        # V9.6.5: rosto ao fundo não é comparado, então pode ser o dono longe da mesa: a tranca por ausência espera o dobro, não para
+        espera = away_minutes * 60 * (2 if look.get("longe") else 1)
         today = time.strftime("%Y-%m-%d", time.localtime(now))
         if today != self.day:  # as saídas contam por dia
             self.day, self.absences = today, 0
@@ -299,7 +301,7 @@ class CameraGuard:
         elif self.unknown_streak >= 2 and auto_lock and self._due("estranho", now, EVENT_COOLDOWN_S):
             actions.append("estranho")
         elif (auto_lock and not known and not unknown and self.last_owner is not None
-              and now - self.last_owner >= away_minutes * 60 and self._due("ausente", now, away_minutes * 60)):
+              and now - self.last_owner >= espera and self._due("ausente", now, away_minutes * 60)):
             actions.append("ausente")
         return actions
 

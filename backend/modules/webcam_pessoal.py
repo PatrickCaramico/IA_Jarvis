@@ -88,7 +88,7 @@ def match_owner(jpeg: bytes) -> dict:
     if not refs:
         return {"face": False, "owner": False, "box": None, "reason": "no_profile"}
     with face._models_lock:
-        faces = face._detect(img)
+        faces = face._de_perto(face._detect(img), img.shape[1])  # V9.6.5: quem está ao fundo não é comparado
         if not faces:
             return {"face": False, "owner": False, "box": None}
         biggest = face._largest_face(faces)

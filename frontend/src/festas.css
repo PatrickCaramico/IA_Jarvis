@@ -5,9 +5,10 @@ html[data-festa="ano_novo"] { --fs: 244, 214, 140; --fs2: 168, 130, 255; }
 .fs-neve { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 /* V9.6.5: o cenário fica atrás da neve e nunca se move */
 .fs-cenario { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
-/* o céu é o próprio fundo da tela Hoje: por cima, ele apagava o núcleo */
-html[data-festa] .hl-root:has(.hj-root) { background: radial-gradient(ellipse 60% 55% at 50% 34%, rgba(34, 211, 238, 0.17), transparent 70%), radial-gradient(ellipse 50% 50% at 88% 78%, rgba(168, 85, 247, 0.24), transparent 72%),
-  radial-gradient(ellipse 70% 34% at 50% 106%, rgba(var(--fs), 0.2), transparent 72%), #050a18 !important; }
+/* O céu é o próprio fundo da tela Hoje: por cima, ele apagava o núcleo. Só no fundo padrão: quem escolheu Universo, Clássico ou alto
+   contraste fica com o seu, e os enfeites entram por cima. Vale no Natal e no Ano Novo; neve e colina, só no Natal. */
+html[data-festa][data-bg="blueprint"]:not([data-sky], [data-contrast="high"]) .hl-root:has(.hj-root) { background: radial-gradient(ellipse 60% 55% at 50% 34%, rgba(34, 211, 238, 0.17), transparent 70%), radial-gradient(ellipse 50% 50% at 88% 78%, rgba(168, 85, 247, 0.24), transparent 72%),
+  radial-gradient(ellipse 70% 34% at 50% 106%, rgba(var(--fs), 0.2), transparent 72%), #050a18; }
 .fs-chao { position: absolute; left: 0; bottom: 0; width: 100%; height: clamp(44px, 11vh, 110px); fill: rgba(214, 236, 255, 0.07); }
 .fs-neve i { position: absolute; top: -12px; border-radius: 50%; background: radial-gradient(circle, #fff 20%, rgba(214, 236, 255, 0.35) 60%, transparent 72%); opacity: 0.7; animation: fs-cai linear infinite; }
 @keyframes fs-cai { to { transform: translate3d(var(--desvio), calc(100vh + 24px), 0); } }

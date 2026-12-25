@@ -180,6 +180,7 @@ async def security_middleware(request: Request, call_next):
 
     is_local = runtime.is_local_conn(request)  # V6.3: túnel não conta como "este PC"
 
+    dev = None
     if not is_local:
         if not settings.NETWORK_MODE:
             return JSONResponse(
@@ -216,7 +217,7 @@ async def security_middleware(request: Request, call_next):
             # V7.6: chave do aparelho (cada um tem a sua) ou chave de pareamento (a do QR code)
             kind, dev = device_access.classify(token or "")
             if kind == "device":
-                device_access.touch(dev, ip)
+                device_access.touch(dev, ip, device_access.versao_do_app(request.headers.get("user-agent", "")))
             elif kind == "pairing":
                 if not device_access.pairing_allowed(request.method, path):
                     return JSONResponse(status_code=401, content={
@@ -253,7 +254,10 @@ async def security_middleware(request: Request, call_next):
         request.headers.get("X-Jarvis-Client", ""), request.headers.get("X-Jarvis-Device", ""), is_local))
     remote_ctx = voice_route.set_remote(not is_local)  # V8.11: Skills críticas só no próprio PC
     try:
-        return await call_next(request)
+        response = await call_next(request)
+        if dev and request.method == "POST" and request.url.path == "/api/chat" and response.status_code < 400:
+            device_access.anotar_pedido(dev)
+        return response
     finally:
         voice_route.reset_remote(remote_ctx)
         voice_route.reset(token_ctx)

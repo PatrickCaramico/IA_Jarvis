@@ -36,6 +36,19 @@ export function esperaOutroModo(prefs = {}, contexto = "") {
     || ["gamer", "estudio", "foco", "partida", "jogo"].includes(contexto));
 }
 
+/** V9.6.5: na volta de outro modo, quanto o tema ainda espera (ms). Fica fora do componente: remontar a tela no meio não zera nem
+ *  pula a espera. Infinity = o outro modo ainda está ligado. */
+export const VOLTA_MS = 3000;
+export function criarEspera(ms = VOLTA_MS) {
+  let estava = false;
+  let saiuEm = -Infinity;
+  return (ocupado, agora = Date.now()) => {
+    if (ocupado) { estava = true; return Infinity; }
+    if (estava) { estava = false; saiuEm = agora; }
+    return Math.max(0, saiuEm + ms - agora);
+  };
+}
+
 export const FOGOS_MS = 60_000;
 /** A virada: no dia 31, { falta: "05:12:33", ano }; no primeiro minuto do ano, { fogos: true, ano }; fora disso, null. */
 export function virada(agora = new Date()) {
