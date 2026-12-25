@@ -216,8 +216,10 @@ def _google_periodo(de: date, ate: date) -> tuple[list[dict], str]:
         except TypeError:
             continue
         out.append(_do_periodo(e["id"], e["titulo"], inicio, fim, dia_todo, e["local"], e["lembrete"], e["link"]))
-    if tudo or not out:
+    if tudo:
         return out, ""
+    if not out:  # revisão do #269: veio cortada e nada serviu: não li nenhum dia (antes contava como período lido inteiro)
+        return out, (de - timedelta(days=1)).isoformat()
     return out, (date.fromisoformat(max(e["de"] for e in out)) - timedelta(days=1)).isoformat()  # vêm por ordem de início: o último dia pode estar pela metade
 
 

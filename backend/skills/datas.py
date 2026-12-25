@@ -67,14 +67,20 @@ def _pick_year(build, today: date, explicit: Optional[int], direction: str) -> O
     try:
         if explicit:
             return build(explicit)
-        this = build(today.year)
-        if direction == "future" and this < today:
-            return build(today.year + 1)
-        if direction == "past" and this > today:
-            return build(today.year - 1)
-        return this
     except ValueError:
         return None
+    # Revisão do #269: "29 de fevereiro" não existe em todo ano, e a frase ficava sem data. Procura o ano mais perto em que existe
+    # (no máximo 8: de 2096 a 2104 não há bissexto)
+    passo = -1 if direction == "past" else 1
+    for ano in range(today.year, today.year + 9 * passo, passo):
+        try:
+            achou = build(ano)
+        except ValueError:
+            continue
+        if (direction == "future" and achou < today) or (direction == "past" and achou > today):
+            continue
+        return achou
+    return None
 
 
 def parse_date(text: str, today: Optional[date] = None, direction: str = "any") -> Optional[tuple[date, str]]:

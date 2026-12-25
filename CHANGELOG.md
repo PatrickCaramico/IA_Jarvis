@@ -38,10 +38,10 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Diz quando leu a agenda.** Sem conexão, mostra o erro e a última cópia com a hora dela; sem cópia, não afirma que o dia está livre.
 - **Novo compromisso:** você confere a prévia (e o choque de horário) e o Google abre preenchido. Quem salva é você. Quando não dá para conferir o choque (agenda fora do ar, desconectada ou evento de dia todo), a prévia diz.
 - **EDITAR** abre o próprio compromisso no Google, quando a agenda informa o endereço dele. Pelo endereço iCal, abre o dia.
-- **Só a agenda principal** é lida, e a tela diz isso. Com compromissos demais no período, diz até que dia leu.
-- **"10 de janeiro", dito em dezembro,** abre o janeiro que vem. Com o ano dito, vale o ano.
+- **Só a agenda principal** é lida, e a tela diz isso. Com compromissos demais no período, diz até que dia leu, ou que nenhum dia foi lido inteiro.
+- **"10 de janeiro", dito em dezembro,** abre o janeiro que vem. Com o ano dito, vale o ano. "29 de fevereiro" abre o próximo que existir.
 - **Com visita ou no Modo Família,** só as festas aparecem. Bloqueado, o calendário não abre.
-- **Fora de casa,** pela nuvem, mostra os próximos 7 dias que o PC mandou e a hora em que leu a agenda. Fora desses dias, diz que não sabe, em vez de "nenhum compromisso". As festas aparecem; aniversários e datas marcadas, só em casa.
+- **Fora de casa,** pela nuvem, mostra os próximos 7 dias que o PC mandou e a hora em que leu a agenda. Fora desses dias, diz que não sabe, em vez de "nenhum compromisso". Viagem de vários dias e o que atravessa a noite aparecem em todos os dias deles, e a tela diz qual agenda foi lida. As festas aparecem; aniversários e datas marcadas, só em casa.
 
 ## 9.6.4 — 24 de dezembro de 2026
 

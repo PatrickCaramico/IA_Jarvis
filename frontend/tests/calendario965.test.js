@@ -72,7 +72,7 @@ test("menu no PC e no celular; a página do Google abre no dia", () => {
 
 // ------------------------------------------------------------------ revisão do #267
 test("nuvem: só afirma dia livre dentro do que o PC leu, na tela e no leitor de tela", () => {
-  const st = { sincronizado_em: "2026-12-25 12:00:10", agora: "2026-12-26 12:00:00", agenda_cobre: { em: "2026-12-25T08:00", ate: "2026-12-31" }, agenda: [{ titulo: "Dentista", inicio: "2026-12-28T15:00:00" }] };
+  const st = { sincronizado_em: "2026-12-25 12:00:10", agora: "2026-12-26 12:00:00", agenda_cobre: { em: "2026-12-25T08:00", ate: "2026-12-31" }, agenda: [{ titulo: "Dentista", inicio: "2026-12-28T15:00:00", ate: "2026-12-28", fim: "16:00" }] };
   const d = daNuvem(st, "2026-11-29", "2027-01-31");
   assert.equal(d.em, "2026-12-25T08:00"); // a hora em que a agenda foi lida, não a do último envio
   assert.deepEqual(["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-31", "2027-01-01"].map((x) => leitura(d, x)), ["nao", "parte", "sim", "sim", "nao"]);
@@ -110,4 +110,42 @@ test("editar usa o link do próprio compromisso; sem link, abre o dia", () => {
   const tela = readFileSync(new URL("../src/components/Calendario.jsx", import.meta.url), "utf8");
   assert.match(tela, /e\.link && <button[^>]*onClick=\{\(\) => onAbrir\(e\.link\)\}/);
   assert.match(tela, /ABRIR O DIA NO GOOGLE/);
+});
+
+// ------------------------------------------------------------------ revisão do #269
+const COBRE = { em: "2026-12-25T08:00", ate: "2026-12-31", so: "google" };
+test("nuvem: viagem e evento que atravessa a noite aparecem em todos os dias deles", () => {
+  const d = daNuvem({ agora: "2026-12-25 12:00:00", agenda_cobre: COBRE, agenda: [
+    { titulo: "Viagem", inicio: "2026-12-28", ate: "2026-12-30", fim: "" }, { titulo: "Festa", inicio: "2026-12-26T22:00:00", ate: "2026-12-27", fim: "02:00" }] }, "2026-12-01", "2026-12-31");
+  for (const [dia, titulo] of [["2026-12-26", "Festa"], ["2026-12-27", "Festa"], ["2026-12-28", "Viagem"], ["2026-12-29", "Viagem"], ["2026-12-30", "Viagem"]]) {
+    assert.deepEqual(doDia(d, dia).eventos.map((e) => e.titulo), [titulo]);
+    assert.equal(notaDoDia(d, dia), "");
+    assert.match(rotuloDoDia(d, dia), /1 compromisso/);
+  }
+  assert.equal(horaDo(d.eventos[1], "2026-12-27"), "até 02:00");
+  assert.equal(notaDoDia(d, "2026-12-31"), "Nenhum compromisso neste dia.");
+  // aberto no meio da viagem: o que começou antes do período também entra
+  assert.equal(daNuvem({ agenda_cobre: COBRE, agenda: [{ titulo: "Viagem", inicio: "2026-12-28", ate: "2026-12-30" }] }, "2026-12-30", "2026-12-30").eventos.length, 1);
+});
+
+test("nuvem: sem saber até que dia o compromisso vai, nenhum dia é dito livre", () => {
+  const d = daNuvem({ agenda_cobre: COBRE, agenda: [{ titulo: "Viagem", inicio: "2026-12-28" }] }, "2026-12-01", "2026-12-31");
+  assert.doesNotMatch(notaDoDia(d, "2026-12-29") + rotuloDoDia(d, "2026-12-29"), /Nenhum|sem compromissos/);
+});
+
+test("nuvem: diz qual agenda foi lida, junto do que só há em casa", () => {
+  const nota = (so) => daNuvem({ agenda_cobre: { ...COBRE, so }, agenda: [] }, "2026-12-01", "2026-12-31").nota;
+  assert.match(nota("google"), /^Só a agenda principal do Google\. Aniversários e datas marcadas, só em casa\.$/);
+  assert.match(nota("ical"), /^Só a agenda do endereço iCal\./);
+  assert.match(nota(""), /^Só a agenda ligada no PC\./);
+});
+
+test("nenhum dia lido inteiro: diz isso, e nunca um período ao contrário", () => {
+  const nuvem = daNuvem({ agenda_cobre: { ...COBRE, ate: "2026-12-24" }, agenda: [] }, "2026-12-01", "2026-12-31");
+  const casa = { conectado: true, fonte: "Google Agenda", nota: "", em: "2026-12-25T11:50", erro: "", datas: [], eventos: [], cobre: { de: "2026-12-01", hora: "", ate: "2026-11-30" } };
+  for (const d of [nuvem, casa]) {
+    assert.match(situacao(d).texto, /nenhum dia foi lido inteiro/);
+    assert.doesNotMatch(situacao(d).texto + notaDoDia(d, "2026-12-25"), /24\/12|30\/11|Nenhum compromisso/);
+  }
+  assert.match(notaDoDia(nuvem, "2026-12-25"), /nenhum dia foi lido inteiro/);
 });

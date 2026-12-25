@@ -304,3 +304,60 @@ def test_festas_iguais_as_da_tela():
     casos = json.loads((Path(__file__).parent / "dados" / "festas_do_ano.json").read_text(encoding="utf-8"))
     for ano, festas in casos.items():
         assert {d.isoformat(): n for d, n in datas_especiais.festas_do_ano(int(ano)).items()} == festas
+
+
+# ------------------------------------------------------------------ revisão do #269
+def _evento(titulo, de, ate, dia_todo=False):
+    ini, fim = datetime.fromisoformat(de), datetime.fromisoformat(ate)
+    return calendar_hub._do_periodo(titulo, titulo, ini, fim, dia_todo, "", None)  # noqa: SLF001
+
+
+def _le(monkeypatch, *eventos, cobre_ate=""):
+    pedidos = []
+
+    def periodo(de, ate, forcar=False):
+        pedidos.append((de, ate))
+        return {"eventos": list(eventos), "em": 1.0, "erro": "", "cobre_ate": cobre_ate}
+
+    monkeypatch.setattr(calendar_hub, "periodo", periodo)
+    return pedidos
+
+
+def test_corte_sem_nenhum_evento_aproveitavel_nao_diz_que_leu_tudo(monkeypatch):
+    monkeypatch.setattr(google_calendar, "connected", lambda: True)
+    monkeypatch.setattr(google_calendar, "events_between", lambda de, ate: ([], False))
+    d = calendario.montar(*DEZ)
+    assert d["eventos"] == [] and d["cobre"] == {"de": "2026-12-01", "hora": "", "ate": "2026-11-30"}
+
+
+def test_choque_ve_o_dia_todo_do_dia_em_que_o_compromisso_termina(monkeypatch):
+    _le(monkeypatch, _evento("Feriado", "2026-12-11", "2026-12-12", True))
+    assert "o dia todo: Feriado" in calendario.preparar("Festa", date(2026, 12, 10), "22:00", 240)["sem_conferir"]
+    assert calendario.preparar("Jantar", date(2026, 12, 10), "22:00", 120)["sem_conferir"] == ""  # acaba à meia-noite em ponto
+
+
+def test_corte_so_avisa_se_cair_antes_do_ultimo_dia_que_interessa(monkeypatch):
+    pedidos = _le(monkeypatch, cobre_ate="2026-12-10")
+    assert calendario.preparar("Almoço", date(2026, 12, 10), "12:00")["sem_conferir"] == ""
+    assert calendario.preparar("Jantar", date(2026, 12, 10), "22:00", 120)["sem_conferir"] == "" and pedidos[-1][1] == date(2026, 12, 10)
+    assert "Não consegui conferir" in calendario.preparar("Festa", date(2026, 12, 10), "22:00", 240)["sem_conferir"]
+
+
+def test_choque_com_o_que_acaba_a_meia_noite(monkeypatch):
+    _le(monkeypatch, _evento("Show", "2026-12-10T20:00", "2026-12-11T00:00"))
+    assert calendario.preparar("Jantar", date(2026, 12, 10), "23:00")["choque"] == ["Show às 20:00"]
+
+
+@pytest.mark.parametrize("frase,dia", [("calendário do dia 29 de fevereiro", "2028-02-29"), ("calendário do dia 29/02", "2028-02-29"), ("calendário do dia 29 de fevereiro de 2024", "2024-02-29")])
+def test_29_de_fevereiro_sem_ano_abre_o_proximo(real_skills, monkeypatch, frase, dia):
+    from skills import datas
+
+    monkeypatch.setattr(datas, "_today", lambda: date(2026, 12, 25))
+    assert registry.match(_norm(frase), frase)[1] == {"vista": "dia", "dia": dia}
+
+
+def test_data_que_nao_existe_continua_sem_data():
+    from skills.datas import parse_date
+
+    assert parse_date("31 de fevereiro") is None and parse_date("29 de fevereiro de 2026") is None
+    assert parse_date("29 de fevereiro", date(2026, 12, 25), "past")[0] == date(2024, 2, 29)
