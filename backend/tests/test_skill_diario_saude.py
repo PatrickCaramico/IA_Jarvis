@@ -9,7 +9,7 @@ from fastapi import HTTPException
 
 from core import confirm, runtime, session, speech, turns, watchers
 from core.skills import registry, router
-from modules import access, acoes, atencao, diario_saude as ds, event_log, hoje, memory, modo_gamer, prefs, sentinel, wellbeing
+from modules import access, acoes, atencao, diario_saude as ds, event_log, hoje, memory, modo_gamer, phrases, prefs, sentinel, wellbeing
 from routes import diario_saude as rota
 from skills import diario_saude as skill
 
@@ -58,6 +58,7 @@ def mundo(monkeypatch):
     monkeypatch.setattr(turns, "generate_jarvis_response", ia)
     session.history.clear()
     ds.fechar()
+    prefs.update({"checkin_saude_hora": "20:00"})  # o horário destes testes; o padrão (10h e depois do bom dia) está no _965
     return e
 
 
@@ -285,7 +286,7 @@ def pergunta(agora=NOITE):
 def test_pergunta_uma_vez_por_dia_no_horario(mundo):
     assert pergunta(NOITE.replace(hour=19)) == ""
     assert pergunta() == "como"
-    assert mundo["avisos"][0][1] == ds.PERGUNTA and mundo["avisos"][0][2]["celular"] is None
+    assert mundo["avisos"][0][1] == phrases.POOLS["manha_sono"][0] and mundo["avisos"][0][2]["celular"] is None
     assert pergunta(NOITE + timedelta(minutes=30)) == ""
     assert len(mundo["avisos"]) == 1
 

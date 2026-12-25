@@ -134,6 +134,8 @@ def request_mode(norm: str, hour: int | None = None) -> str | None:
     "resumo" e "briefing" sozinhos dependem da hora (12h a 18h, a tarde; a partir das 18h, o fechamento).
     As telas por assunto ("notícias", "agenda"...) ficam em modules/briefing_topics.py.
     """
+    if re.search(r"\bcheck\s*in\b", norm):  # V9.6.5: "check-in depois do bom dia" muda o horário da pergunta
+        return None
     from modules import briefing_topics
 
     topic = briefing_topics.match(norm)

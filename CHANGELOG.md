@@ -22,6 +22,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Bom dia de Natal e de Ano Novo:** saudação, clima, a agenda se houver e um toque curto. Só se gasta depois de falado: cancelar, a voz falhar ou estar em silêncio não conta. O segundo "bom dia" traz o resumo de sempre.
 - **Com visita ou no Modo Família,** o "bom dia" vira cumprimento, data e clima, sem nome, cidade nem agenda.
 
+**☀️ Pergunta da manhã**
+- **Como foi a noite e como foi ontem**, uma vez por dia, logo depois do "bom dia" ou às 10h. Entra no lugar da pergunta das 20h. As frases variam e lembram Natal, Ano Novo, aniversário e datas que você marcar.
+- **Só guarda depois do seu "sim"**, no diário cifrado, com a data e de onde veio. Dá para ver, corrigir e apagar por lá.
+- **"Hoje não"** encerra na hora; recusas seguidas espaçam a pergunta, como antes. "Abre o check-in" continua valendo a qualquer hora.
+- **Sono virou dado de saúde:** "dormi bem" vai para o diário cifrado, sem repetir em voz alta, fora da IA e da conversa. O que estava em arquivo aberto é levado para lá.
+- **Datas especiais:** "marca 10 de maio como data especial: formatura". Voltam todo ano.
+
 **📱 Aplicativo do celular**
 - **"Como conecto no aplicativo mobile?"** abre um passo a passo com o estado de verdade: se o PC aceita o celular, o código, se há aparelho esperando permissão, as versões, o modo nuvem e o que fazer se falhar.
 - **Versão instalada e versão do PC** aparecem em Configurações › Acessível › APLICATIVO.

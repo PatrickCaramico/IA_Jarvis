@@ -175,6 +175,7 @@ class PrefsRequest(BaseModel):
     aviso_falado_minutos: int | None = None  # V9.6.3
     checkin_saude: bool | None = None  # V9.6.3 (Baymax)
     checkin_saude_hora: str | None = None
+    checkin_saude_bom_dia: bool | None = None  # V9.6.5
     checkin_saude_dia: bool | None = None
     saude_resumo_semanal: bool | None = None
     saude_cartao_hoje: bool | None = None

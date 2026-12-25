@@ -120,4 +120,11 @@ export function botaoPrazo(r) {
   return r.pode_sair ? ["desfazer", "DESFAZER “PODE SAIR”"] : ["guardar", "GUARDAR SEM PRAZO"];
 }
 
+/** V9.6.5: a pergunta da manhã; a de ontem lembra a data especial, se foi uma. */
+export const perguntaDaManha = ({ passo, data }) => (passo === "sono" ? "Como foi a noite de sono?" : data ? `E ontem, ${data}, como foi?` : "E ontem, como foi?");
+/** O que o senhor vai confirmar: só as respostas que deu. */
+export const resumoManha = (m) => [["Sono", m.sono ? `dormiu ${m.sono}` : ""], ["Energia", m.energia ? `${m.energia} de 5` : ""], ["Ontem", m.ontem || ""]].filter(([, v]) => v);
+/** De onde veio o registro, com a data. */
+export const fonteDo = (r) => (r.tipo === "consulta" ? `anotado a seu pedido em ${quando(r.em)}` : r.fonte ? `${r.fonte}` : `o senhor contou em ${quando(r.em)}`);
+
 export const quando = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");

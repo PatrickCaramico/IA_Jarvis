@@ -6,8 +6,9 @@
 - "liga o lembrete de dormir" / "desliga o lembrete de dormir": 30 min antes do horário-alvo, se o PC estiver em
   uso, um aviso só por noite. O "boa noite guiado" é o protocolo que já existia: "vou dormir".
 - "dormi bem" / "dormi mal, energia 2" / "minha energia hoje é 4"   -> registro do dia
-- "como foi meu sono essa semana?"                                   -> tendência dos últimos 7 registros
-Os dados ficam só neste PC (data/sono.json).
+- "como foi meu sono essa semana?"                                   -> a semana, na tela do diário
+V9.6.5: como ele dormiu é dado de saúde: vai para o diário cifrado (modules/diario_saude.py), a voz não repete e nada vai para IA,
+log ou conversa. Em data/sono.json ficam só os ajustes (horas, hora de acordar e lembrete).
 """
 from __future__ import annotations
 
@@ -23,15 +24,11 @@ from core.skills import Permission, SkillContext, SkillResult, service, skill
 
 log = logging.getLogger("jarvis.skills.sono")
 _PATH = settings.DATA_DIR / "sono.json"
-DEFAULT = {"horas": 8.0, "acordar": "07:00", "lembrete": False, "registros": {}, "avisado": ""}
+DEFAULT = {"horas": 8.0, "acordar": "07:00", "lembrete": False, "avisado": ""}
 PEGAR_NO_SONO_MIN = 15
 PREPARO_MIN = 90          # do acordar ao primeiro compromisso
 LEMBRETE_ANTES_MIN = 30
 IDLE_MAX_S = 10 * 60      # só lembra com o PC em uso
-_QUALIDADE = {"muito bem": 5, "otimo": 5, "bem": 4, "mais ou menos": 3, "razoavel": 3, "mal": 2, "muito mal": 1,
-              "pessimo": 1}
-_QUAL_FALA = {"muito bem": "muito bem", "otimo": "ótimo", "bem": "bem", "mais ou menos": "mais ou menos",
-              "razoavel": "razoável", "mal": "mal", "muito mal": "muito mal", "pessimo": "péssimo"}
 
 
 # ------------------------------------------------------------------ dados
@@ -46,14 +43,22 @@ def _load() -> dict:
     if not isinstance(data, dict):
         data = {}
     out = {**DEFAULT, **data}
-    if not isinstance(out.get("registros"), dict):
-        out["registros"] = {}
+    antigos = out.pop("registros", None)
+    if isinstance(antigos, dict) and antigos:  # de antes da V9.6.5, em texto puro: vão para o diário cifrado, e só então saem daqui
+        from modules import acoes, diario_saude
+
+        try:
+            diario_saude.trazer_sono(antigos)
+        except Exception:  # noqa: BLE001 - diário fechado: ficam onde estão e tento na próxima leitura
+            log.exception("Sono: não consegui levar os registros para o diário")
+            out["registros"] = antigos
+        else:
+            _save(out)
+            acoes.esquecer_copias({_PATH.name})
     return out
 
 
 def _save(data: dict) -> None:
-    corte = (date.today() - timedelta(days=120)).isoformat()
-    data["registros"] = {d: v for d, v in data["registros"].items() if d >= corte}
     safe_io.write_json(_PATH, data)
 
 
@@ -213,23 +218,14 @@ def sono_config(ctx: SkillContext, horas: Optional[float] = None, acordar: str =
     return SkillResult(speech=fala)
 
 
-# ------------------------------------------------------------------ registro ao acordar
-_QUAL_RX = "|".join(sorted(_QUALIDADE, key=len, reverse=True))
-
-
+# ------------------------------------------------------------------ registro ao acordar (V9.6.5: no diário cifrado)
 def _parse_registro(norm: str, original: str) -> Optional[dict]:
-    m = re.match(rf"^(?:jarvis\s+)?(?:eu\s+)?(?:hoje\s+)?dormi\s+(?P<q>{_QUAL_RX})(?:\s+(?:hoje|essa\s+noite))?"
-                 rf"(?:\s+(?:e\s+|com\s+)?(?:(?:a\s+)?minha\s+)?energia\s+(?:e\s+|de\s+|em\s+|esta\s+em\s+)?(?P<e>[1-5]))?$", norm)
-    if m:
-        out = {"qualidade": m.group("q")}
-        if m.group("e"):
-            out["energia"] = int(m.group("e"))
-        return out
-    m = re.match(r"^(?:jarvis\s+)?(?:a\s+)?(?:minha\s+)?energia\s+(?:hoje\s+)?(?:e\s+|esta\s+(?:em\s+)?|de\s+)?"
-                 r"(?P<e>[1-5])(?:\s+de\s+5)?$", norm)
-    if m:
-        return {"energia": int(m.group("e"))}
-    return None
+    from modules import diario_saude as ds
+
+    achou = ds.sono_na_frase(original, solto=True)
+    if not achou or ds.checkin_aberto() in {"sono", "confirmar"}:
+        return None  # com a pergunta da manhã aberta, a resposta é dela
+    return achou
 
 
 @skill(
@@ -237,79 +233,49 @@ def _parse_registro(norm: str, original: str) -> Optional[dict]:
     title="registrar como dormiu",
     description="Registra como o senhor dormiu (bem, mal, mais ou menos) e a energia de 1 a 5 do dia.",
     permission=Permission.ACTION,
-    timeout=5,
+    timeout=8,
+    llm=False,
+    sensivel=True,
     parse=_parse_registro,
     params={"type": "object", "properties": {
-        "qualidade": {"type": "string", "enum": sorted(_QUALIDADE)},
+        "sono": {"type": "string", "enum": ["muito bem", "bem", "mais ou menos", "mal", "muito mal"]},
         "energia": {"type": "integer", "minimum": 1, "maximum": 5}}},
     examples=["dormi bem", "dormi mal, energia 2", "minha energia hoje é 4"],
 )
-def sono_registro(ctx: SkillContext, qualidade: str = "", energia: Optional[int] = None) -> SkillResult:
-    if not qualidade and energia is None:
+async def sono_registro(ctx: SkillContext, sono: str = "", energia: Optional[int] = None) -> SkillResult:
+    from modules import diario_saude as ds
+    from skills import diario_saude as diario
+
+    if ds.com_visita():
+        return SkillResult(ok=False, speech=diario.SO_SEU)
+    if not sono and energia is None:
         return SkillResult(ok=False, speech="Diga, por exemplo: \"dormi bem, energia 4\".")
-    data = _load()
-    hoje = date.today().isoformat()
-    reg = dict(data["registros"].get(hoje) or {})
-    if qualidade:
-        reg["q"] = qualidade
-    if energia is not None:
-        reg["energia"] = int(energia)
-    data["registros"][hoje] = reg
-    _save(data)
-    partes = []
-    if reg.get("q"):
-        partes.append(f"dormiu {_QUAL_FALA.get(reg['q'], reg['q'])}")
-    if reg.get("energia"):
-        partes.append(f"energia {reg['energia']} de 5")
-    resto = "" if reg.get("energia") else " Se quiser, diga também a energia de 1 a 5."
-    return SkillResult(speech=f"Anotado, senhor: {' e '.join(partes)}.{resto}")
-
-
-# ------------------------------------------------------------------ tendência
-def resumo_semana(data: dict, hoje: date) -> tuple[str, list[dict]]:
-    dias = sorted((d for d in data["registros"] if d <= hoje.isoformat()), reverse=True)[:7]
-    regs = [data["registros"][d] for d in dias]
-    if not regs:
-        return ("Ainda não tenho registros de sono, senhor. Pela manhã, diga, por exemplo: \"dormi bem, energia 4\".", [])
-    notas = [_QUALIDADE[r["q"]] for r in regs if r.get("q") in _QUALIDADE]
-    energias = [int(r["energia"]) for r in regs if r.get("energia")]
-    boas = sum(1 for n in notas if n >= 4)
-    partes = [f"Nos últimos {len(regs)} registros"]
-    if notas:
-        partes.append(f"o senhor dormiu bem em {boas} de {len(notas)} noites")
-    if energias:
-        media = sum(energias) / len(energias)
-        partes.append(f"a energia ficou em {str(round(media, 1)).replace('.', ',')} de 5, em média")
-    fala = partes[0] + ", " + " e ".join(partes[1:]) + "." if len(partes) > 1 else partes[0] + "."
-    if len(energias) >= 4:
-        recente = sum(energias[:2]) / 2
-        antes = sum(energias[2:]) / len(energias[2:])
-        if recente - antes >= 1:
-            fala += " Os últimos dias estão melhores."
-        elif antes - recente >= 1:
-            fala += " Os últimos dias estão mais cansados; vale tentar deitar um pouco mais cedo."
-    rows = [{"label": datetime.fromisoformat(d).strftime("%d/%m"),
-             "value": " · ".join(x for x in (_QUAL_FALA.get(data["registros"][d].get("q", ""), ""),
-                                             f"energia {data['registros'][d]['energia']}" if data["registros"][d].get("energia") else "")
-                                 if x)} for d in dias]
-    return fala, rows
+    await asyncio.to_thread(ds.anotar_sono, sono, energia)
+    await diario.avisar_tela()
+    return SkillResult(speech="Anotado no seu diário, senhor.")
 
 
 @skill(
     name="sono_semana",
     title="ver como foi o sono",
-    description="Resume como o senhor dormiu nos últimos registros (noites boas e energia média), sem julgamento.",
+    description="Mostra na tela do diário como o senhor dormiu na semana.",
     permission=Permission.READ,
     timeout=5,
+    llm=False,
+    sensivel=True,
     triggers=[r"^(?:jarvis\s+)?como\s+(?:foi|esta|anda)\s+(?:o\s+)?meu\s+sono(?:\s+(?:essa|esta|na)\s+semana)?$",
               r"^(?:jarvis\s+)?como\s+(?:eu\s+)?(?:estou|ando|tenho)\s+dormi(?:ndo|do)$",
               r"^(?:jarvis\s+)?(?:resumo|historico)\s+do\s+(?:meu\s+)?sono$"],
     examples=["como foi meu sono essa semana?", "como eu estou dormindo?"],
 )
-def sono_semana(ctx: SkillContext) -> SkillResult:
-    fala, rows = resumo_semana(_load(), date.today())
-    cards = [{"type": "skill", "data": {"tag": "SONO", "source": "últimos registros", "rows": rows}}] if rows else []
-    return SkillResult(speech=fala, cards=cards)
+async def sono_semana(ctx: SkillContext) -> SkillResult:
+    from modules import diario_saude as ds
+    from skills import diario_saude as diario
+
+    if ds.com_visita():
+        return SkillResult(ok=False, speech=diario.SO_SEU)
+    await diario.avisar_tela("semana")
+    return SkillResult(speech="Está na tela, senhor.")
 
 
 # ------------------------------------------------------------------ lembrete de dormir

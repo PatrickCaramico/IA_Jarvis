@@ -86,7 +86,7 @@ PREFS_SO_PC = frozenset({
     "lock_avatar_enabled", "lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_phrase", "lock_motion",
     "lock_intro_sound", "lock_intro_playlist_uri", "lock_backend_enforce", "lock_guest_enabled",
     # saúde, memória e fontes
-    "checkin_saude", "checkin_saude_hora", "checkin_saude_dia", "saude_resumo_semanal", "saude_cartao_hoje",
+    "checkin_saude", "checkin_saude_hora", "checkin_saude_bom_dia", "checkin_saude_dia", "saude_resumo_semanal", "saude_cartao_hoje",
     "memory_auto_learn", "calendar_ics_url", "skills_disabled",
     # o que o PC abre ou roda sozinho: um protocolo gravado pelo celular podia ter o passo "liga o microfone"
     "triggers", "protocols", "custom_shortcuts", "modo_gamer",

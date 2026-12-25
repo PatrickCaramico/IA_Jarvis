@@ -765,7 +765,21 @@ ESTADOS = {"bem": "bem", "mais_ou_menos": "mais ou menos", "cansado": "cansado",
 _NOTA = {"bem": 4, "mais_ou_menos": 3, "mal": 2}  # só o que já valia no "meu humor hoje é..."; cansado não vira nota
 PERGUNTA = "Como você está se sentindo hoje, senhor?"
 PERGUNTA_DIA = "Como foi seu dia? Uma frase basta, ou diga pular."
+CONFIRMA_MANHA = "Marquei na tela o que entendi. Guardo no seu diário, senhor?"
 PERGUNTA_PAUSA = "O senhor tem deixado o check-in de lado, e tudo bem. Quer que eu pause?"
+# V9.6.5: a pergunta da manhã. Um rascunho na memória do programa; só vira registro depois do "sim"
+SONO = {"muito bem": 5, "bem": 4, "mais ou menos": 3, "mal": 2, "muito mal": 1}
+_SONO_LIDO = (("muito bem", r"muito\s+bem|super\s+bem|otim[oa]|excelente|maravilhos[oa]|como\s+(?:uma\s+)?pedra"), ("muito mal", r"muito\s+mal|pessim[oa]|horrivel|nao\s+dormi(?:\s+nada)?"),
+              ("mais ou menos", r"mais\s+ou\s+menos|razoavel|regular|normal|pouco|assim\s+assim"), ("mal", r"nada\s+bem|nao\s+(?:foi|dormi)\s+(?:muito\s+)?(?:bem|boa)|mal|ruim"),
+              ("bem", r"bem|bom|boa|tranquil[oa]"))
+_SONO_RX = re.compile(r"^(?:jarvis\s+)?(?P<antes>(?:(?:eu|hoje|dormi|foi|a|uma|noite|minha|sim|ate|que|deu|acho|esta|essa)\s+)*)(?P<q>" + "|".join(rx for _q, rx in _SONO_LIDO) + r")"
+                      r"(?:\s+(?:hoje|esta\s+noite|essa\s+noite|obrigad[oa]|senhor|mesmo))*(?:\s+(?:e\s+|com\s+)?(?:(?:a\s+)?minha\s+)?energia\s+(?:e\s+|de\s+|em\s+|esta\s+em\s+)?(?P<e>[1-5]))?$")
+_ENERGIA_RX = re.compile(r"^(?:jarvis\s+)?(?:a\s+)?(?:minha\s+)?energia\s+(?:hoje\s+)?(?:e\s+|esta\s+(?:em\s+)?|de\s+)?(?P<e>[1-5])(?:\s+de\s+5)?$")
+_ONTEM = re.compile(r"^(?:jarvis\s+)?(?:ontem|(?:o\s+)?(?:meu\s+)?dia|foi|fui|tive|fiquei|passei|vi|corrido|tranquil[oa]|cansativ[oa]|normal|bom|boa|otim[oa]|puxad[oa]|dificil|ruim|legal|nada\s+demais|a\s+gente|\w{3,}ei)\b")
+_PULA_UMA = {"pula", "pular", "pula essa", "nao sei", "nao lembro", "proxima", "passa essa"}
+_manha: dict[str, Any] = {}      # sono, energia, ontem, dia (a data de hoje do rascunho), ate
+_bom_dia: dict[str, datetime] = {}  # em: quando o "bom dia" terminou de ser falado
+MANHA_ESPERA, MANHA_VALE = timedelta(seconds=20), timedelta(hours=2)
 _ESTADO = re.compile(r"^(?:jarvis\s+)?(?:(?:hoje|eu|acho\s+que|estou|to|tou|me|sinto|sentindo|senti|ando|muito|meio|um\s+pouco|bem|bastante|so|tudo)\s+)*"
                      r"(?P<e>mais\s+ou\s+menos|bem|otimo|otima|bom|cansad[oa]|exaust[oa]|estressad[oa]|com\s+dor|mal|nada\s+bem|triste|pessimo)"
                      r"(?:\s+(?:hoje|obrigado|senhor|mesmo))*$")
@@ -789,7 +803,7 @@ def estado_na_frase(texto: str) -> str:
 def _checkin(d: dict[str, Any]) -> dict[str, Any]:
     c = d["checkin"]
     return {"data": c.get("data", ""), "estado": c.get("estado", ""), "em": float(c.get("em") or 0), "recusas": int(c.get("recusas") or 0),
-            "proximo": c.get("proximo", ""), "pausa": bool(c.get("pausa"))}
+            "proximo": c.get("proximo", ""), "pausa": bool(c.get("pausa")), "manha": bool(c.get("manha"))}
 
 
 def _recusou(c: dict[str, Any], hoje: date) -> None:
@@ -798,14 +812,25 @@ def _recusou(c: dict[str, Any], hoje: date) -> None:
 
 
 def checkin_aberto(agora: Optional[datetime] = None) -> str:
-    """"como" ou "dia" enquanto uma resposta falada ainda vale; "" depois disso."""
+    """"como", "dia" ou, na pergunta da manhã, "sono", "ontem" e "confirmar", enquanto uma resposta falada ainda vale; "" depois."""
     agora = agora or datetime.now()
     try:
         c = _checkin(ler())
     except DiarioFechado:
         return ""
     vale = c["data"] == agora.date().isoformat() and 0 <= agora.timestamp() - c["em"] < RESPOSTA_S
-    return {"perguntado": "como", "dia": "dia"}.get(c["estado"], "") if vale else ""
+    return passo_do_checkin(c) if vale else ""
+
+
+def passo_do_checkin(c: dict[str, Any]) -> str:
+    return {"perguntado": "sono" if c.get("manha") else "como", "dia": "dia", "ontem": "ontem",
+            "confirmar": "confirmar" if rascunho() else ""}.get(c.get("estado", ""), "")
+
+
+def manha_pendente(agora: Optional[datetime] = None) -> bool:
+    """A pergunta da manhã foi feita hoje e ficou sem resposta."""
+    c = _checkin(ler())
+    return c["manha"] and c["estado"] == "perguntado" and c["data"] == (agora or datetime.now()).date().isoformat()
 
 
 def checkin_pendente(agora: Optional[datetime] = None) -> bool:
@@ -814,7 +839,19 @@ def checkin_pendente(agora: Optional[datetime] = None) -> bool:
     return c["estado"] == "perguntado" and c["data"] == (agora or datetime.now()).date().isoformat()
 
 
-def hora_de_perguntar(agora: datetime, hora: str) -> str:
+def bom_dia_terminou(agora: Optional[datetime] = None) -> None:
+    """V9.6.5: o briefing da manhã acabou de ser falado: a pergunta do dia vem em seguida, sem esperar o horário."""
+    agora = agora or datetime.now()
+    if agora.hour < 14:
+        _bom_dia["em"] = agora
+
+
+def _logo_apos_o_bom_dia(agora: datetime) -> bool:
+    em = _bom_dia.get("em")
+    return em is not None and em.date() == agora.date() and MANHA_ESPERA <= agora - em < MANHA_VALE
+
+
+def hora_de_perguntar(agora: datetime, hora: str, com_bom_dia: bool = False) -> str:
     """"" (não é hora), "como" ou "pausa". Uma vez por dia; passou de 4 h do horário, fica para amanhã."""
     with _lock:
         d = ler()
@@ -828,20 +865,148 @@ def hora_de_perguntar(agora: datetime, hora: str) -> str:
             return ""
     h, m = map(int, hora.split(":"))
     inicio = agora.replace(hour=h, minute=m, second=0, microsecond=0)
-    if not inicio <= agora < inicio + PERGUNTA_POR:
+    if not inicio <= agora < inicio + PERGUNTA_POR and not (com_bom_dia and _logo_apos_o_bom_dia(agora)):
         return ""
     return "pausa" if c["recusas"] >= RECUSAS_PAUSA and not c["pausa"] else "como"
 
 
-def marcar_perguntado(agora: Optional[datetime] = None, pausa: bool = False) -> None:
+def marcar_perguntado(agora: Optional[datetime] = None, pausa: bool = False, manha: bool = False) -> None:
+    agora = agora or datetime.now()
+    _manha.clear()
+    with _lock:
+        d = ler()
+        c = _checkin(d)
+        c.update(data=agora.date().isoformat(), em=agora.timestamp(), estado="pausa" if pausa else "perguntado", proximo="", manha=manha)
+        if pausa:  # perguntou uma vez só; sem o "sim", volta uma vez por semana
+            c.update(pausa=True, proximo=(agora.date() + timedelta(days=7)).isoformat())
+        d["checkin"] = c
+        gravar(d)
+
+
+# ------------------------------------------------------------------ a pergunta da manhã (V9.6.5)
+def sono_na_frase(texto: str, solto: bool = False) -> dict[str, Any]:
+    """{"sono": "bem", "energia": 4} do que a frase diz, ou {}. solto: fora da pergunta, só vale com "dormi" ou "energia"."""
+    n = _norm(texto or "")
+    m = _ENERGIA_RX.match(n)
+    if m:
+        return {"energia": int(m.group("e"))}
+    m = _SONO_RX.match(n)
+    if not m or (solto and "dormi" not in m.group("antes") + m.group("q")):
+        return {}
+    q = next(nome for nome, rx in _SONO_LIDO if re.fullmatch(rx, m.group("q")))
+    return {"sono": q, **({"energia": int(m.group("e"))} if m.group("e") else {})}
+
+
+def rascunho() -> Optional[dict[str, Any]]:
+    """O que ele já respondeu nesta manhã e ainda não confirmou. Some sozinho, sem guardar nada."""
+    with _lock:
+        if _manha and time.monotonic() > _manha["ate"]:
+            _manha.clear()
+        return dict(_manha) or None
+
+
+def _rascunhar(**campos: Any) -> None:
+    with _lock:
+        if not rascunho():
+            _manha.update(sono="", energia=None, ontem="", dia=date.today().isoformat())
+        _manha.update(campos, ate=time.monotonic() + ABERTO_S)
+
+
+def descartar_rascunho() -> None:
+    with _lock:
+        _manha.clear()
+
+
+def ontem_ja_contado(agora: Optional[datetime] = None) -> bool:
+    ontem = ((agora or datetime.now()).date() - timedelta(days=1)).isoformat()
+    return bool((ler()["days"].get(ontem) or {}).get("dia"))
+
+
+def _passo_manha(estado: str, agora: Optional[datetime] = None, **c_extra: Any) -> None:
     agora = agora or datetime.now()
     with _lock:
         d = ler()
         c = _checkin(d)
-        c.update(data=agora.date().isoformat(), em=agora.timestamp(), estado="pausa" if pausa else "perguntado", proximo="")
-        if pausa:  # perguntou uma vez só; sem o "sim", volta uma vez por semana
-            c.update(pausa=True, proximo=(agora.date() + timedelta(days=7)).isoformat())
+        c.update(data=agora.date().isoformat(), em=agora.timestamp(), estado=estado, manha=True, **c_extra)
         d["checkin"] = c
+        gravar(d)
+
+
+def responder_manha(resposta: dict[str, Any], segunda: bool = True) -> str:
+    """Anota no rascunho e devolve o próximo passo: "ontem", "confirmar" ou "" (não sobrou nada para guardar)."""
+    passo = passo_do_checkin(_checkin(ler()))
+    if "sono" in resposta or "energia" in resposta:
+        if resposta.get("sono") and resposta["sono"] not in SONO:
+            raise ValueError("Não conheço essa resposta.")
+        _rascunhar(**{k: resposta[k] for k in ("sono", "energia") if resposta.get(k)})
+    elif resposta.get("ontem"):
+        _rascunhar(ontem=_limpo(resposta["ontem"], 200))
+    if passo == "sono" and segunda and not ontem_ja_contado():
+        _passo_manha("ontem", **({"recusas": 0, "proximo": "", "pausa": False} if rascunho() else {}))
+        return "ontem"
+    if not rascunho():  # pulou as duas: conta como "hoje não"
+        hoje_nao()
+        return ""
+    _passo_manha("confirmar", recusas=0, proximo="", pausa=False)
+    return "confirmar"
+
+
+def guardar_manha(agora: Optional[datetime] = None) -> None:
+    """O "sim": o sono entra no dia de hoje, e o relato no dia de ontem, cada um com a data dele e a fonte."""
+    agora = agora or datetime.now()
+    with _lock:
+        r = rascunho()
+        if not r:
+            raise ValueError("Essas respostas já tinham vencido. Nada foi guardado.")
+        dia = date.fromisoformat(r["dia"])
+        d = ler()
+        fonte = f"pergunta da manhã de {_dia(r['dia'])}"
+        if r["sono"] or r["energia"]:
+            _por_no_dia(d, dia, agora, fonte, sono=r["sono"], energia=r["energia"])
+        if r["ontem"]:
+            _por_no_dia(d, dia - timedelta(days=1), agora, fonte, dia=r["ontem"])
+        c = _checkin(d)
+        c.update(data=r["dia"], estado="respondido", proximo="")
+        d["checkin"] = c
+        gravar(d)
+        _manha.clear()
+
+
+def _por_no_dia(d: dict[str, Any], quando: date, agora: datetime, fonte: str, **campos: Any) -> None:
+    e = d["days"].setdefault(quando.isoformat(), {"at": agora.strftime("%H:%M") if quando == agora.date() else "23:59"})
+    e.update({k: v for k, v in campos.items() if v})
+    e["fonte"] = fonte
+
+
+def anotar_sono(sono: str = "", energia: Optional[int] = None, agora: Optional[datetime] = None) -> None:
+    """"Dormi bem, energia 4", dito por conta própria: já é o pedido dele, então entra direto."""
+    agora = agora or datetime.now()
+    if sono and sono not in SONO:
+        raise ValueError("Não conheço essa resposta.")
+    with _lock:
+        d = ler()
+        _por_no_dia(d, agora.date(), agora, f"o senhor me disse às {agora:%H:%M}", sono=sono, energia=energia)
+        c = _checkin(d)
+        if c["manha"] and c["data"] == agora.date().isoformat() and c["estado"] == "perguntado":
+            c.update(estado="respondido", recusas=0, proximo="", pausa=False)  # já contou: a pergunta da manhã não fica pendente
+            d["checkin"] = c
+        gravar(d)
+
+
+def trazer_sono(registros_antigos: dict[str, Any]) -> None:
+    """Os registros de sono de antes ficavam em texto puro (data/sono.json): entram no diário cifrado."""
+    troca = {"otimo": "muito bem", "razoavel": "mais ou menos", "pessimo": "muito mal"}
+    with _lock:
+        d = ler()
+        for dia, r in registros_antigos.items():
+            try:
+                quando = datetime.fromisoformat(dia)
+            except ValueError:
+                continue
+            e = d["days"].get(dia) or {}
+            q = troca.get(r.get("q"), r.get("q")) if isinstance(r, dict) else ""
+            if q in SONO and not e.get("sono"):
+                _por_no_dia(d, quando.date(), quando, "registro de sono", sono=q, energia=r.get("energia"))
         gravar(d)
 
 
@@ -901,7 +1066,7 @@ def hoje_nao(agora: Optional[datetime] = None) -> None:
     with _lock:
         d = ler()
         c = _checkin(d)
-        if c["estado"] == "dia" and c["data"] == agora.date().isoformat():
+        if c["data"] == agora.date().isoformat() and (c["estado"] == "dia" or (c["estado"] in {"ontem", "confirmar"} and rascunho())):
             c["estado"] = "respondido"
         elif not (c["estado"] == "recusado" and c["data"] == agora.date().isoformat()):
             _recusou(c, agora.date())
@@ -909,14 +1074,30 @@ def hoje_nao(agora: Optional[datetime] = None) -> None:
         c["data"] = agora.date().isoformat()
         d["checkin"] = c
         gravar(d)
+        _manha.clear()
 
 
-def resposta_ao_checkin(texto: str) -> Optional[dict[str, str]]:
+def _resposta_da_manha(passo: str, texto: str, n: str) -> Optional[dict[str, Any]]:
+    if passo == "confirmar":  # "dormi mal" corrige o rascunho; "sim" e "não" são do core/confirm.py
+        return sono_na_frase(texto, solto=True) or None
+    if n in _PULA_UMA:
+        return {"pular": "1"}
+    if n in _HOJE_NAO:
+        return {"nao": "1"}
+    if passo == "sono":
+        return sono_na_frase(texto) or None
+    vale = _ONTEM.match(n) and not _ORDEM.match(n) and "?" not in texto and not re.match(r"^bo[am]\s+(?:dia|tarde|noite)\b", n)
+    return {"ontem": _limpo(texto, 200)} if vale else None
+
+
+def resposta_ao_checkin(texto: str) -> Optional[dict[str, Any]]:
     """O que a frase responde ao check-in aberto, ou None."""
     passo = checkin_aberto()
     n = re.sub(r"^jarvis\s+", "", _norm(texto or ""))
     if not passo or not n:
         return None
+    if passo in {"sono", "ontem", "confirmar"}:
+        return None if aberto() else _resposta_da_manha(passo, texto, n)
     if passo == "dia" and aberto() and (n in _HOJE_NAO or not _DIA.match(n)):
         return None  # há um relato aberto: "não" e "pular" são para ele
     if n in _HOJE_NAO:
@@ -930,6 +1111,16 @@ def resposta_ao_checkin(texto: str) -> Optional[dict[str, str]]:
 # ------------------------------------------------------------------ o que aparece na tela (nunca na voz)
 def _dia(iso: str) -> str:
     return f"{iso[8:10]}/{iso[5:7]}"
+
+
+def _festa(iso: str) -> str:
+    """"Natal", "Aniversário da Ana" ou "": a data especial daquele dia, para a tela."""
+    from modules import datas_especiais
+
+    try:
+        return datas_especiais.nome(date.fromisoformat(iso), com_pessoas=True)
+    except ValueError:
+        return ""
 
 
 def texto_dor(x: dict[str, Any]) -> str:
@@ -958,10 +1149,13 @@ def registros(d: Optional[dict[str, Any]] = None) -> list[dict[str, Any]]:
                     "sintoma": tipo, "qual": x.get("qual", ""), "regioes": x["regioes"], "desde": x.get("desde", ""), "tomou": x.get("tomou", ""),
                     **_prazo_na_tela(x, x["em"], GUARDA_DOR_DIAS), "corrigido": bool(x.get("corrigido"))})
     for dia, e in d["days"].items():
-        partes = [f"Você disse que estava {ESTADOS[e['estado']]}"] if e.get("estado") in ESTADOS else \
-                 [f"Você deu nota {e['score']} de 5 para o humor"] if e.get("score") else ["Você contou sobre o dia"]
-        out.append({"id": f"dia-{dia}", "tipo": "dia", "em": f"{dia}T{e.get('at') or '00:00'}", "texto": f"{partes[0]} em {_dia(dia)}",
+        disse = [f"dormiu {e['sono']}"] if e.get("sono") in SONO else []
+        disse += [f"estava com energia {e['energia']} de 5"] if e.get("energia") else []
+        disse += [f"estava {ESTADOS[e['estado']]}"] if e.get("estado") in ESTADOS else []
+        texto = f"Você disse que {' e '.join(disse)}" if disse else f"Você deu nota {e['score']} de 5 para o humor" if e.get("score") else "Você contou sobre o dia"
+        out.append({"id": f"dia-{dia}", "tipo": "dia", "em": f"{dia}T{e.get('at') or '00:00'}", "texto": f"{texto} em {_dia(dia)}",
                     "detalhe": f"“{e['dia']}”" if e.get("dia") else "", "estado": e.get("estado", ""), "dia": e.get("dia", ""),
+                    "sono": e.get("sono", ""), "energia": e.get("energia"), "fonte": e.get("fonte", ""), "festa": _festa(dia),
                     **_prazo_na_tela(e, dia, GUARDA_DIA_DIAS), "corrigido": bool(e.get("corrigido"))})
     por_id = {x["id"]: x for x in d["dores"]}
     for c in d["consulta"]:
@@ -1063,6 +1257,10 @@ def corrigir(ident: str, mudanca: dict[str, Any]) -> None:
                 e.pop("score", None)
                 if e["estado"] in _NOTA:
                     e["score"] = _NOTA[e["estado"]]
+            if mudanca.get("sono"):
+                if mudanca["sono"] not in SONO:
+                    raise ValueError("Não conheço essa resposta.")
+                e["sono"] = mudanca["sono"]
             if mudanca.get("dia") is not None:
                 e["dia"] = _limpo(mudanca["dia"], 200)
         else:
@@ -1127,6 +1325,12 @@ def semana(agora: Optional[datetime] = None) -> str:
     if notas:
         media = str(round(sum(notas) / len(notas), 1)).replace(".", ",")
         frases.append(f"Humor anotado em {len(notas)} {'dia' if len(notas) == 1 else 'dias'}, média {media} de 5.")
+    noites = [e["sono"] for e in dias if e.get("sono") in SONO]
+    energia = [int(e["energia"]) for e in dias if e.get("energia")]
+    if noites:
+        frases.append(f"Dormiu bem em {sum(SONO[q] >= 4 for q in noites)} de {len(noites)} {'noite anotada' if len(noites) == 1 else 'noites anotadas'}.")
+    if energia:
+        frases.append(f"Energia média: {str(round(sum(energia) / len(energia), 1)).replace('.', ',')} de 5.")
     dores = [x for x in d["dores"] if inicio <= x["em"][:10] <= hoje.isoformat()]
     outros: dict[str, set[str]] = {}
     for x in dores:
@@ -1139,18 +1343,9 @@ def semana(agora: Optional[datetime] = None) -> str:
         frases.append(f"Dor relatada em {n} {'dia' if n == 1 else 'dias'}" + (f": {', '.join(onde)}." if onde else "."))
     if outros:
         frases.append("Também contou: " + ", ".join(f"{k} em {len(v)} {'dia' if len(v) == 1 else 'dias'}" for k, v in outros.items()) + ".")
-    try:
-        from skills import sono
-
-        regs = [r for k, r in sono._load()["registros"].items() if inicio <= k <= hoje.isoformat()]  # noqa: SLF001
-        noites = [r["q"] for r in regs if r.get("q") in sono._QUALIDADE]  # noqa: SLF001
-        energia = [int(r["energia"]) for r in regs if r.get("energia")]
-        if noites:
-            frases.append(f"Dormiu bem em {sum(sono._QUALIDADE[q] >= 4 for q in noites)} de {len(noites)} noites anotadas.")  # noqa: SLF001
-        if energia:
-            frases.append(f"Energia média: {str(round(sum(energia) / len(energia), 1)).replace('.', ',')} de 5.")
-    except Exception:  # noqa: BLE001 - sem o sono, o resumo sai com o resto
-        log.exception("Diário: não li o sono")
+    festas = [f"{nome} ({_dia(k)})" for k in sorted(d["days"]) if inicio <= k <= hoje.isoformat() and (nome := _festa(k))]
+    if frases and festas:  # V9.6.5: só lembra a data; não comenta se foi um dia bom ou ruim
+        frases.append(f"Nesses dias: {', '.join(festas)}.")
     return " ".join(frases) or "Ainda não há registros nesta semana."
 
 
@@ -1160,7 +1355,7 @@ def privada(texto: str) -> bool:
     from modules import wellbeing
 
     n = _norm(texto or "")
-    return bool(e_relato(n) or e_sintoma(n) or emergencia(texto) or wellbeing.crisis_reply(texto) or wellbeing.e_humor(n)
+    return bool(sono_na_frase(texto, solto=True) or e_relato(n) or e_sintoma(n) or emergencia(texto) or wellbeing.crisis_reply(texto) or wellbeing.e_humor(n)
                 or interpretar(texto) is not None or resposta_ao_checkin(texto))
 
 

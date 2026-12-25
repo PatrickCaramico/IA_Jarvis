@@ -714,3 +714,30 @@ caso("celular: bloqueado, o aviso não abre a janela nem pede o código", async 
   assert.equal(await p.ver(`Boolean(document.querySelector(".cc, .jm"))`), false);
   assert.equal(pediu("GET /api/network-access"), 0);
 });
+
+// ------------------------------------------------------------------ V9.6.5: a pergunta da manhã
+const DIARIO = (manha) => ({ fechado: false, checkin: "perguntado", manha, registros: [], a_vencer: [], consulta_junto: [], semana: "", sugestao: null, nao_sugerir: [], dor: null,
+  tipos: [], regioes: [], estados: [{ id: "bem", nome: "bem" }], sonos: ["muito bem", "bem", "mais ou menos", "mal", "muito mal"], comparacao: null, fecho: null, rever: "", emergencia: "", resumo_semanal: false });
+const PASSO = (passo, mais = {}) => ({ passo, sono: "", energia: null, ontem: "", data: "Natal", ...mais });
+
+caso("manhã: sono, ontem com a data e confirmação; só o GUARDAR grava, e cabe em 320 px", async () => {
+  await abre({ extra: { "/api/diario-saude": DIARIO(PASSO("sono")), "/api/diario-saude/checkin": { fala: "x", socorro: false, ...DIARIO(PASSO("ontem")) },
+    "/api/diario-saude/manha/guardar": { fala: "x", ...DIARIO(null), checkin: "respondido" } } }, { largura: 320, altura: 640 });
+  await entra();
+  pc.avisar({ type: "diario_saude", aba: "checkin", client_id: null });
+  const TITULO = `document.querySelector(".ds-checkin h3")?.textContent`;
+  await p.ate(`(${TITULO}) === "Como foi a noite de sono?"`);
+  assert.equal(await p.ver(`document.querySelectorAll(".ds-estados button").length`), 5);
+  pc.extra["/api/diario-saude"] = DIARIO(PASSO("ontem"));
+  await p.ver(`document.querySelectorAll(".ds-estados button")[1].click()`);
+  await p.ate(`(${TITULO}) === "E ontem, Natal, como foi?"`);
+  pc.extra["/api/diario-saude"] = DIARIO(PASSO("confirmar", { sono: "bem", ontem: "ceia em casa" }));
+  pc.avisar({ type: "diario_saude", aba: "", client_id: null });
+  await p.ate(`(${TITULO}) === "É isso, senhor?"`);
+  assert.match(await p.ver(`document.querySelector(".ds-resumo").textContent`), /dormiu bem.*ceia em casa/);
+  assert.equal(pediu("POST /api/diario-saude/manha/guardar"), 0);
+  assert.ok(await p.ver(`document.querySelector(".ds").scrollWidth <= document.querySelector(".ds").clientWidth`));
+  await p.ver(`[...document.querySelectorAll(".ds-checkin button")].find((b) => b.textContent === "GUARDAR").click()`);
+  await p.ate(`(${TITULO})?.startsWith("Por hoje é isso")`);
+  assert.equal(pediu("POST /api/diario-saude/manha/guardar"), 1);
+});

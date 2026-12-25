@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import useDiarioSaude from "../hooks/useDiarioSaude.js";
 import useEscape from "../hooks/useEscape.js";
-import { ABAS, abreSintoma } from "../utils/diarioSaude.js";
+import { ABAS, abreSintoma, perguntaDaManha, resumoManha } from "../utils/diarioSaude.js";
 import AvisoPrazo from "./AvisoPrazo.jsx";
 import RegistrosSaude from "./RegistrosSaude.jsx";
 import Sintoma, { Socorro } from "./Sintoma.jsx";
@@ -23,6 +23,7 @@ function Checkin({ dados, pedir, irParaDor }) {
     if (abreSintoma(corpo.estado)) irParaDor();
   };
   if (socorro) return <Socorro texto={socorro} />;
+  if (dados.manha?.passo) return <Manha dados={dados} pedir={pedir} responder={responder} />;
   if (dados.checkin === "dia") {
     return (
       <div className="ds-checkin">
@@ -41,6 +42,33 @@ function Checkin({ dados, pedir, irParaDor }) {
         {dados.estados.map((e) => <button key={e.id} type="button" onClick={() => responder({ estado: e.id })}>{e.nome}</button>)}
         {!feito && <button type="button" className="is-nao" onClick={() => responder({ nao: true })}>prefiro não falar</button>}
       </div>
+    </div>
+  );
+}
+
+// V9.6.5: a pergunta da manhã. Nada é guardado antes do "Guardar"; "hoje não" encerra em qualquer passo.
+function Manha({ dados, pedir, responder }) {
+  const { manha } = dados;
+  const naoQuero = <button type="button" className="lgw-btn" onClick={() => responder({ nao: true })}>HOJE NÃO</button>;
+  if (manha.passo === "confirmar") {
+    return (
+      <div className="ds-checkin">
+        <h3>É isso, senhor?</h3>
+        <dl className="ds-resumo">{resumoManha(manha).map(([rotulo, valor]) => <div key={rotulo}><dt>{rotulo}</dt><dd>{valor}</dd></div>)}</dl>
+        <div className="ds-linha">
+          <button type="button" className="lgw-btn is-sim" onClick={() => pedir("/manha/guardar", {})}>GUARDAR</button>
+          <button type="button" className="lgw-btn" onClick={() => responder({ nao: true })}>NÃO GUARDAR</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="ds-checkin">
+      <h3>{perguntaDaManha(manha)}</h3>
+      {manha.passo === "sono"
+        ? <div className="ds-estados">{dados.sonos.map((q) => <button key={q} type="button" onClick={() => responder({ sono: q })}>{q}</button>)}</div>
+        : <Escreve rotulo="Uma frase basta" limite={200} onEnviar={(ontem) => responder({ ontem })} />}
+      <div className="ds-linha"><button type="button" className="lgw-btn" onClick={() => responder({ pular: true })}>PULAR</button>{naoQuero}</div>
     </div>
   );
 }

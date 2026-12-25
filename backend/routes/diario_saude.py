@@ -29,6 +29,10 @@ class CheckinIn(BaseModel):
     estado: Optional[str] = None
     dia: Optional[str] = Field(default=None, max_length=200)
     nao: bool = False
+    sono: Optional[str] = Field(default=None, max_length=20)  # V9.6.5: a pergunta da manhã
+    energia: Optional[int] = Field(default=None, ge=1, le=5)
+    ontem: Optional[str] = Field(default=None, max_length=200)
+    pular: bool = False
 
 
 class DorIn(BaseModel):
@@ -48,6 +52,7 @@ class ReverIn(BaseModel):
 class RegistroIn(DorIn):
     estado: Optional[str] = None
     dia: Optional[str] = Field(default=None, max_length=200)
+    sono: Optional[str] = Field(default=None, max_length=20)
 
 
 class LoteIn(BaseModel):
@@ -87,11 +92,11 @@ def _tudo() -> dict:
     a = ds.aberto()
     regioes = [{"id": k, "nome": v} for k, v in ds.REGIOES.items()]
     tipos = [{"id": k, "nome": n, "nivel": tem, "pergunta": p, "rotulo": r} for k, (n, tem, p, r) in ds.TIPOS.items()]
-    base = {"tipos": tipos, "regioes": regioes, "comparacao": None, "fecho": None, "rever": "", "emergencia": "", "estados": [{"id": k, "nome": v} for k, v in ds.ESTADOS.items()], "fechado": False}
+    base = {"tipos": tipos, "regioes": regioes, "comparacao": None, "fecho": None, "rever": "", "emergencia": "", "estados": [{"id": k, "nome": v} for k, v in ds.ESTADOS.items()], "sonos": list(ds.SONO), "fechado": False}
     try:
         d = ds.ler()
     except ds.DiarioFechado:
-        return {**base, "fechado": True, "dor": None, "checkin": "", "registros": [], "a_vencer": [], "consulta_junto": [], "semana": "", "sugestao": None, "nao_sugerir": []}
+        return {**base, "fechado": True, "dor": None, "checkin": "", "manha": None, "registros": [], "a_vencer": [], "consulta_junto": [], "semana": "", "sugestao": None, "nao_sugerir": []}
     from datetime import date
 
     c = d["checkin"]
@@ -105,10 +110,24 @@ def _tudo() -> dict:
             "comparacao": ds.comparar(d, a) if a and a["passo"] == "confirmar" else ds.comparar(d, ultimo) if ultimo and not a else None,
             "fecho": {"id": ultimo["id"], "consulta": any(ultimo["id"] in c["dores"] for c in d["consulta"])} if ultimo and not a else None,
             "rever": ds.rever_marcado(d),
-            "checkin": c.get("estado", "") if hoje else "", "resumo_semanal": bool(prefs.get_all().get("saude_resumo_semanal")) and date.today().weekday() == 6,
+            "checkin": c.get("estado", "") if hoje else "", "manha": _manha(c) if hoje else None, "resumo_semanal": bool(prefs.get_all().get("saude_resumo_semanal")) and date.today().weekday() == 6,
             "registros": ds.registros(d), "a_vencer": vencem, "consulta_junto": ds.consultas_junto(d, vencem), "semana": ds.semana(),
             "sugestao": {"id": s["id"], "motivo": s["motivo"]} if s else None,
             "nao_sugerir": [{"id": g, "nome": ds.CORPO[g][0] if g in ds.CORPO else ds.nome_grupo(g)} for g in d["nao_sugerir"]]}
+
+
+def _manha(c: dict) -> Optional[dict]:
+    """V9.6.5: em que passo está a pergunta da manhã e o que ele já respondeu (ainda não guardado)."""
+    from datetime import date, timedelta
+
+    from modules import datas_especiais
+
+    if not c.get("manha"):
+        return None
+    passo = ds.passo_do_checkin(c)
+    r = ds.rascunho() or {}
+    return {"passo": passo if passo in {"sono", "ontem", "confirmar"} else "", "sono": r.get("sono", ""), "energia": r.get("energia"), "ontem": r.get("ontem", ""),
+            "data": datas_especiais.nome(date.today() - timedelta(days=1), com_pessoas=True)}
 
 
 def _sinal(a: dict) -> bool:
@@ -132,9 +151,12 @@ async def ver() -> dict:
 async def checkin(req: CheckinIn) -> dict:
     from skills import diario_saude as skill
 
-    if not req.nao and not req.estado and not (req.dia or "").strip():
+    manha = {k: v for k, v in (("sono", req.sono), ("energia", req.energia), ("ontem", (req.ontem or "").strip()), ("pular", req.pular)) if v}
+    if req.sono and req.sono not in ds.SONO:
+        raise HTTPException(status_code=400, detail="Não conheço essa resposta.")
+    if not req.nao and not manha and not req.estado and not (req.dia or "").strip():
         raise HTTPException(status_code=400, detail="Escolha uma resposta, escreva uma frase ou pule. Nada mudou.")
-    r = {"nao": "1"} if req.nao else {"estado": req.estado} if req.estado else {"dia": req.dia or ""}
+    r = {"nao": "1"} if req.nao else manha if manha else {"estado": req.estado} if req.estado else {"dia": req.dia or ""}
     if req.estado and req.estado not in ds.ESTADOS:
         raise HTTPException(status_code=400, detail="Não conheço essa resposta.")
     try:
@@ -142,10 +164,29 @@ async def checkin(req: CheckinIn) -> dict:
     except (ds.DiarioFechado, cofre.CofreErro, OSError) as exc:
         await _faz(_levantar(exc))
         raise
+    if fala == ds.CONFIRMA_MANHA:
+        from core import confirm
+
+        confirm.registrar(fala)  # sem voz, o "sim" falado também vale para o que está na tela
     socorro = "192" in fala
     if socorro:
         await _dizer(fala, forcar=True)
     return {"fala": fala, "socorro": socorro, **(await _faz(_tudo))}
+
+
+@router.post("/manha/guardar")
+async def guardar_manha() -> dict:
+    from skills import diario_saude as skill
+
+    await _faz(ds.ler)
+    if not ds.rascunho():
+        raise HTTPException(status_code=409, detail="Essas respostas já tinham vencido. Nada foi guardado.")
+    try:
+        fala = await skill.guardar_manha()
+    except (cofre.CofreErro, OSError) as exc:
+        await _faz(_levantar(exc))
+        raise
+    return {"fala": fala, **(await _faz(_tudo))}
 
 
 def _levantar(exc: Exception) -> Callable[[], None]:
