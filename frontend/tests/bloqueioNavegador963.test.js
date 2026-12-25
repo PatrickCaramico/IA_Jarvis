@@ -600,6 +600,42 @@ caso("festa: neve e dourado no bloqueio, sem nenhum texto a mais; parada, a neve
   assert.equal(await p.ver(NEVE), 0);
 });
 
+caso("festa: o cenário fica atrás, não recebe clique e só existe com o tema", async () => {
+  await abre({ prefs: { festas: NATAL_HOJE } });
+  await p.ate(`document.querySelector(".bl-root .fs-chao") && document.querySelectorAll(".bl-nucleo .fs-luzes circle").length === 24`);
+  assert.equal(await p.ver(`getComputedStyle(document.querySelector(".fs-cenario")).pointerEvents`), "none");
+  const fundo = `getComputedStyle(document.querySelector(".hl-root")).backgroundColor`;
+  await entra();
+  await p.ate(`document.querySelector(".hj-root .fs-cenario") && document.querySelector(".fs-linha button")`);
+  assert.equal(await p.ver(fundo), "rgb(5, 10, 24)");
+  assert.ok(await p.ver(`document.querySelector(".hl-root").scrollWidth <= innerWidth`));
+  await p.ver(`document.querySelector(".fs-linha button").click()`);
+  await p.ate(`(${FESTA}) === ""`);
+  assert.notEqual(await p.ver(fundo), "rgb(5, 10, 24)"); // o fundo de sempre volta na hora
+});
+
+caso("festa: quem escolheu outro fundo ou alto contraste fica com ele, e os enfeites continuam", async () => {
+  for (const prefs of [{ background_style: "space" }, { background_style: "classic" }, { a11y_high_contrast: true }]) {
+    await abre({ prefs: { ...prefs, festas: NATAL_HOJE } });
+    await entra();
+    await p.ate(`document.querySelector(".hj-root .fs-cenario") && document.querySelector(".hl-orb .fs-luzes")`);
+    assert.notEqual(await p.ver(`getComputedStyle(document.querySelector(".hl-root")).backgroundColor`), "rgb(5, 10, 24)", JSON.stringify(prefs));
+    await p.fechar();
+  }
+});
+
+caso("festa: na volta do Foco o tema espera uns 3 s e aparece sozinho", async () => {
+  await abre({ prefs: { festas: NATAL_HOJE }, hoje: { modo: { id: "foco", rotulo: "Modo Foco" } } });
+  await entra();
+  await p.ate(`document.querySelector(".hj-modo") && (${FESTA}) === ""`);
+  pc.hoje = {};
+  await p.ver(`document.dispatchEvent(new Event("visibilitychange")), window.dispatchEvent(new Event("jarvis-familia")), 1`);
+  await p.ate(`!document.querySelector(".hj-modo")`, 40000);
+  await espera(1200);
+  assert.equal(await p.ver(FESTA), "");
+  await p.ate(`(${FESTA}) === "natal"`, 6000);
+});
+
 caso("festa: modo leve tira a neve e deixa a cor", async () => {
   await abre({ prefs: { festas: NATAL_HOJE } }, { semMovimento: false });
   await p.ate(`(${FESTA}) === "natal"`);
@@ -641,6 +677,8 @@ caso("virada: conta na tela Hoje, festeja à meia-noite uma vez e o bloqueio nã
   assert.doesNotMatch(await p.ver("document.body.innerText"), /faltam|2027|feliz/i);
   assert.equal(await p.ver(`document.querySelectorAll(".fs-neve, .fs-fogo").length`), 0);
   await entra();
+  assert.equal(await p.ver(`getComputedStyle(document.querySelector(".hl-root")).backgroundColor`), "rgb(5, 10, 24)"); // céu e luzes também no Ano Novo
+  assert.equal(await p.ver(`document.querySelectorAll(".hl-orb .fs-luzes circle").length`), 24);
   const TEXTO = `document.querySelector(".fs-virada")?.textContent || ""`;
   await p.ate(`/^Faltam para 202700:0\\d:\\d\\d$/.test(${TEXTO})`);
   assert.equal(await p.ver(`getComputedStyle(document.querySelector(".fs-fogo")).display`), "none");

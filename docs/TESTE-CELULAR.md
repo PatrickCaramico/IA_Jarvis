@@ -65,3 +65,15 @@ Antes: instale o APK novo, abra o app em casa e digite o PIN. Anote o modelo do 
 Fora de casa não há atualização do app: nenhuma versão está publicada no GitHub.
 
 Falhou algum? Anote o número, a hora e o que apareceu.
+
+## Câmera do PC: a que distância o rosto deixa de contar
+
+Desde a 9.6.5, rosto que ocupa menos de 8% da largura da imagem conta como "ninguém na frente", e o caminho é o PIN. Pela conta, numa webcam comum
+(abertura de uns 70 graus), isso dá perto de **1,3 m**. É conta, não medida: ela muda com a câmera.
+
+1. Bloqueie a central, sente-se no lugar de sempre e deixe reconhecer. Tem de entrar pelo rosto.
+2. Bloqueie de novo, afaste-se 30 cm e repita, até ela não achar o rosto e pedir o PIN. Meça da câmera ao rosto.
+3. Anote aqui. Distância medida: ______ cm. Câmera: ______. Lugar de sempre: ______ cm.
+4. Peça a alguém para passar atrás, mais longe que isso, com a central travada. O relatório de segurança não pode ganhar foto dessa pessoa.
+
+Se o lugar de sempre ficar a menos de 30 cm do limite, diga: baixo o `PERTO_MIN` em `backend/modules/face.py`.

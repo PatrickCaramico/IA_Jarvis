@@ -18,6 +18,10 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Versão por aparelho,** e o código que demora é pedido de novo sozinho.
 - **O código dá acesso, então some:** com a central bloqueada, com visita ou no Modo Família a ajuda não abre, e fecha se já estava aberta. Os nomes e o último uso dos aparelhos só aparecem na ajuda do PC.
 
+**🎄 Tema, bloqueio e rosto**
+- **Cenário de festa:** céu escuro ciano e roxo na tela Hoje, luzes douradas e vermelhas em volta do núcleo, estrela com brilho e neve no chão. Só os flocos se movem. Ao sair de um jogo ou do foco, o tema espera 3 segundos para voltar, sem piscar. O céu entra só no fundo padrão: quem usa Universo, Clássico ou alto contraste fica com o seu. Céu e luzes valem também no Ano Novo; neve, só no Natal.
+- **Só quem está na frente:** rosto pequeno, de quem passa ao fundo, não é comparado nem fotografado. Vale no desbloqueio, no vigia, no PIN errado e na câmera pessoal. Se você se afasta da mesa sem sair, a tranca por ausência espera o dobro.
+
 ## 9.6.4 — 24 de dezembro de 2026
 
 **🎄 Modo Festas**

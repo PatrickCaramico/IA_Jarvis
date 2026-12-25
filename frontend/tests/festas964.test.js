@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { diasDe, esperaOutroModo, primeiraVez, temaDe, virada } from "../src/utils/festas.js";
+import { VOLTA_MS, criarEspera, diasDe, esperaOutroModo, primeiraVez, temaDe, virada } from "../src/utils/festas.js";
 
 const ler = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
 const css = ler("../src/festas.css");
@@ -28,6 +28,18 @@ test("outro modo no comando: o tema espera", () => {
   for (const p of [{ modo_gamer: { ativo: true } }, { fan_mode_enabled: true }, { modo_fa: { ativo: true } }]) assert.equal(esperaOutroModo(p), true);
   for (const m of ["foco", "estudio", "partida", "jogo", "gamer"]) assert.equal(esperaOutroModo({}, m), true);
   assert.equal(esperaOutroModo({}, "noite"), false);
+});
+
+test("na volta de outro modo o tema espera 3 s, e consultar de novo (tela remontada) não recomeça nem pula a espera", () => {
+  const falta = criarEspera();
+  assert.equal(falta(false, 0), 0); // abriu sem outro modo: aparece na hora
+  assert.equal(falta(true, 1000), Infinity);
+  assert.equal(falta(false, 5000), VOLTA_MS);
+  assert.equal(falta(false, 6000), 2000); // remontou 1 s depois
+  assert.equal(falta(false, 7999), 1);
+  assert.equal(falta(false, 8000), 0);
+  assert.equal(falta(true, 9000), Infinity); // o jogo voltou: sai na hora, e a volta conta de novo
+  assert.equal(falta(false, 9500), VOLTA_MS);
 });
 
 test("período que passa pela virada do ano", () => {
