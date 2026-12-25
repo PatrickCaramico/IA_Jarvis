@@ -174,7 +174,10 @@ def test_pergunta_que_espera_sim_avisa_sem_dizer_qual(cena):
 
     async def main():
         await speech.speak("Apago a pasta Contratos, senhor?")
-        await asyncio.sleep(0.05)
+        for _ in range(100):  # V9.6.4: com o PC ocupado, 50 ms não bastavam para a notificação sair
+            await asyncio.sleep(0.05)
+            if cena["windows"]:
+                break
     try:
         run(main())
     finally:
