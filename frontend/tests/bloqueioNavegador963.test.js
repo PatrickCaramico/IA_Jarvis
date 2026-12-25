@@ -741,3 +741,54 @@ caso("manhã: sono, ontem com a data e confirmação; só o GUARDAR grava, e cab
   await p.ate(`(${TITULO})?.startsWith("Por hoje é isso")`);
   assert.equal(pediu("POST /api/diario-saude/manha/guardar"), 1);
 });
+
+// ------------------------------------------------------------------ V9.6.5: o calendário
+const AGORA_CAL = "2026-12-15T10:00:00";
+const EV = (mais) => ({ id: mais.titulo, dia_todo: false, ate: mais.de, inicio: "15:00", fim: "16:00", local: "", lembrete: null, link: "", ...mais });
+const CAL = (mais = {}) => ({ de: "2026-11-29", ate: "2027-01-02", hoje: "2026-12-15", conectado: true, reservado: false, fonte: "Agenda (iCal)", em: "2026-12-15T09:58", erro: "", aviso: "",
+  datas: [{ dia: "2026-12-25", tipo: "festa", nome: "Natal" }], eventos: [EV({ titulo: "Dentista", de: "2026-12-17", local: "Rua das Flores, 10", lembrete: 30 }), EV({ titulo: "Viagem", dia_todo: true, inicio: "", fim: "", de: "2026-12-22", ate: "2026-12-24" })], ...mais });
+const CASA = (d) => `document.querySelector('.cal-grade [data-dia="${d}"]')`;
+
+for (const [largura, altura] of [[1280, 800], [320, 640]]) {
+  caso(`calendário: mês, dia com hora, local e lembrete, e novo só depois de conferir (${largura}px)`, async () => {
+    await abre({ extra: { "/api/calendario": CAL(), "/api/calendario/preparar": { titulo: "Almoço", quando: "quinta, 17/12, às 15:30", local: "", choque: ["Dentista às 15:00"], url: "https://calendar.google.com/calendar/render?x=1" } } }, { largura, altura, agora: AGORA_CAL });
+    await entra();
+    pc.avisar({ type: "open_panel", panel: "calendario", vista: "mes", dia: "", client_id: null });
+    await p.ate(`${CASA("2026-12-17")}?.getAttribute("aria-label").includes("1 compromisso")`);
+    assert.equal(await p.ver(`document.querySelectorAll(".cal-casa").length`), 35);
+    assert.match(await p.ver(`${CASA("2026-12-25")}.className`), /is-festa/);
+    assert.match(await p.ver(`document.querySelector(".cal-estado").textContent`), /atualizado hoje às 09:58/);
+    assert.match(await p.ver(`document.querySelector(".cal-dia").textContent`), /Nenhum compromisso neste dia/);
+    await p.ver(`${CASA("2026-12-17")}.click()`);
+    await p.ate(`document.querySelector(".cal-dia h4").textContent === "quinta, 17 de dezembro"`);
+    assert.match(await p.ver(`document.querySelector(".cal-lista").textContent`), /15:00 às 16:00.*Dentista.*Rua das Flores, 10.*lembrete 30 min antes/);
+    assert.ok(await p.ver(`document.querySelector(".cal").scrollWidth <= document.querySelector(".cal").clientWidth && document.documentElement.scrollWidth <= innerWidth`));
+    await p.ver(`window.__abriu = []; window.open = (u) => { window.__abriu.push(u); return {}; }; [...document.querySelectorAll(".cal-acoes button")][0].click()`);
+    await p.ate(`document.activeElement?.closest(".cal-novo")`);
+    await p.ver(`(() => { const c = document.querySelector(".cal-novo input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(c, "Almoço"); c.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    await p.ver(`document.querySelector(".cal-novo [type=submit]").click()`);
+    await p.ate(`document.querySelector(".cal-novo .is-choque")`);
+    assert.equal(await p.ver(`window.__abriu.length`), 0);
+    await p.ver(`document.querySelector(".cal-novo .is-sim").click()`);
+    await p.ate(`window.__abriu.length === 1 && !document.querySelector(".cal-novo")`);
+    await p.tecla("Escape");
+    await p.ate(`!document.querySelector(".cal")`);
+  });
+}
+
+caso("calendário: sem conexão diz o erro e não afirma que o dia está livre", async () => {
+  await abre({ extra: { "/api/calendario": CAL({ eventos: [], em: "", erro: "Sem conexão com a agenda agora." }) } }, { agora: AGORA_CAL });
+  await entra();
+  pc.avisar({ type: "open_panel", panel: "calendario", vista: "dia", dia: "2026-12-17", client_id: null });
+  await p.ate(`document.querySelector(".cal-estado.is-erro")`);
+  assert.match(await p.ver(`document.querySelector(".cal-estado").textContent`), /Não mostro compromissos até conseguir ler/);
+  assert.equal(await p.ver(`document.querySelector(".cal").textContent.includes("Nenhum compromisso")`), false);
+});
+
+caso("calendário: bloqueado, o aviso não abre a janela nem pede a agenda", async () => {
+  await abre({ extra: { "/api/calendario": CAL() } });
+  pc.avisar({ type: "open_panel", panel: "calendario", vista: "mes", dia: "", client_id: null });
+  await espera(400);
+  assert.equal(await p.ver(`Boolean(document.querySelector(".cal"))`), false);
+  assert.equal(pediu("GET /api/calendario"), 0);
+});

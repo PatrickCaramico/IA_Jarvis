@@ -141,10 +141,10 @@ def _confirm(args: dict) -> str:
         return "Marco esse compromisso na agenda, senhor? Diga sim para confirmar."
 
 
-def template_url(title: str, start: datetime, end: datetime, all_day: bool) -> str:
+def template_url(title: str, start: datetime, end: datetime, all_day: bool, location: str = "") -> str:
     dates = f"{start:%Y%m%d}/{end:%Y%m%d}" if all_day else f"{start:%Y%m%dT%H%M%S}/{end:%Y%m%dT%H%M%S}"
     return "https://calendar.google.com/calendar/render?" + urlencode(
-        {"action": "TEMPLATE", "text": title, "dates": dates, "ctz": TZ})
+        {"action": "TEMPLATE", "text": title, "dates": dates, "ctz": TZ, **({"location": location} if location else {})})
 
 
 def conflicts(start: datetime, end: datetime, all_day: bool) -> list[str]:

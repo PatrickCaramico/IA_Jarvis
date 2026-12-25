@@ -9,6 +9,7 @@ import { criarBuscaLenta } from "./buscaLenta.js";
 import { API_URL, WS_URL, clientId, telaRemota } from "./api.js";
 import { CLOUD_URL, change, cloud, cloudChanged, cloudToken } from "./cloudApi.js";
 import { APP_VERSION } from "./version.js";
+import { daNuvem } from "./calendario.js";
 import { montaHoje } from "./cloudHoje.js";
 import { cloudTrack } from "./nowPlaying.js";
 import { quickReply } from "./quickReply.js";
@@ -415,6 +416,8 @@ async function route(method, path, query, body) {
     }
     case "GET /api/integrations/google-calendar/events":
       return ok({ events: ((await refresh()).agenda || []).map((e, i) => ({ id: `nuvem-${i}`, title: e.titulo, start: e.inicio, location: e.local, link: "" })) });
+    case "GET /api/calendario": // V9.6.5: só o que o PC mandou, dizendo de quando é
+      return ok(daNuvem(await refresh(), query.get("de") || "", query.get("ate") || ""));
     case "GET /api/weather":
       return ok(weather(await cloud(`/weather${query.get("city") ? `?city=${encodeURIComponent(query.get("city"))}` : ""}`)));
     case "GET /api/news":

@@ -1,0 +1,220 @@
+"""V9.6.5: calendário na tela: fiel à agenda, honesto quando ela não responde e sem nada do dono para a visita."""
+import asyncio
+from datetime import date, datetime
+
+import pytest
+import requests
+
+
+from core.skills import SkillContext, executor, registry
+from modules import access, calendar_hub, calendario, datas_especiais, face, google_calendar
+from modules.quick_replies import _norm
+
+ICS = b"""BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//t//t//PT
+BEGIN:VEVENT
+UID:passado
+DTSTART:20261202T150000Z
+DTEND:20261202T160000Z
+SUMMARY:Dentista
+LOCATION:Rua das Flores\\, 10
+BEGIN:VALARM
+TRIGGER:-PT30M
+ACTION:DISPLAY
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:viagem
+DTSTART;VALUE=DATE:20261230
+DTEND;VALUE=DATE:20270103
+SUMMARY:Viagem
+END:VEVENT
+BEGIN:VEVENT
+UID:semanal
+DTSTART:20261201T100000
+DTEND:20261201T110000
+RRULE:FREQ=WEEKLY;COUNT=3
+SUMMARY:Academia
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelado
+DTSTART:20261210T100000
+STATUS:CANCELLED
+SUMMARY:Cancelado
+END:VEVENT
+END:VCALENDAR
+"""
+DEZ = (date(2026, 12, 1), date(2026, 12, 31))
+
+
+@pytest.fixture(autouse=True)
+def agenda(monkeypatch):
+    for c in (calendar_hub._cache, calendar_hub._falhou, calendar_hub._google):
+        c.clear()
+    monkeypatch.setattr(google_calendar, "connected", lambda: False)
+    monkeypatch.setattr(calendar_hub, "ics_url", lambda: "https://exemplo.test/segredo.ics")
+    rede = {"erro": None, "pedidos": 0}
+
+    class Resposta:
+        content = ICS
+
+        def raise_for_status(self):
+            return None
+
+    def get(*a, **k):
+        rede["pedidos"] += 1
+        assert k.get("timeout")
+        if rede["erro"]:
+            raise rede["erro"]
+        return Resposta()
+
+    monkeypatch.setattr(calendar_hub.requests, "get", get)
+    yield rede
+    for c in (calendar_hub._cache, calendar_hub._falhou, calendar_hub._google):
+        c.clear()
+
+
+def titulos(d):
+    return [(e["titulo"], e["de"]) for e in d["eventos"]]
+
+
+def test_mes_inteiro_com_passados_repeticao_local_e_lembrete():
+    d = calendario.montar(*DEZ)
+    assert titulos(d) == [("Academia", "2026-12-01"), ("Dentista", "2026-12-02"), ("Academia", "2026-12-08"), ("Academia", "2026-12-15"), ("Viagem", "2026-12-30")]
+    dentista, viagem = d["eventos"][1], d["eventos"][-1]
+    assert dentista["local"] == "Rua das Flores, 10" and dentista["lembrete"] == 30 and dentista["inicio"]
+    assert viagem["dia_todo"] and viagem["ate"] == "2027-01-02" and viagem["inicio"] == "" and viagem["lembrete"] is None  # o fim do iCal não conta
+    assert d["em"] and d["erro"] == "" and d["fonte"] == "Agenda (iCal)"
+    assert {"dia": "2026-12-25", "tipo": "festa", "nome": "Natal"} in d["datas"]
+
+
+def test_o_que_comecou_antes_do_periodo_aparece():
+    assert titulos(calendario.montar(date(2027, 1, 1), date(2027, 1, 5))) == [("Viagem", "2026-12-30")]
+
+
+def test_sem_conexao_sem_copia_nao_inventa_e_nao_insiste(agenda):
+    agenda["erro"] = requests.ConnectionError("https://exemplo.test/segredo.ics")
+    d = calendario.montar(*DEZ)
+    assert d["eventos"] == [] and d["em"] == "" and d["erro"] == "Sem conexão com a agenda agora."
+    calendario.montar(*DEZ)
+    assert agenda["pedidos"] == 1  # trocar de mês não espera a rede de novo
+    calendario.montar(*DEZ, forcar=True)
+    assert agenda["pedidos"] == 2  # o botão Atualizar tenta na hora
+    assert "segredo" not in str(d)
+
+
+def test_sem_conexao_com_copia_mostra_a_copia_e_a_hora_dela(agenda, monkeypatch):
+    calendario.montar(*DEZ)
+    url = calendar_hub.ics_url()
+    quando, raw = calendar_hub._cache[url]
+    calendar_hub._cache[url] = (quando - 7200, raw)
+    agenda["erro"] = requests.Timeout()
+    d = calendario.montar(*DEZ)
+    assert len(d["eventos"]) == 5 and "demorou" in d["erro"]
+    assert d["em"] == datetime.fromtimestamp(quando - 7200).isoformat(timespec="minutes")
+
+
+def test_acesso_recusado_diz_para_conectar_de_novo(agenda):
+    resposta = requests.Response()
+    resposta.status_code = 404
+    agenda["erro"] = requests.HTTPError(response=resposta)
+    assert "Conecte de novo" in calendario.montar(*DEZ)["erro"]
+
+
+def test_desconectada_diz_e_ainda_mostra_as_festas(monkeypatch):
+    monkeypatch.setattr(calendar_hub, "ics_url", lambda: "")
+    d = calendario.montar(*DEZ)
+    assert not d["conectado"] and "não está conectado" in d["aviso"] and d["datas"]
+
+
+@pytest.mark.parametrize("quem", ["familia", "visita"])
+def test_visita_ve_so_as_festas(monkeypatch, agenda, quem):
+    datas_especiais.marcar(date(2026, 12, 10), "Formatura")
+    monkeypatch.setattr(access, "familia", lambda: "ligada" if quem == "familia" else "")
+    monkeypatch.setattr(access, "is_restricted", lambda: quem == "visita")
+    d = calendario.montar(*DEZ)
+    assert d["reservado"] and d["eventos"] == [] and {x["tipo"] for x in d["datas"]} == {"festa"}
+    assert agenda["pedidos"] == 0
+    assert not any(p in str(d) for p in ("Dentista", "Formatura", "Flores", "iCal"))
+
+
+def test_aniversario_sem_nome_fora_do_pc(monkeypatch):
+    monkeypatch.setattr(datas_especiais, "no_periodo", lambda *a: {date(2026, 12, 5): [{"tipo": "aniversario", "nome": "Aniversário da Ana", "geral": "aniversário"}]})
+    assert calendario.montar(*DEZ)["datas"][0]["nome"] == "Aniversário da Ana"
+    assert calendario.montar(*DEZ, remoto=True)["datas"][0]["nome"] == "aniversário"
+
+
+def test_rotas_fechadas_com_a_central_bloqueada(monkeypatch):
+    monkeypatch.setattr(face, "has_profile", lambda: True)
+    access.reset_for_tests(access.LOCKED)
+    for metodo, rota in (("GET", "/api/calendario"), ("POST", "/api/calendario/preparar")):
+        assert not access.is_allowed(metodo, rota, access.LOCKED) and not access.is_allowed(metodo, rota, access.GUEST)
+
+
+def test_periodo_grande_demais_e_recusado():
+    with pytest.raises(ValueError):
+        calendario.montar(date(2026, 1, 1), date(2026, 12, 31))
+
+
+def test_preparar_so_monta_a_previa_e_avisa_o_choque(monkeypatch):
+    monkeypatch.setattr(google_calendar, "create_event", lambda *a, **k: pytest.fail("não pode gravar"))
+    p = calendario.preparar("Almoço", date(2026, 12, 8), "10:30", 60, "Rua A")
+    assert p["choque"] == ["Academia às 10:00"] and p["url"].startswith("https://calendar.google.com/calendar/render?") and "location=Rua+A" in p["url"]
+    assert "20261208T103000" in p["url"]
+    assert "dates=20261208%2F20261209" in calendario.preparar("Folga", date(2026, 12, 8))["url"]
+    with pytest.raises(ValueError):
+        calendario.preparar("   ", date(2026, 12, 8))
+
+
+def test_pela_api_do_google_le_paginas_e_lembrete_padrao(monkeypatch):
+    paginas = [{"items": [{"id": "a", "summary": "Reunião", "start": {"dateTime": "2026-12-03T10:00:00-03:00"}, "end": {"dateTime": "2026-12-03T11:00:00-03:00"},
+                           "reminders": {"useDefault": True}, "htmlLink": "https://www.google.com/x"}], "defaultReminders": [{"method": "popup", "minutes": 10}], "nextPageToken": "2"},
+               {"items": [{"id": "b", "summary": "Férias", "start": {"date": "2026-12-20"}, "end": {"date": "2026-12-22"}, "reminders": {"useDefault": False}},
+                          {"id": "c", "status": "cancelled", "start": {"date": "2026-12-20"}}]}]
+
+    class R:
+        status_code = 200
+
+        def __init__(self, d):
+            self.d = d
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.d
+
+    monkeypatch.setattr(google_calendar, "connected", lambda: True)
+    monkeypatch.setattr(google_calendar, "_access_token", lambda: "t")
+    monkeypatch.setattr(google_calendar.requests, "get", lambda *a, **k: R(paginas[1 if k["params"].get("pageToken") else 0]))
+    d = calendario.montar(*DEZ)
+    assert [(e["titulo"], e["lembrete"], e["ate"]) for e in d["eventos"]] == [("Reunião", 10, "2026-12-03"), ("Férias", None, "2026-12-21")]
+
+
+@pytest.mark.parametrize("frase,args", [
+    ("abre o calendário", {"vista": "mes"}), ("Jarvis, mostra meu calendário", {"vista": "mes"}), ("calendário da semana", {"vista": "semana"}),
+    ("mostra o calendário deste mês", {"vista": "mes"}), ("abre o calendário do Google", {"vista": "mes"}),
+    ("calendário do dia 25/12/2026", {"vista": "dia", "dia": "2026-12-25"}), ("mostra o dia 10 de janeiro de 2027 no calendário", {"vista": "dia", "dia": "2027-01-10"}),
+])
+def test_frases(real_skills, frase, args):
+    skill, achou = registry.match(_norm(frase), frase)
+    assert skill.name == "calendario_abrir" and achou == args
+
+
+@pytest.mark.parametrize("frase", ["calendário do brasileirão", "calendário de vacinas", "o que tenho hoje", "minha agenda", "calendário de postagens", "marca dentista quinta às 15h"])
+def test_frases_que_nao_sao_dela(real_skills, frase):
+    achou = registry.match(_norm(frase), frase)
+    assert not achou or achou[0].name != "calendario_abrir"
+
+
+def test_abre_no_aparelho_que_pediu_sem_ler_compromisso(real_skills, monkeypatch):
+    enviados = []
+
+    async def fake(self, msg):
+        enviados.append(msg)
+
+    monkeypatch.setattr(SkillContext, "broadcast", fake)
+    r = asyncio.run(executor.execute("calendario_abrir", {"vista": "semana"}, SkillContext(message="", norm="", device="tela-1")))
+    assert r.speech == "Está na tela, senhor."
+    assert enviados == [{"type": "open_panel", "panel": "calendario", "vista": "semana", "dia": "", "client_id": "tela-1"}]

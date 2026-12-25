@@ -148,3 +148,118 @@ def event_start(ev: dict) -> Optional[datetime]:
         return datetime.strptime(s[:10], "%Y-%m-%d")
     except ValueError:
         return None
+
+
+# ------------------------------------------------------------------ V9.6.5: um período qualquer (o calendário na tela)
+FALHOU_ESPERA_S = 60  # agenda fora do ar: não segura cada troca de mês por 15 s
+FORCAR_MIN_S = 15
+_falhou: dict[str, tuple[float, str]] = {}
+
+
+def _dias_do_evento(inicio: datetime, fim: Optional[datetime], dia_todo: bool) -> tuple[date, date]:
+    """Primeiro e último dia em que ele aparece. O fim do dia todo (e o da meia-noite em ponto) não conta como mais um dia."""
+    ultimo = fim or inicio
+    if fim and fim > inicio and (dia_todo or fim.time() == datetime.min.time()):
+        ultimo = fim - timedelta(minutes=1)
+    return inicio.date(), max(inicio.date(), ultimo.date())
+
+
+def _lembrete_ics(ev) -> Optional[int]:
+    """Minutos antes, se a agenda informar. O endereço iCal do Google costuma não trazer."""
+    minutos = []
+    for aviso in ev.walk("VALARM"):
+        gatilho = getattr(aviso.get("TRIGGER"), "dt", None)
+        if isinstance(gatilho, timedelta) and gatilho <= timedelta(0):
+            minutos.append(int(-gatilho.total_seconds() // 60))
+    return min(minutos) if minutos else None
+
+
+def _ics_periodo(raw: bytes, de: date, ate: date) -> list[dict]:
+    import icalendar
+    import recurring_ical_events
+
+    cal = icalendar.Calendar.from_ical(raw)
+    out = []
+    for ev in recurring_ical_events.of(cal).between(de, ate + timedelta(days=1)):
+        try:
+            inicio, dia_todo = _to_local_naive(ev.get("DTSTART").dt)
+        except Exception:  # noqa: BLE001 - evento sem data: ignora
+            continue
+        try:
+            fim = _to_local_naive(ev.get("DTEND").dt)[0] if ev.get("DTEND") is not None else inicio + ev.get("DURATION").dt
+        except Exception:  # noqa: BLE001 - sem fim: só o começo
+            fim = None
+        if str(ev.get("STATUS") or "").upper() == "CANCELLED":
+            continue
+        out.append(_do_periodo(str(ev.get("UID") or ""), str(ev.get("SUMMARY") or "").strip(), inicio, fim, dia_todo, str(ev.get("LOCATION") or "").strip(), _lembrete_ics(ev)))
+    return out
+
+
+def _do_periodo(ident: str, titulo: str, inicio: datetime, fim: Optional[datetime], dia_todo: bool, local: str, lembrete: Optional[int], link: str = "") -> dict:
+    primeiro, ultimo = _dias_do_evento(inicio, fim, dia_todo)
+    return {"id": f"{ident}-{inicio:%Y%m%dT%H%M}", "titulo": titulo or "Sem título", "dia_todo": dia_todo, "de": primeiro.isoformat(), "ate": ultimo.isoformat(),
+            "inicio": "" if dia_todo else inicio.strftime("%H:%M"), "fim": fim.strftime("%H:%M") if fim and not dia_todo else "", "local": local,
+            "lembrete": lembrete, "link": link if link.startswith("https://") else ""}
+
+
+_google: dict[tuple[date, date], tuple[float, list[dict]]] = {}
+
+
+def _google_periodo(de: date, ate: date) -> list[dict]:
+    out = []
+    for e in google_calendar.events_between(de, ate):
+        try:
+            inicio, dia_todo = _to_local_naive(e["inicio"])
+            fim = _to_local_naive(e["fim"])[0] if e["fim"] else None
+        except TypeError:
+            continue
+        out.append(_do_periodo(e["id"], e["titulo"], inicio, fim, dia_todo, e["local"], e["lembrete"], e["link"]))
+    return out
+
+
+def periodo(de: date, ate: date, forcar: bool = False) -> dict:
+    """{eventos, em, erro}: os eventos do período, de quando eles são e o que deu errado.
+
+    Sem conexão, devolve a última cópia lida, com a hora dela; sem cópia, nenhum evento. Nunca completa o que não leu."""
+    agora = time.time()
+    pela_api = google_calendar.connected()
+    chave = "google" if pela_api else ics_url()
+    guardado = _google.get((de, ate)) if pela_api else _cache.get(chave)
+    novo = guardado and agora - guardado[0] < (FORCAR_MIN_S if forcar else CACHE_SECONDS)
+    erro = ""
+    if not novo:
+        falha = _falhou.get(chave)
+        if falha and not forcar and agora - falha[0] < FALHOU_ESPERA_S:
+            erro = falha[1]
+        else:
+            try:
+                if pela_api:
+                    guardado = (agora, _google_periodo(de, ate))
+                    while len(_google) > 12:
+                        _google.pop(next(iter(_google)))
+                    _google[(de, ate)] = guardado
+                else:
+                    _fetch(chave, force=True)
+                    guardado = _cache[chave]
+                _falhou.pop(chave, None)
+            except Exception as exc:  # noqa: BLE001 - vira frase na tela, com a cópia de antes
+                log.warning("Calendário: a agenda não respondeu (%s)", type(exc).__name__)
+                erro = _motivo(exc)
+                _falhou.clear()
+                _falhou[chave] = (agora, erro)
+    if not guardado:
+        return {"eventos": [], "em": 0.0, "erro": erro}
+    try:
+        eventos = guardado[1] if pela_api else _ics_periodo(guardado[1], de, ate)
+    except Exception:  # noqa: BLE001
+        log.exception("Calendário: a agenda veio num formato que não consegui ler")
+        return {"eventos": [], "em": 0.0, "erro": "A agenda respondeu num formato que não consegui ler."}
+    return {"eventos": sorted((e for e in eventos if e["ate"] >= de.isoformat() and e["de"] <= ate.isoformat()), key=lambda e: (e["de"], e["inicio"], e["titulo"])),
+            "em": guardado[0], "erro": erro}
+
+
+def _motivo(exc: Exception) -> str:
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    if status in {401, 403, 404} or "expirou" in str(exc):
+        return "O Google recusou o acesso à agenda. Conecte de novo em Fontes de dados."
+    return "A agenda demorou demais para responder." if isinstance(exc, requests.Timeout) else "Sem conexão com a agenda agora."

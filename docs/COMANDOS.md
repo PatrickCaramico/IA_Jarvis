@@ -104,6 +104,7 @@ Embaixo do orbe, a faixa **DIGA:** mostra as frases; clicar numa delas faz o mes
 | "Notificações" / "Minhas notificações" | Um card por aplicativo. Na fala, só o nome do app (o conteúdo só se "ler o conteúdo" estiver ligado em Automação). Precisa da central de notificações ligada. |
 | "E-mails" / "Meus e-mails" / "Caixa de entrada" | Triagem de e-mail (precisa de `EMAIL_IMAP_*`). |
 | "Agenda" / "Minha agenda" / "Compromissos" | Compromissos e lembretes de hoje. |
+| "Abre o calendário" / "calendário da semana" / "calendário do dia 10 de janeiro" (`calendario_abrir`, V9.6.5) | Abre o calendário do Google Agenda na tela, por mês, semana ou dia. Também em ☰ › Calendário. Não lê os compromissos em voz alta. NOVO COMPROMISSO mostra a prévia e abre o Google preenchido; só entra na agenda quando o senhor toca em Salvar. |
 | "Clima" / "Previsão do tempo" | Hoje e amanhã, um card cada. |
 | "Tarefas" / "Minhas tarefas" / "Pendências" | Lista de pendências. |
 | "Meus dados de saúde" / "Prontidão" | Os números de saúde na tela, e recuperação e sono falados (só porque você pediu). |

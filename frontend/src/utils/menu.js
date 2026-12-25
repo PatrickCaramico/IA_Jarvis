@@ -23,6 +23,7 @@ const OWN = [
   { group: "hoje", icon: "▦", label: "Painel completo", sub: "Telemetria, tarefas, clima e conversa", run: { type: "view", id: "completo" }, keywords: "hud antigo colunas centro de controle" },
   { group: "hoje", icon: "✦", label: "Conversa", sub: "Escrever e ver as respostas", run: nav("chat"), keywords: "chat canal digitar" },
   { group: "hoje", icon: "☀", label: "Briefing", sub: "Agenda, e-mail e notícias", run: nav("briefing"), keywords: "bom dia resumo" },
+  { group: "hoje", icon: "▦", label: "Calendário", sub: "Mês, semana e dia do Google Agenda", run: nav("calendario"), keywords: "agenda compromissos eventos datas aniversario feriado" },
   { group: "hoje", icon: "♡", label: "Check-in do dia", sub: "Como você está hoje", run: send("abre o check-in"), keywords: "humor bem estar sentindo saude" },
   { group: "hoje", icon: "♡", label: "Relatar uma dor", sub: "Nível e lugar, no corpo", run: send("relatar uma dor"), keywords: "doendo cabeca saude mal estar" },
   { group: "hoje", icon: "💧", label: "Hidratação", sub: "Índice diário de água", run: nav("water"), keywords: "agua beber" },
