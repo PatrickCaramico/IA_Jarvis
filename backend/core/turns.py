@@ -20,7 +20,7 @@ from modules import (
     water,
     alarms,
 )
-from modules import access, acoes, diario_saude, lock_log, modo_gamer, rede, rota_ia, sentinel, so_no_pc
+from modules import access, acoes, diario_saude, lock_log, modo_gamer, phrases, rede, rota_ia, sentinel, so_no_pc
 from services.llm_orchestrator import (
     generate_jarvis_response,
     get_quota_cooldown,
@@ -217,6 +217,8 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
         """
 
         stop.set()
+        if not privado:  # V9.6.5: "Feito, senhor." não sai igual toda vez; aqui, a voz e o texto recebem a mesma frase
+            reply = await asyncio.to_thread(phrases.variar, reply)
         confirm.registrar(reply, pendencia)  # V9.6.3: a pergunta feita por uma função antiga também fica registrada
 
         def merge(found: list) -> list:
@@ -619,6 +621,8 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     # "boa noite" dispara o fechamento do dia no mesmo formato.
     # Vem antes das respostas instantâneas; frases longas ("bom dia, abre o spotify") seguem o fluxo normal.
     mode = briefing.routine_mode() if routine else (briefing.request_mode(norm_cmd) if len(norm_cmd.split()) <= 6 else None)
+    if mode and not force_deep and not mode.startswith("topic:") and await asyncio.to_thread(diario_saude.com_visita):
+        return await finish_local(await briefing.para_visita())  # V9.6.5: pedido com o rosto no Modo Família: a sala ouve
     if mode and not force_deep:
         await runtime.manager.broadcast({"type": "reset"})
         await runtime.manager.broadcast({"type": "state", "state": "processing"})

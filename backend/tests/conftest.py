@@ -144,7 +144,11 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
     from core import watchers
     from modules import atencao, autostart, device_access, ingles, partida, rota_ia
 
-    from modules import modo_gamer, rede
+    from modules import festas, modo_gamer, phrases, rede
+
+    monkeypatch.setattr(festas, "_montada", "")
+    monkeypatch.setattr(festas, "_vista", "")
+    monkeypatch.setattr(phrases, "VARIAR", False)  # V9.6.5: cada teste confere a frase de sempre; a variação tem teste próprio
 
     monkeypatch.setattr(modo_gamer, "_toast", lambda titulo, corpo: None)  # V9.6.3: nenhum teste notifica o Windows de verdade
     monkeypatch.setattr(rede, "sem_internet", lambda: False)  # V9.6.3: nenhum teste depende da internet deste PC

@@ -795,6 +795,9 @@ Nada pessoal: a tela continua bloqueada.
   "Desligar tema" fica à vista na tela Hoje. Modo Gamer, Foco, Estúdio, Fã e Torcedor têm prioridade. Sem som.
 - **Versão do app (V9.6.4):** no celular, Configurações › Acessível › APLICATIVO diz a versão instalada e a do PC em uma frase. O botão só aparece
   quando há versão nova. O estado da nuvem nunca vai para a barra do Android.
+- **Falas (V9.6.5):** as frases prontas moram em `modules/phrases.py`, por intenção. Regras: até uma linha, sem elogio ao usuário, sem repetir a
+  anterior, a mesma na voz e no texto. Humor seco, uma tirada a cada 45 min, nunca em erro, com visita, jogo, foco, silêncio ou noite.
+- **Bom dia de festa (V9.6.5):** saudação, toque curto, clima e agenda se houver. Nada de e-mail, contas ou notícias; o segundo "bom dia" traz.
 - **Virada e saudação (V9.6.4):** no dia 31, a tela Hoje mostra "Faltam para 2027" e a contagem. À meia-noite, três estouros pequenos em volta do
   núcleo e "Feliz Ano Novo" escrito, por um minuto, uma vez, sem voz. O briefing de 25/12 e de 1/1 abre com "Feliz Natal" ou "Feliz Ano Novo" no
   lugar do "Bom dia", uma vez. A retrospectiva diz só o que foi registrado e desde quando; sem registro, diz que não tem.

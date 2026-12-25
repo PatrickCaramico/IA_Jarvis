@@ -11,7 +11,7 @@ import time
 from typing import Any, Callable, Optional
 
 from core.skills import registry
-from modules import acoes, rota_ia
+from modules import acoes, phrases, rota_ia
 from core.skills.base import Permission, Skill, SkillContext, SkillResult
 
 log = logging.getLogger("jarvis.skills")
@@ -176,7 +176,7 @@ async def _execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] 
         _log_event("Habilidade demorou demais", f"{name}: passou de {sk.timeout:.0f} s")
         if registra:
             await _registrar(sk, title, clean, ctx, "falha", antes, f"passou de {sk.timeout:.0f} s")
-        return SkillResult(ok=False, speech=f"{title.capitalize()} demorou demais e eu interrompi, senhor.", privado=sk.sensivel)
+        return SkillResult(ok=False, speech=phrases.frase("demorou", title=title), privado=sk.sensivel)
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -186,7 +186,7 @@ async def _execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] 
         _log_event("Falha em uma habilidade", f"{name}: {type(exc).__name__}: {exc}")
         if registra:
             await _registrar(sk, title, clean, ctx, "falha", antes, type(exc).__name__)
-        return SkillResult(ok=False, speech=f"Não consegui concluir {title} agora, senhor. O detalhe ficou no log.", privado=sk.sensivel)
+        return SkillResult(ok=False, speech=phrases.frase("erro", title=title), privado=sk.sensivel)
 
     result.privado = result.privado or sk.sensivel  # V9.6.3
     ms = int((time.monotonic() - started) * 1000)

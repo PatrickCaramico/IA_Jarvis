@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Optional
 
 from config import settings
+from modules import phrases
 
 log = logging.getLogger("jarvis.quick")
 
@@ -50,6 +51,8 @@ DEFAULTS = [
         "resposta": "Até logo, {nome}. Estarei por aqui quando precisar.",
     },
 ]
+
+_OBRIGADO, _TCHAU = DEFAULTS[-2:]
 
 _MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
            "agosto", "setembro", "outubro", "novembro", "dezembro"]
@@ -140,6 +143,10 @@ def _match_custom(norm: str, name: str) -> Optional[str]:
             q_words = len(q.split())
             extra = 5 if q_words >= 3 else 1  # frases curtas só valem se a mensagem for curta também
             if re.search(rf"\b{re.escape(q)}\b", norm) and words <= q_words + extra:
+                if rule in (_OBRIGADO, _TCHAU):  # V9.6.5: resposta que o senhor não editou: varia
+                    noite = not 5 <= datetime.now().hour < 20
+                    key = "obrigado" if rule == _OBRIGADO else "despedida_noite" if noite else "despedida"
+                    return phrases.frase(key, who=f", {name}" if name else "")
                 answer = rule.get("resposta", "")
                 if isinstance(answer, list):
                     answer = random.choice(answer) if answer else ""
@@ -164,8 +171,8 @@ def _match_smalltalk(norm: str, name: str) -> Optional[str]:
     if nice:
         parts.append("O prazer é meu.")
     if how:
-        parts.append(random.choice(["Tudo bem por aqui, obrigado por perguntar.", "Tudo ótimo por aqui, obrigado.", "Tudo em ordem por aqui, obrigado por perguntar."]))
-    parts.append(random.choice(["Em que posso ajudar?", "Como posso ajudar?", "O que posso fazer por você?"]))
+        parts.append(phrases.frase("tudo_bem"))
+    parts.append(phrases.frase("oferta"))
     return " ".join(parts)
 
 

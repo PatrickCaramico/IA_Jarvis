@@ -14,6 +14,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Saudação para a casa** só a pedido: "deseja feliz Natal para a casa".
 - **Sem peso e sem som:** nada se move no modo leve, em jogo, gravando ou com a tela parada. Bloqueado, só neve e brilho.
 
+**💬 Falas e bom dia de Natal**
+- **Respostas que variam:** confirmação, espera, erro, agradecimento, despedida e "tudo bem?" têm várias opções e nunca repetem a mesma em seguida. A voz e o texto são sempre a mesma frase.
+- **Humor seco e raro:** no máximo uma tirada a cada 45 minutos. Nunca com visita, em jogo, foco, gravação, silêncio ou à noite. As respostas que você editou continuam como estão.
+- **Sem bajulação:** a IA não elogia a pergunta, não abre igual à resposta anterior e não narra o que já está na tela.
+- **Bom dia de Natal e de Ano Novo:** saudação, clima, a agenda se houver e um toque curto. Só se gasta depois de falado: cancelar, a voz falhar ou estar em silêncio não conta. O segundo "bom dia" traz o resumo de sempre.
+- **Com visita ou no Modo Família,** o "bom dia" vira cumprimento, data e clima, sem nome, cidade nem agenda.
+
 **📱 Aplicativo do celular**
 - **Versão instalada e versão do PC** aparecem em Configurações › Acessível › APLICATIVO.
 - Com o app em dia, o botão Atualizar dizia que não conseguiu procurar; agora diz que está em dia.

@@ -104,6 +104,8 @@ def ligar(ativo: bool, hoje: Optional[date] = None) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ bom dia de Natal e de Ano Novo
 SAUDACAO = {"natal": "Feliz Natal", "ano_novo": "Feliz Ano Novo"}
+_montada = ""  # V9.6.5: a abertura festiva que o briefing montou: só ela, dita, gasta a saudação
+_vista = ""  # a festa cujo bom dia já passou na tela sem voz (silêncio): o próximo volta a ser o de sempre
 _DIA = {(12, 25): "natal", (1, 1): "ano_novo"}
 
 
@@ -123,13 +125,42 @@ def saudacao(now: Optional[datetime] = None) -> str:
     return SAUDACAO[chave.rsplit("-", 1)[0]]
 
 
+def do_dia(now: Optional[datetime] = None) -> str:
+    """"Feliz Natal" no dia, já dito ou não: a versão da visita não gasta nem depende da saudação do dono."""
+    chave = _do_dia(now or datetime.now())
+    return SAUDACAO[chave.rsplit("-", 1)[0]] if chave else ""
+
+
+def montar_abertura(texto: str) -> str:
+    global _montada
+    _montada = texto
+    return texto
+
+
+def e_a_abertura(texto: str) -> bool:
+    return bool(_montada) and texto.startswith(_montada)
+
+
 def marcar_saudacao(texto: str, now: Optional[datetime] = None) -> None:
-    """Chame quando o briefing vai mesmo para a voz: montar sem falar não gasta a saudação."""
+    """V9.6.5: só core/speech.py chama, depois que a voz terminou. Antes o briefing marcava ao começar: cancelado ou com a voz
+    fora do ar, o "Feliz Natal" estava gasto sem ninguém ter ouvido."""
+    global _montada
     from core import safe_io
 
     chave = _do_dia(now or datetime.now())
-    if chave and texto.startswith(SAUDACAO[chave.rsplit("-", 1)[0]]):
+    if chave and e_a_abertura(texto):
         safe_io.write_json(_PATH, {"saudado": chave})
+        _montada = ""
+
+
+def marcar_vista(now: Optional[datetime] = None) -> None:
+    global _vista
+    _vista = _do_dia(now or datetime.now())
+
+
+def manha_de_festa(now: datetime) -> bool:
+    """O bom dia caprichado, uma vez: ainda não dito nem mostrado inteiro."""
+    return bool(saudacao(now)) and _vista != _do_dia(now)
 
 
 # ------------------------------------------------------------------ retrospectiva do ano

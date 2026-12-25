@@ -349,6 +349,10 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
         if speech.canceled(turn):
             return
         _skip = None  # a recomendação final não é pulada
+        if data.get("festivo"):  # V9.6.5: passou inteiro (mesmo sem voz): o próximo "bom dia" é o de sempre
+            from modules import festas
+
+            festas.marcar_vista()
 
         cards = [seg["card"] for seg in segments]
         await runtime.manager.broadcast({
@@ -406,8 +410,5 @@ async def start(message: str, turn: int, max_history: int, mode: str = "morning"
         runtime.track(music.finish(True))
         session.busy = False
         return {"status": "canceled"}
-    from modules import festas
-
-    await asyncio.to_thread(festas.marcar_saudacao, data.get("greeting") or "")  # V9.6.4: "Feliz Natal" uma vez só
     runtime.track(run_sequence(message, turn, data, max_history, music))
     return {"status": "ok", "response": "", "cards": [], "source": "briefing", "briefing": data}

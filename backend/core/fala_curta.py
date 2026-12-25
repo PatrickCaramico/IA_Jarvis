@@ -35,4 +35,6 @@ def resumir(texto: str, na_tela: bool = True) -> str:
             break
     if not fim or fim > LIMITE * 2:
         return texto  # uma frase só, enorme: melhor inteira do que cortada no meio
-    return f"{limpo[:fim]} {'O resto está na tela, senhor.' if na_tela else 'Se quiser o resto, diga pode detalhar.'}"
+    from modules import phrases
+
+    return f"{limpo[:fim]} {phrases.frase('resto_tela') if na_tela else 'Se quiser o resto, diga pode detalhar.'}"

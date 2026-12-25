@@ -4,6 +4,10 @@ Toda sessão começava com as mesmas palavras ("Olá, boa tarde, Patrick. Tudo b
 está consolidado..."). Agora cada momento tem várias versões no tom do JARVIS (educado, curto, com
 "senhor") e o sorteio evita repetir as últimas usadas — inclusive depois de reiniciar o PC.
 
+V9.6.5: o mesmo banco vale para as conversas (confirmação, espera, erro, despedida, oferta). `variar` troca só o começo
+fixo de uma resposta pronta ("Feito, senhor."), no ponto por onde ela sai: a voz e o texto são sempre a mesma frase.
+Humor é raro (HUMOR_S) e some com visita, jogo, foco, silêncio e de madrugada.
+
 Uso: phrases.pick("unlock_hello", tg="boa tarde", TG="Boa tarde", who=", Patrick")
 """
 from __future__ import annotations
@@ -11,6 +15,9 @@ from __future__ import annotations
 import json
 import logging
 import random
+import re
+import time
+from datetime import datetime
 
 from config import settings
 
@@ -84,7 +91,42 @@ POOLS: dict[str, list[str]] = {
         "Nenhum alerta pendente. Vamos ao resumo.",
         "Céu limpo nos sistemas. Vamos lá.",
     ],
+    # ---- V9.6.5: o bom dia de festa
+    "toque_natal": ["Que o dia seja leve e a mesa, farta.", "Hoje a casa trabalha em ritmo de rabanada.",
+                    "Dia de gente querida por perto.", "O único compromisso obrigatório de hoje é repetir a sobremesa."],
+    "toque_ano_novo": ["Ano novo, café novo.", "Trezentos e tantos dias em branco, à sua disposição.", "Comecemos com calma: o ano é longo."],
+    "fecho_festa": ["O resto pode esperar. Se quiser o resumo de sempre, diga bom dia outra vez.",
+                    "Por hoje é só isso. O resumo completo vem se o senhor disser bom dia de novo."],
+    # ---- V9.6.5: conversas. A primeira de cada lista é a frase de antes. "~" na frente = humor (raro)
+    "feito": ["Feito, senhor.", "Pronto, senhor.", "Está feito.", "Prontinho.", "Resolvido.", "Tudo certo, senhor.", "~Feito. Nem suei."],
+    "anotado": ["Anotado, senhor.", "Está anotado.", "Guardei aqui.", "Registrado, senhor.", "Anotei.",
+                "~Anotado. Minha memória é melhor que a de um elefante, e ocupa menos espaço."],
+    "certo": ["Certo, senhor.", "Entendido.", "Combinado, senhor.", "Perfeitamente.", "Tudo bem, senhor."],
+    "espera": ["Um momento, senhor.", "Só um instante.", "Já estou vendo isso.", "Deixe comigo, um instante."],
+    "erro": ["Não consegui concluir {title} agora, senhor. Tente de novo daqui a pouco.",
+             "{Title} não deu certo desta vez, senhor. Vale tentar de novo.",
+             "Algo falhou ao {title}, senhor. Pode pedir de novo."],
+    "demorou": ["{Title} demorou demais e eu interrompi, senhor.", "Parei no meio de {title}, senhor: estava demorando demais.",
+                "{Title} não respondeu a tempo, senhor. Parei por aqui."],
+    "resto_tela": ["O resto está na tela, senhor.", "O restante ficou na tela.", "Deixei o resto por escrito, senhor."],
+    "obrigado": ["Disponha{who}.", "Sempre às ordens{who}.", "Por nada, senhor.", "Foi um prazer.", "Às ordens.",
+                 "~Disponha. Eu não tinha outros planos."],
+    "despedida": ["Até logo{who}. Estarei por aqui quando precisar.", "Até mais{who}.", "Até breve, senhor.", "Até logo. É só chamar.",
+                  "~Até logo, senhor. Prometo não mexer em nada."],
+    "despedida_noite": ["Boa noite{who}. Até amanhã.", "Bom descanso{who}.", "Até amanhã, senhor."],
+    "tudo_bem": ["Tudo em ordem por aqui, obrigado por perguntar.", "Tudo bem por aqui, obrigado.", "Tudo tranquilo, senhor.",
+                 "~Tudo bem. Nenhum circuito reclamou hoje."],
+    "oferta": ["Em que posso ajudar?", "O que vai ser?", "Como posso ajudar?", "O que o senhor precisa?", "Por onde começamos?"],
 }
+
+# começo fixo de uma resposta pronta -> a intenção dela
+_FIXAS = {"Feito, senhor.": "feito", "Feito.": "feito", "Pronto, senhor.": "feito", "Pronto.": "feito", "Anotado, senhor.": "anotado",
+          "Anotado.": "anotado", "Certo, senhor.": "certo", "Certo.": "certo", "Combinado, senhor.": "certo"}
+_COMECO = re.compile("^(" + "|".join(re.escape(f) for f in sorted(_FIXAS, key=len, reverse=True)) + r")(?=\s|$)")
+VARIAR = True  # os testes de outros assuntos conferem a frase de sempre: tests/conftest.py desliga
+HUMOR_S = 45 * 60
+_humor_em = 0.0
+_ultima = ""  # a mesma frase também não sai seguida quando está em duas listas
 
 _recent: dict[str, list[int]] | None = None
 
@@ -108,6 +150,18 @@ def _save() -> None:
         log.debug("Não consegui guardar as frases recentes: %s", exc)
 
 
+def _humor_pode(agora: datetime | None = None) -> bool:
+    if _humor_em and time.monotonic() - _humor_em < HUMOR_S or 0 <= (agora or datetime.now()).hour < 6:
+        return False
+    try:
+        from modules import access, atencao
+
+        return not access.is_restricted() and atencao.contexto() == "livre"
+    except Exception:  # noqa: BLE001 - na dúvida, sem graça
+        log.exception("Não consegui ver o contexto para o humor")
+        return False
+
+
 def choose_index(n: int, recent: list[int], rng: random.Random | None = None) -> int:
     """Sorteia um índice de 0 a n-1 fora dos recentes (se sobrar algum)."""
     rng = rng or random
@@ -121,13 +175,41 @@ class _Safe(dict):
 
 
 def pick(key: str, **fields) -> str:
+    global _humor_em, _ultima
     pool = POOLS[key]
     recent = _load().setdefault(key, [])
-    i = choose_index(len(pool), recent)
+    fora = {i for i, f in enumerate(pool) if f == _ultima}
+    if any(f.startswith("~") for f in pool) and not _humor_pode():
+        fora |= {i for i, f in enumerate(pool) if f.startswith("~")}
+    livres = [i for i in range(len(pool)) if i not in fora] or list(range(len(pool)))
+    i = livres[choose_index(len(livres), [livres.index(r) for r in recent if r in livres])]
+    if pool[i].startswith("~"):
+        _humor_em = time.monotonic()
+    _ultima = pool[i]
     recent.append(i)
     del recent[:-AVOID_LAST]
     _save()
     day = fields.get("day", "")
     fields.setdefault("Day", day[:1].upper() + day[1:] if day else "")
-    text = pool[i].format_map(_Safe(fields))
-    return " ".join(text.split())
+    return _preencher(pool[i], fields)
+
+
+def _preencher(frase: str, fields: dict) -> str:
+    title = str(fields.get("title") or "")
+    fields.setdefault("Title", title[:1].upper() + title[1:])
+    return " ".join(frase.removeprefix("~").format_map(_Safe(fields)).split())
+
+
+def frase(key: str, **fields) -> str:
+    """Uma variação da conversa (a frase de sempre quando a variação está desligada)."""
+    return pick(key, **fields) if VARIAR else _preencher(POOLS[key][0], fields)
+
+
+def variar(texto: str) -> str:
+    """Troca o começo fixo por outro da mesma intenção. Pergunta não muda: o "sim" depende do texto exato dela."""
+    m = _COMECO.match(texto or "") if VARIAR else None
+    if not m or "?" in texto:
+        return texto
+    resto = texto[m.end():]
+    nova = pick(_FIXAS[m.group(1)])
+    return nova + resto
