@@ -30,6 +30,12 @@ test("outro modo no comando: o tema espera", () => {
   assert.equal(esperaOutroModo({}, "noite"), false);
 });
 
+test("na volta de outro modo o tema espera: jogo que troca de janela não pisca a tela", () => {
+  const h = ler("../src/hooks/useFesta.js");
+  assert.ok(Number(h.match(/VOLTA_MS = (\d+)/)[1]) >= 2000);
+  assert.match(h, /ocupado \|\| segura \? "" : agora/); // sair é na hora
+});
+
 test("período que passa pela virada do ano", () => {
   assert.equal(diasDe(["12-31", "01-01"]), 2);
   assert.equal(diasDe(["12-24", "12-26"]), 3);

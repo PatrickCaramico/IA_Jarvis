@@ -3,12 +3,23 @@ html[data-festa="natal"] { --fs: 244, 200, 98; --fs2: 214, 69, 80; }
 html[data-festa="ano_novo"] { --fs: 244, 214, 140; --fs2: 168, 130, 255; }
 
 .fs-neve { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.fs-neve i { position: absolute; top: -12px; border-radius: 50%; background: #eaf6ff; opacity: 0.5; animation: fs-cai linear infinite; }
+/* V9.6.5: o cenário fica atrás da neve e nunca se move */
+.fs-cenario { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+/* o céu é o próprio fundo da tela Hoje: por cima, ele apagava o núcleo */
+html[data-festa] .hl-root:has(.hj-root) { background: radial-gradient(ellipse 60% 55% at 50% 34%, rgba(34, 211, 238, 0.17), transparent 70%), radial-gradient(ellipse 50% 50% at 88% 78%, rgba(168, 85, 247, 0.24), transparent 72%),
+  radial-gradient(ellipse 70% 34% at 50% 106%, rgba(var(--fs), 0.2), transparent 72%), #050a18 !important; }
+.fs-chao { position: absolute; left: 0; bottom: 0; width: 100%; height: clamp(44px, 11vh, 110px); fill: rgba(214, 236, 255, 0.07); }
+.fs-neve i { position: absolute; top: -12px; border-radius: 50%; background: radial-gradient(circle, #fff 20%, rgba(214, 236, 255, 0.35) 60%, transparent 72%); opacity: 0.7; animation: fs-cai linear infinite; }
 @keyframes fs-cai { to { transform: translate3d(var(--desvio), calc(100vh + 24px), 0); } }
 
 .fs-estrela { position: absolute; left: 50%; top: 50%; z-index: 1; height: 44%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none;
   background: radial-gradient(circle, rgba(var(--fs), 0.28), transparent 62%); }
 .fs-estrela svg { display: block; width: 100%; height: 100%; fill: rgb(var(--fs)); }
+.fs-estrela .fs-raio { opacity: 0.45; }
+.fs-estrela .fs-miolo { fill: #fffaf0; }
+.fs-luzes { position: absolute; left: 50%; top: 50%; height: 62%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; fill: rgb(var(--fs)); }
+.fs-luzes circle:nth-child(3n + 1) { fill: rgb(var(--fs2)); }
+.bl-nucleo > .fs-luzes { left: 0; top: 0; width: 100%; height: 100%; transform: scale(0.905); border-radius: 0; }
 .bl-nucleo > .fs-estrela { left: 85.4%; top: 14.6%; height: 30%; } /* no aro, a 45 graus: o cadeado continua limpo */
 
 /* fogos: três estouros pequenos em volta do núcleo, quatro vezes cada, e acabou */
@@ -26,8 +37,8 @@ html[data-virada] .fs-fogo { display: block; animation: fs-estoura 2.6s ease-out
 
 .fs-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 0; color: rgb(var(--fs)); font-size: 0.95rem; }
 .fs-linha .hj-atalho { padding: 3px 12px; font-size: 0.88rem; }
-html[data-festa] .hj-cartao:not(.is-urgente) { border-top-color: rgba(var(--fs), 0.6); }
-html[data-festa] .hj-cartao:not(.is-urgente):nth-child(even) { border-top-color: rgba(var(--fs2), 0.7); }
+html[data-festa] .hj-cartao:not(.is-urgente) { border-color: rgba(var(--fs), 0.26); border-top-color: rgba(var(--fs), 0.75); }
+html[data-festa] .hj-cartao:not(.is-urgente):nth-child(even) { border-color: rgba(var(--fs2), 0.34); border-top-color: rgba(var(--fs2), 0.85); }
 /* bloqueio: dourado só em BLOQUEADO (vermelho ali é erro, e os outros estados guardam a cor deles) */
 html[data-festa] .bl-root.is-bloqueado { --bl: var(--fs) !important; }
 .hj-root { position: relative; z-index: 1; }

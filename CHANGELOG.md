@@ -6,6 +6,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
 **🎄 Modo Festas**
 - **Tema de Natal (24 a 26/12) e de Ano Novo (31/12 a 1/1)** que entra e sai sozinho. Detalhes dourados e vermelhos, estrela no núcleo e, no Natal, neve leve na tela Hoje e no bloqueio. As datas mudam em Configurações › Festas.
+- **Mais bonito (25/12):** céu escuro ciano e roxo na tela Hoje, luzes douradas e vermelhas em volta do núcleo, estrela com brilho e neve no chão. Só os flocos se movem. Ao sair de um jogo ou do foco, o tema espera 3 segundos para voltar, sem piscar.
 - **Desligar tema** fica à vista na tela Hoje e vale na hora. Por voz: "desliga o tema de Natal".
 - **Virada:** no dia 31, a tela Hoje conta até a meia-noite. Na virada, fogos discretos no núcleo e "Feliz Ano Novo" escrito, uma vez, sem voz.
 - **Bom dia de festa:** o briefing de 25/12 e o de 1/1 abrem com a saudação no lugar do "Bom dia", uma vez.
@@ -33,6 +34,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Uma tela só**, no lugar das quatro (Clássica, Orbe, Sentinela e Robô). O núcleo diz o estado por palavra e cor: BLOQUEADO, RECONHECENDO, RECONHECIDO, DIGITE O PIN e o erro.
 - **Só relógio, data, clima (se ligado) e estado do Jarvis.** Água, Spotify, jogo, mercado, manchetes, avatar, foto de fundo e frase não aparecem mais bloqueados. As escolhas continuam guardadas.
 - **PIN rápido:** digite um número e o teclado já abre com ele. As bolinhas mostram só o que foi digitado. PIN curto avisa sem gastar tentativa; o limite de tentativas é o mesmo.
+- **Só quem está na frente (25/12):** rosto pequeno, de quem passa ao fundo, não é comparado nem fotografado.
 - **Rosto sem insistência:** sem rosto, luz ruim ou câmera com erro, o PIN abre na hora. A tentativa sozinha para depois de duas e descansa 5 minutos.
 - **Entra direto na tela Hoje.** Janela que estava aberta quando bloqueou não reaparece por cima, e o texto de um lembrete só é buscado depois de entrar.
 - **Nenhum botão abre o microfone com a central bloqueada.** O "Jarvis" em espera segue a sua configuração, com o indicador à vista.

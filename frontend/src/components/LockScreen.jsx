@@ -8,7 +8,7 @@ import { startPolling } from "../utils/polling.js";
 import { lockSleeping } from "../utils/lockLook.js";
 import { lockLook, lockLookProps } from "../utils/lockAppearance.js";
 import { ateOProximoMinuto, climaGeral, dicaDoEstado, estadoDoJarvis, estadoDoNucleo, paradaEm } from "../utils/bloqueio.js";
-import { Estrela, Neve } from "./Festa.jsx"; // V9.6.4
+import { Cenario, Estrela, Neve } from "./Festa.jsx"; // V9.6.4
 import "../bloqueio.css";
 
 // V9.6.3: a tela de bloqueio, uma só (antes eram quatro: Clássica, Orbe, Sentinela e Robô, com cartões, jogo, música e
@@ -207,6 +207,7 @@ export default function LockScreen({
     <main {...props} className={`bl-root is-${estado.id}${parada ? " is-parada" : ""}${noite ? " is-noite" : ""}`}
       style={{ ...props.style, "--bl": estado.id === "bloqueado" ? props.style["--lk-nucleo"] : estado.cor }}>
       {/* V9.6.4: no bloqueio, a festa é só enfeite: sem texto, contagem nem saudação */}
+      {festa && <Cenario festa={festa} />}
       {festa === "natal" && phase !== "scanning" && <Neve parada={parada} />}
       <header className="bl-topo">
         <span className="bl-jarvis" data-j={jarvis.id} role="status"><i aria-hidden="true" />{jarvis.texto}</span>

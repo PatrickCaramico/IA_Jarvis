@@ -600,6 +600,20 @@ caso("festa: neve e dourado no bloqueio, sem nenhum texto a mais; parada, a neve
   assert.equal(await p.ver(NEVE), 0);
 });
 
+caso("festa: o cenário fica atrás, não recebe clique e só existe com o tema", async () => {
+  await abre({ prefs: { festas: NATAL_HOJE } });
+  await p.ate(`document.querySelector(".bl-root .fs-chao") && document.querySelectorAll(".bl-nucleo .fs-luzes circle").length === 24`);
+  assert.equal(await p.ver(`getComputedStyle(document.querySelector(".fs-cenario")).pointerEvents`), "none");
+  const fundo = `getComputedStyle(document.querySelector(".hl-root")).backgroundColor`;
+  await entra();
+  await p.ate(`document.querySelector(".hj-root .fs-cenario")`);
+  assert.equal(await p.ver(fundo), "rgb(5, 10, 24)");
+  assert.ok(await p.ver(`document.querySelector(".hl-root").scrollWidth <= innerWidth`));
+  await p.ver(`document.querySelector(".fs-linha button").click()`);
+  await p.ate(`(${FESTA}) === ""`);
+  assert.notEqual(await p.ver(fundo), "rgb(5, 10, 24)"); // o fundo de sempre volta na hora
+});
+
 caso("festa: modo leve tira a neve e deixa a cor", async () => {
   await abre({ prefs: { festas: NATAL_HOJE } }, { semMovimento: false });
   await p.ate(`(${FESTA}) === "natal"`);

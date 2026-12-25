@@ -265,6 +265,15 @@ def _largest_face(faces: list):
     return max(faces, key=lambda f: f[2] * f[3]) if faces else None
 
 
+# V9.6.5: rosto menor que isto na imagem é de quem passa ao fundo (numa webcam comum, a mais de um metro): conta como ninguém na
+# frente. Antes a câmera comparava e fotografava quem só atravessava a sala. O limiar de reconhecimento não muda.
+PERTO_MIN = 0.08
+
+
+def _de_perto(faces: list, largura: int) -> list:
+    return [f for f in faces if float(f[2]) >= PERTO_MIN * largura]
+
+
 def _norm_box(face, w: int, h: int) -> Optional[list[float]]:
     if face is None or w <= 0 or h <= 0:
         return None
@@ -410,7 +419,7 @@ def verify_against_profile(
                 done_seq = seq
                 h, w = frame.shape[:2]
                 with _models_lock:  # V9.6.2: nunca junto com o pré-carregamento (as redes não são thread-safe)
-                    face = _largest_face(_detect(frame))
+                    face = _largest_face(_de_perto(_detect(frame), w))
                 if face is None:
                     with lock:
                         state["box"] = None
