@@ -790,6 +790,27 @@ caso("manhã: sono, ontem com a data e confirmação; só o GUARDAR grava, e cab
   assert.equal(pediu("POST /api/diario-saude/manha/guardar"), 1);
 });
 
+caso("manhã: corrigir ontem na confirmação manda só o campo mudado, e a energia guardada se corrige", async () => {
+  const conf = DIARIO(PASSO("confirmar", { sono: "bem", ontem: "ceia em casa" }));
+  await abre({ extra: { "/api/diario-saude": conf, "/api/diario-saude/checkin": { fala: "x", socorro: false, ...DIARIO(PASSO("confirmar", { sono: "bem", ontem: "ceia na rua" })) } } }, { largura: 320, altura: 640 });
+  await entra();
+  pc.avisar({ type: "diario_saude", aba: "checkin", client_id: null });
+  const BOTAO = (t) => `[...document.querySelectorAll(".ds button")].find((b) => b.textContent === "${t}")`;
+  await p.ate(`Boolean(${BOTAO("CORRIGIR")})`);
+  await p.ver(`${BOTAO("CORRIGIR")}.click()`);
+  await p.ate(`document.querySelector(".ds-checkin form input")?.value === "ceia em casa"`);
+  assert.ok(await p.ver(`document.querySelector(".ds").scrollWidth <= document.querySelector(".ds").clientWidth`));
+  await p.ver(`(() => { const c = document.querySelector(".ds-checkin form input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(c, "ceia na rua"); c.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await p.ver(`document.querySelector(".ds-checkin form [type=submit]").click()`);
+  await p.ate(`/dormiu bem.*ceia na rua/.test(document.querySelector(".ds-resumo")?.textContent || "")`);
+  assert.equal(pediu("POST /api/diario-saude/checkin"), 1);
+  pc.extra["/api/diario-saude"] = { ...DIARIO(null), registros: [{ id: "dia-2026-12-25", tipo: "dia", em: "2026-12-25T10:00", texto: "Você disse que dormiu bem", detalhe: "", estado: "", dia: "", sono: "bem", energia: 4, fonte: "x", festa: "", vale_ate: "", versao: "a" }] };
+  pc.avisar({ type: "diario_saude", aba: "registros", client_id: null });
+  await p.ate(`Boolean(document.querySelector(".ds-lista li"))`);
+  await p.ver(`${BOTAO("CORRIGIR")}.click()`);
+  await p.ate(`document.querySelector('select[aria-label="Energia de 1 a 5"]')?.value === "4"`);
+});
+
 // ------------------------------------------------------------------ V9.6.5: o calendário
 const AGORA_CAL = "2026-12-15T10:00:00";
 const EV = (mais) => ({ id: mais.titulo, dia_todo: false, ate: mais.de, inicio: "15:00", fim: "16:00", local: "", lembrete: null, link: "", ...mais });
