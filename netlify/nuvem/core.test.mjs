@@ -849,3 +849,14 @@ test("V9.6.3 (mobile): vencidos: só o que tocou na nuvem, já passou, e os 10 m
   assert.ok(stamp > `${date} 00:40`);
   assert.deepEqual(v, muitos.slice(0, 10).map((r) => r.texto));
 });
+
+test("V9.6.5: até quando o PC leu a agenda passa pela nuvem, e valor estranho vira null", async () => {
+  const store = memStore();
+  const token = await login(store);
+  const manda = (agenda_cobre) => call(store, "/sync", { method: "POST", headers: { "X-Jarvis-Nuvem": ENV.JARVIS_NUVEM_CHAVE }, body: { ack: 0, snapshot: { perfil: { agenda: [], agenda_cobre } } } });
+  const le = async () => (await call(store, "/state", { token })).data.agenda_cobre;
+  await manda({ em: "2026-12-25T08:00", ate: "2026-12-31", outro: "x" });
+  assert.deepEqual(await le(), { em: "2026-12-25T08:00", ate: "2026-12-31" });
+  await manda({ em: "<b>", ate: "2026-12-31" });
+  assert.equal(await le(), null);
+});

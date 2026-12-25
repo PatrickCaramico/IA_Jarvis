@@ -136,8 +136,8 @@ def upcoming_events(days: int = 14, limit: int = 10) -> list[dict]:
     return events
 
 
-def events_between(de, ate) -> list[dict]:
-    """V9.6.5: os eventos de um período, com passados e o lembrete (minutos antes). Até 5 páginas de 250."""
+def events_between(de, ate) -> tuple[list[dict], bool]:
+    """V9.6.5: (eventos de um período da agenda PRINCIPAL, com passados e o lembrete; se veio tudo). Até 5 páginas de 250."""
     def quando(x: dict):
         if x.get("dateTime"):
             return datetime.fromisoformat(x["dateTime"].replace("Z", "+00:00"))
@@ -164,7 +164,7 @@ def events_between(de, ate) -> list[dict]:
         pagina = dados.get("nextPageToken") or ""
         if not pagina:
             break
-    return out
+    return out, not pagina
 
 
 def can_write() -> bool:

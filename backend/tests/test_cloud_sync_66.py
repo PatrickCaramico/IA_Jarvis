@@ -100,6 +100,24 @@ def test_snapshot_sends_agenda_without_google_keys(monkeypatch):
     assert calls == [7]  # guarda por 10 min (não consulta a agenda a cada minuto)
 
 
+def test_snapshot_diz_ate_quando_leu_a_agenda(monkeypatch):
+    from datetime import date, timedelta
+
+    from modules import calendar_hub
+
+    def le(eventos, ligada=True):
+        monkeypatch.setattr(cloud_sync, "_agenda_cache", {"at": 0.0, "items": []})
+        monkeypatch.setattr(calendar_hub, "connected", lambda: ligada)
+        monkeypatch.setattr(calendar_hub, "upcoming_events", lambda days, limit: eventos)
+        return cloud_sync.snapshot()["perfil"]["agenda_cobre"]
+
+    hoje = date.today()
+    assert le([])["ate"] == (hoje + timedelta(days=6)).isoformat()
+    cheia = [{"title": "x", "start": f"{(hoje + timedelta(days=i // 9)).isoformat()}T10:00:00"} for i in range(25)]
+    assert le(cheia)["ate"] == (hoje + timedelta(days=1)).isoformat()  # veio cortada: o último dia pode estar pela metade
+    assert le([], ligada=False) is None
+
+
 def test_v832_retries_when_ssl_is_cut(monkeypatch):
     """V8.3.2: "SSL EOF" no meio da conexão: tenta de novo (com conexão nova) antes de desistir."""
     import requests

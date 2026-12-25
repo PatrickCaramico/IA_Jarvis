@@ -656,6 +656,9 @@ export async function receiveSnapshot(store, { ack = 0, snapshot = {}, results =
           .map((e) => ({ titulo: clean(e.titulo, 120) || "Compromisso", inicio: String(e.inicio).slice(0, 19), local: clean(e.local, 80) }))
           .slice(0, 25)
         : [],
+      // V9.6.5: de quando a quando o PC leu a agenda. Sem isto, "nada marcado" podia ser só "não li"
+      agenda_cobre: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(p.agenda_cobre?.em || "") && /^\d{4}-\d{2}-\d{2}$/.test(p.agenda_cobre?.ate || "")
+        ? { em: p.agenda_cobre.em, ate: p.agenda_cobre.ate } : null,
       // V6.8: lugares do agente de rotas ("trabalho" -> endereço)
       lugares: cleanPlaces(p.lugares),
       memorias: Array.isArray(p.memorias) ? p.memorias.filter((m) => typeof m === "string").map((m) => clean(m, 140)).filter(Boolean).slice(-30) : [],
@@ -1859,6 +1862,7 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
         agua: waterStatus(state.agua, now),
         conversa: ((await store.get("conversa")) || []).slice(-12),
         agenda: perfil.agenda || [],
+        agenda_cobre: perfil.agenda_cobre || null,
         lugares: await allPlaces(store), // V6.8.3: Central de Agentes
         tocando: (await store.get("tocando")) || null, // V8.12.2: cartão do Spotify da central
         atencao: (await store.get("atencao")) || null,

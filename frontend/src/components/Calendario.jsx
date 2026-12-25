@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import useCalendario from "../hooks/useCalendario.js";
 import useEscape from "../hooks/useEscape.js";
 import usePrendeFoco from "../hooks/usePrendeFoco.js";
-import { SEMANA, VISTAS, anda, diaDaSemana, diasDaVista, doDia, ehDia, hojeAqui, horaDo, lembreteDo, mais, paginaDoGoogle, rotuloDoDia, situacao, tituloDa } from "../utils/calendario.js";
+import { SEMANA, VISTAS, anda, diaDaSemana, diasDaVista, doDia, ehDia, hojeAqui, horaDo, leitura, lembreteDo, mais, notaDoDia, paginaDoGoogle, rotuloDoDia, situacao, tituloDa } from "../utils/calendario.js";
 import ScreenHead from "./ui/ScreenHead.jsx";
 import "../calendario.css";
 
@@ -58,11 +58,11 @@ export default function Calendario({ api, pedido, onAbrir, onClose }) {
           )}
           <aside className="cal-dia">
             {vista !== "dia" && <h4>{tituloDa("dia", dia)}</h4>}
-            <Dia dados={dados} dia={dia} />
+            <Dia dados={dados} dia={dia} onAbrir={onAbrir} />
             {novo ? <Novo api={api} dia={dia} onAbrir={onAbrir} onFim={() => setNovo(false)} /> : dados && !dados.reservado && (
               <div className="cal-acoes">
                 {!dados.so_leitura && <button type="button" className="lgw-btn is-sim" onClick={() => setNovo(true)}>NOVO COMPROMISSO</button>}
-                <button type="button" className="lgw-btn" onClick={() => onAbrir(paginaDoGoogle(dia))}>EDITAR NO GOOGLE</button>
+                <button type="button" className="lgw-btn" onClick={() => onAbrir(paginaDoGoogle(dia))}>ABRIR O DIA NO GOOGLE</button>
               </div>
             )}
           </aside>
@@ -76,7 +76,8 @@ export default function Calendario({ api, pedido, onAbrir, onClose }) {
 function Casa({ d, dados, vista, fora, hoje, escolhido, onClick }) {
   const { datas, eventos } = doDia(dados, d);
   const cabem = vista === "semana" ? 6 : 2;
-  const classes = ["cal-casa", fora && "is-fora", hoje && "is-hoje", datas.length && "is-data", datas.some((x) => x.tipo === "festa") && "is-festa", [0, 6].includes(diaDaSemana(d)) && "is-fds"];
+  const classes = ["cal-casa", fora && "is-fora", hoje && "is-hoje", datas.length && "is-data", datas.some((x) => x.tipo === "festa") && "is-festa", [0, 6].includes(diaDaSemana(d)) && "is-fds",
+    dados?.conectado && dados.em && leitura(dados, d) === "nao" && "is-nao-li"];
   return (
     <button type="button" data-dia={d} className={classes.filter(Boolean).join(" ")} aria-pressed={escolhido} aria-current={hoje ? "date" : undefined} aria-label={rotuloDoDia(dados, d)}
       tabIndex={escolhido ? 0 : -1} onClick={onClick}>
@@ -89,10 +90,10 @@ function Casa({ d, dados, vista, fora, hoje, escolhido, onClick }) {
   );
 }
 
-function Dia({ dados, dia }) {
+function Dia({ dados, dia, onAbrir }) {
   if (!dados) return null;
   const { datas, eventos } = doDia(dados, dia);
-  const leu = dados.conectado && dados.em;
+  const nota = notaDoDia(dados, dia);
   return (
     <ul className="cal-lista">
       {datas.map((x) => <li key={`${x.tipo}${x.nome}`} className="is-data"><span aria-hidden="true">{x.tipo === "aniversario" ? "🎂" : "★"}</span><b>{x.nome}</b></li>)}
@@ -102,9 +103,10 @@ function Dia({ dados, dia }) {
           <b>{e.titulo}</b>
           {e.local && <small>{e.local}</small>}
           {lembreteDo(e) && <small>{lembreteDo(e)}</small>}
+          {e.link && <button type="button" className="lgw-btn cal-editar" aria-label={`Editar ${e.titulo} no Google`} onClick={() => onAbrir(e.link)}>EDITAR</button>}
         </li>
       ))}
-      {!eventos.length && leu && !dados.erro && <li className="is-vazio">Nenhum compromisso neste dia.</li>}
+      {nota && <li className="is-vazio">{nota}</li>}
     </ul>
   );
 }
@@ -136,6 +138,7 @@ function Novo({ api, dia, onAbrir, onFim }) {
         <b>{previa.titulo}</b>
         <span>{previa.quando}{previa.local ? ` · ${previa.local}` : ""}</span>
         {previa.choque.length > 0 && <small className="is-choque">Bate com {previa.choque.join("; ")}.</small>}
+        {previa.sem_conferir && <small className="is-choque" role="status">{previa.sem_conferir}</small>}
         <small>Abro o Google Agenda preenchido. Só entra na agenda quando o senhor tocar em Salvar.</small>
         <div className="cal-acoes">
           <button type="button" className="lgw-btn is-sim" autoFocus onClick={() => { onAbrir(previa.url); onFim(); }}>ABRIR NO GOOGLE</button>

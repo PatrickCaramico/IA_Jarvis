@@ -1,7 +1,8 @@
 // V9.6.5: as contas do calendário.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { anda, daNuvem, diasDaVista, doDia, ehDia, horaDo, lembreteDo, paginaDoGoogle, rotuloDoDia, situacao, tituloDa } from "../src/utils/calendario.js";
+import { anda, daNuvem, diasDaVista, doDia, ehDia, festasDoAno, horaDo, leitura, notaDoDia, lembreteDo, paginaDoGoogle, rotuloDoDia, situacao, tituloDa } from "../src/utils/calendario.js";
 import { menuItems } from "../src/utils/menu.js";
 
 const EV = (m) => ({ id: m.titulo, titulo: "x", dia_todo: false, ate: m.de, inicio: "10:00", fim: "11:00", local: "", lembrete: null, ...m });
@@ -67,4 +68,46 @@ test("pela nuvem: só o que o PC mandou, com a hora, e só leitura", () => {
 test("menu no PC e no celular; a página do Google abre no dia", () => {
   for (const remoto of [false, true]) assert.ok(menuItems({ remoto }).some((i) => i.key === "nav:calendario"));
   assert.equal(paginaDoGoogle("2026-12-05"), "https://calendar.google.com/calendar/r/day/2026/12/5");
+});
+
+// ------------------------------------------------------------------ revisão do #267
+test("nuvem: só afirma dia livre dentro do que o PC leu, na tela e no leitor de tela", () => {
+  const st = { sincronizado_em: "2026-12-25 12:00:10", agora: "2026-12-26 12:00:00", agenda_cobre: { em: "2026-12-25T08:00", ate: "2026-12-31" }, agenda: [{ titulo: "Dentista", inicio: "2026-12-28T15:00:00" }] };
+  const d = daNuvem(st, "2026-11-29", "2027-01-31");
+  assert.equal(d.em, "2026-12-25T08:00"); // a hora em que a agenda foi lida, não a do último envio
+  assert.deepEqual(["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-31", "2027-01-01"].map((x) => leitura(d, x)), ["nao", "parte", "sim", "sim", "nao"]);
+  assert.equal(notaDoDia(d, "2026-12-26"), "Nenhum compromisso neste dia.");
+  assert.match(rotuloDoDia(d, "2026-12-26"), /sem compromissos/);
+  assert.match(notaDoDia(d, "2026-12-25"), /depois das 08:00\. Do começo do dia, eu não sei/);
+  assert.equal(notaDoDia(d, "2026-12-28"), "");
+  for (const fora of ["2026-12-10", "2027-01-05"]) {
+    assert.match(notaDoDia(d, fora), /Não sei deste dia: o PC mandou de 25\/12 a 31\/12/);
+    assert.match(rotuloDoDia(d, fora), /agenda não conferida/);
+    assert.doesNotMatch(notaDoDia(d, fora) + rotuloDoDia(d, fora), /Nenhum|sem compromissos/);
+  }
+  const semSaber = daNuvem({ ...st, agenda_cobre: null, agenda: [] }, "2026-12-01", "2026-12-31"); // agenda desconectada no PC, ou nuvem antiga
+  assert.match(notaDoDia(semSaber, "2026-12-26"), /não disse até quando/);
+  assert.doesNotMatch(rotuloDoDia(semSaber, "2026-12-26"), /sem compromissos/);
+});
+
+test("nuvem: as festas continuam e a falta de aniversários é dita", () => {
+  const d = daNuvem({ sincronizado_em: "2026-12-25 08:00:10" }, "2026-12-20", "2027-01-05");
+  assert.deepEqual(d.datas.map((x) => x.nome), ["véspera de Natal", "Natal", "véspera de Ano Novo", "Ano Novo"]);
+  assert.match(situacao(d).texto, /Aniversários e datas marcadas, só em casa/);
+  const casos = JSON.parse(readFileSync(new URL("../../backend/tests/dados/festas_do_ano.json", import.meta.url), "utf8"));
+  for (const [ano, festas] of Object.entries(casos)) assert.deepEqual(festasDoAno(Number(ano)), festas);
+});
+
+test("agenda grande demais: diz até onde leu e não afirma dia livre depois", () => {
+  const d = { conectado: true, fonte: "Google Agenda", nota: "Só a agenda principal do Google.", em: "2026-12-25T11:50", erro: "", datas: [], eventos: [], cobre: { de: "2026-12-01", hora: "", ate: "2026-12-09" } };
+  assert.match(situacao(d).texto, /Só a agenda principal do Google\. Há compromissos demais neste período: li até 09\/12/);
+  assert.equal(leitura(d, "2026-12-05"), "sim");
+  assert.match(notaDoDia(d, "2026-12-15"), /compromissos demais/);
+  assert.doesNotMatch(rotuloDoDia({ ...d, erro: "Sem conexão." }, "2026-12-05"), /sem compromissos/);
+});
+
+test("editar usa o link do próprio compromisso; sem link, abre o dia", () => {
+  const tela = readFileSync(new URL("../src/components/Calendario.jsx", import.meta.url), "utf8");
+  assert.match(tela, /e\.link && <button[^>]*onClick=\{\(\) => onAbrir\(e\.link\)\}/);
+  assert.match(tela, /ABRIR O DIA NO GOOGLE/);
 });

@@ -24,6 +24,8 @@
 .cal-casa b { font: 600 0.9rem/1.2 system-ui, sans-serif; }
 .cal-casa.is-fds b { color: #c9b8ff; }
 .cal-casa.is-fora { opacity: 0.45; }
+.cal-casa.is-nao-li { border-style: dashed; } /* não li este dia: vazio aqui não quer dizer livre */
+.cal-editar { justify-self: start; }
 .cal-casa.is-hoje b { align-self: flex-start; min-width: 1.75em; padding: 1px 5px; border-radius: 999px; text-align: center; background: #4fdcff; color: #03202c; }
 .cal-casa.is-data { border-color: rgba(255, 205, 110, 0.4); }
 .cal-casa.is-festa { background: linear-gradient(160deg, rgba(255, 196, 92, 0.17), rgba(255, 90, 110, 0.08)); }
