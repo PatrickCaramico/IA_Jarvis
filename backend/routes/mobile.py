@@ -91,6 +91,14 @@ async def mobile_info() -> dict:
     }
 
 
+@router.get("/api/mobile/ajuda")
+async def mobile_ajuda() -> dict:
+    """V9.6.5: o estado de cada passo para conectar o celular. Não é pública: diz os aparelhos já liberados."""
+    from modules import conectar_celular
+
+    return await asyncio.to_thread(conectar_celular.situacao)
+
+
 _PAGE = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title>
 <style>

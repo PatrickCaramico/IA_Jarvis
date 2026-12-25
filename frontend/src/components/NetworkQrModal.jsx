@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { QRCodeCanvas } from "qrcode.react";
 import ScreenHead from "./ui/ScreenHead.jsx";
 import useEscape from "../hooks/useEscape.js";
+import ConectarCelular from "./ConectarCelular.jsx";
 
 // JARVIS no celular. V4.5: duas abas — "App" (pareamento do app Android, recomendado) e
 // "Navegador" (abre a central no navegador do celular, como antes).
-export default function NetworkQrModal({ api, initialUrl = "", onClose }) {
+export default function NetworkQrModal({ api, initialUrl = "", passoAPasso = false, onClose }) {
   const [data, setData] = useState(initialUrl ? { url: initialUrl } : null);
   useEscape(onClose);
-  const [tab, setTab] = useState("app");
+  const [tab, setTab] = useState(passoAPasso ? "passos" : "app"); // V9.6.5: "como conecto no aplicativo?" abre no passo a passo
   const [status, setStatus] = useState("Descobrindo o endereço da rede…");
 
   useEffect(() => {
@@ -31,10 +32,10 @@ export default function NetworkQrModal({ api, initialUrl = "", onClose }) {
   return (
     <div className="jm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="jm text-center" role="dialog" aria-modal="true" aria-label="Abrir JARVIS no celular">
-        <ScreenHead icon="📱" title="Parear celular" sub="Só aparelhos na mesma rede Wi-Fi" onClose={onClose} />
+        <ScreenHead icon="📱" title="Conectar celular" sub="Pela rede Wi-Fi de casa" onClose={onClose} />
 
-        <div className="mb-4 grid grid-cols-2 gap-1.5 rounded border border-cyan-500/20 bg-black/40 p-1" role="tablist">
-          {[["app", "App Android"], ["browser", "Navegador"]].map(([key, label]) => (
+        <div className="mb-4 grid grid-cols-3 gap-1.5 rounded border border-cyan-500/20 bg-black/40 p-1" role="tablist">
+          {[["passos", "Passo a passo"], ["app", "Só o código"], ["browser", "Navegador"]].map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -48,13 +49,13 @@ export default function NetworkQrModal({ api, initialUrl = "", onClose }) {
           ))}
         </div>
 
-        {offline && (
+        {offline && tab !== "passos" && (
           <p className="mb-3 rounded border border-amber-400/50 bg-amber-500/10 p-2 text-xs text-amber-200">
             O modo rede está desligado: o celular não alcança o PC. Abra o JARVIS pelo Iniciar-JARVIS-Rede.bat.
           </p>
         )}
 
-        {value ? (
+        {tab === "passos" ? <ConectarCelular api={api} qr={data?.app_pair_url || ""} /> : value ? (
           <>
             <div className="mx-auto flex w-fit rounded bg-white p-3">
               <QRCodeCanvas value={value} size={220} includeMargin />

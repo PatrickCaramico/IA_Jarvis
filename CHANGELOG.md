@@ -22,6 +22,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Com visita ou no Modo Família,** o "bom dia" vira cumprimento, data e clima, sem nome, cidade nem agenda.
 
 **📱 Aplicativo do celular**
+- **"Como conecto no aplicativo mobile?"** abre um passo a passo com o estado de verdade: se o PC aceita o celular, o código, se há aparelho esperando permissão, as versões, o modo nuvem e o que fazer se falhar.
 - **Versão instalada e versão do PC** aparecem em Configurações › Acessível › APLICATIVO.
 - Com o app em dia, o botão Atualizar dizia que não conseguiu procurar; agora diz que está em dia.
 - **Fora de casa, nada fixo na barra:** ao abrir esta versão, some o aviso antigo "PC desligado · avisos pela nuvem". O estado da nuvem fica só na tela do app.

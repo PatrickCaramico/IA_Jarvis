@@ -47,6 +47,8 @@ Antes: instale o APK novo, abra o app em casa e digite o PIN. Anote o modelo do 
 | 38 | Barra fora de casa | Saia do Wi-Fi por 2 horas, com o app fechado | Nenhuma notificação sobre nuvem ou estar fora |
 | 39 | Ao abrir fora de casa | Abra pelo 4G e toque no aviso ☁ do topo | Diz se o PC está ligado, a última sincronização e cada pedido: esperando, executado ou falhou |
 | 40 | Festa no celular | Entre 24 e 26/12, abra em casa e toque em Desligar tema | O tema some na hora, no celular e no PC |
+| 41 | Ajuda para conectar | No PC, diga "como conecto no aplicativo mobile?" e siga os passos com um celular novo (ou removido em Aparelhos) | O código abre o aplicativo, o PC mostra PERMITIR, e depois de um pedido o passo 4 fica verde |
+| 42 | Ajuda pelo celular | Faça a mesma pergunta no aplicativo | Ele diz que já está conectado e não mostra código nenhum |
 
 ## Atualizar o app sem perder nada
 

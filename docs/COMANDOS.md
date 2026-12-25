@@ -424,7 +424,7 @@ cifrada que só abre neste PC, no seu usuário do Windows.
 - **Janelas:** todas têm o mesmo cabeçalho (nome, o que mostra, ações e ✕) e fecham com Esc, Configurações, Widgets e Monitores inclusive.
 - **⚡ CONTROLES é o painel rápido:** oito botões do dia a dia, o som (com a barra de volume do PC) e, em "Mais", o resto recolhido por assunto.
   "Buscar qualquer função" abre o menu.
-- **Perfil (o avatar):** um menu curto com Memória, Fontes de dados, Segurança, Modo Família, Microfone, Monitores, Parear celular, Configurações,
+- **Perfil (o avatar):** um menu curto com Memória, Fontes de dados, Segurança, Modo Família, Microfone, Monitores, Conectar celular, Configurações,
   Atualizar, Diagnóstico, Notas da versão, Bloquear e Desligar. Indicação de filme e de série foram para o menu, em Casa e família.
 - **☰ Menu:** sete grupos (Hoje, Pendências, Memória, Casa e família, Jogo e canal, Mundo, Configurações) e uma busca. Tudo o que havia no menu
   antigo, no CONTROLES e no Ctrl+K está nele. O CONTROLES e o Ctrl+K continuam.
@@ -1129,6 +1129,7 @@ Habilidades plug-and-play (pasta `backend/skills/`). Funcionam pela frase exata 
 | ⚠️ "Fecha o Discord" / "encerra o Spotify" | Pergunta antes e fecha todas as janelas do programa. Programas do Windows, antivírus e o próprio JARVIS nunca são fechados. |
 | "Quanto você está pesando?" / "o que está pesando no Jarvis?" | V9.6.3: mede agora quanto o próprio JARVIS usa do processador, parte por parte (ilha e janelas, voz, câmera, tarefas de fundo, sincronizações, IA), separado dos outros programas. |
 | "Quais foram os picos do processador?" / "por que o processador subiu?" | V9.6.3: os picos dos últimos 7 dias, com horário, duração, quem pesou e o que o senhor fazia na maior parte do pico (jogo, gravação, chamada, bateria), com o começo e o fim quando mudou. Fica só neste PC. |
+| "Como conecto no aplicativo mobile?" / "como atualizo o aplicativo?" / "meu celular não conecta" | V9.6.5 (skill `ajuda_conectar_celular`): abre o passo a passo com o código, as versões e o que fazer se falhar, e fala o resumo. Só mostra: quem libera o aparelho é o PERMITIR no PC. Pedido pelo celular, não abre o código. |
 | "Desliga o tema de Natal" / "tira a neve" / "liga o tema de festas" | V9.6.4 (skill `tema_de_festas`): o tema de Natal (24 a 26/12) e de Ano Novo (31/12 a 1/1) entra e sai sozinho. Desligar durante a festa vale só para ela; fora de época, para todas. As datas ficam em Configurações › Festas. Não toca som. |
 | "Contagem regressiva para a virada" / "contagem regressiva para a ceia às 22h" / "quanto falta para a virada?" | V9.6.4: a virada conta até a meia-noite de 1º de janeiro; a ceia, até a hora dita na próxima véspera (24 ou 31/12). Sem a hora, ele pergunta. Só entra na tela quando o senhor pede. |
 | "Retrospectiva do ano" / "como foi meu ano?" | V9.6.4 (skill `retrospectiva_do_ano`): tarefas, recorde de dias seguidos, XP, quantas ideias, filme e nota, jogos do Palmeiras e tempo de tela, dizendo desde quando há registro. Saúde, gastos e agenda não entram. Com visita ou bloqueado, não abre. No dia 31/12 há um botão na tela Hoje. |

@@ -676,3 +676,27 @@ test("o PC de mentira não sai da pasta dele nem finge conhecer uma rota", async
     await s.fechar();
   }
 });
+
+// ------------------------------------------------------------------ V9.6.5: conectar o celular
+const AJUDA = { pc: "9.6.4", rede: true, app_no_pc: "9.6.4", app_no_celular: "9.6.3", atualizar: true, celulares: [{ nome: "Celular de teste", ha_s: 40 }],
+  pedidos: 0, nuvem: { ligada: true, ha_s: 60 }, tailscale: false };
+const REDE = { url: "http://192.168.0.10:5173/?token=t", app_pair_url: "http://192.168.0.10:8000/api/mobile/pair?token=t", network_mode: true };
+caso("celular: a pergunta abre o passo a passo com o código, cabe em 320 px e fecha com Esc", async () => {
+  await abre({ extra: { "/api/mobile/ajuda": AJUDA, "/api/network-access": REDE } }, { largura: 320, altura: 640 });
+  await entra();
+  pc.avisar({ type: "open_panel", panel: "celular", client_id: null });
+  await p.ate(`document.querySelector(".cc-qr canvas")`);
+  assert.equal(await p.ver(`document.querySelectorAll(".cc-passos li.is-ok").length`), 3);
+  assert.match(await p.ver(`document.querySelector(".cc-nova").textContent`), /por cima/);
+  assert.ok(await p.ver(`document.querySelector(".jm").scrollWidth <= document.querySelector(".jm").clientWidth`));
+  await p.tecla("Escape");
+  await p.ate(`!document.querySelector(".cc")`);
+});
+
+caso("celular: bloqueado, o aviso não abre a janela nem pede o código", async () => {
+  await abre({ extra: { "/api/mobile/ajuda": AJUDA, "/api/network-access": REDE } });
+  pc.avisar({ type: "open_panel", panel: "celular", client_id: null });
+  await espera(400);
+  assert.equal(await p.ver(`Boolean(document.querySelector(".cc, .jm"))`), false);
+  assert.equal(pediu("GET /api/network-access"), 0);
+});

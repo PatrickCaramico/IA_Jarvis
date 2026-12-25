@@ -937,6 +937,7 @@ export default function App() {
         if (msg.panel === "agents" && (!msg.client_id || msg.client_id === clientId())) {
           window.dispatchEvent(new CustomEvent("jarvis-open-agents", { detail: { agent: msg.agent || "mercado" } }));
         }
+        if (msg.panel === "celular" && (msg.client_id ? msg.client_id === clientId() : !TELA_REMOTA)) setShowNetworkQr("passos"); // V9.6.5
         if (msg.panel === "security") setSecurity({ initial: null, at: Date.now() }); // V9.3
         if (msg.panel === "spotify" && (!msg.client_id || msg.client_id === clientId())) {
           window.dispatchEvent(new CustomEvent("jarvis-open-spotify", { detail: { view: msg.view } })); // V9.6.2
@@ -2764,7 +2765,7 @@ export default function App() {
     { id: "water", icon: "💧", label: "Água", keywords: "hidratacao beber" },
     { id: "logs", icon: "📜", label: "Relatório de logs", keywords: "erros eventos diagnostico" },
     { id: "security", icon: "🛡️", label: "Relatório de segurança", keywords: "intruso camera vigia pendrive quem tentou entrar" },
-    { id: "qr", icon: "📱", label: "Parear celular (QR)", keywords: "celular rede qr code" },
+    { id: "qr", icon: "📱", label: "Conectar celular (QR)", keywords: "celular rede qr code parear aplicativo mobile" },
     { id: "zen", icon: "🧘", label: "Modo zen", keywords: "foco limpar tela" },
     { id: "mic", icon: "🎙️", label: "Falar com o JARVIS", keywords: "microfone ouvir voz" },
     { id: "lock", icon: "🔒", label: "Bloquear a central", keywords: "trancar sentinela sair" },
@@ -2782,7 +2783,7 @@ export default function App() {
       water: () => openWaterPanelRef.current(),
       logs: () => setShowLogReport(true),
       security: () => setSecurity({ initial: null, at: Date.now() }),
-      qr: () => setShowNetworkQr(true),
+      qr: () => setShowNetworkQr("passos"),
       microphone: () => (BACKEND_ON_THIS_PC && !IS_JARVIS_APP ? setShowSettings("microfone") : setShowMicrophoneSelect(true)), // V9.6.3: neste PC, a aba Microfone
       monitors: () => setShowMonitorPanel(true),
       zen: () => setZenMode((z) => !z),
@@ -3877,6 +3878,7 @@ export default function App() {
         <NetworkQrModal
           api={api}
           initialUrl={networkAccessUrl}
+          passoAPasso={showNetworkQr === "passos"}
           onClose={() => setShowNetworkQr(false)}
         />
       )}
