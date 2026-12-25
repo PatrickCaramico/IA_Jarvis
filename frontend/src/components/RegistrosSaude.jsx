@@ -17,8 +17,8 @@ export default function RegistrosSaude({ dados, pedir }) {
     await pedir("/registros/apagar-lote", { versoes, confirmar: previa.length });
   };
   const salvar = async () => {
-    const { id, tipo, nivel, regioes, desde, tomou, estado, dia, sono } = edita;
-    const r = await pedir(`/registros/${encodeURIComponent(id)}`, tipo === "dor" ? { nivel, regioes, desde, tomou } : { estado: estado || null, dia, sono: sono || null }, "PATCH");
+    const { id, tipo, nivel, regioes, desde, tomou, estado, dia, sono, energia } = edita;
+    const r = await pedir(`/registros/${encodeURIComponent(id)}`, tipo === "dor" ? { nivel, regioes, desde, tomou } : { estado: estado || null, dia, sono: sono || null, energia: energia || null }, "PATCH");
     if (r) setEdita(null);
   };
   if (!lista.length) return <p className="ds-nota">Nenhum registro ainda.</p>;
@@ -59,6 +59,11 @@ export default function RegistrosSaude({ dados, pedir }) {
                     {edita.sono && (
                       <select value={edita.sono} aria-label="Como dormiu" onChange={(e) => setEdita({ ...edita, sono: e.target.value })}>
                         {dados.sonos.map((q) => <option key={q} value={q}>dormiu {q}</option>)}
+                      </select>
+                    )}
+                    {edita.energia && (
+                      <select value={edita.energia} aria-label="Energia de 1 a 5" onChange={(e) => setEdita({ ...edita, energia: Number(e.target.value) })}>
+                        {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>energia {n} de 5</option>)}
                       </select>
                     )}
                     <select value={edita.estado} aria-label="Como estava" onChange={(e) => setEdita({ ...edita, estado: e.target.value })}>

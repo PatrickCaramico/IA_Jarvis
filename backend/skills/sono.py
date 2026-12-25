@@ -48,13 +48,18 @@ def _load() -> dict:
         from modules import acoes, diario_saude
 
         try:
-            diario_saude.trazer_sono(antigos)
+            ficam = diario_saude.trazer_sono(antigos)
         except Exception:  # noqa: BLE001 - diário fechado: ficam onde estão e tento na próxima leitura
             log.exception("Sono: não consegui levar os registros para o diário")
             out["registros"] = antigos
         else:
-            _save(out)
-            acoes.esquecer_copias({_PATH.name})
+            if ficam:  # revisão do #266: o que não deu para trazer não é apagado
+                out["registros"] = ficam
+                if ficam != antigos:
+                    log.warning("Sono: %d registro(s) antigo(s) ficaram no arquivo porque não consegui ler.", len(ficam))
+            if ficam != antigos:
+                _save(out)
+                acoes.esquecer_copias({_PATH.name})
     return out
 
 
@@ -223,7 +228,7 @@ def _parse_registro(norm: str, original: str) -> Optional[dict]:
     from modules import diario_saude as ds
 
     achou = ds.sono_na_frase(original, solto=True)
-    if not achou or ds.checkin_aberto() in {"sono", "confirmar"}:
+    if not (achou or ds.fala_de_sono(original)) or ds.checkin_aberto() in {"sono", "ontem", "confirmar"}:
         return None  # com a pergunta da manhã aberta, a resposta é dela
     return achou
 
@@ -249,7 +254,7 @@ async def sono_registro(ctx: SkillContext, sono: str = "", energia: Optional[int
     if ds.com_visita():
         return SkillResult(ok=False, speech=diario.SO_SEU)
     if not sono and energia is None:
-        return SkillResult(ok=False, speech="Diga, por exemplo: \"dormi bem, energia 4\".")
+        return SkillResult(ok=False, speech="Isso fica só entre nós, senhor. Para anotar a noite, diga, por exemplo: dormi bem, energia 4.")
     await asyncio.to_thread(ds.anotar_sono, sono, energia)
     await diario.avisar_tela()
     return SkillResult(speech="Anotado no seu diário, senhor.")

@@ -146,7 +146,7 @@ def test_conversa_inteira_guarda_com_data_e_fonte_so_depois_do_sim(mundo, caplog
     assert diz("sim").startswith("Guardado só aqui")
     d = ds.ler()["days"]
     assert d[HOJE.isoformat()]["sono"] == "mal" and d[ONTEM.isoformat()]["dia"] == "trabalhei demais e vi um filme"
-    assert all(d[k]["fonte"] == f"pergunta da manhã de {HOJE:%d/%m}" for k in d)
+    assert {r["fonte"] for r in ds.registros()} == {f"pergunta da manhã de {HOJE:%d/%m}"}
     # sigilo: nem voz, nem log, nem conversa, nem arquivo aberto, nem o aviso para a tela
     tudo = " ".join([*mundo["voz"], caplog.text, json.dumps(session.history, ensure_ascii=False), json.dumps(memory.get_memory(), ensure_ascii=False, default=str),
                      json.dumps(mundo["tela"], ensure_ascii=False, default=str), ds._caminho().read_text(encoding="utf-8")])  # noqa: SLF001
@@ -157,7 +157,8 @@ def test_nao_na_confirmacao_nao_guarda():
     abre_manha()
     diz("bem")
     diz("pular")
-    assert diz("não") == "Tudo bem, senhor. Não guardei nada."
+    assert "corrijo" in diz("não") and ds.rascunho()  # o primeiro "não" pergunta o que corrigir; o rascunho continua
+    assert diz("deixa pra lá") == "Tudo bem, senhor. Não guardei nada."
     assert ds.ler()["days"] == {} and ds.rascunho() is None and ds.checkin_aberto() == ""
 
 
@@ -299,7 +300,7 @@ def test_marcar_ver_e_tirar_uma_data():
     def fala(frase):
         return asyncio.run(router.try_fast_path(frase))
 
-    assert fala("marca 10 de maio como data especial: Formatura da Lu").speech == "Marcado, senhor: Formatura da Lu, dia 10/05. Lembro todo ano."
+    assert fala("marca 10 de maio como data especial: Formatura da Lu").speech == "Marcado, senhor: dia 10/05. Lembro todo ano."
     assert fala("anota 12/06 como data importante").ok
     assert [x["value"] for x in fala("quais são minhas datas especiais?").cards[0]["data"]["rows"]] == ["Formatura da Lu", "data especial"]
     assert "Formatura da Lu" in de.nome(date(2031, 5, 10), com_pessoas=True) and "Lu" not in de.nome(date(2031, 5, 10))
@@ -314,3 +315,202 @@ def test_arquivo_de_datas_ilegivel_nao_e_trocado():
     de._PATH.write_text("{quebrado", encoding="utf-8")  # noqa: SLF001
     with pytest.raises(ValueError):
         de.marcar(HOJE, "x")
+
+
+# ------------------------------------------------------------------ revisão do #266
+NATURAIS_SONO = [("dormi mal porque acordei várias vezes", "mal"), ("bom dia, dormi mal porque fez calor", "mal"), ("foi boa, acordei uma vez só", "bem"),
+                 ("não dormi muito bem", "mal"), ("dormi bem mal", "muito mal"), ("acordei várias vezes de madrugada", ""), ("o vizinho fez barulho até as três", ""),
+                 ("dormi bem tarde", ""), ("me senti cansado a noite toda", "")]
+NATURAIS_ONTEM = ["a ceia foi ótima", "abri os presentes com a família", "saí com a Ana", "me senti sozinho", "mandei mensagem para todo mundo", "quem cozinhou fui eu",
+                  "como sempre, muita comida", "Bruno veio jantar", "muita gente em casa"]
+
+
+def vazou(mundo, caplog, frase):
+    tudo = " ".join([*mundo["voz"], caplog.text, json.dumps(session.history, ensure_ascii=False), json.dumps(memory.get_memory(), ensure_ascii=False, default=str),
+                     json.dumps(mundo["tela"], ensure_ascii=False, default=str), json.dumps(event_log_todo(), ensure_ascii=False, default=str)])
+    return frase in tudo
+
+
+def event_log_todo():
+    from modules import event_log
+
+    return event_log.list_events(200)
+
+
+@pytest.mark.parametrize("frase,sono", NATURAIS_SONO)
+def test_frase_natural_de_sono_nunca_sai_do_diario(mundo, caplog, frase, sono):
+    caplog.set_level(logging.DEBUG)
+    abre_manha()
+    r = diz(frase)
+    assert not vazou(mundo, caplog, frase)
+    if sono:
+        assert ds.rascunho()["sono"] == sono and ds.checkin_aberto() == "ontem"
+    else:
+        assert "não anotei" in r and ds.rascunho() is None and ds.checkin_aberto() == "sono"
+
+
+@pytest.mark.parametrize("frase", NATURAIS_ONTEM)
+def test_frase_natural_sobre_ontem_vira_rascunho_e_nao_vaza(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    abre_manha()
+    diz("bem")
+    assert diz(frase) == ds.CONFIRMA_MANHA
+    assert ds.rascunho()["ontem"] == frase and not vazou(mundo, caplog, frase)
+
+
+@pytest.mark.parametrize("frase", ["dormi mal, acordei várias vezes", "acordei várias vezes de madrugada", "não consegui dormir", "tive insônia", "minha noite foi péssima"])
+def test_fora_da_pergunta_contar_da_noite_tambem_e_privado(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    assert ds.privada(frase) and ds.para_registro(frase) == ds.SIGILO
+    diz(frase)
+    assert not vazou(mundo, caplog, frase)
+
+
+@pytest.mark.parametrize("frase", ["clima de hoje", "volume no 30", "que horas são", "abre o mapa", "liga o modo foco", "quem ganhou o jogo", "toca uma música", "obrigado"])
+def test_ordem_continua_sendo_ordem_com_a_pergunta_aberta(frase):
+    abre_manha()
+    assert ds.resposta_ao_checkin(frase) is None
+    ds.responder_manha({"sono": "bem"})
+    assert ds.resposta_ao_checkin(frase) is None
+
+
+def test_como_voce_esta_tambem_guarda_segredo(mundo, caplog):
+    caplog.set_level(logging.DEBUG)
+    ds.marcar_perguntado()
+    assert "não anotei" in diz("com a cabeça cheia de coisa") and ds.checkin_aberto() == "como"
+    diz("bem")
+    diz("a reunião com a Ana foi longa")
+    assert ds.ler()["days"][HOJE.isoformat()]["dia"] == "a reunião com a Ana foi longa"
+    assert not vazou(mundo, caplog, "reunião") and not vazou(mundo, caplog, "cabeça cheia")
+
+
+def test_horario_escolhido_antes_da_versao_nao_ganha_o_pos_bom_dia(isolated_data):
+    from core import safe_io
+
+    for antes, depois in (("20:00", ("10:00", True)), ("21:30", ("21:30", False))):
+        safe_io.write_json(prefs._SETTINGS_PATH, {"checkin_saude_hora": antes})  # noqa: SLF001
+        p = prefs.get_all()
+        assert (p["checkin_saude_hora"], p["checkin_saude_bom_dia"]) == depois
+
+
+def test_abrir_o_checkin_retoma_o_rascunho():
+    abre_manha()
+    diz("dormi mal")
+    assert "ontem" in diz("abre o check-in").lower() and ds.rascunho()["sono"] == "mal"
+    diz("foi corrido")
+    assert diz("abre o check-in") == ds.CONFIRMA_MANHA and confirm.pending()
+    diz("sim")
+    assert ds.ler()["days"][HOJE.isoformat()]["sono"] == "mal"
+
+
+def test_rascunho_vencido_recomeca_pelo_sono():
+    abre_manha()
+    diz("dormi mal")
+    ds.descartar_rascunho()
+    diz("abre o check-in")
+    assert ds.checkin_aberto() == "sono"
+
+
+def test_abrir_antes_da_hora_nao_gasta_a_pergunta_da_manha():
+    ds.marcar_perguntado(OITO, avulso=True)
+    assert ds.hora_de_perguntar(OITO + timedelta(minutes=2), "08:00") == ""  # acabou de abrir: não pergunto por cima
+    ds.responder("bem", OITO, segunda=False)
+    assert pergunta() == "como" and ds.passo_do_checkin(ds.ler()["checkin"]) == "sono"
+    ds.marcar_perguntado(DEZ, avulso=True)  # a do dia já foi: abrir de novo não faz perguntar outra vez
+    assert ds.hora_de_perguntar(DEZ + timedelta(minutes=30), "10:00") == ""
+
+
+def test_hoje_nao_no_que_ele_abriu_vale_para_o_dia():
+    ds.marcar_perguntado(OITO, avulso=True)
+    ds.hoje_nao(OITO)
+    assert pergunta() == ""
+
+
+def test_sono_ja_anotado_pula_o_passo_do_sono(mundo):
+    ds.anotar_sono("bem", agora=OITO)
+    assert pergunta() == "como" and "ontem" in mundo["avisos"][0].lower()
+    assert ds.checkin_aberto(DEZ + timedelta(minutes=1)) == "ontem"
+
+
+def test_tudo_ja_contado_nao_pergunta(mundo):
+    ds.anotar_sono("bem", agora=OITO)
+    ds.contar_dia("foi bom", OITO - timedelta(days=1))
+    assert pergunta() == "" and mundo["avisos"] == []
+
+
+@pytest.mark.parametrize("frase", ["marca 10 de maio como data especial: Formatura da Lu", "quais são minhas datas especiais?", "desmarca a data especial formatura da lu"])
+def test_data_marcada_com_familia_ou_de_fora_recusa_sem_dizer_o_nome(mundo, monkeypatch, frase):
+    from core import voice_route
+    from modules import acoes, so_no_pc
+
+    de.marcar(date(2026, 5, 10), "Formatura da Lu")
+    acoes.apagar_tudo()
+    monkeypatch.setattr(access, "familia", lambda: "ligada")
+    r = asyncio.run(router.try_fast_path(frase))
+    assert (r.speech, r.cards, r.privado) == (so_no_pc.SO_DONO, [], True) and not confirm.pending()
+    monkeypatch.setattr(access, "familia", lambda: "")
+    monkeypatch.setattr(voice_route, "is_remote", lambda: True)
+    r = asyncio.run(router.try_fast_path(frase))
+    assert r.speech == so_no_pc.FALA and not r.cards and not confirm.pending()
+    assert len(de.marcadas()) == 1 and "Lu" not in json.dumps(acoes.lista(), ensure_ascii=False)
+
+
+def test_data_marcada_nao_fica_no_historico_nem_no_registro(mundo, caplog):
+    from modules import acoes
+
+    caplog.set_level(logging.DEBUG)
+    frase = "marca 10 de maio como data especial: Formatura da Lu"
+    fala = diz(frase)
+    diz("desmarca a data especial formatura da lu")
+    assert "Lu" not in fala and "Formatura" not in " ".join(mundo["voz"]) + caplog.text + json.dumps([acoes.lista(), event_log_todo(), session.history], ensure_ascii=False, default=str)
+
+
+@pytest.mark.parametrize("frase", ["não, a ceia foi ótima", "ontem foi cansativo", "na verdade fiquei em casa"])
+def test_corrigir_ontem_na_confirmacao_nao_perde_o_dia(frase):
+    abre_manha()
+    diz("dormi bem")
+    diz("foi corrido")
+    assert diz(frase) == ds.CONFIRMA_MANHA
+    assert ds.rascunho()["sono"] == "bem" and ds.rascunho()["ontem"] in frase and ds.rascunho()["ontem"] != "foi corrido"
+    diz("sim")
+    assert ds.ler()["days"][ONTEM.isoformat()]["dia"] in frase
+
+
+def test_energia_corrigivel_depois_de_guardada():
+    ds.anotar_sono("bem", 4)
+    r = ds.registros()[0]
+    asyncio.run(rota.corrigir(r["id"], rota.RegistroIn(energia=2)))
+    assert ds.registros()[0]["energia"] == 2 and ds.registros()[0]["sono"] == "bem"
+    with pytest.raises(ValueError):
+        ds.corrigir(r["id"], {"energia": 9})
+
+
+def test_cada_campo_tem_a_sua_fonte():
+    ds.anotar_sono("bem")
+    ds.contar_dia("foi corrido")
+    fonte = ds.registros()[0]["fonte"]
+    assert "sono: o senhor me disse às" in fonte and "dia: o senhor contou no check-in" in fonte
+    d = ds.ler()  # registro da primeira 9.6.5, com uma fonte só: ela continua valendo para o que já estava lá
+    d["days"][HOJE.isoformat()] = {"at": "10:00", "sono": "mal", "fonte": "pergunta da manhã de 25/12"}
+    ds.gravar(d)
+    ds.contar_dia("foi bom")
+    assert ds.registros()[0]["fonte"] == "sono: pergunta da manhã de 25/12; dia: o senhor contou no check-in"
+
+
+@pytest.mark.parametrize("corpo", [{"sono": "bem"}, {"energia": 3}, {"ontem": "foi bom"}, {"pular": True}, {"dia": "foi bom"}])
+def test_rota_recusa_resposta_sem_a_pergunta_aberta(corpo):
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(rota.checkin(rota.CheckinIn(**corpo)))
+    assert e.value.status_code == 409 and ds.ler()["days"] == {} and ds.rascunho() is None
+
+
+def test_rota_recusa_o_passo_errado():
+    abre_manha()
+    for corpo in ({"ontem": "foi bom"}, {"estado": "bem"}, {"dia": "x"}):
+        with pytest.raises(HTTPException) as e:
+            asyncio.run(rota.checkin(rota.CheckinIn(**corpo)))
+        assert e.value.status_code == 409
+    asyncio.run(rota.checkin(rota.CheckinIn(sono="bem")))
+    with pytest.raises(HTTPException):
+        asyncio.run(rota.checkin(rota.CheckinIn(sono="mal")))  # segundo toque, com a tela velha
+    assert ds.rascunho()["sono"] == "bem"

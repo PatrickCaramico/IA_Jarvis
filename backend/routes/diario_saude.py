@@ -53,6 +53,7 @@ class RegistroIn(DorIn):
     estado: Optional[str] = None
     dia: Optional[str] = Field(default=None, max_length=200)
     sono: Optional[str] = Field(default=None, max_length=20)
+    energia: Optional[int] = Field(default=None, ge=1, le=5)
 
 
 class LoteIn(BaseModel):
@@ -159,6 +160,8 @@ async def checkin(req: CheckinIn) -> dict:
     r = {"nao": "1"} if req.nao else manha if manha else {"estado": req.estado} if req.estado else {"dia": req.dia or ""}
     if req.estado and req.estado not in ds.ESTADOS:
         raise HTTPException(status_code=400, detail="Não conheço essa resposta.")
+    if not await _faz(_cabe, r):
+        raise HTTPException(status_code=409, detail="Essa pergunta já não está aberta. Não anotei nada; a tela mostra como está agora.")
     try:
         fala = await skill.responder(r)
     except (ds.DiarioFechado, cofre.CofreErro, OSError) as exc:
@@ -187,6 +190,24 @@ async def guardar_manha() -> dict:
         await _faz(_levantar(exc))
         raise
     return {"fala": fala, **(await _faz(_tudo))}
+
+
+def _cabe(r: dict) -> bool:
+    """Revisão do #266: a resposta só vale para a pergunta que está aberta na tela. Fora dela, uma aba velha mudava o diário calada."""
+    from datetime import date
+
+    c = ds._checkin(ds.ler())  # noqa: SLF001
+    hoje = c["data"] == date.today().isoformat()
+    passo = ds.passo_do_checkin(c) if hoje else ""
+    if r.get("nao"):
+        return not (hoje and c["estado"] == "respondido")
+    if "estado" in r:  # "como você está" pode ser respondido a qualquer hora, menos no meio da pergunta da manhã
+        return passo not in {"sono", "ontem", "confirmar"}
+    if "dia" in r:
+        return passo == "dia"
+    if "pular" in r:
+        return passo in {"sono", "ontem"}
+    return passo == "confirmar" or passo == ("ontem" if "ontem" in r else "sono")
 
 
 def _levantar(exc: Exception) -> Callable[[], None]:

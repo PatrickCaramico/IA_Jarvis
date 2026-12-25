@@ -86,7 +86,7 @@ def test_registro_vai_para_o_diario_cifrado_e_a_voz_nao_repete(real_skills):
         r = say(frase)
         assert r.speech == "Anotado no seu diário, senhor." and r.privado and not r.cards
     e = ds.ler()["days"][date.today().isoformat()]
-    assert (e["sono"], e["energia"]) == ("bem", 4) and e["fonte"].startswith("o senhor me disse")
+    assert (e["sono"], e["energia"]) == ("bem", 4) and ds.registros()[0]["fonte"].startswith("o senhor me disse")
     say("dormi mal, energia 2")
     assert ds.ler()["days"][date.today().isoformat()]["sono"] == "mal"
     r = say("como foi meu sono essa semana?")
@@ -103,6 +103,21 @@ def test_registros_antigos_em_texto_puro_vao_para_o_diario(isolated_data):
     assert "registros" not in safe_io.read_json(sono._PATH)
     assert ds.ler()["days"][hoje]["sono"] == "muito bem"
     assert "muito bem" not in ds._caminho().read_text(encoding="utf-8")
+
+
+def test_migracao_traz_so_energia_mescla_e_nao_apaga_o_que_nao_entendeu(isolated_data):
+    from datetime import timedelta
+
+    from modules import diario_saude as ds
+
+    hoje, ontem, antes = ((date.today() - timedelta(days=i)).isoformat() for i in range(3))
+    ds.anotar_sono("mal")
+    safe_io.write_json(sono._PATH, {"registros": {hoje: {"q": "bem", "energia": 4}, ontem: {"energia": 2}, antes: {"q": "estranho", "energia": 3}, "sem data": {"q": "bem"}}})
+    assert sono._load()["registros"] == {antes: {"q": "estranho", "energia": 3}, "sem data": {"q": "bem"}}
+    d = ds.ler()["days"]
+    assert (d[hoje]["sono"], d[hoje]["energia"]) == ("mal", 4)  # o que ele já disse no diário vale mais; o que faltava entrou
+    assert d[ontem]["energia"] == 2 and "sono" not in d[ontem]
+    assert set(safe_io.read_json(sono._PATH)["registros"]) == {antes, "sem data"}
 
 
 def test_diario_que_nao_abre_nao_perde_o_registro_antigo(monkeypatch, isolated_data):

@@ -120,6 +120,8 @@ class Skill:
     nivel: str = ""
     # V9.6.3: lida com dado de saúde: a frase e os parâmetros não vão para o histórico, o modo gravar, a conversa nem a busca.
     sensivel: bool = False
+    # V9.6.5: assunto só do dono (datas marcadas): com visita, no Modo Família ou de outro aparelho, recusa ANTES da pergunta do "sim".
+    so_dono: bool = False
 
     @property
     def nivel_acao(self) -> str:
@@ -176,7 +178,7 @@ def build_skill(handler: Handler, *, name: str, description: str, permission: Pe
                 parse: Optional[Parser] = None, public: bool = False, llm: bool = True,
                 allow_remote: Optional[bool] = None, confirm_text: Optional[Callable[[dict], str]] = None,
                 title: str = "", examples: Optional[list[str]] = None, nivel: str = "", casa: bool = False,
-                sensivel: bool = False) -> Skill:
+                sensivel: bool = False, so_dono: bool = False) -> Skill:
     if not NAME_RE.match(name or ""):
         raise SkillDefinitionError(f'Nome inválido "{name}": use minúsculas, números e _ (2 a 48 letras).')
     if not (description or "").strip():
@@ -207,7 +209,7 @@ def build_skill(handler: Handler, *, name: str, description: str, permission: Pe
         timeout=float(timeout), triggers=compiled, parse=parse, public=public, llm=llm,
         allow_remote=(permission is not Permission.CRITICAL) if allow_remote is None else allow_remote,
         confirm_text=confirm_text, title=title, examples=list(examples or []),
-        module=getattr(handler, "__module__", ""), nivel=nivel, casa=casa, sensivel=sensivel,
+        module=getattr(handler, "__module__", ""), nivel=nivel, casa=casa, sensivel=sensivel or so_dono, so_dono=so_dono,
     )
 
 

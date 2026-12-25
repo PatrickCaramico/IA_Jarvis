@@ -1218,6 +1218,8 @@ Cuidado sem consultório. O JARVIS pergunta uma vez por dia, aceita "hoje não" 
   todos ou um por um, e DESFAZER. Junta os do mês. Sem resposta, some no dia seguinte e lembra uma única vez, 3 dias antes da saída. Se a anotação para a consulta for junto, a caixa diz.
 - **Pergunta da manhã (V9.6.5):** sono e ontem, depois do "bom dia" ou às 10h, no lugar da das 20h. Convite curto e variado; pode citar a data
   ("E ontem, Natal, como foi?"), nunca o nome de alguém nem cobrança. A tela mostra o que ele entendeu e só o "sim" guarda.
+  Não entendeu: "Não peguei bem, senhor, e não anotei. A noite foi boa, mais ou menos ou ruim?" "Não" na confirmação: "O que eu corrijo, senhor?", com CORRIGIR na tela.
+- **Data marcada é assunto do dono:** a voz diz só o dia; o nome fica no cartão. Com visita: "Isso é só seu, senhor."
 - **Tela Hoje:** o cartão diz "Check-in" ou "1 registro recente", nunca o que é. Com visita, some.
 - No código: `modules/diario_saude.py`, `skills/diario_saude.py`, `routes/diario_saude.py`, `DiarioSaude.jsx`, `Sintoma.jsx`, `CorpoHolo.jsx`, `diario-saude.css`.
 

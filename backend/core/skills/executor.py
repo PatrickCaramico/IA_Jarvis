@@ -123,7 +123,12 @@ async def _execute(name: str, args: Optional[dict], ctx: Optional[SkillContext] 
     from modules import so_no_pc
 
     if ctx.remote and so_no_pc.habilidade(sk):  # V9.6.3 (mobile): também quando quem pede é a IA ou um "sim" do celular
-        return SkillResult(ok=False, speech=so_no_pc.SAUDE_FORA if sk.sensivel else so_no_pc.FALA, privado=sk.sensivel)
+        return SkillResult(ok=False, speech=so_no_pc.SAUDE_FORA if sk.sensivel and not sk.so_dono else so_no_pc.FALA, privado=sk.sensivel)
+    if sk.so_dono:  # V9.6.5: antes da pergunta do "sim", que já diria do que se trata
+        from modules import diario_saude
+
+        if await asyncio.to_thread(diario_saude.com_visita):
+            return SkillResult(ok=False, speech=so_no_pc.SO_DONO, privado=True)
     if not ctx.remote and so_no_pc.habilidade(sk):  # V9.6.3 (mobile): pedida no PC, a resposta aparece só no PC (e continua na conversa)
         from core import runtime
 
