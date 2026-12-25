@@ -15,7 +15,7 @@ import logging
 import os
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import requests
@@ -343,6 +343,7 @@ def snapshot() -> dict:
             "prefs": shared,
             "memorias": _memorias(),  # V6.7.3: o JARVIS da nuvem também conhece o senhor
             "agenda": _agenda(),  # V6.7.4: "o que tenho amanhã?" também fora de casa
+            "agenda_cobre": _agenda_cache.get("cobre"),  # V9.6.5: de quando a quando li; None = agenda desconectada ou nunca lida
             "lugares": _places(),  # V6.8: o agente de rotas também funciona fora de casa
         },
         "financas": _finance(),
@@ -410,6 +411,7 @@ def _agenda() -> list[dict]:
     if now - _agenda_cache["at"] < _AGENDA_TTL:
         return _agenda_cache["items"]
     items: list[dict] = []
+    cobre = None
     try:
         from modules import calendar_hub
 
@@ -417,10 +419,14 @@ def _agenda() -> list[dict]:
             for ev in calendar_hub.upcoming_events(days=7, limit=25):
                 items.append({"titulo": str(ev.get("title") or "Compromisso")[:120],
                               "inicio": str(ev.get("start") or "")[:19], "local": str(ev.get("location") or "")[:80]})
+            ate = datetime.fromtimestamp(now).date() + timedelta(days=6)  # o sétimo dia só vai até esta hora
+            if len(items) >= 25:  # veio o máximo: o dia do último pode estar pela metade
+                ate = min(ate, date.fromisoformat(max(i["inicio"] for i in items)[:10]) - timedelta(days=1))
+            cobre = {"em": datetime.fromtimestamp(now).strftime("%Y-%m-%dT%H:%M"), "ate": ate.isoformat()}
     except Exception as exc:  # noqa: BLE001 - agenda fora do ar: manda o que tinha
         log.debug("Agenda indisponível para a nuvem: %s", exc)
         return _agenda_cache["items"]
-    _agenda_cache.update(at=now, items=items)
+    _agenda_cache.update(at=now, items=items, cobre=cobre)
     return items
 
 

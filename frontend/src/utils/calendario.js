@@ -73,24 +73,72 @@ export function lembreteDo(e) {
   return m % 60 === 0 ? `lembrete ${m / 60} h antes` : `lembrete ${m} min antes`;
 }
 
+const DOIS = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+/** V9.6.5 (revisão do #267): li este dia? "sim", "parte" (o primeiro dia que o PC mandou vale a partir da hora em que mandou) ou "nao". */
+export function leitura(dados, iso) {
+  if (!dados?.conectado || !dados.em || dados.erro) return "nao";
+  const c = dados.cobre;
+  if (!c) return "sim";
+  if (!c.ate || iso < c.de || iso > c.ate) return "nao";
+  return c.hora && iso === c.de ? "parte" : "sim";
+}
+
+/** O que dizer do dia além dos compromissos. Só diz que não há nada quando a agenda daquele dia foi mesmo lida. */
+export function notaDoDia(dados, iso) {
+  if (!dados?.conectado || !dados.em || dados.erro) return "";
+  const vazio = !doDia(dados, iso).eventos.length;
+  const li = leitura(dados, iso);
+  if (li === "sim") return vazio ? "Nenhum compromisso neste dia." : "";
+  if (li === "parte") return `${vazio ? `Nenhum compromisso depois das ${dados.cobre.hora}. ` : ""}Do começo do dia, eu não sei.`;
+  if (!dados.so_leitura) return "Há compromissos demais neste período e não li este dia inteiro. Abra por semana ou por dia.";
+  return dados.cobre.ate ? `Não sei deste dia: o PC mandou de ${DOIS(dados.cobre.de)} a ${DOIS(dados.cobre.ate)}.` : "Não sei deste dia: o PC não disse até quando leu a agenda.";
+}
+
 /** De quando é o que está na tela: { texto, erro }. */
 export function situacao(dados, agora = new Date()) {
   if (!dados) return { texto: "Lendo a agenda…", erro: false };
   if (dados.aviso) return { texto: dados.aviso, erro: false };
   const em = dados.em ? `${dados.em.slice(0, 10) === hojeAqui(agora) ? "hoje" : `${dados.em.slice(8, 10)}/${dados.em.slice(5, 7)}`} às ${dados.em.slice(11, 16)}` : "";
   if (dados.erro) return { texto: `${dados.erro} ${em ? `Estes compromissos são de ${em}.` : "Não mostro compromissos até conseguir ler."}`, erro: true };
-  return { texto: em ? `${dados.fonte} · atualizado ${em}` : dados.fonte, erro: false };
+  const cortou = !dados.so_leitura && dados.cobre?.ate ? ` Há compromissos demais neste período: li até ${DOIS(dados.cobre.ate)}.` : "";
+  return { texto: `${em ? `${dados.fonte} · atualizado ${em}` : dados.fonte}${dados.nota ? ` · ${dados.nota}` : ""}${cortou}`, erro: false };
 }
 
 /** O resumo do dia para quem usa leitor de tela. */
 export function rotuloDoDia(dados, iso) {
   const { datas, eventos } = doDia(dados, iso);
   const partes = [tituloDa("dia", iso), ...datas.map((d) => d.nome)];
-  if (dados?.conectado && (eventos.length || dados.em)) partes.push(eventos.length ? `${eventos.length} compromisso${eventos.length > 1 ? "s" : ""}` : "sem compromissos");
+  if (eventos.length) partes.push(`${eventos.length} compromisso${eventos.length > 1 ? "s" : ""}`);
+  const li = leitura(dados, iso);
+  if (li === "sim" && !eventos.length) partes.push("sem compromissos");
+  if (li === "parte") partes.push("começo do dia não conferido");
+  if (li === "nao" && dados?.conectado && dados.em) partes.push(dados.erro ? "não conferido agora" : "agenda não conferida neste dia");
   return partes.join(", ");
 }
 
 export const paginaDoGoogle = (iso) => `https://calendar.google.com/calendar/r/day/${iso.split("-").map(Number).join("/")}`;
+
+// As mesmas festas de backend/modules/datas_especiais.py (casos em backend/tests/dados/festas_do_ano.json): a nuvem não as recebe do PC
+const FIXAS = { "01-01": "Ano Novo", "04-21": "Tiradentes", "05-01": "Dia do Trabalho", "06-12": "Dia dos Namorados", "09-07": "Independência", "10-12": "Dia das Crianças", "11-02": "Finados",
+  "11-15": "Proclamação da República", "11-20": "Consciência Negra", "12-24": "véspera de Natal", "12-25": "Natal", "12-31": "véspera de Ano Novo" };
+
+function pascoa(ano) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100;
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const m = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+  return `${ano}-${dois(Math.floor(m / 31))}-${dois((m % 31) + 1)}`;
+}
+
+export function festasDoAno(ano) {
+  const p = pascoa(ano);
+  const segundoDomingo = (mes) => mais(`${ano}-${mes}-01`, ((7 - diaDaSemana(`${ano}-${mes}-01`)) % 7) + 7);
+  return { ...Object.fromEntries(Object.entries(FIXAS).map(([md, nome]) => [`${ano}-${md}`, nome])), [p]: "Páscoa", [mais(p, -47)]: "Carnaval", [mais(p, -2)]: "Sexta-feira Santa",
+    [mais(p, 60)]: "Corpus Christi", [segundoDomingo("05")]: "Dia das Mães", [segundoDomingo("08")]: "Dia dos Pais" };
+}
+
+const festasEntre = (de, ate) => [...new Set([de.slice(0, 4), ate.slice(0, 4)])].flatMap((ano) => Object.entries(festasDoAno(Number(ano))))
+  .filter(([dia]) => dia >= de && dia <= ate).sort().map(([dia, nome]) => ({ dia, tipo: "festa", nome }));
 
 /** V9.6.5: fora de casa, pela nuvem: só os 7 dias que o PC mandou, com a hora em que mandou. Nada é completado. */
 export function daNuvem(st, de, ate) {
@@ -99,7 +147,9 @@ export function daNuvem(st, de, ate) {
     const hora = String(e.inicio || "").slice(11, 16);
     return { id: `nuvem-${i}`, titulo: e.titulo, dia_todo: !hora, de: dia, ate: dia, inicio: hora, fim: "", local: e.local || "", lembrete: null, link: "" };
   }).filter((e) => ehDia(e.de) && e.de >= de && e.de <= ate);
-  const em = String(st?.sincronizado_em || "").replace(" ", "T").slice(0, 16);
-  return { de, ate, hoje: String(st?.agora || "").slice(0, 10), datas: [], eventos, conectado: Boolean(em), reservado: false, so_leitura: true, fonte: "Próximos 7 dias, enviados pelo PC", em, erro: "",
+  const c = st?.agenda_cobre;
+  const em = c?.em || String(st?.sincronizado_em || "").replace(" ", "T").slice(0, 16);
+  return { de, ate, hoje: String(st?.agora || "").slice(0, 10), datas: ehDia(de) && ehDia(ate) ? festasEntre(de, ate) : [], eventos, conectado: Boolean(em), reservado: false, so_leitura: true, fonte: "Próximos 7 dias, enviados pelo PC", em, erro: "",
+    cobre: c ? { de: c.em.slice(0, 10), hora: c.em.slice(11, 16), ate: c.ate } : { de: "", hora: "", ate: "" }, nota: "Aniversários e datas marcadas, só em casa.",
     aviso: em ? "" : "O PC ainda não mandou a agenda para a nuvem." };
 }

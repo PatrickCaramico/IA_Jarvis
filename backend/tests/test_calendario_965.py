@@ -218,3 +218,89 @@ def test_abre_no_aparelho_que_pediu_sem_ler_compromisso(real_skills, monkeypatch
     r = asyncio.run(executor.execute("calendario_abrir", {"vista": "semana"}, SkillContext(message="", norm="", device="tela-1")))
     assert r.speech == "Está na tela, senhor."
     assert enviados == [{"type": "open_panel", "panel": "calendario", "vista": "semana", "dia": "", "client_id": "tela-1"}]
+
+
+# ------------------------------------------------------------------ revisão do #267
+@pytest.mark.parametrize("frase,dia", [("calendário do dia 10 de janeiro", "2027-01-10"), ("mostra o dia 10/01 no calendário", "2027-01-10"), ("calendário do dia 20 de dezembro", "2026-12-20"),
+                                       ("calendário do dia 10 de janeiro de 2026", "2026-01-10"), ("calendário do dia 10/01/2026", "2026-01-10")])
+def test_data_sem_ano_abre_a_proxima_e_com_ano_vale_o_ano(real_skills, monkeypatch, frase, dia):
+    from skills import calendario as skill
+    from skills import datas
+
+    class Hoje(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 25)
+
+    monkeypatch.setattr(skill, "date", Hoje)
+    monkeypatch.setattr(datas, "_today", lambda: date(2026, 12, 25))
+    assert registry.match(_norm(frase), frase)[1] == {"vista": "dia", "dia": dia}
+
+
+def test_previa_diz_quando_nao_conferiu_o_choque(monkeypatch, agenda):
+    dia = date(2026, 12, 8)
+    assert calendario.preparar("Almoço", dia, "15:00")["sem_conferir"] == ""
+    assert "não consegui conferir choque" in calendario.preparar("Folga", dia)["sem_conferir"]
+    p = calendario.preparar("Almoço", date(2026, 12, 31), "15:00")  # a viagem ocupa o dia todo
+    assert p["choque"] == [] and "o dia todo: Viagem" in p["sem_conferir"]
+    calendar_hub._cache.clear()
+    agenda["erro"] = requests.ConnectionError()
+    assert calendario.preparar("Almoço", dia, "10:30")["sem_conferir"] == "Não consegui conferir choque. Sem conexão com a agenda agora."
+    monkeypatch.setattr(calendar_hub, "ics_url", lambda: "")
+    assert "não está conectado: não consegui conferir choque" in calendario.preparar("Almoço", dia, "10:30")["sem_conferir"]
+
+
+def test_agenda_cortada_diz_ate_onde_leu(monkeypatch):
+    class R:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"items": [{"id": "a", "summary": "x", "start": {"dateTime": "2026-12-10T10:00:00-03:00"}, "end": {"dateTime": "2026-12-10T11:00:00-03:00"}}], "nextPageToken": "mais"}
+
+    monkeypatch.setattr(google_calendar, "connected", lambda: True)
+    monkeypatch.setattr(google_calendar, "_access_token", lambda: "t")
+    monkeypatch.setattr(google_calendar.requests, "get", lambda *a, **k: R())
+    d = calendario.montar(*DEZ)
+    assert d["cobre"] == {"de": "2026-12-01", "hora": "", "ate": "2026-12-09"} and d["nota"] == calendario.NOTA_GOOGLE
+
+
+def test_diz_qual_agenda_le():
+    d = calendario.montar(*DEZ)
+    assert d["nota"] == calendario.NOTA_ICAL and d["cobre"] is None
+
+
+@pytest.mark.parametrize("estado", ["bloqueada", "familia"])
+def test_por_voz_bloqueada_nao_diz_que_esta_na_tela(real_skills, monkeypatch, estado):
+    from core import runtime, session, speech, turns
+
+    enviados = []
+
+    async def mostra(ev):
+        enviados.append(ev)
+
+    async def fala(*a, **k):
+        return True
+
+    monkeypatch.setattr(runtime.manager, "broadcast", mostra)
+    monkeypatch.setattr(speech, "speak", fala)
+    monkeypatch.setattr(face, "has_profile", lambda: True)
+    if estado == "bloqueada":
+        access.reset_for_tests(access.LOCKED)
+    else:
+        monkeypatch.setattr(access, "familia", lambda: "ligada")
+        monkeypatch.setattr(access, "is_restricted", lambda: True)
+    session.busy = False
+    r = asyncio.run(turns.handle_turn("abre o calendário", routine=False))
+    assert "Está na tela" not in r["response"] and not any(e.get("type") == "open_panel" for e in enviados)
+
+
+def test_festas_iguais_as_da_tela():
+    import json
+    from pathlib import Path
+
+    casos = json.loads((Path(__file__).parent / "dados" / "festas_do_ano.json").read_text(encoding="utf-8"))
+    for ano, festas in casos.items():
+        assert {d.isoformat(): n for d, n in datas_especiais.festas_do_ano(int(ano)).items()} == festas

@@ -202,23 +202,27 @@ def _do_periodo(ident: str, titulo: str, inicio: datetime, fim: Optional[datetim
             "lembrete": lembrete, "link": link if link.startswith("https://") else ""}
 
 
-_google: dict[tuple[date, date], tuple[float, list[dict]]] = {}
+_google: dict[tuple[date, date], tuple[float, list[dict], str]] = {}
 
 
-def _google_periodo(de: date, ate: date) -> list[dict]:
+def _google_periodo(de: date, ate: date) -> tuple[list[dict], str]:
+    """(eventos, até que dia li). O dia vem vazio quando li o período inteiro."""
     out = []
-    for e in google_calendar.events_between(de, ate):
+    lidos, tudo = google_calendar.events_between(de, ate)
+    for e in lidos:
         try:
             inicio, dia_todo = _to_local_naive(e["inicio"])
             fim = _to_local_naive(e["fim"])[0] if e["fim"] else None
         except TypeError:
             continue
         out.append(_do_periodo(e["id"], e["titulo"], inicio, fim, dia_todo, e["local"], e["lembrete"], e["link"]))
-    return out
+    if tudo or not out:
+        return out, ""
+    return out, (date.fromisoformat(max(e["de"] for e in out)) - timedelta(days=1)).isoformat()  # vêm por ordem de início: o último dia pode estar pela metade
 
 
 def periodo(de: date, ate: date, forcar: bool = False) -> dict:
-    """{eventos, em, erro}: os eventos do período, de quando eles são e o que deu errado.
+    """{eventos, em, erro, cobre_ate}: os eventos do período, de quando eles são, o que deu errado e até que dia li ("" = tudo).
 
     Sem conexão, devolve a última cópia lida, com a hora dela; sem cópia, nenhum evento. Nunca completa o que não leu."""
     agora = time.time()
@@ -234,7 +238,7 @@ def periodo(de: date, ate: date, forcar: bool = False) -> dict:
         else:
             try:
                 if pela_api:
-                    guardado = (agora, _google_periodo(de, ate))
+                    guardado = (agora, *_google_periodo(de, ate))
                     while len(_google) > 12:
                         _google.pop(next(iter(_google)))
                     _google[(de, ate)] = guardado
@@ -248,14 +252,14 @@ def periodo(de: date, ate: date, forcar: bool = False) -> dict:
                 _falhou.clear()
                 _falhou[chave] = (agora, erro)
     if not guardado:
-        return {"eventos": [], "em": 0.0, "erro": erro}
+        return {"eventos": [], "em": 0.0, "erro": erro, "cobre_ate": ""}
     try:
         eventos = guardado[1] if pela_api else _ics_periodo(guardado[1], de, ate)
     except Exception:  # noqa: BLE001
         log.exception("Calendário: a agenda veio num formato que não consegui ler")
-        return {"eventos": [], "em": 0.0, "erro": "A agenda respondeu num formato que não consegui ler."}
+        return {"eventos": [], "em": 0.0, "erro": "A agenda respondeu num formato que não consegui ler.", "cobre_ate": ""}
     return {"eventos": sorted((e for e in eventos if e["ate"] >= de.isoformat() and e["de"] <= ate.isoformat()), key=lambda e: (e["de"], e["inicio"], e["titulo"])),
-            "em": guardado[0], "erro": erro}
+            "em": guardado[0], "erro": erro, "cobre_ate": guardado[2] if pela_api else ""}
 
 
 def _motivo(exc: Exception) -> str:

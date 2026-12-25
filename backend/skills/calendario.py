@@ -5,10 +5,13 @@ Abre a janela no aparelho que pediu. A voz não lê os compromissos: para ouvir,
 from __future__ import annotations
 
 import re
+from datetime import date, timedelta
 from typing import Optional
 
 from core.skills import Permission, SkillContext, SkillResult, skill
 
+_COM_ANO = re.compile(r"\b(?:19|20)\d{2}\b|\d/\d{1,2}/\d{2}\b")
+PASSOU_HA_POUCO = timedelta(days=31)
 _PEDE = re.compile(r"^(?:jarvis\s+)?(?:(?:me\s+)?(?:abre|abrir|abra|mostra|mostrar|mostre|quero\s+ver|ver)\s+)?(?:o\s+|meu\s+|no\s+|a\s+)?calendario(?P<resto>(?:\s.*)?)$")
 _NO_CALENDARIO = re.compile(r"^(?:jarvis\s+)?(?:me\s+)?(?:mostra|abre|quero\s+ver)\s+(?P<resto>.+?)\s+no\s+(?:meu\s+)?calendario$")
 
@@ -25,6 +28,10 @@ def _parse(norm: str, original: str) -> Optional[dict]:
 
     texto = m.group("resto") if "/" not in original else original.lower()
     achou = parse_date(texto)
+    # Revisão do #267: em dezembro, "10 de janeiro" abria o janeiro que passou. Sem ano, vale a próxima vez; o que passou há até um mês
+    # fica onde está ("dia 20", dito no dia 25). Com o ano dito, vale o ano dito.
+    if achou and not _COM_ANO.search(texto) and achou[0] < date.today() - PASSOU_HA_POUCO:
+        achou = parse_date(texto, direction="future")
     if achou:
         return {"vista": "dia", "dia": achou[0].isoformat()}
     if resto in {"semana", "mes"}:

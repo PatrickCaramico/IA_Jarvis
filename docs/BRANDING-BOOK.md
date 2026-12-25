@@ -1194,6 +1194,8 @@ Substitui as quatro telas anteriores (Clássica, Orbe, Sentinela e Robô); o que
 
 - **Cores com um sentido só:** compromisso em ciano, dia escolhido em roxo, data especial em dourado. Hoje é o número dentro da pílula ciano.
 - **Honesto:** embaixo do título, sempre a fonte e a hora da leitura. Erro em laranja, com o que fazer. Dia só é "sem compromisso" quando a agenda foi lida.
+  Dia que não foi lido tem a borda tracejada e, ao tocar, diz por quê; o leitor de tela ouve "agenda não conferida neste dia".
+- **Prévia sincera:** choque de horário que não deu para conferir aparece escrito, no mesmo laranja do choque.
 - **No celular,** cada compromisso vira um ponto no mês, e o dia escolhido abre embaixo com tudo escrito.
 - **Parado:** nada se move sozinho. Com visita, só as festas; nem a quantidade de compromissos aparece.
 
