@@ -29,6 +29,6 @@ def test_pick_varies_and_fills_fields():
 def test_every_pool_formats_without_name():
     for key, pool in phrases.POOLS.items():
         for _ in range(len(pool) * 2):
-            text = phrases.pick(key, tg="bom dia", TG="Bom dia", who="", day="quinta-feira, 12 de novembro",
+            text = phrases.pick(key, tg="bom dia", TG="Bom dia", who="", title="abrir o mapa", day="quinta-feira, 12 de novembro",
                                 period="manhã", data="Natal")
             assert text and "{" not in text and " ." not in text and ",." not in text, (key, text)
