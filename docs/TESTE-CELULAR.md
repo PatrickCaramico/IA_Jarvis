@@ -1,7 +1,7 @@
 # Teste do app no celular de verdade
 
 Os testes automáticos cobrem as regras (juntar agendas, não repetir, espera depois de falha, segurar para falar). Eles **não**
-provam o que depende do Android: bateria, reinício, permissões e microfone. Este roteiro cobre isso. Leva uns 75 minutos, mais as esperas.
+provam o que depende do Android: bateria, reinício, permissões e microfone. Este roteiro cobre isso. Leva uns 90 minutos, mais as esperas.
 
 Antes: instale o APK novo, abra o app em casa e digite o PIN. Anote o modelo do celular e a versão do Android.
 
@@ -40,5 +40,26 @@ Antes: instale o APK novo, abra o app em casa e digite o PIN. Anote o modelo do 
 | 31 | Aviso sem rede | Em modo avião, toque numa notificação na barra | Abre uma janela com o mesmo texto |
 | 32 | Vencido | PC desligado e celular sem rede na hora de um lembrete. Depois, abra pelo 4G | Aparece como vencido uma vez; aberto, não volta |
 | 33 | Foto de segurança | Com o Modo Família ligado no PC, toque num aviso antigo de segurança | Não mostra a foto |
+| 34 | Atualizar por cima | Em casa, com o PC ligado, abra o app antigo. Aceite a atualização quando o Android perguntar | Instala sem pedir PIN de novo; Configurações › Acessível › APLICATIVO mostra 9.6.4 |
+| 35 | Nada perdido | Depois de atualizar, confira o tamanho do texto, o modo leve e os avisos do app | Tudo como estava |
+| 36 | Já em dia | Toque em Atualizar com a 9.6.4 instalada, em casa | Diz que o app já está na versão mais nova |
+| 37 | Aviso fixo antigo | Olhe a barra do Android logo depois de abrir a 9.6.4 pela primeira vez | "PC desligado · avisos pela nuvem" some e não volta |
+| 38 | Barra fora de casa | Saia do Wi-Fi por 2 horas, com o app fechado | Nenhuma notificação sobre nuvem ou estar fora |
+| 39 | Ao abrir fora de casa | Abra pelo 4G e toque no aviso ☁ do topo | Diz se o PC está ligado, a última sincronização e cada pedido: esperando, executado ou falhou |
+| 40 | Festa no celular | Entre 24 e 26/12, abra em casa e toque em Desligar tema | O tema some na hora, no celular e no PC |
+
+## Atualizar o app sem perder nada
+
+1. **Saber se há versão nova:** Configurações › Acessível › APLICATIVO mostra a instalada e a que o PC tem. Ao abrir em casa, o app também confere sozinho.
+2. **Instalar:** com o PC ligado e o celular no Wi-Fi de casa, abra o app. Ele baixa do PC e o Android pergunta se quer atualizar. Na primeira vez,
+   o Android pede para permitir que o JARVIS instale aplicativos.
+3. **Se ele não atualizar sozinho:** abra `http://<endereço do PC>:8000/api/mobile` no navegador do celular e baixe o app. Instale **por cima**.
+4. **Não desinstale o antigo.** Instalar por cima mantém o login, o PC pareado e as preferências; desinstalar apaga tudo. Se o Android disser que
+   o pacote entra em conflito, pare e anote: a assinatura está diferente.
+
+**O que sincroniza só ao abrir:** listas, agenda e o resultado do que foi pedido fora de casa. **Com o app fechado**, ele confere os avisos a cada
+15 minutos (1 hora poupando bateria), e os lembretes já recebidos tocam na hora pelo próprio Android.
+
+Fora de casa não há atualização do app: nenhuma versão está publicada no GitHub.
 
 Falhou algum? Anote o número, a hora e o que apareceu.

@@ -2,6 +2,23 @@
 
 Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
+## 9.6.4 — 24 de dezembro de 2026
+
+**🎄 Modo Festas**
+- **Tema de Natal (24 a 26/12) e de Ano Novo (31/12 a 1/1)** que entra e sai sozinho. Detalhes dourados e vermelhos, estrela no núcleo e, no Natal, neve leve na tela Hoje e no bloqueio. As datas mudam em Configurações › Festas.
+- **Desligar tema** fica à vista na tela Hoje e vale na hora. Por voz: "desliga o tema de Natal".
+- **Virada:** no dia 31, a tela Hoje conta até a meia-noite. Na virada, fogos discretos no núcleo e "Feliz Ano Novo" escrito, uma vez, sem voz.
+- **Bom dia de festa:** o briefing de 25/12 e o de 1/1 abrem com a saudação no lugar do "Bom dia", uma vez.
+- **Contagem para a virada ou para a ceia**, só quando você pede: "contagem regressiva para a ceia às 22h".
+- **Retrospectiva do ano:** tarefas e missões, quantas ideias, filme, jogos do Palmeiras e tempo de tela, dizendo desde quando há registro. Saúde e gastos não entram, e ela não abre com visita nem bloqueado.
+- **Saudação para a casa** só a pedido: "deseja feliz Natal para a casa".
+- **Sem peso e sem som:** nada se move no modo leve, em jogo, gravando ou com a tela parada. Bloqueado, só neve e brilho.
+
+**📱 Aplicativo do celular**
+- **Versão instalada e versão do PC** aparecem em Configurações › Acessível › APLICATIVO.
+- Com o app em dia, o botão Atualizar dizia que não conseguiu procurar; agora diz que está em dia.
+- **Fora de casa, nada fixo na barra:** ao abrir esta versão, some o aviso antigo "PC desligado · avisos pela nuvem". O estado da nuvem fica só na tela do app.
+
 ## 9.6.3 — 18 de dezembro de 2026
 
 **🔒 Tela de bloqueio nova**
