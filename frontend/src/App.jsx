@@ -4127,7 +4127,9 @@ export default function App() {
           const antes = appPrefsRef.current?.festas;
           const festas = { ...antes, desligado: temaDe(antes).chave };
           setAppPrefs((p) => ({ ...p, festas }));
-          api("/api/prefs", { method: "PATCH", body: JSON.stringify({ festas }) }).catch(() => setAppPrefs((p) => ({ ...p, festas: antes })));
+          api("/api/prefs", { method: "PATCH", body: JSON.stringify({ festas }) })
+            .then((r) => r?.festas && setAppPrefs((p) => ({ ...p, festas: r.festas }))) // uma leitura atrasada trazia o tema de volta
+            .catch(() => setAppPrefs((p) => ({ ...p, festas: antes })));
         }}
         gamerOn={Boolean(appPrefs.modo_gamer?.ativo)}
         heardAwake={heardAwake}

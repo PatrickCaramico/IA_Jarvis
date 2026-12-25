@@ -1432,7 +1432,7 @@ export default function HudLayout({
         <div className="hl-orb">
           {marketStage && <MarketChart stage={marketStage} />}
           {orbSlot}
-          {festa && hoje && !briefing && <Estrela />}
+          {festa && hoje && !briefing && <Estrela fogos={festa === "ano_novo"} />}
           <RuneRing active={Boolean(modoFa?.ativo) && !modoFa?.assistido} /* V9.6.2: selo de runas do tema Doomsday */ />
           {!briefing && !zenMode && !marketStage && !hoje && <OrbTelemetry api={api} connected={connected} onAnalyze={onCommand ? () => onCommand("faz uma auto análise") : null} onCommand={onCommand} />}
           {/* V4.3: identificação no orbe enquanto o JARVIS cumprimenta (início do briefing) */}

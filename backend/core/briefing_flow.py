@@ -406,5 +406,8 @@ async def start(message: str, turn: int, max_history: int, mode: str = "morning"
         runtime.track(music.finish(True))
         session.busy = False
         return {"status": "canceled"}
+    from modules import festas
+
+    await asyncio.to_thread(festas.marcar_saudacao, data.get("greeting") or "")  # V9.6.4: "Feliz Natal" uma vez só
     runtime.track(run_sequence(message, turn, data, max_history, music))
     return {"status": "ok", "response": "", "cards": [], "source": "briefing", "briefing": data}

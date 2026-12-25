@@ -612,7 +612,8 @@ caso("festa: na tela Hoje aparece e o botão tira tudo na hora", async () => {
   await entra();
   await p.ate(`document.querySelector(".hj-root .fs-linha button")`);
   assert.ok(await p.ver(`Boolean(document.querySelector(".hj-root .fs-neve") && document.querySelector(".hl-orb .fs-estrela"))`));
-  await p.clica("Desligar tema");
+  // a tela ainda se arruma logo depois de entrar: o clique por posição caía ao lado do botão
+  await p.ver(`document.querySelector(".fs-linha button").click()`);
   await p.ate(`(${FESTA}) === ""`);
   assert.equal(await p.ver(`document.querySelectorAll("[class*='fs-']").length`), 0);
   assert.equal(pediu("PATCH /api/prefs"), 1);
@@ -632,6 +633,27 @@ caso("festa: no Foco o tema espera, e fora de época não sobra nada", async () 
   await p.fechar();
   await abre({ prefs: { festas: { ...NATAL_HOJE, natal: [md(5), md(6)] } } });
   assert.equal(await p.ver(`(${FESTA}) + document.querySelectorAll("[class*='fs-']").length`), "0");
+});
+
+caso("virada: conta na tela Hoje, festeja à meia-noite uma vez e o bloqueio não diz nada", async () => {
+  await abre({ prefs: { festas: { ativo: true, natal: ["12-24", "12-26"], ano_novo: ["12-31", "01-01"], desligado: "" } } }, { agora: "2026-12-31T23:50:00" });
+  await p.ate(`(${FESTA}) === "ano_novo"`);
+  assert.doesNotMatch(await p.ver("document.body.innerText"), /faltam|2027|feliz/i);
+  assert.equal(await p.ver(`document.querySelectorAll(".fs-neve, .fs-fogo").length`), 0);
+  await entra();
+  const TEXTO = `document.querySelector(".fs-virada")?.textContent || ""`;
+  await p.ate(`/^Faltam para 202700:0\\d:\\d\\d$/.test(${TEXTO})`);
+  assert.equal(await p.ver(`getComputedStyle(document.querySelector(".fs-fogo")).display`), "none");
+  await p.ver(`__data("2026-12-31T23:59:57")`);
+  await p.ate(`(${TEXTO}) === "Feliz Ano Novo"`);
+  assert.ok(await p.ver("Date.now()") >= new Date("2027-01-01T00:00:00").getTime());
+  assert.equal(await p.ver(`getComputedStyle(document.querySelector(".fs-fogo")).display`), "block");
+  await p.ver(`__data("2027-01-01T00:01:05"); __acelerar(30)`);
+  await p.ate(`(${TEXTO}) === "" && !document.documentElement.dataset.virada`);
+  await p.ver(`__acelerar(1); __data("2027-01-01T00:00:20"); document.dispatchEvent(new Event("visibilitychange"))`);
+  await espera(300);
+  assert.equal(await p.ver(TEXTO), ""); // já festejou
+  assert.equal(pediu("POST /api/speak"), 0);
 });
 
 // ------------------------------------------------------------------ os próprios testes

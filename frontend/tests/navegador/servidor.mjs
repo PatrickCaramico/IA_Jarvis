@@ -58,7 +58,7 @@ export async function abrirServidor(pasta) {
       return [200, acesso()];
     },
     "/api/hoje": () => [200, { acesso: "aberto", modo: null, cartoes: [], atalhos: [], ...pc.hoje }],
-    "/api/prefs": () => [200, { ai_name: "JARVIS", lock_cards: ["weather"], background_style: "blueprint", briefing_curto: true, lock_phrase: "FRASE PRIVADA", ...pc.prefs }],
+    "/api/prefs": (corpo) => [200, { ai_name: "JARVIS", lock_cards: ["weather"], background_style: "blueprint", briefing_curto: true, lock_phrase: "FRASE PRIVADA", ...(corpo.festas ? Object.assign(pc.prefs, corpo) : pc.prefs) }],
     "/api/weather": () => [200, { temperature: 21, description: "nublado", place: "CIDADE PRIVADA" }],
     "/api/alarms/stop": () => [200, {}],
     "/api/alarms/snooze": () => [200, {}],

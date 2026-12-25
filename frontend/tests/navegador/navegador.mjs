@@ -28,6 +28,7 @@ const RELOGIO = `(() => {
   window.__teclas = []; // as últimas teclas, para a mensagem de erro do teste
   addEventListener("keydown", (e) => { __teclas.push(e.key + " em " + (e.target.className || e.target.tagName) + (e.repeat ? " (repetida)" : "")); __teclas.splice(0, __teclas.length - 8); }, true);
   window.__hora = (h, m, s = 0) => { const d = new D(falso); d.setHours(h, m, s, 0); falso = d.getTime(); real = D.now(); };
+  window.__data = (iso) => { falso = new D(iso).getTime(); real = D.now(); };
 })()`;
 
 const TECLA = { Enter: ["Enter", 13, "\r"], Escape: ["Escape", 27], Tab: ["Tab", 9], Backspace: ["Backspace", 8], " ": ["Space", 32, " "] };
@@ -66,7 +67,7 @@ export async function abrirNavegador(exe = programa()) {
     ws.send(JSON.stringify({ id: n, method, params, sessionId }));
   });
 
-  async function pagina(url, { largura = 1280, altura = 800, zoom = 1, app = false, semMovimento = false } = {}) {
+  async function pagina(url, { largura = 1280, altura = 800, zoom = 1, app = false, semMovimento = false, agora = "" } = {}) {
     const { browserContextId } = await manda("Target.createBrowserContext");
     const { targetId } = await manda("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await manda("Target.attachToTarget", { targetId, flatten: true });
@@ -111,7 +112,7 @@ export async function abrirNavegador(exe = programa()) {
     // o Windows do CI vem com "reduzir movimento" ligado: sem fixar, a animação normal nunca começava lá
     await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: semMovimento ? "reduce" : "no-preference" }] });
     if (app) await cdp("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/130 JarvisApp/9.6" }); // o app do celular
-    await cdp("Page.addScriptToEvaluateOnNewDocument", { source: RELOGIO });
+    await cdp("Page.addScriptToEvaluateOnNewDocument", { source: RELOGIO + (agora ? `;__data(${JSON.stringify(agora)})` : "") });
     await cdp("Page.navigate", { url });
     return p;
   }

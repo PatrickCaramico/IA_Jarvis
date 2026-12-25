@@ -36,6 +36,27 @@ export function esperaOutroModo(prefs = {}, contexto = "") {
     || ["gamer", "estudio", "foco", "partida", "jogo"].includes(contexto));
 }
 
+export const FOGOS_MS = 60_000;
+/** A virada: no dia 31, { falta: "05:12:33", ano }; no primeiro minuto do ano, { fogos: true, ano }; fora disso, null. */
+export function virada(agora = new Date()) {
+  const ano = agora.getFullYear();
+  if (agora.getMonth() === 11 && agora.getDate() === 31) {
+    const s = Math.ceil((new Date(ano + 1, 0, 1) - agora) / 1000);
+    return { falta: [s / 3600, (s % 3600) / 60, s % 60].map((n) => dois(Math.floor(n))).join(":"), ano: ano + 1 };
+  }
+  return agora - new Date(ano, 0, 1) < FOGOS_MS ? { fogos: true, ano } : null;
+}
+
+const VISTA = "jarvis.virada";
+/** Uma vez por ano neste aparelho: recarregar a tela no primeiro minuto não repete. */
+export function primeiraVez(ano, guarda = globalThis.localStorage) {
+  try {
+    if (guarda.getItem(VISTA) === String(ano)) return false;
+    guarda.setItem(VISTA, String(ano));
+  } catch { /* sem onde guardar, vale a memória da tela */ }
+  return true;
+}
+
 /** Os flocos: posição, tamanho e tempo fixos (sem sorteio, a neve não salta quando a tela redesenha). */
 export const FLOCOS = Array.from({ length: 14 }, (_, i) => ({
   x: (i * 37 + 11) % 100, tam: 3 + ((i * 5) % 4), dura: 16 + ((i * 7) % 11), atraso: -((i * 13) % 26), desvio: ((i * 17) % 60) - 30,
