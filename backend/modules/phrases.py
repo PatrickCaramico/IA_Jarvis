@@ -91,6 +91,11 @@ POOLS: dict[str, list[str]] = {
         "Nenhum alerta pendente. Vamos ao resumo.",
         "Céu limpo nos sistemas. Vamos lá.",
     ],
+    # ---- V9.6.5: a pergunta da manhã (modules/diario_saude.py). Convite, nunca cobrança
+    "manha_sono": ["Como foi a noite de sono, senhor?", "Dormiu bem, senhor?", "E a noite, senhor, deu para descansar?", "Como o senhor dormiu?",
+                   "Descansou bem esta noite, senhor?"],
+    "manha_ontem": ["E ontem, como foi?", "E o dia de ontem, como foi?", "E como foi ontem? Uma frase basta.", "E ontem, foi um bom dia?"],
+    "manha_ontem_data": ["E ontem, {data}, como foi?", "Ontem foi dia de {data}. Como foi?"],
     # ---- V9.6.5: o bom dia de festa
     "toque_natal": ["Que o dia seja leve e a mesa, farta.", "Hoje a casa trabalha em ritmo de rabanada.",
                     "Dia de gente querida por perto.", "O único compromisso obrigatório de hoje é repetir a sobremesa."],

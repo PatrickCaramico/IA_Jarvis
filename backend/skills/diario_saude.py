@@ -1,6 +1,7 @@
 """Diário de saúde (V9.6.3, Atualização Baymax): check-in do dia, relato de dor e o resumo da semana.
 
-- Uma vez por dia, no horário escolhido, só com o senhor livre: "Como você está se sentindo hoje, senhor?". "Hoje não" encerra.
+- V9.6.5: uma vez por dia, depois do "bom dia" (ou às 10h, ou na hora escolhida), só com o senhor livre: como foi a noite e como foi ontem.
+  "Hoje não" encerra; só guarda depois do "sim". "Abre o check-in" pergunta como ele está, a qualquer hora.
 - "Estou com dor de cabeça": pergunta o nível, o lugar, desde quando e o que já tomou, e mostra o ponto no corpo em holograma.
   Só guarda depois do "é isso". "Mais para cima", "dos dois lados" e o toque corrigem.
 - Modo Sintoma (24/12): "Jarvis, sintoma" ou "estou com febre". Poucas perguntas, todas puláveis; holograma só para o que tem lugar.
@@ -17,7 +18,7 @@ from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
 
 from core.skills import Permission, SkillContext, SkillResult, service, skill
-from modules import diario_saude as ds
+from modules import datas_especiais, diario_saude as ds, phrases
 
 log = logging.getLogger("jarvis.skills.diario_saude")
 OLHA_S = 30
@@ -230,6 +231,10 @@ async def recusar(o_que: str, norm: str) -> str:
         return "Certo, senhor. Melhoras."
     if o_que == "pausa":
         return "Certo, senhor. Pergunto só uma vez por semana."
+    if o_que == "manha":
+        await asyncio.to_thread(ds.hoje_nao)
+        await avisar_tela()
+        return "Tudo bem, senhor. Não guardei nada."
     if norm in {"nao", "negativo"}:  # "não" a "é isso?": o relato continua aberto para corrigir
         return "O que eu corrijo, senhor? Toque na tela, ou diga o nível, o lugar ou o lado."
     ds.fechar()
@@ -252,19 +257,78 @@ async def recusar(o_que: str, norm: str) -> str:
 async def saude_checkin(ctx: SkillContext) -> SkillResult:
     if barrado := _barrado():
         return barrado
-    await asyncio.to_thread(ds.marcar_perguntado)
+    manha = await asyncio.to_thread(ds.manha_pendente)  # a da manhã ainda sem resposta: abre ela, e não outra
+    await asyncio.to_thread(ds.marcar_perguntado, None, False, manha)
     await avisar_tela("checkin")
-    return _r(ds.PERGUNTA)
+    return _r(phrases.frase("manha_sono") if manha else ds.PERGUNTA)
 
 
-async def responder(r: dict[str, str]) -> str:
+def pergunta_de_ontem(agora: Optional[datetime] = None) -> str:
+    """"E ontem, Natal, como foi?": lembra a data, sem dizer nome de ninguém."""
+    data = datas_especiais.nome((agora or datetime.now()).date() - timedelta(days=1))
+    return phrases.frase("manha_ontem_data", data=data) if data else phrases.frase("manha_ontem")
+
+
+async def _responder_manha(r: dict[str, Any]) -> str:
+    """V9.6.5: sono, ontem e a confirmação. A voz nunca repete a resposta; o rascunho aparece só na tela."""
+    from core import confirm
+    from modules import prefs, wellbeing
+
+    texto = str(r.get("ontem") or "")
+    socorro = (wellbeing.crisis_reply(texto) or ds.emergencia(texto)) if texto else None
+    if socorro:
+        await asyncio.to_thread(ds.hoje_nao)
+        esquecer_confirmacao()
+        await avisar_tela()
+        return socorro
+    passo = await asyncio.to_thread(ds.responder_manha, r, bool(prefs.get_all().get("checkin_saude_dia", True)))
+    esquecer_confirmacao()
+    if passo == "confirmar":
+        confirm.offer("skill", {"name": "saude_guardar_manha", "args": {}, "message": "", "saude": "manha"})
+    await avisar_tela("checkin" if passo else "")
+    if passo == "ontem":
+        return f"Certo, senhor. {pergunta_de_ontem()}"
+    return ds.CONFIRMA_MANHA if passo else "Tudo bem, senhor. Hoje não pergunto mais."
+
+
+@skill(
+    name="saude_guardar_manha",
+    title="guardar as respostas da manhã",
+    description="Guarda no diário as respostas da manhã que o usuário confirmou.",
+    permission=Permission.ACTION,
+    timeout=8,
+    llm=False,
+    sensivel=True,
+    examples=["(depois de ver na tela) sim"],
+)
+async def saude_guardar_manha(ctx: SkillContext) -> SkillResult:
+    if barrado := _barrado():
+        return barrado
+    return _r(await guardar_manha())
+
+
+async def guardar_manha() -> str:
+    esquecer_confirmacao()
+    try:
+        await asyncio.to_thread(ds.guardar_manha)
+    except ValueError as exc:
+        return f"{exc}"
+    await avisar_tela("checkin")
+    return "Guardado só aqui, senhor. Obrigado por contar."
+
+
+async def responder(r: dict[str, Any]) -> str:
     """Aplica uma resposta do check-in (voz ou toque) e devolve a fala. Nenhuma fala repete o que foi respondido."""
     from modules import prefs, wellbeing
 
     if r.get("nao"):
+        tinha = bool(ds.rascunho())
         await asyncio.to_thread(ds.hoje_nao)
+        esquecer_confirmacao()
         await avisar_tela()
-        return "Tudo bem, senhor. Hoje não pergunto mais."
+        return "Tudo bem, senhor. Não guardei nada." if tinha else "Tudo bem, senhor. Hoje não pergunto mais."
+    if any(k in r for k in ("sono", "energia", "ontem", "pular")):
+        return await _responder_manha(r)
     if r.get("estado"):
         segunda = bool(prefs.get_all().get("checkin_saude_dia", True))
         await asyncio.to_thread(ds.responder, r["estado"], None, segunda)
@@ -296,7 +360,8 @@ async def responder(r: dict[str, str]) -> str:
     sensivel=True,
     parse=lambda _norm, original: ds.resposta_ao_checkin(original),
     params={"type": "object", "properties": {"estado": {"type": "string", "enum": sorted(ds.ESTADOS)}, "dia": {"type": "string", "maxLength": 200},
-                                             "nao": {"type": "string"}}},
+                                             "nao": {"type": "string"}, "pular": {"type": "string"}, "sono": {"type": "string", "enum": list(ds.SONO)},
+                                             "energia": {"type": "integer", "minimum": 1, "maximum": 5}, "ontem": {"type": "string", "maxLength": 200}}},
     examples=["(depois da pergunta) estou bem", "hoje não"],
 )
 async def saude_responder_checkin(ctx: SkillContext, **r: Any) -> SkillResult:
@@ -306,6 +371,8 @@ async def saude_responder_checkin(ctx: SkillContext, **r: Any) -> SkillResult:
 _HORARIO = re.compile(_J + r"(?:(?:faz|quero|coloca|marca|muda|me\s+pergunta)\s+)?(?:(?:o|um|meu)\s+)?check\s*in\s+(?:todos?\s+(?:os\s+)?dias?\s+)?(?:para\s+)?(?:as|a|pras)\s+"
                            r"(?P<h>\d{1,2})(?:(?:\s*h(?:oras)?|\s+e|\s)\s*(?P<m>\d{1,2}|meia)?)?(?:\s+todos?\s+(?:os\s+)?dias?)?$")
 _PARA = re.compile(_J + r"(?:pausa|pausar|desliga|desligar|para\s+com|para|cancela|nao\s+quero\s+mais)\s+(?:(?:o|os|meu)\s+)?check\s*ins?(?:\s+(?:diario|do\s+dia))?$")
+_BOM_DIA = re.compile(_J + r"(?:(?:faz|quero|coloca|muda|me\s+pergunta)\s+)?(?:(?:o|um|meu)\s+)?(?:check\s*in\s+)?(?:para\s+)?(?:logo\s+)?(?:depois|junto)\s+(?:do|com\s+o)\s+bom\s+dia$")
+_SONO_AS = re.compile(r"^(jarvis\s+)?(?:me\s+)?(?:pergunta|pergunte)\s+(?:como\s+foi\s+(?:a\s+|minha\s+)?noite|(?:d[oe]\s+)?(?:meu\s+)?sono|como\s+(?:eu\s+)?dormi)\s+(?=(?:as|depois|junto)\b)")
 _VOLTA = re.compile(_J + r"(?:volta|voltar|liga|ligar|retoma|ativa)\s+(?:com\s+)?(?:(?:o|os|meu)\s+)?check\s*ins?(?:\s+(?:diario|do\s+dia))?$")
 
 
@@ -314,6 +381,9 @@ def _parse_horario(norm: str, _original: str) -> Optional[dict]:
         return {"hora": "desligar"}
     if _VOLTA.match(norm):
         return {"hora": "ligar"}
+    norm = _SONO_AS.sub("check in ", norm)  # "me pergunta como foi a noite às 9h"
+    if _BOM_DIA.match(norm) and "check" in norm.replace(" ", ""):
+        return {"hora": "bom_dia"}
     m = _HORARIO.match(norm)
     if not m:
         return None
@@ -328,8 +398,8 @@ def _parse_horario(norm: str, _original: str) -> Optional[dict]:
     permission=Permission.ACTION,
     timeout=5,
     parse=_parse_horario,
-    params={"type": "object", "properties": {"hora": {"type": "string", "description": "HH:MM, \"ligar\" ou \"desligar\""}}, "required": ["hora"]},
-    examples=["check-in todo dia às 20h", "pausa o check-in"],
+    params={"type": "object", "properties": {"hora": {"type": "string", "description": "HH:MM, \"bom_dia\", \"ligar\" ou \"desligar\""}}, "required": ["hora"]},
+    examples=["check-in todo dia às 9h", "check-in depois do bom dia", "pausa o check-in"],
 )
 async def saude_checkin_horario(ctx: SkillContext, hora: str) -> SkillResult:
     from core import runtime
@@ -338,11 +408,13 @@ async def saude_checkin_horario(ctx: SkillContext, hora: str) -> SkillResult:
     if hora == "desligar":
         patch, fala = {"checkin_saude": False}, "Check-in pausado, senhor. Para voltar, diga: volta com o check-in."
     elif hora == "ligar":
-        patch, fala = {"checkin_saude": True}, f"Combinado, senhor. Pergunto às {prefs.get_all()['checkin_saude_hora']}, só se o senhor estiver livre."
+        patch, fala = {"checkin_saude": True}, "Combinado, senhor. Volto a perguntar uma vez por dia, só se o senhor estiver livre."
+    elif hora == "bom_dia":
+        patch, fala = {"checkin_saude": True, "checkin_saude_bom_dia": True}, "Combinado, senhor. Pergunto logo depois do bom dia. \"Hoje não\" sempre vale."
     elif re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", hora):
-        patch, fala = {"checkin_saude": True, "checkin_saude_hora": hora}, f"Combinado, senhor: pergunto às {hora}, só se o senhor estiver livre. \"Hoje não\" sempre vale."
+        patch, fala = {"checkin_saude": True, "checkin_saude_bom_dia": False, "checkin_saude_hora": hora}, f"Combinado, senhor: pergunto às {hora}, só se o senhor estiver livre. \"Hoje não\" sempre vale."
     else:
-        return _r("Não entendi o horário, senhor. Diga, por exemplo: check-in todo dia às 20h.", False)
+        return _r("Não entendi o horário, senhor. Diga, por exemplo: check-in todo dia às 9h.", False)
     await asyncio.to_thread(prefs.update, patch)
     await runtime.manager.broadcast({"type": "prefs_updated", **patch})
     return _r(fala)
@@ -414,7 +486,7 @@ async def _entregar(texto: str, tarde: Callable[[], Any], **extra: Any) -> bool:
         return False
 
 
-async def _perguntei(agora: datetime, o_que: str, hora: str, inicio: float) -> bool:
+async def _perguntei(agora: datetime, o_que: str, hora: str, inicio: float, junto: bool = False) -> bool:
     """A pergunta foi ouvida: só agora o dia conta como perguntado. False: ele já tinha respondido pela tela, ou o dia virou.
 
     inicio é o relógio DESTA tentativa: a fala pode chegar tarde, quando _tentou já é de outra."""
@@ -422,9 +494,9 @@ async def _perguntei(agora: datetime, o_que: str, hora: str, inicio: float) -> b
     if ouvida.date() != agora.date():
         log.info("Check-in: a pergunta de ontem só saiu hoje; não mexi no check-in de hoje.")
         return False
-    if await asyncio.to_thread(ds.hora_de_perguntar, agora, hora) != o_que:
+    if await asyncio.to_thread(ds.hora_de_perguntar, agora, hora, junto) != o_que:
         return False
-    await asyncio.to_thread(ds.marcar_perguntado, ouvida, o_que == "pausa")
+    await asyncio.to_thread(ds.marcar_perguntado, ouvida, o_que == "pausa", o_que == "como")
     if o_que == "como":
         await avisar_tela("checkin")
     return True
@@ -439,8 +511,8 @@ async def rodada(agora: datetime) -> str:
     p = prefs.get_all()
     if not p.get("checkin_saude") or not registry.is_enabled("saude_checkin") or ds.com_visita() or session.busy or confirm.pending() or ds.aberto():
         return ""
-    hora = str(p.get("checkin_saude_hora") or "20:00")
-    o_que = await asyncio.to_thread(ds.hora_de_perguntar, agora, hora)
+    hora, junto = str(p.get("checkin_saude_hora") or "10:00"), bool(p.get("checkin_saude_bom_dia", True))
+    o_que = await asyncio.to_thread(ds.hora_de_perguntar, agora, hora, junto)
     if not o_que or not await asyncio.to_thread(atencao.pode_oferecer, "checkin") or not await asyncio.to_thread(atencao._presente):  # noqa: SLF001
         return ""  # jogo, foco, gravação, silêncio ou longe do PC: espera, e não vai para resumo nenhum
     if _tentou and time.monotonic() - _tentou["em"] < TENTA_DE_NOVO_S:
@@ -450,7 +522,7 @@ async def rodada(agora: datetime) -> str:
     _tentou.clear()
     _tentou.update(em=time.monotonic(), dia=agora.date())
     extra: dict[str, Any] = {}
-    fala = ds.PERGUNTA
+    fala = phrases.frase("manha_sono")
     if o_que == "pausa":
         fala = ds.PERGUNTA_PAUSA
         extra["pergunta"] = ("skill", {"name": "saude_checkin_horario", "args": {"hora": "desligar"}, "message": "", "saude": "pausa"})
@@ -458,10 +530,10 @@ async def rodada(agora: datetime) -> str:
         fala += " O resumo da semana também está na tela."
     # V9.6.3 (revisão do #226): antes marcava ANTES de falar: com a voz fora do ar, o dia se perdia e ainda contava como recusa
     inicio = time.time()
-    if not await _entregar(fala, lambda: _perguntei(agora, o_que, hora, inicio), **extra):
+    if not await _entregar(fala, lambda: _perguntei(agora, o_que, hora, inicio, junto), **extra):
         log.info("Check-in: a pergunta não foi ouvida; tento de novo ainda nesta janela.")
         return ""
-    return o_que if await _perguntei(agora, o_que, hora, inicio) else ""
+    return o_que if await _perguntei(agora, o_que, hora, inicio, junto) else ""
 
 
 _reviu: dict[str, float] = {}

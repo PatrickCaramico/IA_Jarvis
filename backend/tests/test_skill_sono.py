@@ -79,20 +79,42 @@ def test_nao_captura_o_protocolo(real_skills, frase):
     assert r is None or "ideal é deitar" not in (r.speech or "")
 
 
-def test_registro_e_semana(real_skills):
-    assert say("como foi meu sono essa semana?").speech.startswith("Ainda não tenho registros de sono")
-    assert say("dormi bem").speech == "Anotado, senhor: dormiu bem. Se quiser, diga também a energia de 1 a 5."
-    assert say("minha energia hoje é 4").speech == "Anotado, senhor: dormiu bem e energia 4 de 5."
-    assert say("dormi mal, energia 2").speech == "Anotado, senhor: dormiu mal e energia 2 de 5."
+def test_registro_vai_para_o_diario_cifrado_e_a_voz_nao_repete(real_skills):
+    from modules import diario_saude as ds
+
+    for frase in ("dormi bem", "minha energia hoje é 4"):
+        r = say(frase)
+        assert r.speech == "Anotado no seu diário, senhor." and r.privado and not r.cards
+    e = ds.ler()["days"][date.today().isoformat()]
+    assert (e["sono"], e["energia"]) == ("bem", 4) and e["fonte"].startswith("o senhor me disse")
+    say("dormi mal, energia 2")
+    assert ds.ler()["days"][date.today().isoformat()]["sono"] == "mal"
+    r = say("como foi meu sono essa semana?")
+    assert r.speech == "Está na tela, senhor." and r.privado and not r.cards
+    assert "Dormiu bem em 0 de 1 noite anotada" in ds.semana()
 
 
-def test_resumo_semana_tendencia():
-    data = {"registros": {"2026-12-19": {"q": "mal", "energia": 2}, "2026-12-18": {"q": "mal", "energia": 2},
-                          "2026-12-17": {"q": "bem", "energia": 4}, "2026-12-16": {"q": "bem", "energia": 4}}}
-    fala, rows = sono.resumo_semana(data, date(2026, 12, 19))
-    assert fala == ("Nos últimos 4 registros, o senhor dormiu bem em 2 de 4 noites e a energia ficou em 3,0 de 5, em "
-                    "média. Os últimos dias estão mais cansados; vale tentar deitar um pouco mais cedo.")
-    assert rows[0] == {"label": "19/12", "value": "mal · energia 2"}
+def test_registros_antigos_em_texto_puro_vao_para_o_diario(isolated_data):
+    from modules import diario_saude as ds
+
+    hoje = date.today().isoformat()
+    safe_io.write_json(sono._PATH, {"horas": 7, "registros": {hoje: {"q": "otimo", "energia": 5}}})
+    assert sono._load()["horas"] == 7
+    assert "registros" not in safe_io.read_json(sono._PATH)
+    assert ds.ler()["days"][hoje]["sono"] == "muito bem"
+    assert "muito bem" not in ds._caminho().read_text(encoding="utf-8")
+
+
+def test_diario_que_nao_abre_nao_perde_o_registro_antigo(monkeypatch, isolated_data):
+    from modules import diario_saude as ds
+
+    def fechado(_r):
+        raise ds.DiarioFechado("outro Windows")
+
+    monkeypatch.setattr(ds, "trazer_sono", fechado)
+    antigo = {date.today().isoformat(): {"q": "bem"}}
+    safe_io.write_json(sono._PATH, {"registros": antigo})
+    assert sono._load()["registros"] == antigo and safe_io.read_json(sono._PATH)["registros"] == antigo
 
 
 def test_lembrete_devido():

@@ -382,6 +382,10 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
         )
         if data["closing"] and not prefs.is_silent_mode():
             await speech.speak(data["closing"], release_busy=False, idle_after=False)
+        if data["mode"] == "morning" and not speech.canceled(turn):  # V9.6.5: a pergunta da manhã vem depois do bom dia inteiro
+            from modules import diario_saude
+
+            diario_saude.bom_dia_terminou()
     except asyncio.CancelledError:
         raise
     except Exception:  # noqa: BLE001

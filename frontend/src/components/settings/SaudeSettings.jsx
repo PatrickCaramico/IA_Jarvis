@@ -9,17 +9,21 @@ import "../../diario-saude.css";
 // V9.6.3 (Atualização Baymax): quando perguntar e o que mostrar. Os registros ficam na página Memória.
 export function CheckinSettings({ prefs, onPatch }) {
   const on = prefs.checkin_saude !== false;
+  const comBomDia = prefs.checkin_saude_bom_dia !== false;
   return (
     <div className="space-y-3">
-      <Section title="CHECK-IN DO DIA">
-        <Toggle label="Perguntar como estou" hint="Uma vez por dia, só com o senhor livre no PC. Nunca em foco, gravação, jogo, visita ou silêncio."
+      <Section title="PERGUNTA DA MANHÃ">
+        <Toggle label="Perguntar como foi a noite" hint="Uma vez por dia, só com o senhor livre no PC. Nunca em foco, gravação, jogo, visita ou silêncio."
           checked={on} onChange={(v) => onPatch({ checkin_saude: v })} />
+        <Toggle label="Logo depois do bom dia" hint="Sem o bom dia, pergunto no horário abaixo." disabled={!on}
+          checked={comBomDia} onChange={(v) => onPatch({ checkin_saude_bom_dia: v })} />
         <label className="flex items-center justify-between gap-3 py-1.5 text-xs font-['Orbitron'] text-cyan-200">Horário
-          <input type="time" value={prefs.checkin_saude_hora || "20:00"} disabled={!on} onChange={(e) => e.target.value && onPatch({ checkin_saude_hora: e.target.value })}
+          <input type="time" value={prefs.checkin_saude_hora || "10:00"} disabled={!on} onChange={(e) => e.target.value && onPatch({ checkin_saude_hora: e.target.value })}
             className="rounded border border-cyan-500/30 bg-black/60 p-1.5 text-xs text-cyan-100" />
         </label>
-        <Toggle label="Perguntar também do dia" hint="“Como foi seu dia?”, em uma frase. Dá para pular." disabled={!on}
+        <Toggle label="Perguntar também de ontem" hint="“E ontem, como foi?”, em uma frase. Dá para pular." disabled={!on}
           checked={prefs.checkin_saude_dia !== false} onChange={(v) => onPatch({ checkin_saude_dia: v })} />
+        <Note>Só guardo depois do seu “sim”, no diário cifrado. “Abre o check-in” pergunta como o senhor está, a qualquer hora.</Note>
         <Note>“Hoje não” encerra o dia. Depois de três recusas seguidas, pergunto a cada três dias; depois de cinco, pergunto uma vez se quer pausar.</Note>
       </Section>
       <Section title="NA TELA">

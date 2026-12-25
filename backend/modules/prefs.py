@@ -98,9 +98,10 @@ _DEFAULTS: dict[str, Any] = {
     "camera_guard_enabled": True,
     "camera_guard_auto_lock": True,       # V9.3: com o vigia ligado, bloqueia a central se o senhor sair ou se for outra pessoa
     "camera_guard_away_minutes": 5,       # V9.3: minutos sem o senhor na frente do PC para bloquear sozinho
-    "checkin_saude": True,                # V9.6.3 (Baymax): "como você está se sentindo hoje?", uma vez por dia
-    "checkin_saude_hora": "20:00",
-    "checkin_saude_dia": True,            # V9.6.3: a segunda pergunta ("como foi seu dia?")
+    "checkin_saude": True,                # V9.6.3 (Baymax); V9.6.5: a pergunta da manhã, uma vez por dia
+    "checkin_saude_hora": "10:00",
+    "checkin_saude_bom_dia": True,        # V9.6.5: pergunta logo depois do "bom dia"; sem ele, na hora acima
+    "checkin_saude_dia": True,            # V9.6.3: a segunda pergunta (V9.6.5: "e ontem, como foi?")
     "saude_resumo_semanal": False,        # V9.6.3: só se o senhor quiser
     "saude_cartao_hoje": False,           # V9.6.3: avisa na tela Hoje que há registro recente (sem mostrar o que é)
     "aviso_falado_minutos": 60,           # V9.6.3: o mesmo tipo de aviso fala (e a segurança vai ao celular) 1x neste tempo
@@ -227,6 +228,7 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
         "lock_avatar_enabled",  # V9.4
         "avisar_ligar_desligar",  # V9.6.2
         "resposta_curta",  # V9.6.3
+        "checkin_saude_bom_dia",  # V9.6.5
     )
     for key in bools:
         if key in patch and not isinstance(patch[key], bool):
@@ -261,7 +263,7 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
     if "aviso_falado_minutos" in patch and patch["aviso_falado_minutos"] not in {0, 30, 60, 120, 240}:  # V9.6.3
         return "aviso_falado_minutos deve ser 0, 30, 60, 120 ou 240."
     if "checkin_saude_hora" in patch and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", str(patch["checkin_saude_hora"])):  # V9.6.3
-        return "checkin_saude_hora deve ser um horário, como 20:00."
+        return "checkin_saude_hora deve ser um horário, como 10:00."
     if "camera_guard_away_minutes" in patch:  # V9.3
         v = patch["camera_guard_away_minutes"]
         if isinstance(v, bool) or v not in {2, 3, 5, 10, 15}:
@@ -375,8 +377,9 @@ THEMES = {
 
 def _load() -> dict[str, Any]:
     if not _SETTINGS_PATH.exists():
-        _save(_DEFAULTS.copy())
-        return _DEFAULTS.copy()
+        novo = {**_DEFAULTS, "_v965_manha": True}  # instalação nova já nasce com a pergunta de manhã: um 20h aqui é escolha dele
+        _save(novo)
+        return novo
     try:
         data = safe_io.read_json(_SETTINGS_PATH)  # V8.11: cache enquanto o arquivo não muda
         if not isinstance(data, dict):
@@ -414,6 +417,12 @@ def _load() -> dict[str, Any]:
             if data.get("sentinel_enabled") and data.get("sentinel_show_clock") is False and data.get("lock_clock_style", "grande") == "grande":
                 merged["lock_clock_style"] = "escondido"
             merged["_v963_relogio"] = True
+            _save(merged)
+        # V9.6.5: a pergunta da manhã (sono e ontem) entrou no lugar da das 20h. Só troca o horário que veio de fábrica.
+        if not merged.get("_v965_manha"):
+            if data.get("checkin_saude_hora") == "20:00":
+                merged["checkin_saude_hora"] = "10:00"
+            merged["_v965_manha"] = True
             _save(merged)
         return merged
     except (OSError, ValueError) as exc:

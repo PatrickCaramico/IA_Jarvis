@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { abreAqui, abreSintoma, areas, avisoTroca, botaoPrazo, consultasJunto, corDoNivel, doisLados, escolhaViva, lados, nomes, podeDoisLados, resumoDor, temHolograma, tocar, versoesDe } from "../src/utils/diarioSaude.js";
+import { abreAqui, abreSintoma, areas, avisoTroca, botaoPrazo, consultasJunto, corDoNivel, doisLados, escolhaViva, fonteDo, lados, nomes, perguntaDaManha, podeDoisLados, resumoDor, resumoManha, temHolograma, tocar, versoesDe } from "../src/utils/diarioSaude.js";
 
 const ler = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const REGIOES = [{ id: "cabeca", nome: "cabeça" }, { id: "joelho_d", nome: "joelho direito" }, { id: "joelho_e", nome: "joelho esquerdo" }];
@@ -117,4 +117,12 @@ test("a escolha do aviso é esquecida quando os registros mudam, e não volta co
   assert.equal(escolhaViva(feito, [{ id: "a", pode_sair: true }]), null); // agora é outra escolha
   assert.equal(escolhaViva(null, []), null);
   assert.match(ler("../src/components/AvisoPrazo.jsx"), /if \(viva !== feito\) setFeito\(viva\)/);
+});
+
+test("V9.6.5: a pergunta da manhã lembra a data, mostra só o que foi dito e diz de onde veio", () => {
+  assert.equal(perguntaDaManha({ passo: "sono", data: "Natal" }), "Como foi a noite de sono?");
+  assert.equal(perguntaDaManha({ passo: "ontem", data: "" }), "E ontem, como foi?");
+  assert.deepEqual(resumoManha({ sono: "mal", energia: null, ontem: "" }), [["Sono", "dormiu mal"]]);
+  assert.equal(fonteDo({ tipo: "dia", em: "2026-12-25T10:00", fonte: "pergunta da manhã de 25/12" }), "pergunta da manhã de 25/12");
+  assert.equal(fonteDo({ tipo: "dia", em: "2026-12-24T20:00", fonte: "" }), "o senhor contou em 24/12/2026");
 });

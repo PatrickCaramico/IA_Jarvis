@@ -90,6 +90,7 @@ PERSONAL_FILES: tuple[tuple[str, str, str], ...] = (
     ("skills.remedios", "_PATH", "remedios.json"),
     ("skills.sono", "_PATH", "sono.json"),
     ("skills.estudio", "_PATH", "estudio.json"),
+    ("datas_especiais", "_PATH", "datas_marcadas.json"),
     ("partida", "_PATH", "partida.json"),
     ("ingles", "_PATH", "ingles.json"),
     ("skills.foco", "_PATH", "foco.json"),

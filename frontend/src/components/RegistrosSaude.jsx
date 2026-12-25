@@ -1,6 +1,6 @@
 import { useState } from "react";
 import CorpoHolo, { EscalaDor } from "./CorpoHolo.jsx";
-import { botaoPrazo, consultasJunto, quando, temHolograma, versoesDe } from "../utils/diarioSaude.js";
+import { botaoPrazo, consultasJunto, fonteDo, quando, temHolograma, versoesDe } from "../utils/diarioSaude.js";
 
 // V9.6.3 (Atualização Baymax): os registros do diário, iguais na janela e na página Memória: escolher, ver a prévia, apagar, corrigir.
 export default function RegistrosSaude({ dados, pedir }) {
@@ -17,8 +17,8 @@ export default function RegistrosSaude({ dados, pedir }) {
     await pedir("/registros/apagar-lote", { versoes, confirmar: previa.length });
   };
   const salvar = async () => {
-    const { id, tipo, nivel, regioes, desde, tomou, estado, dia } = edita;
-    const r = await pedir(`/registros/${encodeURIComponent(id)}`, tipo === "dor" ? { nivel, regioes, desde, tomou } : { estado: estado || null, dia }, "PATCH");
+    const { id, tipo, nivel, regioes, desde, tomou, estado, dia, sono } = edita;
+    const r = await pedir(`/registros/${encodeURIComponent(id)}`, tipo === "dor" ? { nivel, regioes, desde, tomou } : { estado: estado || null, dia, sono: sono || null }, "PATCH");
     if (r) setEdita(null);
   };
   if (!lista.length) return <p className="ds-nota">Nenhum registro ainda.</p>;
@@ -44,7 +44,7 @@ export default function RegistrosSaude({ dados, pedir }) {
           <li key={r.id}>
             <label><input type="checkbox" checked={sel.includes(r.id)} onChange={() => marcar(r.id)} /><span>{r.texto}</span></label>
             {r.detalhe && <small>{r.detalhe}</small>}
-            <small className="ds-fonte">{r.tipo === "consulta" ? `anotado a seu pedido em ${quando(r.em)}` : `o senhor contou em ${quando(r.em)}`}{r.corrigido ? " · corrigido" : ""}{r.guardado ? " · guardado sem prazo" : ""}{r.tipo === "consulta" ? " · sai junto com as dores dela" : ""}{r.vale_ate ? ` · sai sozinho em ${quando(r.vale_ate)}` : ""}</small>
+            <small className="ds-fonte">{fonteDo(r)}{r.festa ? ` · ${r.festa}` : ""}{r.corrigido ? " · corrigido" : ""}{r.guardado ? " · guardado sem prazo" : ""}{r.tipo === "consulta" ? " · sai junto com as dores dela" : ""}{r.vale_ate ? ` · sai sozinho em ${quando(r.vale_ate)}` : ""}</small>
             {edita?.id === r.id ? (
               <div className="ds-edita">
                 {r.tipo === "dor" ? (
@@ -56,8 +56,13 @@ export default function RegistrosSaude({ dados, pedir }) {
                   </>
                 ) : (
                   <>
+                    {edita.sono && (
+                      <select value={edita.sono} aria-label="Como dormiu" onChange={(e) => setEdita({ ...edita, sono: e.target.value })}>
+                        {dados.sonos.map((q) => <option key={q} value={q}>dormiu {q}</option>)}
+                      </select>
+                    )}
                     <select value={edita.estado} aria-label="Como estava" onChange={(e) => setEdita({ ...edita, estado: e.target.value })}>
-                      {!edita.estado && <option value="">Só a nota</option>}
+                      {!edita.estado && <option value="">{r.sono || r.dia ? "Sem dizer como estava" : "Só a nota"}</option>}
                       {dados.estados.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
                     </select>
                     <input value={edita.dia} maxLength={200} aria-label="Como foi o dia" placeholder="Como foi o dia" onChange={(e) => setEdita({ ...edita, dia: e.target.value })} />

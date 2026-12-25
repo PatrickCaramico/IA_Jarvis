@@ -1209,6 +1209,8 @@ Cuidado sem consultório. O JARVIS pergunta uma vez por dia, aceita "hoje não" 
 - **Emergência:** a única caixa vermelha cheia da interface, com AJUDA AGORA e o botão LIGAR 192.
 - **Nada sai sem aviso:** 15 dias antes de um registro vencer, uma caixa roxa calma diz quantos vão sair, com GUARDAR SEM PRAZO e PODEM SAIR, para
   todos ou um por um, e DESFAZER. Junta os do mês. Sem resposta, some no dia seguinte e lembra uma única vez, 3 dias antes da saída. Se a anotação para a consulta for junto, a caixa diz.
+- **Pergunta da manhã (V9.6.5):** sono e ontem, depois do "bom dia" ou às 10h, no lugar da das 20h. Convite curto e variado; pode citar a data
+  ("E ontem, Natal, como foi?"), nunca o nome de alguém nem cobrança. A tela mostra o que ele entendeu e só o "sim" guarda.
 - **Tela Hoje:** o cartão diz "Check-in" ou "1 registro recente", nunca o que é. Com visita, some.
 - No código: `modules/diario_saude.py`, `skills/diario_saude.py`, `routes/diario_saude.py`, `DiarioSaude.jsx`, `Sintoma.jsx`, `CorpoHolo.jsx`, `diario-saude.css`.
 

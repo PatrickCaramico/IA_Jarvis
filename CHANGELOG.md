@@ -22,6 +22,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Cenário de festa:** céu escuro ciano e roxo na tela Hoje, luzes douradas e vermelhas em volta do núcleo, estrela com brilho e neve no chão. Só os flocos se movem. Ao sair de um jogo ou do foco, o tema espera 3 segundos para voltar, sem piscar. O céu entra só no fundo padrão: quem usa Universo, Clássico ou alto contraste fica com o seu. Céu e luzes valem também no Ano Novo; neve, só no Natal.
 - **Só quem está na frente:** rosto pequeno, de quem passa ao fundo, não é comparado nem fotografado. Vale no desbloqueio, no vigia, no PIN errado e na câmera pessoal. Se você se afasta da mesa sem sair, a tranca por ausência espera o dobro.
 
+**☀️ Pergunta da manhã**
+- **Como foi a noite e como foi ontem**, uma vez por dia, logo depois do "bom dia" ou às 10h. Entra no lugar da pergunta das 20h. As frases variam e lembram Natal, Ano Novo, aniversário e datas que você marcar.
+- **Só guarda depois do seu "sim"**, no diário cifrado, com a data e de onde veio. Dá para ver, corrigir e apagar por lá.
+- **"Hoje não"** encerra na hora; recusas seguidas espaçam a pergunta, como antes. "Abre o check-in" continua valendo a qualquer hora.
+- **Sono virou dado de saúde:** "dormi bem" vai para o diário cifrado, sem repetir em voz alta, fora da IA e da conversa. O que estava em arquivo aberto é levado para lá.
+- **Datas especiais:** "marca 10 de maio como data especial: formatura". Voltam todo ano.
+
 ## 9.6.4 — 24 de dezembro de 2026
 
 **🎄 Modo Festas**

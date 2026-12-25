@@ -353,8 +353,8 @@ Sem diagnóstico e sem julgamento. O "boa noite guiado" é o protocolo que já e
 | --- | --- |
 | "Que horas devo dormir?" / "qual o horário ideal pra dormir hoje?" (`sono_horario`) | Hora de acordar = despertador de amanhã; sem ele, o primeiro compromisso menos 1h30 (se for antes da hora de costume); sem nada, a hora de costume. Desconta as horas de sono e 15 min para pegar no sono. Cartão SONO. |
 | "Quero dormir 7 horas por noite" / "eu costumo acordar às 7h" / "liga o lembrete de dormir" (`sono_config`) | Ajusta as horas (padrão 8), a hora de costume (padrão 7h) e o lembrete (começa desligado). |
-| "Dormi bem" / "dormi mal, energia 2" / "minha energia hoje é 4" (`sono_registro`) | Registro do dia: como dormiu e energia de 1 a 5. |
-| "Como foi meu sono essa semana?" / "como eu estou dormindo?" (`sono_semana`) | Últimos 7 registros: noites boas, energia média e se os últimos dias estão melhores ou mais cansados. |
+| "Dormi bem" / "dormi mal, energia 2" / "minha energia hoje é 4" (`sono_registro`) | Registro do dia, no diário cifrado (V9.6.5). A voz não repete. |
+| "Como foi meu sono essa semana?" / "como eu estou dormindo?" (`sono_semana`) | Abre a semana na tela do diário: noites boas e energia média. |
 
 Lembrete (serviço `lembrete_dormir`): ligado, avisa 30 min antes do horário-alvo, só com o PC em uso e uma vez por noite.
 
@@ -518,11 +518,12 @@ conversa, da busca, dos logs, do desfazer, da nuvem e de toda IA. A voz faz as p
 
 | Exemplo | O que faz |
 | --- | --- |
-| (no horário escolhido, 20:00 de início) | "Como você está se sentindo hoje, senhor?" Uma vez por dia, só com o senhor livre no PC. Só conta como perguntado quando a voz termina: se ela falhar, tenta de novo 11 minutos depois. Passadas 4 h, fica para amanhã. |
-| "Estou bem" / "cansado" / "com dor" (`saude_responder_checkin`) | Vale por 10 minutos depois da pergunta. Depois vem "Como foi seu dia?", que dá para pular. |
+| (depois do "bom dia"; sem ele, às 10h) | V9.6.5: "Como foi a noite de sono, senhor?" e "E ontem, como foi?", com frases que variam e lembrando Natal, aniversário ou data marcada. Uma vez por dia, só com o senhor livre no PC. Só conta como perguntado quando a voz termina: se ela falhar, tenta de novo 11 minutos depois. Passadas 4 h, fica para amanhã. |
+| "Dormi bem" / "foi corrido" / "pular" | Responde. No fim, a tela mostra o que ele entendeu e ele pergunta se guarda. Só o "sim" guarda, com a data e de onde veio. Sem resposta em 10 minutos, nada fica. |
+| "Abre o check-in" e "estou bem" / "cansado" / "com dor" (`saude_responder_checkin`) | "Como você está se sentindo hoje?", a qualquer hora. Vale por 10 minutos. Depois vem "Como foi seu dia?", que dá para pular. |
 | "Hoje não" | Encerra o dia. Três recusas seguidas: a cada três dias. Cinco: pergunta uma vez se quer pausar. |
 | "Abre o check-in" (`saude_checkin`) | Abre a qualquer hora. |
-| "Check-in todo dia às 21h" / "pausa o check-in" (`saude_checkin_horario`) | Muda o horário ou para de perguntar. |
+| "Check-in todo dia às 9h" / "me pergunta como foi a noite às 9h" / "check-in depois do bom dia" / "pausa o check-in" (`saude_checkin_horario`) | Muda o horário ou para de perguntar. |
 | "Estou com dor de cabeça" / "meu joelho direito está doendo, nível 4" (`saude_relatar_dor`) | Pergunta o que faltou (nível, lugar, desde quando, o que tomou) e mostra o ponto no corpo. |
 | "Seis" / "mais para baixo" / "dos dois lados" / "é o esquerdo" (`saude_resposta_dor`) | Completa ou corrige. "Mais pra cá" pede o toque na tela. "Cancela" não guarda nada. |
 | "Sim", depois de "É isso, senhor?" | Só aí guarda. |
@@ -531,6 +532,7 @@ conversa, da busca, dos logs, do desfazer, da nuvem e de toda IA. A voz faz as p
 | (no check-in) "mal" | Oferece o Modo Sintoma; "não" segue para "como foi seu dia?". "Com dor" abre direto. |
 | "Resumo de saúde da semana" / "como foi meu humor essa semana?" (`saude_semana`) | Mostra na tela: check-ins, dor e sono, em frases simples. |
 | "Abre meu diário de saúde" (`saude_registros`) | Ver, corrigir e apagar, com prévia. Também na página Memória. |
+| "Marca 10 de maio como data especial: formatura" / "quais são minhas datas especiais?" / "desmarca a data especial formatura" (`datas_marcadas`) | Datas que voltam todo ano, na pergunta de ontem e no calendário. Tirar pede confirmação. |
 
 - **Emergência:** dor no peito, falta de ar, desmaio, fraqueza súbita e parecidos recebem na hora "Ligue 192, o SAMU", mesmo com a central
   bloqueada, com visita ou no Modo Gamer. Nada é perguntado nem guardado.

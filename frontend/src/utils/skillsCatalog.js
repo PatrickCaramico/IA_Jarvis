@@ -67,6 +67,7 @@ export const GROUPS = {
   cozinha: { label: "Cozinha", icon: "🍳", order: 37 }, // V9.6.3: medidas por ingrediente e receita guiada
   remedios: { label: "Remédios e pausas", icon: "💊", order: 38 }, // V9.6.3: "já tomei" e pausas de tela
   assinaturas: { label: "Assinaturas", icon: "🔁", order: 39 }, // V9.6.3: total por mês, aumento e aviso de renovação
+  datas_marcadas: { label: "Datas especiais", icon: "⭐", order: 34 }, // V9.6.5
   sono: { label: "Sono", icon: "🌙", order: 40 }, // V9.6.3: horário-alvo, lembrete e registro ao acordar
   diario_saude: { label: "Check-in e diário de saúde", icon: "♡", order: 40.5 }, // V9.6.3 (Baymax)
   foco: { label: "Modo Foco", icon: "🎯", order: 41 }, // V9.6.3: guardião da atenção

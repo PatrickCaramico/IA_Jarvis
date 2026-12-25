@@ -166,7 +166,8 @@ def _saude() -> Optional[dict]:
     except diario_saude.DiarioFechado:
         return None  # a página Memória explica; aqui, um erro por minuto só encheria o log
     if p.get("checkin_saude") and diario_saude.checkin_pendente():
-        return _cartao("checkin", "♡", "Check-in", "Como você está?", "leva dez segundos", pedir="abre o check-in")
+        titulo = "Como foi a noite?" if diario_saude.manha_pendente() else "Como você está?"  # V9.6.5
+        return _cartao("checkin", "♡", "Check-in", titulo, "leva dez segundos", pedir="abre o check-in")
     if p.get("saude_cartao_hoje"):
         ontem = (datetime.now() - timedelta(days=1)).isoformat()
         n = sum(1 for r in diario_saude.registros() if r["em"] >= ontem)

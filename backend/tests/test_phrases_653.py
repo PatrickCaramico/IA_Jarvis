@@ -30,5 +30,5 @@ def test_every_pool_formats_without_name():
     for key, pool in phrases.POOLS.items():
         for _ in range(len(pool) * 2):
             text = phrases.pick(key, tg="bom dia", TG="Bom dia", who="", title="abrir o mapa", day="quinta-feira, 12 de novembro",
-                                period="manhã")
+                                period="manhã", data="Natal")
             assert text and "{" not in text and " ." not in text and ",." not in text, (key, text)

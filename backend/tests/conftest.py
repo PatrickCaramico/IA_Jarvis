@@ -74,6 +74,7 @@ _WRITABLE = (
     ("primeiro_uso", "_PATH", "primeiro_uso.json"),  # V9.6.2: primeiro uso guiado
     ("saude", "_PATH", "saude.json"),  # V9.6.2: Saúde do JARVIS (resumo diário)
     ("saude", "LOGS", "logs"),  # V9.6.2: os testes nunca leem os registros de verdade (ligar, guardião, jarvis.log)
+    ("datas_especiais", "_PATH", "datas_marcadas.json"),  # V9.6.5
     ("perfil_vivo", "_PATH", "perfil_vivo.json"),  # V9.6.2: perfil vivo e memória proativa
     ("ligar_desligar", "_PATH", "ligar_desligar.json"),  # V9.6.2: aviso de sistema ligado / desligando
     ("ligar_desligar", "AUDIO_DIR", "voz_ligar_desligar"),
