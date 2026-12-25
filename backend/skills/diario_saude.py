@@ -18,12 +18,12 @@ from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
 
 from core.skills import Permission, SkillContext, SkillResult, service, skill
-from modules import datas_especiais, diario_saude as ds, phrases
+from modules import datas_especiais, diario_saude as ds, phrases, so_no_pc
 
 log = logging.getLogger("jarvis.skills.diario_saude")
 OLHA_S = 30
 _J = r"^(?:jarvis\s+)?"
-SO_SEU = "Isso é só seu, senhor. Fica para quando o Modo Família estiver desligado."
+SO_SEU = so_no_pc.SO_DONO
 FECHADO = "Não consigo abrir o seu diário neste Windows, senhor. A página Memória mostra o que dá para fazer."
 PERGUNTAS = {
     "tipo": "O que o senhor está sentindo? Pode tocar na tela.",
@@ -231,6 +231,8 @@ async def recusar(o_que: str, norm: str) -> str:
         return "Certo, senhor. Melhoras."
     if o_que == "pausa":
         return "Certo, senhor. Pergunto só uma vez por semana."
+    if o_que == "manha" and norm in {"nao", "negativo"}:  # revisão do #266: "não" a "é isso?" jogava fora o dia inteiro
+        return "O que eu corrijo, senhor? Diga como dormiu ou conte ontem de novo. Para não guardar nada, diga: deixa pra lá."
     if o_que == "manha":
         await asyncio.to_thread(ds.hoje_nao)
         await avisar_tela()
@@ -257,10 +259,41 @@ async def recusar(o_que: str, norm: str) -> str:
 async def saude_checkin(ctx: SkillContext) -> SkillResult:
     if barrado := _barrado():
         return barrado
-    manha = await asyncio.to_thread(ds.manha_pendente)  # a da manhã ainda sem resposta: abre ela, e não outra
-    await asyncio.to_thread(ds.marcar_perguntado, None, False, manha)
+    passo = await asyncio.to_thread(ds.retomar, _segunda())  # a da manhã ficou no meio: volta para onde parou, com o rascunho
+    if passo:
+        return _r(await _fala_da_manha(passo))
+    await asyncio.to_thread(lambda: ds.marcar_perguntado(avulso=True))
     await avisar_tela("checkin")
-    return _r(phrases.frase("manha_sono") if manha else ds.PERGUNTA)
+    return _r(ds.PERGUNTA)
+
+
+def _segunda() -> bool:
+    from modules import prefs
+
+    return bool(prefs.get_all().get("checkin_saude_dia", True))
+
+
+async def _fala_da_manha(passo: str) -> str:
+    """Mostra o passo na tela e devolve a pergunta dele."""
+    from core import confirm
+
+    esquecer_confirmacao()
+    if passo == "confirmar":
+        confirm.offer("skill", {"name": "saude_guardar_manha", "args": {}, "message": "", "saude": "manha"})
+    await avisar_tela("checkin")
+    return {"sono": phrases.frase("manha_sono"), "ontem": pergunta_de_ontem()}.get(passo, ds.CONFIRMA_MANHA)
+
+
+NAO_ENTENDI = "Não peguei bem, senhor, e não anotei. {} Para fazer outro pedido agora, diga antes: hoje não."
+REPETE = {"sono": "A noite foi boa, mais ou menos ou ruim?", "ontem": "Uma frase sobre ontem basta.", "como": "O senhor está bem, cansado, estressado ou mal?"}
+
+
+async def _repetir() -> str:
+    """A frase não era ordem nem uma resposta que eu entenda: pergunto de novo. Ela não vai para log, conversa nem IA."""
+    passo = await asyncio.to_thread(ds.renovar)
+    if passo == "confirmar":
+        return await _fala_da_manha(passo)
+    return NAO_ENTENDI.format(REPETE.get(passo, "Pode tocar na tela."))
 
 
 def pergunta_de_ontem(agora: Optional[datetime] = None) -> str:
@@ -271,8 +304,7 @@ def pergunta_de_ontem(agora: Optional[datetime] = None) -> str:
 
 async def _responder_manha(r: dict[str, Any]) -> str:
     """V9.6.5: sono, ontem e a confirmação. A voz nunca repete a resposta; o rascunho aparece só na tela."""
-    from core import confirm
-    from modules import prefs, wellbeing
+    from modules import wellbeing
 
     texto = str(r.get("ontem") or "")
     socorro = (wellbeing.crisis_reply(texto) or ds.emergencia(texto)) if texto else None
@@ -281,14 +313,13 @@ async def _responder_manha(r: dict[str, Any]) -> str:
         esquecer_confirmacao()
         await avisar_tela()
         return socorro
-    passo = await asyncio.to_thread(ds.responder_manha, r, bool(prefs.get_all().get("checkin_saude_dia", True)))
-    esquecer_confirmacao()
-    if passo == "confirmar":
-        confirm.offer("skill", {"name": "saude_guardar_manha", "args": {}, "message": "", "saude": "manha"})
-    await avisar_tela("checkin" if passo else "")
-    if passo == "ontem":
-        return f"Certo, senhor. {pergunta_de_ontem()}"
-    return ds.CONFIRMA_MANHA if passo else "Tudo bem, senhor. Hoje não pergunto mais."
+    passo = await asyncio.to_thread(ds.responder_manha, r, _segunda())
+    if not passo:
+        esquecer_confirmacao()
+        await avisar_tela()
+        return "Tudo bem, senhor. Hoje não pergunto mais."
+    fala = await _fala_da_manha(passo)
+    return f"Certo, senhor. {fala}" if passo == "ontem" else fala
 
 
 @skill(
@@ -321,6 +352,8 @@ async def responder(r: dict[str, Any]) -> str:
     """Aplica uma resposta do check-in (voz ou toque) e devolve a fala. Nenhuma fala repete o que foi respondido."""
     from modules import prefs, wellbeing
 
+    if r.get("repete"):
+        return await _repetir()
     if r.get("nao"):
         tinha = bool(ds.rascunho())
         await asyncio.to_thread(ds.hoje_nao)
@@ -360,7 +393,7 @@ async def responder(r: dict[str, Any]) -> str:
     sensivel=True,
     parse=lambda _norm, original: ds.resposta_ao_checkin(original),
     params={"type": "object", "properties": {"estado": {"type": "string", "enum": sorted(ds.ESTADOS)}, "dia": {"type": "string", "maxLength": 200},
-                                             "nao": {"type": "string"}, "pular": {"type": "string"}, "sono": {"type": "string", "enum": list(ds.SONO)},
+                                             "nao": {"type": "string"}, "pular": {"type": "string"}, "repete": {"type": "string"}, "sono": {"type": "string", "enum": list(ds.SONO)},
                                              "energia": {"type": "integer", "minimum": 1, "maximum": 5}, "ontem": {"type": "string", "maxLength": 200}}},
     examples=["(depois da pergunta) estou bem", "hoje não"],
 )
@@ -496,7 +529,10 @@ async def _perguntei(agora: datetime, o_que: str, hora: str, inicio: float, junt
         return False
     if await asyncio.to_thread(ds.hora_de_perguntar, agora, hora, junto) != o_que:
         return False
-    await asyncio.to_thread(ds.marcar_perguntado, ouvida, o_que == "pausa", o_que == "como")
+    passo = await asyncio.to_thread(ds.primeiro_passo, _segunda(), agora) if o_que == "como" else "sono"
+    if not passo:
+        return False  # ele contou tudo enquanto eu perguntava
+    await asyncio.to_thread(ds.marcar_perguntado, ouvida, o_que == "pausa", o_que == "como", passo)
     if o_que == "como":
         await avisar_tela("checkin")
     return True
@@ -515,6 +551,9 @@ async def rodada(agora: datetime) -> str:
     o_que = await asyncio.to_thread(ds.hora_de_perguntar, agora, hora, junto)
     if not o_que or not await asyncio.to_thread(atencao.pode_oferecer, "checkin") or not await asyncio.to_thread(atencao._presente):  # noqa: SLF001
         return ""  # jogo, foco, gravação, silêncio ou longe do PC: espera, e não vai para resumo nenhum
+    passo = await asyncio.to_thread(ds.primeiro_passo, _segunda(), agora) if o_que == "como" else "sono"
+    if not passo:
+        return ""  # o sono de hoje e o dia de ontem já estão no diário: não há o que perguntar
     if _tentou and time.monotonic() - _tentou["em"] < TENTA_DE_NOVO_S:
         return ""
     if _tentou.get("dito") and not _tentou["dito"].done() and _tentou["dia"] == agora.date():
@@ -522,7 +561,7 @@ async def rodada(agora: datetime) -> str:
     _tentou.clear()
     _tentou.update(em=time.monotonic(), dia=agora.date())
     extra: dict[str, Any] = {}
-    fala = phrases.frase("manha_sono")
+    fala = phrases.frase("manha_sono") if passo == "sono" else pergunta_de_ontem(agora)
     if o_que == "pausa":
         fala = ds.PERGUNTA_PAUSA
         extra["pergunta"] = ("skill", {"name": "saude_checkin_horario", "args": {"hora": "desligar"}, "message": "", "saude": "pausa"})

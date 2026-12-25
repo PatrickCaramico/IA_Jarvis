@@ -19,6 +19,7 @@ CODIGO = "so_no_pc"
 FALA = "Isso fica só no seu PC, senhor. Daqui eu não abro."
 # o mesmo texto da nuvem (HEALTH_DIARY_REPLY em netlify/nuvem/core.mjs; há teste)
 SAUDE_FORA = "Sinto muito não poder anotar daqui, senhor: sintomas e humor ficam só no diário do seu PC. Me conte quando estiver nele."
+SO_DONO = "Isso é só seu, senhor. Fica para quando o Modo Família estiver desligado."
 
 # (começo do caminho, assunto). Vale para o caminho e tudo abaixo dele, em qualquer método
 ROTAS: tuple[tuple[str, str], ...] = (

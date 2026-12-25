@@ -49,7 +49,19 @@ function Checkin({ dados, pedir, irParaDor }) {
 // V9.6.5: a pergunta da manhã. Nada é guardado antes do "Guardar"; "hoje não" encerra em qualquer passo.
 function Manha({ dados, pedir, responder }) {
   const { manha } = dados;
+  const [corrige, setCorrige] = useState(false);
   const naoQuero = <button type="button" className="lgw-btn" onClick={() => responder({ nao: true })}>HOJE NÃO</button>;
+  if (manha.passo === "confirmar" && corrige) {
+    const muda = async (corpo) => { await responder(corpo); setCorrige(false); };
+    return (
+      <div className="ds-checkin">
+        <h3>O que eu corrijo, senhor?</h3>
+        <div className="ds-estados" role="group" aria-label="Como dormiu">{dados.sonos.map((q) => <button key={q} type="button" aria-pressed={manha.sono === q} onClick={() => muda({ sono: q })}>dormi {q}</button>)}</div>
+        <Escreve rotulo="Ontem, em uma frase" inicial={manha.ontem} limite={200} onEnviar={(ontem) => muda({ ontem })} />
+        <div className="ds-linha"><button type="button" className="lgw-btn" onClick={() => setCorrige(false)}>VOLTAR</button></div>
+      </div>
+    );
+  }
   if (manha.passo === "confirmar") {
     return (
       <div className="ds-checkin">
@@ -57,6 +69,7 @@ function Manha({ dados, pedir, responder }) {
         <dl className="ds-resumo">{resumoManha(manha).map(([rotulo, valor]) => <div key={rotulo}><dt>{rotulo}</dt><dd>{valor}</dd></div>)}</dl>
         <div className="ds-linha">
           <button type="button" className="lgw-btn is-sim" onClick={() => pedir("/manha/guardar", {})}>GUARDAR</button>
+          <button type="button" className="lgw-btn" onClick={() => setCorrige(true)}>CORRIGIR</button>
           <button type="button" className="lgw-btn" onClick={() => responder({ nao: true })}>NÃO GUARDAR</button>
         </div>
       </div>

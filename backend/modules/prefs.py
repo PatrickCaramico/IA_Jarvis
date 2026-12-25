@@ -422,6 +422,8 @@ def _load() -> dict[str, Any]:
         if not merged.get("_v965_manha"):
             if data.get("checkin_saude_hora") == "20:00":
                 merged["checkin_saude_hora"] = "10:00"
+            elif data.get("checkin_saude_hora") and "checkin_saude_bom_dia" not in data:
+                merged["checkin_saude_bom_dia"] = False  # revisão do #266: escolheu a hora, é nela que pergunto, e não depois do bom dia
             merged["_v965_manha"] = True
             _save(merged)
         return merged
