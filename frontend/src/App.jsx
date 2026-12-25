@@ -26,6 +26,8 @@ import { statusSentence } from "./utils/waterMath.js";
 import { subscribeNow } from "./hooks/useNow.js";
 import { soundManager } from "./utils/soundEffects.js";
 import { askWorld, worldIntent } from "./godseye/world.js";
+import { temaDe } from "./utils/festas.js";
+import useFesta from "./hooks/useFesta.js"; // V9.6.4: tema de Natal e Ano Novo
 import { desempenhoDoPc, esquecerPc, useLiteMode } from "./utils/lite.js";
 import { API_URL, BACKEND_ON_THIS_PC, TELA_REMOTA, api, clientId, getJarvisToken, hasMemoryToken, publicUrl, setJarvisToken, voiceHere } from "./utils/api.js";
 import { REFAZER_EVENTO, shouldShowWelcome } from "./utils/primeiroUso.js";
@@ -1088,6 +1090,7 @@ export default function App() {
         // V9.6.2: Modo Fã ligado/desligado, sessão nova ou checklist marcado por voz: relógio e bloqueio mudam na hora
         if (msg.modo_fa && typeof msg.modo_fa === "object") setAppPrefs((p) => ({ ...p, modo_fa: msg.modo_fa }));
         if (msg.modo_gamer && typeof msg.modo_gamer === "object") setAppPrefs((p) => ({ ...p, modo_gamer: msg.modo_gamer })); // V9.6.3
+        if (msg.festas && typeof msg.festas === "object") setAppPrefs((p) => ({ ...p, festas: msg.festas })); // V9.6.4
 
         if (msg.fan_mode_enabled !== undefined && (msg.fan_team || !msg.fan_mode_enabled)) {
           const enabled = Boolean(msg.fan_mode_enabled);
@@ -2952,6 +2955,8 @@ export default function App() {
   }, [appPrefs.sfx_volume, appPrefs.sfx_mode, appPrefs.silent_mode]);
   // V9.6.2: Modo Fã ligado = brilho verde de "central de comando" em volta da central (modo-fa.css)
   const modoFaOn = Boolean(appPrefs.modo_fa?.ativo) && !appPrefs.modo_fa?.assistido;
+  const [modoDeAgora, setModoDeAgora] = useState(""); // V9.6.4: Foco, Estúdio, partida...: com eles, o tema de festas espera
+  const festa = useFesta(appPrefs, modoDeAgora);
   useEffect(() => {
     document.body.classList.toggle("modo-fa", modoFaOn);
     // V9.6.2: e a central inteira entra no tema do filme (modo-fa.css, html[data-missao="doomsday"])
@@ -3526,6 +3531,7 @@ export default function App() {
         <LockScreen
           api={api}
           prefs={appPrefs}
+          festa={festa}
           phase={lockPhase}
           motivo={lockMotivo.motivo}
           quieto={lockMotivo.quieto}
@@ -4114,6 +4120,15 @@ export default function App() {
         devices={devices}
         countdowns={countdowns}
         modoFa={appPrefs.modo_fa}
+        festa={festa}
+        onModo={setModoDeAgora}
+        onFestaOff={appPrefs.cloud ? null : () => {
+          // V9.6.4: sai na hora e salva; vale só para a festa de agora. Se não salvar, volta.
+          const antes = appPrefsRef.current?.festas;
+          const festas = { ...antes, desligado: temaDe(antes).chave };
+          setAppPrefs((p) => ({ ...p, festas }));
+          api("/api/prefs", { method: "PATCH", body: JSON.stringify({ festas }) }).catch(() => setAppPrefs((p) => ({ ...p, festas: antes })));
+        }}
         gamerOn={Boolean(appPrefs.modo_gamer?.ativo)}
         heardAwake={heardAwake}
         mic={mic}

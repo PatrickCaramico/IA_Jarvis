@@ -8,7 +8,7 @@ const TIPOS = { ".js": "text/javascript", ".css": "text/css", ".html": "text/htm
 export const PIN = "4826";
 const NOVO = () => ({ face: "vazio", demoraRosto: 300, temPin: true, tentativas: 0, travado: null, aberta: false, semRede: false, tocando: false,
   demoraPin: 0, demoraDigital: 0, semAlarme: false, demoraAlarme: 0, naoBloqueia: 0, portaoFora: false, // portaoFora: quem responde é o caminho até o PC (502)
-  prefs: {}, pedidos: [], desconhecidas: new Set() });
+  prefs: {}, hoje: {}, pedidos: [], desconhecidas: new Set() });
 
 /** O arquivo pedido, sempre dentro da pasta. Página que não existe cai no index.html; caminho que sai da pasta, em nada. */
 export function arquivoDe(pasta, pathname) {
@@ -57,6 +57,7 @@ export async function abrirServidor(pasta) {
       pc.aberta = false;
       return [200, acesso()];
     },
+    "/api/hoje": () => [200, { acesso: "aberto", modo: null, cartoes: [], atalhos: [], ...pc.hoje }],
     "/api/prefs": () => [200, { ai_name: "JARVIS", lock_cards: ["weather"], background_style: "blueprint", briefing_curto: true, lock_phrase: "FRASE PRIVADA", ...pc.prefs }],
     "/api/weather": () => [200, { temperature: 21, description: "nublado", place: "CIDADE PRIVADA" }],
     "/api/alarms/stop": () => [200, {}],

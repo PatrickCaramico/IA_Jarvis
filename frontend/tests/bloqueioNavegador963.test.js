@@ -583,6 +583,57 @@ caso("sem relógio e sem clima, o núcleo continua no meio e o rodapé embaixo",
   assert.ok(alto - pe < 40, `${pe} de ${alto}`);
 });
 
+// ------------------------------------------------------------------ V9.6.4: tema de Natal e Ano Novo
+const md = (dias) => { const d = new Date(Date.now() + dias * 86_400_000); return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const NATAL_HOJE = { ativo: true, natal: [md(-1), md(1)], ano_novo: [md(20), md(21)], desligado: "" }; // vale em qualquer dia do ano
+const FESTA = "document.documentElement.dataset.festa || ''";
+const NEVE = `[...document.querySelectorAll(".fs-neve i")].filter((i) => getComputedStyle(i).animationPlayState === "running" && i.offsetParent !== undefined && getComputedStyle(i.parentElement).display !== "none").length`;
+
+caso("festa: neve e dourado no bloqueio, sem nenhum texto a mais; parada, a neve para", async () => {
+  await abre({ prefs: { festas: NATAL_HOJE } }, { semMovimento: false });
+  await p.ate(`(${FESTA}) === "natal"`);
+  assert.ok(await p.ver(NEVE) > 0);
+  assert.equal(await p.ver(`getComputedStyle(document.querySelector(".bl-nucleo")).color`), "rgb(244, 200, 98)");
+  assert.doesNotMatch(await p.ver("document.body.innerText"), /natal|feliz|ano novo/i);
+  await p.ver("__acelerar(40)");
+  await p.ate(`document.querySelector(".fs-neve.is-parada")`);
+  assert.equal(await p.ver(NEVE), 0);
+});
+
+caso("festa: modo leve tira a neve e deixa a cor", async () => {
+  await abre({ prefs: { festas: NATAL_HOJE } }, { semMovimento: false });
+  await p.ate(`(${FESTA}) === "natal"`);
+  await p.ver(`document.documentElement.classList.add("is-leve")`);
+  assert.equal(await p.ver(NEVE), 0);
+});
+
+caso("festa: na tela Hoje aparece e o botão tira tudo na hora", async () => {
+  await abre({ prefs: { festas: NATAL_HOJE } }, { semMovimento: false });
+  await entra();
+  await p.ate(`document.querySelector(".hj-root .fs-linha button")`);
+  assert.ok(await p.ver(`Boolean(document.querySelector(".hj-root .fs-neve") && document.querySelector(".hl-orb .fs-estrela"))`));
+  await p.clica("Desligar tema");
+  await p.ate(`(${FESTA}) === ""`);
+  assert.equal(await p.ver(`document.querySelectorAll("[class*='fs-']").length`), 0);
+  assert.equal(pediu("PATCH /api/prefs"), 1);
+});
+
+caso("festa: com visita o tema aparece, sem o botão", async () => {
+  await abre({ prefs: { festas: NATAL_HOJE }, hoje: { acesso: "familia" } });
+  await entra();
+  await p.ate(`document.querySelector(".hj-root .fs-linha")`);
+  assert.equal(await p.ver(`document.querySelector(".fs-linha button")`), null);
+});
+
+caso("festa: no Foco o tema espera, e fora de época não sobra nada", async () => {
+  await abre({ prefs: { festas: NATAL_HOJE }, hoje: { modo: { id: "foco", rotulo: "Modo Foco" } } });
+  await entra();
+  await p.ate(`document.querySelector(".hj-modo") && (${FESTA}) === ""`);
+  await p.fechar();
+  await abre({ prefs: { festas: { ...NATAL_HOJE, natal: [md(5), md(6)] } } });
+  assert.equal(await p.ver(`(${FESTA}) + document.querySelectorAll("[class*='fs-']").length`), "0");
+});
+
 // ------------------------------------------------------------------ os próprios testes
 test("sem navegador, o erro diz o que falta", async () => {
   await assert.rejects(abrirNavegador(null), /Não achei o Edge nem o Chrome/);

@@ -5,6 +5,8 @@ import { startPolling } from "../hooks/usePolling.js";
 import { horaCurta } from "../utils/avisosCelular.js";
 import { stateView } from "../utils/hudCenter.js";
 import { umaPorVez } from "../utils/polling.js";
+import { NOMES } from "../utils/festas.js";
+import { FestaHoje } from "./Festa.jsx"; // V9.6.4
 import "../hoje.css";
 
 export function EstadoPill({ jarvisState, ...resto }) {
@@ -17,7 +19,7 @@ export function EstadoPill({ jarvisState, ...resto }) {
   );
 }
 
-export default function HojeStage({ api, onSay, onWrite, refresh, remoto = false, temResposta = false }) {
+export default function HojeStage({ api, onSay, onWrite, refresh, remoto = false, temResposta = false, festa = "", onFestaOff = null, onModo = null }) {
   const [dados, setDados] = useState(null);
   const [falhou, setFalhou] = useState(false);
   const [aberto, setAberto] = useState("");
@@ -41,9 +43,12 @@ export default function HojeStage({ api, onSay, onWrite, refresh, remoto = false
     return () => clearTimeout(t);
   }, [refresh]);
 
+  const modoId = dados?.modo?.id || "";
+  useEffect(() => { onModo?.(modoId); }, [modoId, onModo]); // V9.6.4: com Foco, Estúdio ou partida, o tema de festas espera
   const cartoes = dados?.cartoes || [];
   return (
     <section className="hj-root" aria-label="Hoje">
+      {festa && <FestaHoje festa={festa} nome={NOMES[festa]} onDesligar={dados?.acesso === "aberto" ? onFestaOff : null} />}
       {/* no Modo Gamer, o estado logo acima já diz */}
       {dados?.modo && dados.modo.id !== "gamer" && <p className="hj-modo">{dados.modo.rotulo}</p>}
       {falhou && cartoes.length > 0 && <p className="hj-velho" role="status">Não consegui atualizar agora. Isto é de {horaCurta(lido)}.</p>}

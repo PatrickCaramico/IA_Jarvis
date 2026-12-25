@@ -8,6 +8,7 @@ import { startPolling } from "../utils/polling.js";
 import { lockSleeping } from "../utils/lockLook.js";
 import { lockLook, lockLookProps } from "../utils/lockAppearance.js";
 import { ateOProximoMinuto, climaGeral, dicaDoEstado, estadoDoJarvis, estadoDoNucleo, paradaEm } from "../utils/bloqueio.js";
+import { Estrela, Neve } from "./Festa.jsx"; // V9.6.4
 import "../bloqueio.css";
 
 // V9.6.3: a tela de bloqueio, uma só (antes eram quatro: Clássica, Orbe, Sentinela e Robô, com cartões, jogo, música e
@@ -90,12 +91,13 @@ const ICONE = {
   erro: "M7 7l10 10M17 7L7 17",
 };
 
-function Nucleo({ estado, frame }) {
+function Nucleo({ estado, frame, estrela = false }) {
   return (
     <div className="bl-nucleo" aria-hidden="true">
       <i className="bl-halo" />
       <i className="bl-aro" />
       <i className="bl-arco" />
+      {estrela && <Estrela />}
       <span className="bl-centro">
         {frame
           ? <img src={`data:image/jpeg;base64,${frame}`} alt="" />
@@ -150,7 +152,7 @@ export default function LockScreen({
   lockKeyOn = false, keyShake = 0, // tecla de acesso ligada: a câmera só começa depois da tecla certa
   connected = true, jarvisState = "idle", listening = false, caption = "", micStatus = null,
   onCancelScan = null, onGuest = null, onNewProfile = null, onUpdate = null, updateCount = 0, updateNote = "", updateProgress = null,
-  deskOn = false, silent = false, extra = null,
+  deskOn = false, silent = false, extra = null, festa = "",
 }) {
   const look = lockLook(prefs);
   const agora = useMinuto();
@@ -204,6 +206,8 @@ export default function LockScreen({
   return (
     <main {...props} className={`bl-root is-${estado.id}${parada ? " is-parada" : ""}${noite ? " is-noite" : ""}`}
       style={{ ...props.style, "--bl": estado.id === "bloqueado" ? props.style["--lk-nucleo"] : estado.cor }}>
+      {/* V9.6.4: no bloqueio, a festa é só enfeite: sem texto, contagem nem saudação */}
+      {festa === "natal" && phase !== "scanning" && <Neve parada={parada} />}
       <header className="bl-topo">
         <span className="bl-jarvis" data-j={jarvis.id} role="status"><i aria-hidden="true" />{jarvis.texto}</span>
         {micStatus}
@@ -218,7 +222,7 @@ export default function LockScreen({
       {look.clock === "escondido" && clima && <div className="bl-relogio"><p>{clima}</p></div>}
 
       <section className="bl-meio">
-        <Nucleo estado={estado} frame={phase === "scanning" || phase === "verified" ? liveScan?.frame : null} />
+        <Nucleo estado={estado} frame={phase === "scanning" || phase === "verified" ? liveScan?.frame : null} estrela={Boolean(festa) && estado.id === "bloqueado"} />
         <div key={alerta ? "alerta" : "estado"} className="bl-estado" role={alerta ? "alert" : "status"}>
           <h1>{estado.palavra}</h1>
           {dica && <p>{dica}</p>}

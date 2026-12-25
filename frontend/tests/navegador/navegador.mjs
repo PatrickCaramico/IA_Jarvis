@@ -104,6 +104,7 @@ export async function abrirNavegador(exe = programa()) {
         if (!c) throw new Error(`Botão não encontrado: ${texto}`);
         for (const type of ["mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x: c[0], y: c[1], button: "left", clickCount: 1 });
       },
+      foto: async () => Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).data, "base64"), // para olhar a tela à mão
       fechar: () => manda("Target.disposeBrowserContext", { browserContextId }),
     };
     await p.tamanho(largura, altura, zoom);
