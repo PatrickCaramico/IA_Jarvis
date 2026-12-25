@@ -19,6 +19,7 @@ import RemindersStrip from "./RemindersStrip.jsx";
 import { OrbTelemetry, StateHint } from "./HudCenter.jsx";
 import { micCaption, stateView } from "../utils/hudCenter.js";
 import MicStatus from "./MicStatus.jsx";
+import { Estrela } from "./Festa.jsx"; // V9.6.4: tema de Natal e Ano Novo
 import HojeStage, { EstadoPill } from "./HojeStage.jsx"; // V9.6.3: tela Hoje
 import { CONTROL_ITEMS, controlKey, quickPanel } from "../utils/controls.js";
 import { wasStreamed } from "../utils/streamState.js";
@@ -1055,6 +1056,7 @@ export default function HudLayout({
   photoUrl = "",
   devices = [],
   countdowns = [],
+  festa = "", onFestaOff = null, onModo = null, // V9.6.4: tema de Natal e Ano Novo
   modoFa = null, // V9.6.2: Modo Fã (relógio da missão)
   onModoFaPatch = null,
   gamerOn = false, // V9.6.3: Modo Gamer
@@ -1430,6 +1432,7 @@ export default function HudLayout({
         <div className="hl-orb">
           {marketStage && <MarketChart stage={marketStage} />}
           {orbSlot}
+          {festa && hoje && !briefing && <Estrela />}
           <RuneRing active={Boolean(modoFa?.ativo) && !modoFa?.assistido} /* V9.6.2: selo de runas do tema Doomsday */ />
           {!briefing && !zenMode && !marketStage && !hoje && <OrbTelemetry api={api} connected={connected} onAnalyze={onCommand ? () => onCommand("faz uma auto análise") : null} onCommand={onCommand} />}
           {/* V4.3: identificação no orbe enquanto o JARVIS cumprimenta (início do briefing) */}
@@ -1478,7 +1481,7 @@ export default function HudLayout({
             onOff={onModoFaPatch ? () => onModoFaPatch({ ativo: false }) : null} />
         )}
         {!briefing && <ModoFaDone st={modoFa} /* V9.6.3: pós-sessão (missão cumprida, nota) */ />}
-        {hoje && api && <HojeStage api={api} onSay={onCommand} onWrite={() => { setRightOpen(true); touchRight(); if (remoto) document.querySelector(".hl-command input, .hl-command textarea")?.focus(); }} refresh={`${gamerOn}-${response}`} remoto={remoto} temResposta={Boolean(response)} />}
+        {hoje && api && <HojeStage api={api} festa={festa} onFestaOff={onFestaOff} onModo={onModo} onSay={onCommand} onWrite={() => { setRightOpen(true); touchRight(); if (remoto) document.querySelector(".hl-command input, .hl-command textarea")?.focus(); }} refresh={`${gamerOn}-${response}`} remoto={remoto} temResposta={Boolean(response)} />}
         {!briefing && !zenMode && !hoje && api && <RemindersStrip api={api} /* V9.4.2: lembretes visíveis na central */ />}
         {!briefing && !hoje && <div className="hl-quote"><MotivationWidget /></div>}
         {!briefing && !busy && !hoje && <VoiceHints onSay={onCommand} />}

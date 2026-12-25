@@ -162,8 +162,13 @@ def game_day(today: date) -> bool:
 def season_theme(today: date | None = None) -> dict | None:
     """Tema das datas (só por cima do visual escolhido): Natal, Halloween, Carnaval e dia de jogo."""
     today = today or date.today()
-    if (today.month == 12 and today.day <= 26):
+    from modules import festas  # V9.6.4: as mesmas datas e o mesmo "desligar" das outras telas (antes, 1 a 26/12 fixo)
+
+    festa = festas.tema(today)["festa"]
+    if festa == "natal":
         return {"nome": "Natal", "chapeu": "gorro", "efeito": "neve"}
+    if festa == "ano_novo":
+        return {"nome": "Ano Novo", "efeito": "brilho"}
     if today.month == 10 and today.day >= 25:
         return {"nome": "Halloween", "chapeu": "abobora", "efeito": "brilho"}
     carnaval = _easter(today.year) - timedelta(days=47)  # terça de Carnaval

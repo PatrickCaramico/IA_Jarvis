@@ -50,6 +50,8 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   `CATEGORIAS` com urgência, validade e as palavras da voz.
 - `modules/hoje.py` (V9.6.3): cartões da tela Hoje (`/api/hoje`), lidos do HUD, das contas e dos lembretes, já filtrados por visita/família. O menu é
   `frontend/src/utils/menu.js`; botão novo do CONTROLES (`utils/controls.js`) entra nele sozinho (diga o grupo em `GRUPO`; há teste).
+- `modules/festas.py` (V9.6.4): tema de Natal e Ano Novo pelas datas da preferência `festas` (pública: só datas). A mesma regra está em `frontend/src/utils/festas.js`, com casos em
+  `tests/dados/festas_datas.json`: mudou uma, mude a outra. A tela usa `useFesta` (`<html data-festa>`); enfeite novo vai em `festas.css` e respeita `is-leve`, `is-parada` e movimento reduzido. No bloqueio, nada de texto.
 - `modules/ausencia.py` (V9.6.3): quanto tempo o JARVIS ficou sem rodar (PC desligado, suspenso ou ele parado) e o que já foi contado na volta. Resumo automático
   passa por `o_que_perdi.montar(desde, novo)`: cada fato tem uma identidade (`ids`), e só vai para `ausencia.contar` depois de entregue. O "bom dia" curto (padrão) é montado por `briefing._curto`; assunto novo entra lá só se for importante.
 - `modules/microfone.py` (V9.6.3): estado de verdade do microfone do PC (vem do ouvido, `scripts/voice_listener.py`, por `/api/voice/mic/*`) e o "falar sem chamar". Só o ouvido abre o microfone no PC:

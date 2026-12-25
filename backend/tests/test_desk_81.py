@@ -20,7 +20,7 @@ def test_wardrobe_lock_and_migration():
 
 def test_season_themes(monkeypatch):
     monkeypatch.setattr(desk, "game_day", lambda d: False)
-    assert desk.season_theme(date(2026, 12, 20))["nome"] == "Natal"
+    assert desk.season_theme(date(2026, 12, 24))["nome"] == "Natal"  # V9.6.4: as datas do tema de festas
     assert desk.season_theme(date(2026, 10, 31))["chapeu"] == "abobora"
     assert desk.season_theme(date(2026, 2, 17))["nome"] == "Carnaval"  # terça de Carnaval 2026
     assert desk.season_theme(date(2026, 6, 10)) is None

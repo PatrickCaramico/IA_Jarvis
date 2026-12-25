@@ -788,6 +788,11 @@ Nada pessoal: a tela continua bloqueada.
 - **Tela Hoje (V9.6.3):** a primeira tela mostra pouco. No centro, o reator e o estado numa palavra; embaixo, até 5 cartões de mesma forma, com título
   pequeno, valor grande e uma linha de detalhe. Só o que já venceu ganha borda âmbar. O estado tem cor própria: ciano (em espera e ouvindo), roxo
   (pensando), âmbar (falando) e vermelho (sem conexão). A palavra sempre acompanha a cor. O painel completo fica a um clique.
+- **Tema de festas (V9.6.4):** Natal de 24 a 26/12 e Ano Novo em 31/12 e 1/1, com datas em Configurações › Festas. Dourado (244, 200, 98) e um
+  segundo tom só no fio de cima dos cartões: vermelho (214, 69, 80) no Natal, lilás (168, 130, 255) no Ano Novo. Estrela de quatro pontas no centro do
+  núcleo (tela Hoje) ou no aro (bloqueio, para não cobrir o cadeado). Neve só no Natal, 14 flocos, na tela Hoje e no bloqueio: some no modo leve e com
+  movimento reduzido, para quando ninguém mexe. No bloqueio o dourado vale só em BLOQUEADO, porque vermelho ali é erro, e não há texto de festa.
+  "Desligar tema" fica à vista na tela Hoje. Modo Gamer, Foco, Estúdio, Fã e Torcedor têm prioridade. Sem som.
 - **Honestidade offline (V9.6.3):** desligada, a marca não fez nada, e diz isso. "Nada, senhor. Desligado eu não ouço, não vigio e não aviso." O humor
   cabe só na pergunta sobre sonhos, em meia frase. O resumo da volta sai uma vez; repetir sem novidade é ruído.
 - **Briefing curto (V9.6.3):** por importância, não por fonte: agenda, pendência, e-mail que pede ação, conta, clima e até 2 notícias.

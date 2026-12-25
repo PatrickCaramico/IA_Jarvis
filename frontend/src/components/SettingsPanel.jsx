@@ -21,6 +21,7 @@ import { ABAS_SO_NO_PC } from "../utils/menu.js";
 import JarvisScreenSettings from "./settings/JarvisScreenSettings.jsx"; // V9.6.2: tela do JARVIS
 import PerfilSettings from "./settings/PerfilSettings.jsx"; // V9.6.2: "O que eu sei de você" (perfil vivo)
 import ModoFaSettings from "./settings/ModoFaSettings.jsx"; // V9.6.2: Modo Fã
+import FestasSettings from "./settings/FestasSettings.jsx"; // V9.6.4: Natal e Ano Novo
 import ModoGamerSettings from "./settings/ModoGamerSettings.jsx"; // V9.6.3
 
 // V9.1: seções do menu lateral das configurações: [chave, rótulo, ícone]
@@ -40,6 +41,7 @@ const SETTINGS_TABS = [
   ["checkin", "Check-in", "♡"], // V9.6.3 (Baymax)
   ["torcedor", "Torcedor", "⚽"],
   ["modofa", "Modo Fã", "🎬"], // V9.6.2
+  ["festas", "Festas", "🎄"], // V9.6.4
   ["gamer", "Modo Gamer", "🎮"], // V9.6.3
   ["acessibilidade", "Acessível", "♿"],
 ];
@@ -278,6 +280,7 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
         {tab === "perfil" && <PerfilSettings api={api} />}
         {tab === "checkin" && prefs && <CheckinSettings prefs={prefs} onPatch={patchPrefs} />}
         {tab === "acessibilidade" && prefs && <AccessibilitySettings prefs={prefs} onPatch={patchPrefs} />}
+        {tab === "festas" && prefs && <FestasSettings prefs={prefs} onPatch={patchPrefs} />}
         {tab === "modofa" && prefs && <ModoFaSettings prefs={prefs} onPatch={patchPrefs} />}
         {tab === "gamer" && prefs && <ModoGamerSettings prefs={prefs} onPatch={patchPrefs} onCommand={async (message) => {
           try {

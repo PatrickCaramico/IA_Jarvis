@@ -1,0 +1,18 @@
+[
+  {"dia": "2026-12-23", "cfg": {}, "festa": "", "chave": ""},
+  {"dia": "2026-12-24", "cfg": {}, "festa": "natal", "chave": "natal-2026"},
+  {"dia": "2026-12-26", "cfg": {}, "festa": "natal", "chave": "natal-2026"},
+  {"dia": "2026-12-27", "cfg": {}, "festa": "", "chave": ""},
+  {"dia": "2026-12-31", "cfg": {}, "festa": "ano_novo", "chave": "ano_novo-2026"},
+  {"dia": "2027-01-01", "cfg": {}, "festa": "ano_novo", "chave": "ano_novo-2026"},
+  {"dia": "2027-01-02", "cfg": {}, "festa": "", "chave": ""},
+  {"dia": "2026-12-25", "cfg": {"ativo": false}, "festa": "", "chave": "natal-2026"},
+  {"dia": "2026-12-25", "cfg": {"desligado": "natal-2026"}, "festa": "", "chave": "natal-2026"},
+  {"dia": "2026-12-31", "cfg": {"desligado": "natal-2026"}, "festa": "ano_novo", "chave": "ano_novo-2026"},
+  {"dia": "2027-01-01", "cfg": {"desligado": "ano_novo-2026"}, "festa": "", "chave": "ano_novo-2026"},
+  {"dia": "2027-12-25", "cfg": {"desligado": "natal-2026"}, "festa": "natal", "chave": "natal-2027"},
+  {"dia": "2026-12-31", "cfg": {"natal": ["12-20", "01-06"]}, "festa": "ano_novo", "chave": "ano_novo-2026"},
+  {"dia": "2027-01-06", "cfg": {"natal": ["12-20", "01-06"]}, "festa": "natal", "chave": "natal-2026"},
+  {"dia": "2026-12-25", "cfg": {"natal": ["13-40", "x"]}, "festa": "natal", "chave": "natal-2026"},
+  {"dia": "2026-07-01", "cfg": {"natal": ["01-01", "12-31"]}, "festa": "", "chave": ""}
+]
