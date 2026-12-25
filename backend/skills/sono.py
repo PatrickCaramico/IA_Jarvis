@@ -230,7 +230,7 @@ def _parse_registro(norm: str, original: str) -> Optional[dict]:
     achou = ds.sono_na_frase(original, solto=True)
     if not (achou or ds.fala_de_sono(original)) or ds.checkin_aberto() in {"sono", "ontem", "confirmar"}:
         return None  # com a pergunta da manhã aberta, a resposta é dela
-    return achou
+    return {} if "?" in original else achou  # com "?", não tenho certeza de que ele quer anotar: fica privado e digo como anotar
 
 
 @skill(

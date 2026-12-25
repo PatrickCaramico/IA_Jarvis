@@ -514,3 +514,127 @@ def test_rota_recusa_o_passo_errado():
     with pytest.raises(HTTPException):
         asyncio.run(rota.checkin(rota.CheckinIn(sono="mal")))  # segundo toque, com a tela velha
     assert ds.rascunho()["sono"] == "bem"
+
+
+# ------------------------------------------------------------------ revisão do #268
+@pytest.mark.parametrize("frase,sono", [("dormi mal porque acordei várias vezes?", "mal"), ("dormi super bem, né?", "muito bem"), ("dormi mal, viu?", "mal")])
+def test_sono_com_interrogacao_e_resposta_e_nao_vaza(mundo, caplog, frase, sono):
+    caplog.set_level(logging.DEBUG)
+    abre_manha()
+    diz(frase)
+    assert ds.rascunho()["sono"] == sono and not vazou(mundo, caplog, frase)
+
+
+@pytest.mark.parametrize("frase", ["a ceia foi ótima, né?", "que ceia boa, né?", "foi cansativo, sabe?", "como sempre, muita comida, né?"])
+def test_ontem_com_interrogacao_e_resposta_e_nao_vaza(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    abre_manha()
+    diz("dormi bem")
+    diz(frase)
+    assert ds.rascunho()["ontem"] and ds.checkin_aberto() == "confirmar" and not vazou(mundo, caplog, frase)
+
+
+@pytest.mark.parametrize("frase", ["dormi mal porque acordei várias vezes?", "dormi bem, né?", "acordei várias vezes de madrugada, viu?", "minha energia é 2?", "a ceia foi ótima, né?", "a ceia foi ótima",
+                                   "ontem foi cansativo", "minha virada foi muito boa, sabe?", "o jantar de Natal foi incrível"])
+def test_fora_da_pergunta_a_interrogacao_nao_abre_a_porta(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    assert ds.privada(frase) and ds.para_registro(frase) == ds.SIGILO
+    assert "só entre nós" in diz(frase)
+    assert not vazou(mundo, caplog, frase) and ds.ler()["days"] == {}
+
+
+@pytest.mark.parametrize("frase", ["que horas são?", "Jarvis, que horas são, hein?", "como foi o jogo ontem?", "vai chover hoje?", "abre o spotify?", "qual a previsão do tempo?", "que dia é hoje?", "quem ganhou o jogo?"])
+def test_pergunta_de_verdade_continua_sendo_pergunta(frase):
+    assert not ds.privada(frase)
+    abre_manha()
+    assert ds.resposta_ao_checkin(frase) is None
+    ds.responder_manha({"sono": "bem"})
+    assert ds.resposta_ao_checkin(frase) is None
+
+
+@pytest.mark.parametrize("frase", ["o jogo foi ótimo", "o filme de ontem foi bom", "ontem foi o jogo do Palmeiras", "a festa começa que horas?", "como foi a ceia?", "energia solar vale a pena"])
+def test_conversa_comum_nao_vira_segredo(frase):
+    assert not ds.privada(frase)
+
+
+@pytest.mark.parametrize("frase,dia", [("Minha energia é 2, dormi mal", {"sono": "mal", "energia": 2}), ("estou com energia 4 e dormi muito bem", {"sono": "muito bem", "energia": 4}),
+                                       ("minha energia hoje é 2, acordei várias vezes", {"energia": 2})])
+def test_energia_antes_do_sono_fora_da_pergunta(mundo, caplog, frase, dia):
+    caplog.set_level(logging.DEBUG)
+    assert ds.para_registro(frase) == ds.SIGILO
+    diz(frase)
+    e = ds.ler()["days"][date.today().isoformat()]
+    assert {k: e[k] for k in ("sono", "energia") if k in e} == dia and not vazou(mundo, caplog, frase)
+
+
+def test_quem_ja_passou_pela_primeira_versao_tambem_tem_o_horario_respeitado(isolated_data):
+    from core import safe_io
+
+    for hora, junto in (("21:30", False), ("10:00", True)):
+        safe_io.write_json(prefs._SETTINGS_PATH, {"checkin_saude_hora": hora, "checkin_saude_bom_dia": True, "_v965_manha": True})  # noqa: SLF001
+        p = prefs.get_all()
+        assert (p["checkin_saude_hora"], p["checkin_saude_bom_dia"]) == (hora, junto)
+
+
+def test_religar_o_bom_dia_depois_fica_ligado(isolated_data):
+    from core import safe_io
+
+    safe_io.write_json(prefs._SETTINGS_PATH, {"checkin_saude_hora": "21:30", "checkin_saude_bom_dia": True, "_v965_manha": True})  # noqa: SLF001
+    assert prefs.get_all()["checkin_saude_bom_dia"] is False
+    prefs.update({"checkin_saude_bom_dia": True})
+    assert prefs.get_all()["checkin_saude_bom_dia"] is True and prefs.get_all()["checkin_saude_hora"] == "21:30"
+
+
+def test_nao_na_confirmacao_renova_o_prazo_e_avisa_a_tela(mundo, monkeypatch):
+    abre_manha()
+    diz("dormi bem")
+    diz("foi corrido")
+    agora = ds.time.monotonic()
+    ds._manha["ate"] = agora + 5  # noqa: SLF001 - quase vencendo
+    d = ds.ler()
+    d["checkin"]["em"] -= ds.ABERTO_S - 5
+    ds.gravar(d)
+    antes = d["checkin"]["em"]
+    mundo["tela"].clear()
+    assert "corrijo" in diz("não")
+    assert ds._manha["ate"] > agora + ds.ABERTO_S - 5 and ds.ler()["checkin"]["em"] > antes + 60  # noqa: SLF001
+    assert any(e.get("type") == "diario_saude" for e in mundo["tela"])
+    diz("ontem foi cansativo")
+    assert ds.rascunho()["ontem"] == "ontem foi cansativo" and ds.rascunho()["sono"] == "bem"
+
+
+def test_nao_com_o_rascunho_vencido_diz_que_venceu():
+    abre_manha()
+    diz("dormi bem")
+    diz("foi corrido")
+    ds._manha["ate"] = 0  # noqa: SLF001
+    assert "vencido" in asyncio.run(skill.recusar("manha", "nao"))
+
+
+def _dia_com(**e):
+    d = ds.ler()
+    d["days"][HOJE.isoformat()] = {"at": "10:00", **e}
+    ds.gravar(d)
+
+
+def test_dia_legado_nao_ganha_fonte_inventada():
+    _dia_com(estado="cansado", dia="foi puxado")  # de antes de haver fonte
+    assert ds.registros()[0]["fonte"] == ""
+    d = ds.ler()
+    ds._por_no_dia(d, HOJE, DEZ, "registro de sono", sono="bem")  # noqa: SLF001
+    ds.gravar(d)
+    assert ds.registros()[0]["fonte"] == "sono: registro de sono"  # os outros dois ficam sem, em vez de "contou no check-in"
+
+
+def test_fonte_unica_antiga_so_vale_para_o_que_ela_explica():
+    _dia_com(sono="mal", estado="cansado", fonte="registro de sono")
+    assert ds.registros()[0]["fonte"] == "sono: registro de sono"
+    _dia_com(sono="mal", dia="corrido", fonte="pergunta da manhã de 25/12")  # podia ser de qualquer um dos dois
+    assert ds.registros()[0]["fonte"] == ""
+
+
+def test_nota_de_humor_tem_a_propria_fonte_e_nao_herda_a_do_estado():
+    ds.responder("cansado")
+    ds.anotar_nota(3)
+    assert ds.registros()[0]["fonte"].startswith("o senhor me disse às")
+    assert "estado" not in ds.ler()["days"][date.today().isoformat()]["fontes"]

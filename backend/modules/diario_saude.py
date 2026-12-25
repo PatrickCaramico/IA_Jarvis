@@ -798,6 +798,20 @@ _ACONTECEU = re.compile(r"\b(?:foi|foram|estava|estavam|teve|tinha|era|veio|vier
 _CUMPRIMENTO = re.compile(r"^(?:(?:bom\s+dia|boa\s+tarde|oi|ola|obrigad[oa]|senhor)\s+)+(?!(?:de|em|com)\b)(?=\S)")
 _ASSUNTO_DE_PEDIDO = re.compile(r"^(?:(?:o|a|as|os)\s+)?(?:clima|previsao|tempo|noticias?|volume|timer|cronometro|alarme|despertador|agenda|calendario|musica|pausa|play|silencio|tela|placar|briefing|"
                                 r"status|ajuda|cancela\w*|repete|continua|mais\s+detalhes|modo|protocolo|desfaz|protocolos)\b")
+# Revisão do #268: "?" sozinho não faz pergunta. "Dormi mal porque acordei várias vezes?" e "a ceia foi ótima, né?" são ele contando (o
+# reconhecimento de voz põe o "?" pela entonação). Só escapa o que começa como pergunta de verdade
+_RABICHO = re.compile(r"\s+(?:ne|viu|hein|sabe|sabia|acredita|entende|certo|ok|nao\s+(?:e|foi|acha))$")
+_PERGUNTA_CERTA = re.compile(r"^(?:e\s+)?(?:(?:a\s+)?que\s+horas|que\s+\w+\s+(?:e|sao|cai|vai|tem|esta|passa|da)\b|qual|quais|quant[oa]s?|onde|aonde|cade|o\s+que|por\s*que|sera\s+que)\b")
+_PERGUNTA = re.compile(r"^(?:e\s+)?(?:como\s+(?!sempre\b|uma?\b|se\b)|quando\s+(?!eu\b|\w+ei\b|fui\b|vi\b)|quem\s+(?!\w+\s+(?:foi|fui|era)\b)|voce\b|(?:hoje\s+|amanha\s+|ainda\s+)?(?:vai|vou|tem|da\s+para|"
+                       r"chove|e\s+feriado)\b|pode\b|consegue\b|posso\b|devo\b|esta\s+(?!noite)\w+|ja\s+(?:e|sao|saiu|comecou|acabou)\b)")
+# "A ceia foi ótima", dito sem a pergunta aberta: contar do próprio dia ou da festa também fica aqui
+_FALA_DO_DIA = re.compile(r"^(?:(?:ai|olha|nossa|entao|acho\s+que|bom\s+dia|oi|e)\s+)*(?:ontem|(?:o\s+)?meu\s+(?:dia|natal|aniversario|ano\s+novo|domingo|sabado|fim\s+de\s+semana)|"
+                          r"(?:a|o|minha|meu|nossa|nosso)\s+(?:ceia|natal|vespera|virada|reveillon|ano\s+novo|aniversario|festa|almoco|jantar|dia|noite)(?:\s+(?:de|do|da|em)\s+\w+(?:\s+\w+)?)?)\s+"
+                          r"(?:foi|estava|tava|ficou|passou)\s+(?:(?:muito|bem|tao|meio|um\s+pouco|super|mais\s+ou\s+menos)\s*)*"
+                          r"(?:otim[oa]|bo[am]|bom|excelente|maravilhos[oa]|incrivel|perfeit[oa]|lind[oa]|gostos[oa]|delicios[oa]|legal|divertid[oa]|animad[oa]|tranquil[oa]|calm[oa]|corrid[oa]|puxad[oa]|cansativ[oa]|"
+                          r"dificil|pesad[oa]|ruim|pessim[oa]|horrivel|chat[oa]|triste|normal|menos)\b")
+_ENERGIA_ANTES = re.compile(r"^(?:jarvis\s+)?(?:(?:hoje\s+)?(?:a\s+)?minha\s+energia|energia\s+hoje|(?:hoje\s+)?(?:eu\s+)?(?:estou|to|tou|acordei)\s+com\s+(?:a\s+)?energia)\s+(?:hoje\s+)?"
+                            r"(?:e\s+|esta\s+(?:em\s+)?|de\s+|em\s+)?(?P<e>[1-5])\b(?:\s+de\s+5\b)?(?:\s+(?:e|mas|porque|pois|hoje|ja\s+que))*\s*")
 _CORRIGE = re.compile(r"^\s*(?:jarvis[\s,]+)?(?:(?:n[ãa]o|na\s+verdade|corrig\w+|quis\s+dizer|muda|troca|ali[áa]s)[\s,:]+)+(?:o\s+(?:dia\s+de\s+)?ontem\s*[,:]\s*)?", re.I)
 _PULA_UMA = {"pula", "pular", "pula essa", "nao sei", "nao lembro", "proxima", "passa essa"}
 _manha: dict[str, Any] = {}      # sono, energia, ontem, dia (a data de hoje do rascunho), ate
@@ -933,14 +947,26 @@ def marcar_perguntado(agora: Optional[datetime] = None, pausa: bool = False, man
 
 
 # ------------------------------------------------------------------ a pergunta da manhã (V9.6.5)
+def e_pergunta(texto: str, n: str) -> bool:
+    """Tem "?" e é mesmo uma pergunta para o JARVIS (não ele contando, com "né?" ou com a entonação de pergunta)."""
+    if "?" not in (texto or ""):
+        return False
+    n = re.sub(r"^jarvis\s+", "", n)
+    return bool(_PERGUNTA_CERTA.match(n) or (_PERGUNTA.match(n) and not _RABICHO.search(n)))
+
+
 def sono_na_frase(texto: str, solto: bool = False) -> dict[str, Any]:
     """{"sono": "bem", "energia": 4} do que a frase diz, ou {}. solto: fora da pergunta, só vale com "dormi" ou "energia"."""
-    n = _norm(texto or "")
+    n = _RABICHO.sub("", _norm(texto or ""))
     m = _ENERGIA_RX.match(n)
     if m:
         return {"energia": int(m.group("e"))}
-    if "?" in (texto or ""):
+    if e_pergunta(texto, n):
         return {}
+    antes = _ENERGIA_ANTES.match(n)
+    if antes:  # revisão do #268: "minha energia é 2, dormi mal" (a energia vem primeiro) não casava e ia para a conversa e a IA
+        resto = sono_na_frase(n[antes.end():], solto=True) if n[antes.end():] else {}
+        return {**resto, "energia": int(antes.group("e"))}
     m = _SONO_RX.match(n) or _SONO_COMECO.match(n) or (None if solto else _SONO_NO_MEIO.search(n))
     if not m or (solto and "dormi" not in m.groupdict().get("antes", "") + m.group("q")):
         return {}
@@ -951,12 +977,19 @@ def sono_na_frase(texto: str, solto: bool = False) -> dict[str, Any]:
 
 def fala_de_sono(texto: str) -> bool:
     """Ele está contando da própria noite? Então é privado, mesmo que eu não entenda se foi boa ou ruim."""
-    return "?" not in (texto or "") and bool(_FALA_DE_SONO.match(_norm(texto or "")))
+    n = _norm(texto or "")
+    return not e_pergunta(texto, n) and bool(_FALA_DE_SONO.match(n) or _ENERGIA_ANTES.match(n))
+
+
+def fala_do_dia(texto: str) -> bool:
+    """Ele está contando como foi o próprio dia ou a festa, sem eu ter perguntado? Também fica só no diário."""
+    n = _norm(texto or "")
+    return not e_pergunta(texto, n) and bool(_FALA_DO_DIA.match(re.sub(r"^jarvis\s+", "", n)))
 
 
 def e_pedido(texto: str, n: str) -> bool:
     """Com uma pergunta do diário aberta: isto é uma ordem ou uma pergunta para o JARVIS? Na dúvida, não é: a frase fica privada."""
-    if "?" in texto or re.fullmatch(r"(?:bom\s+dia|boa\s+(?:tarde|noite)|oi|ola|obrigad[oa])(?:\s+senhor)?", n):
+    if e_pergunta(texto, n) or re.fullmatch(r"(?:bom\s+dia|boa\s+(?:tarde|noite)|oi|ola|obrigad[oa])(?:\s+senhor)?", n):
         return True
     n = _CUMPRIMENTO.sub("", n)
     if _CONTOU.match(n):
@@ -1071,25 +1104,35 @@ def _por_no_dia(d: dict[str, Any], quando: date, agora: datetime, fonte: str, **
     e.update(novos)
 
 
-_CAMPOS = ("sono", "energia", "estado", "dia")
+_CAMPOS = ("sono", "energia", "estado", "score", "dia")
+
+
+def _fonte_antiga(e: dict[str, Any]) -> dict[str, str]:
+    """A fonte única dos primeiros registros da 9.6.5: só para o campo que ela explica. Na dúvida, nenhum: não invento de onde veio."""
+    f = e.get("fonte") or ""
+    noite, dia = [k for k in ("sono", "energia") if e.get(k)], ["dia"] if e.get("dia") else []
+    if f.startswith(("registro de sono", "o senhor me disse")):
+        return {k: f for k in noite}
+    if f.startswith("o senhor contou"):
+        return {k: f for k in dia}
+    return {} if noite and dia else {k: f for k in noite or dia if f}  # a da manhã vale para a noite ou para ontem: com os dois, não sei
 
 
 def _fonte_de(e: dict[str, Any], campos: Any, fonte: str) -> None:
     """V9.6.5 (revisão do #266): a fonte é de cada campo. Uma só para o dia fazia o relato da noite "vir" da pergunta da manhã."""
-    antiga = e.pop("fonte", "")
-    fontes = e.setdefault("fontes", {k: antiga for k in _CAMPOS if antiga and e.get(k)})
-    fontes.update({k: fonte for k in campos})
+    antigas = _fonte_antiga(e)
+    e.pop("fonte", None)
+    e.setdefault("fontes", antigas).update({k: fonte for k in campos})
 
 
 def _fontes_na_tela(e: dict[str, Any]) -> str:
     """"registro de sono", ou "sono: …; dia: …" quando vieram de lugares diferentes."""
-    if e.get("fonte"):
-        return e["fonte"]
-    nomes = {"sono": "sono", "energia": "energia", "estado": "como estava", "dia": "dia"}
-    tem = {k: (e.get("fontes") or {}).get(k) or "o senhor contou no check-in" for k in _CAMPOS if e.get(k)}
-    if not e.get("fontes"):
-        return ""
-    if len(set(tem.values())) <= 1:
+    nomes = {"sono": "sono", "energia": "energia", "estado": "como estava", "score": "humor", "dia": "dia"}
+    fontes = e["fontes"] if "fontes" in e else _fonte_antiga(e)
+    ha = [k for k in _CAMPOS if e.get(k) and not (k == "score" and e.get("estado"))]  # com o "como estava", a nota é só a conta dele
+    tem = {k: fontes[k] for k in ha if fontes.get(k)}
+    # revisão do #268: campo sem fonte ganhava "o senhor contou no check-in", que ninguém tinha dito. Agora fica sem
+    if len(set(tem.values())) <= 1 and len(tem) == len(ha):
         return next(iter(tem.values()), "")
     junto: dict[str, list[str]] = {}
     for k, f in tem.items():
@@ -1170,6 +1213,8 @@ def anotar_nota(nota: int, quando: Optional[datetime] = None) -> None:
         dia = quando.date().isoformat()
         e = dict(d["days"].get(dia) or {})
         e.pop("estado", None)
+        _fonte_de(e, ["score"], f"o senhor me disse às {quando:%H:%M}")
+        e["fontes"].pop("estado", None)
         e.update(score=nota, at=quando.strftime("%H:%M"))
         d["days"][dia] = e
         if dia == date.today().isoformat():
@@ -1502,7 +1547,7 @@ def privada(texto: str) -> bool:
     from modules import wellbeing
 
     n = _norm(texto or "")
-    return bool(sono_na_frase(texto, solto=True) or fala_de_sono(texto) or e_relato(n) or e_sintoma(n) or emergencia(texto) or wellbeing.crisis_reply(texto) or wellbeing.e_humor(n)
+    return bool(sono_na_frase(texto, solto=True) or fala_de_sono(texto) or fala_do_dia(texto) or e_relato(n) or e_sintoma(n) or emergencia(texto) or wellbeing.crisis_reply(texto) or wellbeing.e_humor(n)
                 or interpretar(texto) is not None or resposta_ao_checkin(texto))
 
 

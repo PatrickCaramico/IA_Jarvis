@@ -377,7 +377,7 @@ THEMES = {
 
 def _load() -> dict[str, Any]:
     if not _SETTINGS_PATH.exists():
-        novo = {**_DEFAULTS, "_v965_manha": True}  # instalação nova já nasce com a pergunta de manhã: um 20h aqui é escolha dele
+        novo = {**_DEFAULTS, "_v965_manha": True, "_v965_hora_escolhida": True}  # instalação nova já nasce com a pergunta de manhã: um 20h aqui é escolha dele
         _save(novo)
         return novo
     try:
@@ -422,9 +422,14 @@ def _load() -> dict[str, Any]:
         if not merged.get("_v965_manha"):
             if data.get("checkin_saude_hora") == "20:00":
                 merged["checkin_saude_hora"] = "10:00"
-            elif data.get("checkin_saude_hora") and "checkin_saude_bom_dia" not in data:
-                merged["checkin_saude_bom_dia"] = False  # revisão do #266: escolheu a hora, é nela que pergunto, e não depois do bom dia
             merged["_v965_manha"] = True
+            _save(merged)
+        # Escolheu a hora: é nela que pergunto, e não depois do bom dia. Marca própria (revisão do #268): quem já tinha passado pela de cima
+        # ficou com o bom dia ligado sem pedir. Uma vez só; se ele ligar de novo, fica ligado.
+        if not merged.get("_v965_hora_escolhida"):
+            if merged.get("checkin_saude_hora") != "10:00":
+                merged["checkin_saude_bom_dia"] = False
+            merged["_v965_hora_escolhida"] = True
             _save(merged)
         return merged
     except (OSError, ValueError) as exc:
