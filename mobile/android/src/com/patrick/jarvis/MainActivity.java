@@ -1046,7 +1046,7 @@ public class MainActivity extends Activity {
         }
         lastUpdateCheck = System.currentTimeMillis();
         if (!isHttp(appUrl) || base == null) {
-            checkGitHubRelease(manual); // V6.7.7: sem PC pareado, procura no GitHub
+            checkGitHubRelease(manual, false); // V6.7.7: sem PC pareado, procura no GitHub
             return;
         }
 
@@ -1062,7 +1062,7 @@ public class MainActivity extends Activity {
                 int status = connection.getResponseCode();
                 if (status != 200) {
                     connection.disconnect();
-                    checkGitHubRelease(manual); // V6.7.7: fora de casa (ou PC desligado): procura no GitHub
+                    checkGitHubRelease(manual, false); // V6.7.7: fora de casa (ou PC desligado): procura no GitHub
                     return;
                 }
                 StringBuilder body = new StringBuilder();
@@ -1083,11 +1083,11 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> startSelfUpdate(apkUrl, pcVersion));
                 } else {
                     // V6.7.7: o PC não tem APK mais novo (ou ainda não gerou): confere também o GitHub
-                    checkGitHubRelease(manual);
+                    checkGitHubRelease(manual, true);
                 }
             } catch (Exception e) {
                 // Sem conexão com o PC (fora de casa, PC desligado): procura no GitHub
-                checkGitHubRelease(manual);
+                checkGitHubRelease(manual, false);
             }
         }, "jarvis-update-check").start();
     }
@@ -1099,7 +1099,7 @@ public class MainActivity extends Activity {
      * Procura a versão mais nova do app nas Releases do GitHub (o GitHub gera o APK sozinho a cada versão,
      * assinado com a mesma chave do PC). Roda numa thread de fundo. Mais nova que a instalada: baixa e instala.
      */
-    private void checkGitHubRelease(boolean manual) {
+    private void checkGitHubRelease(boolean manual, boolean pcRespondeu) {
         try {
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(GITHUB_LATEST).openConnection();
             c.setConnectTimeout(6000);
@@ -1107,8 +1107,16 @@ public class MainActivity extends Activity {
             c.setRequestProperty("Accept", "application/vnd.github+json");
             c.setRequestProperty("User-Agent", "JarvisApp/" + installedVersion());
             if (c.getResponseCode() != 200) {
+                // V9.6.4: 404 = nada publicado no GitHub. Com o app em dia, o botão dizia que não conseguiu procurar
+                boolean nadaLa = c.getResponseCode() == 404;
                 c.disconnect();
-                reportUpdate(manual, "error", "Não consegui procurar a versão nova agora. Tento de novo mais tarde.");
+                if (nadaLa && pcRespondeu) {
+                    pendingUpdateHost = null;
+                    reportUpdate(manual, "latest", "O app já está na versão mais nova (" + installedVersion() + ").");
+                } else {
+                    reportUpdate(manual, "error", nadaLa ? "Para atualizar o app, abra em casa com o PC ligado."
+                            : "Não consegui procurar a versão nova agora. Tento de novo mais tarde.");
+                }
                 return;
             }
             StringBuilder body = new StringBuilder();

@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Note, Section, SelectRow, Toggle } from "./SettingsControls.jsx";
-import { TELA_REMOTA } from "../../utils/api.js";
+import { TELA_REMOTA, api } from "../../utils/api.js";
+import { IS_JARVIS_APP } from "../../utils/device.js";
+import { estadoDoApp, versaoInstalada } from "../../utils/appVersao.js";
 import { ESCOLHAS, economiaTexto, salvarEscolha, useEconomiaInfo } from "../../utils/economia.js";
 import { peekEnabled, setPeekEnabled } from "../../utils/chatPeek.js";
 
@@ -11,6 +13,28 @@ function EconomiaSection() {
     <Section title="BATERIA E DADOS DESTE CELULAR">
       <SelectRow label="MODO LEVE" value={info.escolha} onChange={salvarEscolha} options={ESCOLHAS} />
       <Note>{economiaTexto(info)}</Note>
+    </Section>
+  );
+}
+
+// V9.6.4: antes só o Android sabia qual versão estava instalada
+function AppSection() {
+  const [info, setInfo] = useState(undefined);
+  const [nota, setNota] = useState("");
+  useEffect(() => {
+    api("/api/mobile/info", { timeout: 8000 }).then(setInfo).catch(() => setInfo(null));
+    const ouvir = (e) => setNota(e.detail?.message || "");
+    window.addEventListener("jarvis-app-update", ouvir);
+    return () => window.removeEventListener("jarvis-app-update", ouvir);
+  }, []);
+  const { nova, texto } = estadoDoApp(versaoInstalada(navigator.userAgent), info);
+  return (
+    <Section title="APLICATIVO">
+      <Note>{info === undefined ? "Conferindo a versão…" : texto}</Note>
+      {nova && window.JarvisApp?.checkUpdate && (
+        <button type="button" className="hj-atalho" onClick={() => { setNota("Procurando no PC…"); window.JarvisApp.checkUpdate(); }}>Atualizar o aplicativo</button>
+      )}
+      {nota && <p role="status" className="text-sm">{nota}</p>}
     </Section>
   );
 }
@@ -42,6 +66,7 @@ export default function AccessibilitySettings({ prefs, onPatch }) {
         />
       </Section>
 
+      {IS_JARVIS_APP && <AppSection />}
       {TELA_REMOTA && <EconomiaSection />}
 
       <Section title="MOVIMENTO">

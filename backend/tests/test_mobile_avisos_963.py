@@ -140,6 +140,22 @@ def test_app_sem_servico_sempre_ligado():
     assert "NORMAL_MS = 15 * 60_000L" in _java("Economia.java") and "POUPANDO_MS = 60 * 60_000L" in _java("Economia.java")
 
 
+def test_nenhuma_notificacao_fixa_nem_de_nuvem():
+    """V9.6.4: fora de casa, o estado da nuvem é da tela. Na barra só o que é importante, e o aviso fixo antigo some ao atualizar."""
+    todas = "".join(p.read_text(encoding="utf-8") for p in JAVA.glob("*.java"))
+    assert "setOngoing(true)" not in todas and 'deleteNotificationChannel("jarvis_conexao")' in todas
+    for frase in ("avisos pela nuvem", "Você está fora", "usando a nuvem", "Conectado ao PC"):
+        assert frase not in todas
+    # sessão vencida avisa uma vez por queda
+    assert 'if (prefs.getBoolean("sessao_" + qual, false)) return;' in _java("NotifyService.java")
+
+
+def test_app_em_dia_sem_versao_no_github_nao_vira_erro():
+    fonte = _java("MainActivity.java")
+    assert "nadaLa && pcRespondeu" in fonte and "checkGitHubRelease(manual, true)" in fonte
+    assert fonte.count("checkGitHubRelease(manual, false)") == 3
+
+
 def test_tocar_no_aviso_abre_o_aviso_e_nao_confia_no_endereco():
     assert "jarvis://aviso?id=" in _java("NotifyService.java")
     main_java = _java("MainActivity.java")

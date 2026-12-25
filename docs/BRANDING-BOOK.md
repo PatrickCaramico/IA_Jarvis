@@ -793,6 +793,8 @@ Nada pessoal: a tela continua bloqueada.
   núcleo (tela Hoje) ou no aro (bloqueio, para não cobrir o cadeado). Neve só no Natal, 14 flocos, na tela Hoje e no bloqueio: some no modo leve e com
   movimento reduzido, para quando ninguém mexe. No bloqueio o dourado vale só em BLOQUEADO, porque vermelho ali é erro, e não há texto de festa.
   "Desligar tema" fica à vista na tela Hoje. Modo Gamer, Foco, Estúdio, Fã e Torcedor têm prioridade. Sem som.
+- **Versão do app (V9.6.4):** no celular, Configurações › Acessível › APLICATIVO diz a versão instalada e a do PC em uma frase. O botão só aparece
+  quando há versão nova. O estado da nuvem nunca vai para a barra do Android.
 - **Virada e saudação (V9.6.4):** no dia 31, a tela Hoje mostra "Faltam para 2027" e a contagem. À meia-noite, três estouros pequenos em volta do
   núcleo e "Feliz Ano Novo" escrito, por um minuto, uma vez, sem voz. O briefing de 25/12 e de 1/1 abre com "Feliz Natal" ou "Feliz Ano Novo" no
   lugar do "Bom dia", uma vez. A retrospectiva diz só o que foi registrado e desde quando; sem registro, diz que não tem.
