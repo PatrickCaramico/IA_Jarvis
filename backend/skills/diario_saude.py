@@ -396,7 +396,7 @@ async def responder(r: dict[str, Any]) -> str:
     timeout=5,
     llm=False,
     sensivel=True,
-    parse=lambda _norm, original: {} if ds.fala_do_dia(original) and not ds.checkin_aberto() else None,
+    parse=lambda _norm, original: {} if ds.fala_do_dia(original) and not ds.checkin_aberto() and ("?" in original or not ds.sono_na_frase(original, solto=True)) else None,
     examples=["a ceia foi ótima"],
 )
 def saude_dia_contado(ctx: SkillContext) -> SkillResult:
