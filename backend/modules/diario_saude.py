@@ -782,13 +782,15 @@ _QUALIDADE = (("muito mal", r"bem\s+mal|nao\s+dormi(?:\s+(?:nada|quase\s+nada))?
 _SONO_ABRE = r"^(?:jarvis\s+)?(?P<antes>(?:(?:eu|hoje|dormi|foi|a|uma|noite|minha|sim|ate|que|deu|acho|esta|essa|tive|um|pouco)\s+)*)"
 _SONO_COMECO = re.compile(_SONO_ABRE + r"(?P<q>" + "|".join(rx for _q, rx in _QUALIDADE) + r")" + _LIGA)
 _SONO_NO_MEIO = re.compile(r"\b(?P<q>" + "|".join(rx for _q, rx in _QUALIDADE) + r")" + _LIGA)
-_ENERGIA_NO_MEIO = re.compile(r"\benergia\s+(?:hoje\s+)?(?:e\s+|de\s+|em\s+|esta\s+(?:em\s+)?)?(?P<e>[1-5])\b")
+# De 1 a 5, também por extenso. "Um" só conta sozinho: "minha energia é um pouco baixa" não é nota 1
+_DE_1_A_5 = r"(?P<e>[1-5]|dois|tres|quatro|cinco|um(?=$|\s+(?:de\s+(?:5|cinco)|e|mas|porque|pois|hoje|senhor|dormi|acordei|nao)\b))\b"
+_ENERGIA_NO_MEIO = re.compile(r"\benergia\s+(?:hoje\s+)?(?:e\s+|de\s+|em\s+|esta\s+(?:em\s+)?)?" + _DE_1_A_5)
 # Contar da noite é assunto de saúde mesmo sem dizer se foi boa ou ruim, com ou sem a pergunta aberta
 _FALA_DE_SONO = re.compile(r"^(?:jarvis\s+)?(?:(?:eu|hoje|ontem|ai|olha|nossa|entao|acho|que|essa|esta|a|noite|de|novo|quase|so|mal|nao|sim|bom\s+dia|oi)\s+)*"
                            r"(?:dormi|cochilei|sonhei|acordei\s+(?:(?:umas\s+)?(?:varias|muitas|\w+)\s+vezes|de\s+madrugada|no\s+meio|toda\s+hora|cansad\w|mal|bem|exaust\w|destruid\w|moid\w)|"
                            r"(?:consegui|preguei|peguei)\s+(?:dormir|(?:o\s+)?olho|no\s+sono)|tive\s+(?:muita\s+|um\s+|uma\s+)?(?:insonia|pesadelos?|noite)|passei\s+(?:a|uma)\s+noite|virei\s+a\s+noite|"
                            r"perdi\s+o\s+sono|(?:a\s+)?minha\s+noite|(?:o\s+)?meu\s+sono)\b")
-_ENERGIA_RX = re.compile(r"^(?:jarvis\s+)?(?:a\s+)?(?:minha\s+)?energia\s+(?:hoje\s+)?(?:e\s+|esta\s+(?:em\s+)?|de\s+)?(?P<e>[1-5])(?:\s+de\s+5)?$")
+_ENERGIA_RX = re.compile(r"^(?:jarvis\s+)?(?:a\s+)?(?:minha\s+)?energia\s+(?:hoje\s+)?(?:e\s+|esta\s+(?:em\s+)?|de\s+)?" + _DE_1_A_5 + r"(?:\s+de\s+(?:5|cinco))?$")
 _ONTEM = re.compile(r"^(?:jarvis\s+)?(?:ontem|(?:o\s+)?(?:meu\s+)?dia|foi|fui|tive|fiquei|passei|vi|corrido|tranquil[oa]|cansativ[oa]|normal|bom|boa|otim[oa]|puxad[oa]|dificil|ruim|legal|nada\s+demais|a\s+gente|\w{3,}ei)\b")
 # Contou algo que aconteceu: "abri os presentes" e "me senti ótimo" começam como ordem e não são
 _CONTOU = re.compile(r"^(?:(?:hoje|ontem|eu|entao|e|ai|a\s+gente|nos|nao|so)\s+)*(?:\w{2,}(?:ei|amos|emos|imos)|abri|sai\s+(?!d[oa]\s+(?:modo|tela))\w+|vi|li|fui|me\s+(?:\w+i|fez|fizeram|deu)|"
@@ -805,13 +807,21 @@ _PERGUNTA_CERTA = re.compile(r"^(?:e\s+)?(?:(?:a\s+)?que\s+horas|que\s+\w+\s+(?:
 _PERGUNTA = re.compile(r"^(?:e\s+)?(?:como\s+(?!sempre\b|uma?\b|se\b)|quando\s+(?!eu\b|\w+ei\b|fui\b|vi\b)|quem\s+(?!\w+\s+(?:foi|fui|era)\b)|voce\b|(?:hoje\s+|amanha\s+|ainda\s+)?(?:vai|vou|tem|da\s+para|"
                        r"chove|e\s+feriado)\b|pode\b|consegue\b|posso\b|devo\b|esta\s+(?!noite)\w+|ja\s+(?:e|sao|saiu|comecou|acabou)\b)")
 # "A ceia foi ótima", dito sem a pergunta aberta: contar do próprio dia ou da festa também fica aqui
-_FALA_DO_DIA = re.compile(r"^(?:(?:ai|olha|nossa|entao|acho\s+que|bom\s+dia|oi|e)\s+)*(?:ontem|(?:o\s+)?meu\s+(?:dia|natal|aniversario|ano\s+novo|domingo|sabado|fim\s+de\s+semana)|"
-                          r"(?:a|o|minha|meu|nossa|nosso)\s+(?:ceia|natal|vespera|virada|reveillon|ano\s+novo|aniversario|festa|almoco|jantar|dia|noite)(?:\s+(?:de|do|da|em)\s+\w+(?:\s+\w+)?)?)\s+"
-                          r"(?:foi|estava|tava|ficou|passou)\s+(?:(?:muito|bem|tao|meio|um\s+pouco|super|mais\s+ou\s+menos)\s*)*"
-                          r"(?:otim[oa]|bo[am]|bom|excelente|maravilhos[oa]|incrivel|perfeit[oa]|lind[oa]|gostos[oa]|delicios[oa]|legal|divertid[oa]|animad[oa]|tranquil[oa]|calm[oa]|corrid[oa]|puxad[oa]|cansativ[oa]|"
-                          r"dificil|pesad[oa]|ruim|pessim[oa]|horrivel|chat[oa]|triste|normal|menos)\b")
-_ENERGIA_ANTES = re.compile(r"^(?:jarvis\s+)?(?:(?:hoje\s+)?(?:a\s+)?minha\s+energia|energia\s+hoje|(?:hoje\s+)?(?:eu\s+)?(?:estou|to|tou|acordei)\s+com\s+(?:a\s+)?energia)\s+(?:hoje\s+)?"
-                            r"(?:e\s+|esta\s+(?:em\s+)?|de\s+|em\s+)?(?P<e>[1-5])\b(?:\s+de\s+5\b)?(?:\s+(?:e|mas|porque|pois|hoje|ja\s+que))*\s*")
+_COMO_FOI = (r"(?:otim[oa]|bo[am]|bom|excelente|maravilhos[oa]|incrivel|perfeit[oa]|lind[oa]|gostos[oa]|delicios[oa]|legal|divertid[oa]|animad[oa]|tranquil[oa]|calm[oa]|corrid[oa]|puxad[oa]|cansativ[oa]|"
+             r"dificil|pesad[oa]|ruim|pessim[oa]|horrivel|chat[oa]|triste|normal|mais\s+ou\s+menos|e\s+tanto|daquel[ea]s)\b")
+_MUITO = r"(?:(?:muito|bem|tao|meio|um\s+pouco|super|mais\s+ou\s+menos)\s+)*"
+_OCASIAO = (r"(?:(?:ceia|natal|vespera|reveillon|ano\s+novo|aniversario|festa|almoco|jantar|dia|noite|domingo|sabado|fim\s+de\s+semana)(?:\s+(?!foi\b)(?:de|do|da|em)\s+\w+(?:\s+(?!foi\b|estava\b|ficou\b)\w+)?)?|"
+            r"virada(?:\s+(?:de|do)\s+ano(?:\s+novo)?)?)")  # "a virada do Palmeiras" é futebol
+_FALA_DO_DIA = re.compile(r"^(?:(?:ontem\s+)?(?:a|o|minha|meu|nossa|nosso)\s+" + _OCASIAO + r"(?:\s+(?:ontem|hoje))?|ontem)\s+(?:nao\s+)?(?:foi|estava|tava|ficou|passou)\s+"
+                          r"(?:(?:uma?\s+)?(?:correria|caos|loucura|delicia|maravilha|desastre|sossego|canseira)\b|(?:uma?\s+" + _OCASIAO + r"\s+)?" + _MUITO + _COMO_FOI + r")|"
+                          r"^que\s+" + _OCASIAO + r"\s+" + _MUITO + _COMO_FOI + r"|^nao\s+foi\s+(?:muito\s+)?(?:boa|facil)\s+(?:a|essa|esta|minha)\s+noite\b")
+# Revisão do #270: jeito de contar que parece pergunta ("você acredita que a ceia foi ótima?", "será que dormi mal?"). O que decide é o resto
+_ABERTURA = re.compile(r"^(?:(?:jarvis|cara|mano|gente|ai|ah|olha|nossa|poxa|puxa|puts|entao|bom\s+dia|oi|e|pois\s+e|adivinha|serio(?:\s+que)?|infelizmente|felizmente|acho\s+que|confesso\s+que|na\s+verdade)\s+)+")
+_ENFEITE = re.compile(r"^(?:(?P<certo>(?:(?:voce|ce)\s+)?acredita(?:\s+que)?|(?:da|consegue)\s+(?:para|pra)?\s*acreditar(?:\s+que)?|nem\s+acredito(?:\s+que)?|quem\s+diria(?:\s+que)?|imagina(?:\s+so)?(?:\s+que)?)|"
+                      r"sera\s+que|(?:(?:voce|ce)\s+)?(?:sabe|sabia|acha|viu)\s+que)\s+")
+_ENERGIA_FALADA = re.compile(r"^(?:hoje\s+)?(?:a\s+)?minha\s+energia\s+(?:hoje\s+)?(?:e|esta|ta|anda)\s+(?:(?:muito|bem|tao|meio|um\s+pouco|super|la)\s+)*(?:baix[ao]|embaixo|alta|bo[am]|otima|ruim|pessima|zerada|zero|fraca|no\s+chao)\b")
+_ENERGIA_ANTES = re.compile(r"^(?:jarvis\s+)?(?:(?:hoje\s+)?(?:a\s+)?minha\s+energia|energia\s+hoje|(?P<seca>energia)|(?:hoje\s+)?(?:eu\s+)?(?:estou|to|tou|acordei)\s+com\s+(?:a\s+)?energia)\s+(?:hoje\s+)?"
+                            r"(?:e\s+|esta\s+(?:em\s+)?|de\s+|em\s+)?" + _DE_1_A_5 + r"(?:\s+de\s+(?:5|cinco)\b)?(?:\s+(?:e|mas|porque|pois|hoje|ja\s+que))*\s*")
 _CORRIGE = re.compile(r"^\s*(?:jarvis[\s,]+)?(?:(?:n[ãa]o|na\s+verdade|corrig\w+|quis\s+dizer|muda|troca|ali[áa]s)[\s,:]+)+(?:o\s+(?:dia\s+de\s+)?ontem\s*[,:]\s*)?", re.I)
 _PULA_UMA = {"pula", "pular", "pula essa", "nao sei", "nao lembro", "proxima", "passa essa"}
 _manha: dict[str, Any] = {}      # sono, energia, ontem, dia (a data de hoje do rascunho), ate
@@ -947,11 +957,40 @@ def marcar_perguntado(agora: Optional[datetime] = None, pausa: bool = False, man
 
 
 # ------------------------------------------------------------------ a pergunta da manhã (V9.6.5)
+def _nota_5(dito: str) -> int:
+    return int(dito) if dito.isdigit() else _NUMEROS[dito]
+
+
+def _sem_enfeite(n: str) -> str:
+    """A frase sem o "Jarvis" e sem o jeito de contar ("quem diria", "será que"...)."""
+    return _ENFEITE.sub("", _ABERTURA.sub("", n))
+
+
+def _energia_antes(n: str) -> Optional[tuple[int, str]]:
+    """("minha energia é dois, dormi mal") -> (2, "dormi mal"). "Energia 2" sem "minha" só vale se o resto for da noite dele."""
+    m = _ENERGIA_ANTES.match(n)
+    if not m:
+        return None
+    resto = n[m.end():]
+    return None if m.group("seca") and not _FALA_DE_SONO.match(resto) else (_nota_5(m.group("e")), resto)
+
+
+def _conta_de_si(n: str) -> bool:
+    """O miolo da frase é ele contando da própria noite, energia, dia ou festa?"""
+    return bool(_FALA_DE_SONO.match(n) or _FALA_DO_DIA.match(n) or _ENERGIA_FALADA.match(n) or _energia_antes(n))
+
+
 def e_pergunta(texto: str, n: str) -> bool:
     """Tem "?" e é mesmo uma pergunta para o JARVIS (não ele contando, com "né?" ou com a entonação de pergunta)."""
     if "?" not in (texto or ""):
         return False
+    if _conta_de_si(_sem_enfeite(n)):  # "sério que dormi mal?"
+        return False
     n = re.sub(r"^jarvis\s+", "", n)
+    if m := _ENFEITE.match(n):
+        resto = n[m.end():]
+        if m.group("certo") and (_CONTOU.match(resto) or _ACONTECEU.search(resto)):
+            return False
     return bool(_PERGUNTA_CERTA.match(n) or (_PERGUNTA.match(n) and not _RABICHO.search(n)))
 
 
@@ -960,31 +999,32 @@ def sono_na_frase(texto: str, solto: bool = False) -> dict[str, Any]:
     n = _RABICHO.sub("", _norm(texto or ""))
     m = _ENERGIA_RX.match(n)
     if m:
-        return {"energia": int(m.group("e"))}
+        return {"energia": _nota_5(m.group("e"))}
     if e_pergunta(texto, n):
         return {}
-    antes = _ENERGIA_ANTES.match(n)
+    n = _sem_enfeite(n)
+    antes = _energia_antes(n)
     if antes:  # revisão do #268: "minha energia é 2, dormi mal" (a energia vem primeiro) não casava e ia para a conversa e a IA
-        resto = sono_na_frase(n[antes.end():], solto=True) if n[antes.end():] else {}
-        return {**resto, "energia": int(antes.group("e"))}
+        return {**(sono_na_frase(antes[1], solto=True) if antes[1] else {}), "energia": antes[0]}
     m = _SONO_RX.match(n) or _SONO_COMECO.match(n) or (None if solto else _SONO_NO_MEIO.search(n))
     if not m or (solto and "dormi" not in m.groupdict().get("antes", "") + m.group("q")):
         return {}
     q = next(nome for nome, rx in _QUALIDADE if re.fullmatch(rx, m.group("q")))
     e = _ENERGIA_NO_MEIO.search(n)
-    return {"sono": q, **({"energia": int(e.group("e"))} if e else {})}
+    return {"sono": q, **({"energia": _nota_5(e.group("e"))} if e else {})}
 
 
 def fala_de_sono(texto: str) -> bool:
     """Ele está contando da própria noite? Então é privado, mesmo que eu não entenda se foi boa ou ruim."""
     n = _norm(texto or "")
-    return not e_pergunta(texto, n) and bool(_FALA_DE_SONO.match(n) or _ENERGIA_ANTES.match(n))
+    miolo = _sem_enfeite(n)
+    return not e_pergunta(texto, n) and bool(re.search(r"\bdormi\b", miolo) or _FALA_DE_SONO.match(miolo) or _ENERGIA_FALADA.match(miolo) or _energia_antes(miolo))
 
 
 def fala_do_dia(texto: str) -> bool:
     """Ele está contando como foi o próprio dia ou a festa, sem eu ter perguntado? Também fica só no diário."""
     n = _norm(texto or "")
-    return not e_pergunta(texto, n) and bool(_FALA_DO_DIA.match(re.sub(r"^jarvis\s+", "", n)))
+    return not e_pergunta(texto, n) and bool(_FALA_DO_DIA.match(_sem_enfeite(n)))
 
 
 def e_pedido(texto: str, n: str) -> bool:
@@ -992,7 +1032,7 @@ def e_pedido(texto: str, n: str) -> bool:
     if e_pergunta(texto, n) or re.fullmatch(r"(?:bom\s+dia|boa\s+(?:tarde|noite)|oi|ola|obrigad[oa])(?:\s+senhor)?", n):
         return True
     n = _CUMPRIMENTO.sub("", n)
-    if _CONTOU.match(n):
+    if _CONTOU.match(n) or _conta_de_si(_sem_enfeite(n)):
         return False
     if _ORDEM.match(n) or _ASSUNTO_DE_PEDIDO.match(n):
         return True
@@ -1113,8 +1153,8 @@ def _fonte_antiga(e: dict[str, Any]) -> dict[str, str]:
     noite, dia = [k for k in ("sono", "energia") if e.get(k)], ["dia"] if e.get("dia") else []
     if f.startswith(("registro de sono", "o senhor me disse")):
         return {k: f for k in noite}
-    if f.startswith("o senhor contou"):
-        return {k: f for k in dia}
+    if f.startswith("o senhor contou"):  # o check-in pergunta como ele está e como foi o dia: os dois vêm daí (revisão do #270)
+        return {k: f for k in (["estado"] if e.get("estado") else []) + dia}
     return {} if noite and dia else {k: f for k in noite or dia if f}  # a da manhã vale para a noite ou para ontem: com os dois, não sei
 
 
