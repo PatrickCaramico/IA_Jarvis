@@ -148,6 +148,7 @@ def _protect_real_data(tmp_path_factory, monkeypatch):
 
     monkeypatch.setattr(festas, "_montada", "")
     monkeypatch.setattr(festas, "_vista", "")
+    monkeypatch.setattr(festas, "manha_de_festa", lambda now: False)  # rodar os testes em 25/12 não muda o briefing deles
     monkeypatch.setattr(phrases, "VARIAR", False)  # V9.6.5: cada teste confere a frase de sempre; a variação tem teste próprio
 
     monkeypatch.setattr(modo_gamer, "_toast", lambda titulo, corpo: None)  # V9.6.3: nenhum teste notifica o Windows de verdade
