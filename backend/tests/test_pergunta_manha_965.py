@@ -707,11 +707,53 @@ CONTA = """eu dormi mal hoje?|hoje dormi mal|dormi pouco|dormi pouquinho|não do
 que ceia ótima|a ceia ontem foi ótima|a ceia de ontem foi ótima|ontem a ceia foi ótima|o Natal foi maravilhoso|nosso Natal foi lindo|ontem foi ótimo demais|ontem foi bem corrido|ontem foi péssimo|meu dia ontem foi cansativo
 meu dia foi uma correria|ontem foi uma correria|ontem foi legal, sabe?|não foi boa a noite|estou com sono, dormi mal|acordei cansado|acordei cansada?|tô com energia três|energia três e dormi bem|minha energia é três de cinco
 será que a noite foi boa?|sabia que dormi mal?|acho que dormi mal|nossa, que noite ruim|tive uma noite ruim|passei a noite acordado|não preguei o olho|quase não dormi|dormi feito pedra|dormi três horas
-jarvis, você acredita que a ceia foi ótima?|adivinha, dormi mal|pois é, dormi mal|sério que dormi mal?|infelizmente dormi mal|essa noite eu dormi mal|de noite dormi mal|ontem à noite dormi mal""".replace("\n", "|").split("|")
-CONVERSA = """a noite de jogos vai ser boa|como dormir melhor?|quantas horas devo dormir?|a festa é que dia?|o jantar está pronto|acorda o pc|o almoço foi pago?|qual a agenda de ontem|energia da casa|o dia está bonito|ontem o Palmeiras ganhou|sabe que dia é hoje?|você acha que chove?|o ano novo cai que dia|a virada do Palmeiras foi incrível|o Natal foi em que dia?|toca a noite foi boa|a virada do jogo foi ótima|que filme bom|que horas é a ceia?|ontem foi o aniversário do Bruno""".split("|")
+jarvis, você acredita que a ceia foi ótima?|adivinha, dormi mal|pois é, dormi mal|sério que dormi mal?|infelizmente dormi mal|essa noite eu dormi mal|de noite dormi mal|ontem à noite dormi mal
+quem diria, cara, dormi mal?|será que, cara, a ceia foi ótima?|quem diria, sabe que dormi mal?|energia 2, ontem foi cansativo|energia dois, a ceia foi ótima?|energia 2, cara, dormi mal""".replace("\n", "|").split("|")
+CONVERSA = """a noite de jogos vai ser boa|como dormir melhor?|quantas horas devo dormir?|a festa é que dia?|o jantar está pronto|acorda o pc|o almoço foi pago?|qual a agenda de ontem|energia da casa|o dia está bonito|ontem o Palmeiras ganhou|sabe que dia é hoje?|você acha que chove?|o ano novo cai que dia|a virada do Palmeiras foi incrível|o Natal foi em que dia?|toca a noite foi boa|a virada do jogo foi ótima|que filme bom|que horas é a ceia?|ontem foi o aniversário do Bruno|será que vai chover?|você sabe como foi a ceia?|quem diria, cara, vai chover?|será que, cara, o jogo foi bom?|energia 2 da casa|energia 2, o jogo foi ótimo|energia dois, que horas são?""".split("|")
 
 
 def test_lote_de_frases_do_dia_a_dia():
     """Uma lista larga, para a próxima mudança no padrão não abrir a porta nem prender a conversa comum."""
     assert [f for f in CONTA if not ds.privada(f)] == []
     assert [f for f in CONVERSA if ds.privada(f)] == []
+
+
+# ------------------------------------------------------------------ segunda revisão do #270
+def test_enfeite_empilhado_em_qualquer_ordem():
+    pecas = ["cara", "quem diria", "será que", "sabe que", "você acredita que", "nossa", "jarvis", "sério que"]
+    juntas = [f"{a}, {b}, {c}" for a in pecas for b in pecas for c in pecas]
+    for miolo in ("dormi mal?", "a ceia foi ótima?", "energia 2, dormi mal?"):
+        assert [j for j in juntas if ds.para_registro(f"{j}, {miolo}") != ds.SIGILO] == []
+    for miolo in ("vai chover?", "que horas são?", "quem ganhou o jogo?"):
+        assert [j for j in juntas if ds.privada(f"{j}, {miolo}")] == []
+
+
+def test_enfeite_empilhado_com_a_pergunta_aberta_e_resposta(mundo, caplog):
+    caplog.set_level(logging.DEBUG)
+    abre_manha()
+    diz("quem diria, cara, dormi mal?")
+    assert ds.rascunho()["sono"] == "mal" and ds.checkin_aberto() == "ontem"
+    diz("será que, cara, a ceia foi ótima?")
+    assert ds.rascunho()["ontem"] and ds.checkin_aberto() == "confirmar"
+    assert not vazou(mundo, caplog, "dormi mal") and not vazou(mundo, caplog, "ceia foi")
+
+
+@pytest.mark.parametrize("frase", ["quem diria, cara, dormi mal?", "será que, cara, a ceia foi ótima?", "quem diria, sabe que dormi mal?", "energia dois, a ceia foi ótima?"])
+def test_enfeite_empilhado_fora_da_pergunta_para_no_diario(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    assert "só entre nós" in diz(frase)
+    assert not vazou(mundo, caplog, frase) and ds.ler()["days"] == {}
+
+
+@pytest.mark.parametrize("frase", ["energia 2, ontem foi cansativo", "energia dois, a ceia foi ótima", "minha energia é 2, ontem foi cansativo"])
+def test_energia_sem_minha_seguida_do_dia_anota_a_energia(mundo, caplog, frase):
+    caplog.set_level(logging.DEBUG)
+    assert ds.para_registro(frase) == ds.SIGILO
+    assert diz(frase) == "Anotei só a energia, senhor. Para guardar o resto, diga: abre o check-in."
+    e = ds.ler()["days"][date.today().isoformat()]
+    assert e["energia"] == 2 and "sono" not in e and "dia" not in e and not vazou(mundo, caplog, frase)
+
+
+@pytest.mark.parametrize("frase", ["energia 2, dormi mal", "minha energia hoje é 4", "dormi bem, energia 4"])
+def test_quando_tudo_foi_anotado_a_fala_continua_a_mesma(mundo, frase):
+    assert diz(frase) == "Anotado no seu diário, senhor."
