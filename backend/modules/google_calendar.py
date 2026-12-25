@@ -136,6 +136,37 @@ def upcoming_events(days: int = 14, limit: int = 10) -> list[dict]:
     return events
 
 
+def events_between(de, ate) -> list[dict]:
+    """V9.6.5: os eventos de um período, com passados e o lembrete (minutos antes). Até 5 páginas de 250."""
+    def quando(x: dict):
+        if x.get("dateTime"):
+            return datetime.fromisoformat(x["dateTime"].replace("Z", "+00:00"))
+        return datetime.strptime(x["date"], "%Y-%m-%d").date() if x.get("date") else None
+
+    inicio = datetime(de.year, de.month, de.day).astimezone()
+    fim = (datetime(ate.year, ate.month, ate.day) + timedelta(days=1)).astimezone()
+    out, pagina = [], ""
+    for _ in range(5):
+        r = requests.get(_EVENTS_URL, headers={"Authorization": f"Bearer {_access_token()}"}, params={
+            "timeMin": inicio.isoformat(), "timeMax": fim.isoformat(), "maxResults": 250, "singleEvents": "true", "orderBy": "startTime",
+            **({"pageToken": pagina} if pagina else {})}, timeout=15)
+        if r.status_code == 401:
+            raise RuntimeError("A autorização do Google expirou. Conecte o calendário novamente.")
+        r.raise_for_status()
+        dados = r.json()
+        for item in dados.get("items", []):
+            avisos = item.get("reminders") or {}
+            lista = dados.get("defaultReminders") if avisos.get("useDefault") else avisos.get("overrides")
+            minutos = [int(a["minutes"]) for a in lista or [] if a.get("minutes") is not None]
+            if item.get("status") != "cancelled":
+                out.append({"id": item.get("id") or "", "titulo": item.get("summary") or "", "inicio": quando(item.get("start") or {}), "fim": quando(item.get("end") or {}),
+                            "local": item.get("location") or "", "link": item.get("htmlLink") or "", "lembrete": min(minutos) if minutos else None})
+        pagina = dados.get("nextPageToken") or ""
+        if not pagina:
+            break
+    return out
+
+
 def can_write() -> bool:
     """V9.6.2: conectado e com a permissão de criar eventos (quem conectou antes precisa conectar de novo)."""
     return connected() and EVENTS_SCOPE in granted_scopes()

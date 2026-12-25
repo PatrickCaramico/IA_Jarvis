@@ -1190,6 +1190,13 @@ Substitui as quatro telas anteriores (Clássica, Orbe, Sentinela e Robô); o que
   Medido em janela WebView2 de 1280 x 720: parada, de cerca de 200% para 0% de um núcleo do processador; recém-aberta, 56%.
 - **Entrada:** RECONHECIDO por meio segundo e a tela Hoje.
 
+### Calendário (V9.6.5, 25/12)
+
+- **Cores com um sentido só:** compromisso em ciano, dia escolhido em roxo, data especial em dourado. Hoje é o número dentro da pílula ciano.
+- **Honesto:** embaixo do título, sempre a fonte e a hora da leitura. Erro em laranja, com o que fazer. Dia só é "sem compromisso" quando a agenda foi lida.
+- **No celular,** cada compromisso vira um ponto no mês, e o dia escolhido abre embaixo com tudo escrito.
+- **Parado:** nada se move sozinho. Com visita, só as festas; nem a quantidade de compromissos aparece.
+
 ### Atualização Baymax: check-in e diário de saúde (V9.6.3, 24/12)
 
 Cuidado sem consultório. O JARVIS pergunta uma vez por dia, aceita "hoje não" sem comentário e só anota o que o senhor conta.

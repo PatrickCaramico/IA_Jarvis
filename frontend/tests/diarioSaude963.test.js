@@ -77,7 +77,7 @@ test("a janela abre só no aparelho que pediu", () => {
 });
 
 test("bloqueio e visita fecham o diário, e nada dele é guardado no navegador", () => {
-  assert.match(ler("../src/App.jsx"), /if \(screen !== "main"\) setSaudeAba\(""\)/);
+  assert.match(ler("../src/App.jsx"), /if \(screen !== "main"\) \{ setSaudeAba\(""\); setCalendario\(null\); \}/); // V9.6.5: o calendário também
   for (const f of ["components/DiarioSaude.jsx", "components/Sintoma.jsx", "components/RegistrosSaude.jsx", "components/AvisoPrazo.jsx", "hooks/useDiarioSaude.js", "utils/diarioSaude.js"]) {
     assert.doesNotMatch(ler(`../src/${f}`), /localStorage|sessionStorage|console\./, f);
   }

@@ -29,6 +29,14 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Sono virou dado de saúde:** "dormi bem" vai para o diário cifrado, sem repetir em voz alta, fora da IA e da conversa. O que estava em arquivo aberto é levado para lá.
 - **Datas especiais:** "marca 10 de maio como data especial: formatura". Voltam todo ano.
 
+**📅 Calendário**
+- **O Google Agenda dentro do Jarvis**, por mês, semana e dia: hora, local e lembrete (quando a agenda informa). Abre por "abre o calendário" ou no menu; tocar num dia mostra o que há nele.
+- **Natal, Ano Novo, aniversários e datas marcadas** aparecem em dourado.
+- **Diz quando leu a agenda.** Sem conexão, mostra o erro e a última cópia com a hora dela; sem cópia, não afirma que o dia está livre.
+- **Novo compromisso:** você confere a prévia (e o choque de horário) e o Google abre preenchido. Quem salva é você.
+- **Com visita ou no Modo Família,** só as festas aparecem. Bloqueado, o calendário não abre.
+- **Fora de casa,** pela nuvem, mostra os próximos 7 dias que o PC mandou e a hora em que mandou.
+
 ## 9.6.4 — 24 de dezembro de 2026
 
 **🎄 Modo Festas**

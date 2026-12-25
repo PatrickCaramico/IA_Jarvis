@@ -54,6 +54,7 @@ from routes import familia as familia_routes, hud as hud_routes  # noqa: E402
 from routes import anotacoes as anotacoes_routes  # noqa: E402  (V9.6.3: segundo cérebro)
 from routes import acoes as acoes_routes  # noqa: E402  (V9.6.3: histórico de ações)
 from routes import diario_saude as diario_saude_routes  # noqa: E402  (V9.6.3, Baymax)
+from routes import calendario as calendario_routes  # noqa: E402  (V9.6.5)
 from routes import microfone as microfone_routes  # noqa: E402  (V9.6.3)
 from version import VERSION  # noqa: E402
 
@@ -284,5 +285,5 @@ app.add_middleware(
 )
 
 
-for _module in (system, access_routes, profile, fan, water, search, productivity, info, integrations, health, mobile, profiles, security_routes, photo_routes, agent_chat_routes, world_routes, desk_routes, desktop_routes, skills_routes, setup_routes, perfil_routes, pdf_routes, biblioteca_routes, acoes_routes, anotacoes_routes, hud_routes, familia_routes, microfone_routes, diario_saude_routes):
+for _module in (system, access_routes, profile, fan, water, search, productivity, info, integrations, health, mobile, profiles, security_routes, photo_routes, agent_chat_routes, world_routes, desk_routes, desktop_routes, skills_routes, setup_routes, perfil_routes, pdf_routes, biblioteca_routes, acoes_routes, anotacoes_routes, hud_routes, familia_routes, microfone_routes, diario_saude_routes, calendario_routes):
     app.include_router(_module.router)

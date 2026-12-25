@@ -114,6 +114,7 @@ const TimerPill = lazyComponent(() => import("./components/TimerPill.jsx")); // 
 const DesktopDownload = lazyComponent(() => import("./components/DesktopDownload.jsx")); // V8.0: JARVIS.exe
 const SettingsPanel = lazyComponent(() => import("./components/SettingsPanel.jsx"));
 const DeviceTestModal = lazyComponent(() => import("./components/DeviceTestModal.jsx"));
+const Calendario = lazyComponent(() => import("./components/Calendario.jsx")); // V9.6.5
 const NetworkQrModal = lazyComponent(() => import("./components/NetworkQrModal.jsx"));
 const WidgetWorkspace = lazyComponent(() => import("./components/WidgetWorkspace.jsx"));
 const MonitorPanel = lazyComponent(() => import("./components/MonitorPanel.jsx"));
@@ -261,6 +262,7 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [services, setServices] = useState({});
   const [deviceTest, setDeviceTest] = useState(null);
+  const [calendario, setCalendario] = useState(null); // V9.6.5: { vista, dia } com a janela aberta
   const [showNetworkQr, setShowNetworkQr] = useState(false);
   const [showMicrophoneSelect, setShowMicrophoneSelect] = useState(false);
   const [microphoneId, setMicrophoneId] = useState(() => localStorage.getItem("jarvis.microphone.id") || "");
@@ -938,6 +940,7 @@ export default function App() {
           window.dispatchEvent(new CustomEvent("jarvis-open-agents", { detail: { agent: msg.agent || "mercado" } }));
         }
         if (msg.panel === "celular" && (msg.client_id ? msg.client_id === clientId() : !TELA_REMOTA)) setShowNetworkQr("passos"); // V9.6.5
+        if (msg.panel === "calendario" && (msg.client_id ? msg.client_id === clientId() : !TELA_REMOTA) && screenRef.current === "main") setCalendario({ vista: msg.vista, dia: msg.dia }); // V9.6.5
         if (msg.panel === "security") setSecurity({ initial: null, at: Date.now() }); // V9.3
         if (msg.panel === "spotify" && (!msg.client_id || msg.client_id === clientId())) {
           window.dispatchEvent(new CustomEvent("jarvis-open-spotify", { detail: { view: msg.view } })); // V9.6.2
@@ -1714,7 +1717,7 @@ export default function App() {
       setShowSideNav, setGodsEyeOpen, setAgentsOpen, setBrandingOpen, setOptimizerOpen, setDiagOpen, setDesktopDl, setShowMicrophoneSelect, setAudioOpen,
       setZenMode, setShowWidgetWorkspace, setShowAudioWidget, setShowOnboarding, setBioOffer, setPhotoDrag].forEach((fechar) => fechar(false));
     [setNotesOpen, setPhotoWin, setPdfWin, setCrcWin, setPcScan, setSecurity, setHolo, setDeepSearchData, setSearchModePromptData, setCameraWin,
-      setScreensTab, setMarketStage, setBriefing, setBriefingAsk, setQuickCard, setBrowserChoice, setShareItem, setAgentLink, setFanEvent].forEach((fechar) => fechar(null));
+      setScreensTab, setMarketStage, setBriefing, setBriefingAsk, setQuickCard, setBrowserChoice, setShareItem, setAgentLink, setFanEvent, setCalendario].forEach((fechar) => fechar(null));
     setSaudeAba("");
     setActiveSection("chat");
     setFloatingWindows([]);
@@ -2839,6 +2842,9 @@ export default function App() {
     } else if (section === "briefing") {
       setShowSideNav(false);
       setScreensTab("briefing");
+    } else if (section === "calendario") {
+      setShowSideNav(false);
+      setCalendario({ vista: "mes", dia: "" }); // V9.6.5
     } else if (section === "fontes") {
       setShowSideNav(false);
       setScreensTab("datasources");
@@ -2997,7 +3003,7 @@ export default function App() {
   reloadCalmRef.current = {
     state: jarvisState,
     listening,
-    windowOpen: Boolean(pdfWin || crcWin || photoWin || holo || showSettings || agentsOpen || paletteOpen || ideasOpen || notesOpen || saudeAba),
+    windowOpen: Boolean(pdfWin || crcWin || photoWin || holo || showSettings || agentsOpen || paletteOpen || ideasOpen || notesOpen || saudeAba || calendario),
   };
   useEffect(() => {
     let lastInput = Date.now();
@@ -3134,7 +3140,7 @@ export default function App() {
     return () => window.removeEventListener("jarvis_access_denied", onDenied);
   }, [returnToWaiting]);
 
-  useEffect(() => { if (screen !== "main") setSaudeAba(""); }, [screen]); // V9.6.3: bloqueou ou chegou visita: o diário fecha e não reabre sozinho
+  useEffect(() => { if (screen !== "main") { setSaudeAba(""); setCalendario(null); } }, [screen]); // V9.6.3: bloqueou ou chegou visita: o diário fecha e não reabre sozinho
 
   // ================= Seção 17.5: bloqueio por ausência =================
   const lastActivityRef = useRef(Date.now());
@@ -3874,6 +3880,7 @@ export default function App() {
           Resumo do dia · clique ou Esc para pular
         </button>
       )}
+      {calendario && <Calendario api={api} pedido={calendario} onAbrir={openOnThisDevice} onClose={() => setCalendario(null)} />}
       {showNetworkQr && (
         <NetworkQrModal
           api={api}
