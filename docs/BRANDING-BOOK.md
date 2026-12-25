@@ -800,8 +800,11 @@ Nada pessoal: a tela continua bloqueada.
 - **Bom dia de festa (V9.6.5):** saudação, toque curto, clima e agenda se houver. Nada de e-mail, contas ou notícias; o segundo "bom dia" traz.
 - **Conectar celular (V9.6.5):** passos numerados; feito fica verde com ✓, o que falta fica âmbar e diz a ação. Só afirma o que o PC mediu. O código
   leva a chave: aparece só na tela do PC.
+  O ✓ dos passos 3 e 4 só vem do que aconteceu com a ajuda aberta. Código que não veio: aviso âmbar e “Tentar de novo”, nunca “aponte” sem código na tela.
+  Bloqueou ou chegou visita: a janela fecha. Nomes e último uso dos aparelhos só na ajuda do PC.
 - **Cenário de festa (V9.6.5):** na tela Hoje, o fundo vira o céu #050a18 com brilho ciano, roxo e dourado. Em volta do núcleo, 24 luzes fixas,
   uma vermelha a cada três; estrela com miolo claro. No Natal, colina de neve a 7% de opacidade. Fora os flocos, nada se move.
+  O céu só cobre o fundo padrão (Universo, Clássico e alto contraste ficam). Céu e luzes valem no Natal e no Ano Novo; neve e colina, só no Natal.
 - **Virada e saudação (V9.6.4):** no dia 31, a tela Hoje mostra "Faltam para 2027" e a contagem. À meia-noite, três estouros pequenos em volta do
   núcleo e "Feliz Ano Novo" escrito, por um minuto, uma vez, sem voz. O briefing de 25/12 e de 1/1 abre com "Feliz Natal" ou "Feliz Ano Novo" no
   lugar do "Bom dia", uma vez. A retrospectiva diz só o que foi registrado e desde quando; sem registro, diz que não tem.

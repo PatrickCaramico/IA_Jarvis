@@ -2,25 +2,25 @@
 
 Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
-## 9.6.4 — 24 de dezembro de 2026
-
-**🎄 Modo Festas**
-- **Tema de Natal (24 a 26/12) e de Ano Novo (31/12 a 1/1)** que entra e sai sozinho. Detalhes dourados e vermelhos, estrela no núcleo e, no Natal, neve leve na tela Hoje e no bloqueio. As datas mudam em Configurações › Festas.
-- **Mais bonito (25/12):** céu escuro ciano e roxo na tela Hoje, luzes douradas e vermelhas em volta do núcleo, estrela com brilho e neve no chão. Só os flocos se movem. Ao sair de um jogo ou do foco, o tema espera 3 segundos para voltar, sem piscar.
-- **Desligar tema** fica à vista na tela Hoje e vale na hora. Por voz: "desliga o tema de Natal".
-- **Virada:** no dia 31, a tela Hoje conta até a meia-noite. Na virada, fogos discretos no núcleo e "Feliz Ano Novo" escrito, uma vez, sem voz.
-- **Bom dia de festa:** o briefing de 25/12 e o de 1/1 abrem com a saudação no lugar do "Bom dia", uma vez.
-- **Contagem para a virada ou para a ceia**, só quando você pede: "contagem regressiva para a ceia às 22h".
-- **Retrospectiva do ano:** tarefas e missões, quantas ideias, filme, jogos do Palmeiras e tempo de tela, dizendo desde quando há registro. Saúde e gastos não entram, e ela não abre com visita nem bloqueado.
-- **Saudação para a casa** só a pedido: "deseja feliz Natal para a casa".
-- **Sem peso e sem som:** nada se move no modo leve, em jogo, gravando ou com a tela parada. Bloqueado, só neve e brilho.
+## 9.6.5 — 25 de dezembro de 2026
 
 **💬 Falas e bom dia de Natal**
 - **Respostas que variam:** confirmação, espera, erro, agradecimento, despedida e "tudo bem?" têm várias opções e nunca repetem a mesma em seguida. A voz e o texto são sempre a mesma frase.
 - **Humor seco e raro:** no máximo uma tirada a cada 45 minutos. Nunca com visita, em jogo, foco, gravação, silêncio ou à noite. As respostas que você editou continuam como estão.
 - **Sem bajulação:** a IA não elogia a pergunta, não abre igual à resposta anterior e não narra o que já está na tela.
 - **Bom dia de Natal e de Ano Novo:** saudação, clima, a agenda se houver e um toque curto. Só se gasta depois de falado: cancelar, a voz falhar ou estar em silêncio não conta. O segundo "bom dia" traz o resumo de sempre.
-- **Com visita ou no Modo Família,** o "bom dia" vira cumprimento, data e clima, sem nome, cidade nem agenda.
+- **O que falha é dito:** agenda desconectada ou fora do ar e clima sem resposta aparecem como falha, não como dia livre. Se a voz falhar em todas as partes, o bom dia de festa volta inteiro no próximo pedido; reiniciar o JARVIS não o repete.
+- **Com visita ou no Modo Família,** o "bom dia" vira cumprimento, data e clima, sem nome, cidade nem agenda. O "boa noite" se despede e diz o clima de amanhã.
+
+**📱 Conectar o celular**
+- **"Como conecto no aplicativo mobile?"** abre um passo a passo com o estado de verdade: se o PC aceita o celular, o código, se há aparelho esperando permissão, as versões, o modo nuvem e o que fazer se falhar. O que não deu para medir é dito, e a ajuda abre mesmo assim.
+- **O ✓ só vem do que aconteceu com a ajuda aberta:** o aparelho que você acabou de permitir e um pedido que o PC respondeu. Aparelho antigo na lista não conta.
+- **Versão por aparelho,** e o código que demora é pedido de novo sozinho.
+- **O código dá acesso, então some:** com a central bloqueada, com visita ou no Modo Família a ajuda não abre, e fecha se já estava aberta. Os nomes e o último uso dos aparelhos só aparecem na ajuda do PC.
+
+**🎄 Tema, bloqueio e rosto**
+- **Cenário de festa:** céu escuro ciano e roxo na tela Hoje, luzes douradas e vermelhas em volta do núcleo, estrela com brilho e neve no chão. Só os flocos se movem. Ao sair de um jogo ou do foco, o tema espera 3 segundos para voltar, sem piscar. O céu entra só no fundo padrão: quem usa Universo, Clássico ou alto contraste fica com o seu. Céu e luzes valem também no Ano Novo; neve, só no Natal.
+- **Só quem está na frente:** rosto pequeno, de quem passa ao fundo, não é comparado nem fotografado. Vale no desbloqueio, no vigia, no PIN errado e na câmera pessoal. Se você se afasta da mesa sem sair, a tranca por ausência espera o dobro.
 
 **☀️ Pergunta da manhã**
 - **Como foi a noite e como foi ontem**, uma vez por dia, logo depois do "bom dia" ou às 10h. Entra no lugar da pergunta das 20h. As frases variam e lembram Natal, Ano Novo, aniversário e datas que você marcar.
@@ -29,8 +29,19 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Sono virou dado de saúde:** "dormi bem" vai para o diário cifrado, sem repetir em voz alta, fora da IA e da conversa. O que estava em arquivo aberto é levado para lá.
 - **Datas especiais:** "marca 10 de maio como data especial: formatura". Voltam todo ano.
 
+## 9.6.4 — 24 de dezembro de 2026
+
+**🎄 Modo Festas**
+- **Tema de Natal (24 a 26/12) e de Ano Novo (31/12 a 1/1)** que entra e sai sozinho. Detalhes dourados e vermelhos, estrela no núcleo e, no Natal, neve leve na tela Hoje e no bloqueio. As datas mudam em Configurações › Festas.
+- **Desligar tema** fica à vista na tela Hoje e vale na hora. Por voz: "desliga o tema de Natal".
+- **Virada:** no dia 31, a tela Hoje conta até a meia-noite. Na virada, fogos discretos no núcleo e "Feliz Ano Novo" escrito, uma vez, sem voz.
+- **Bom dia de festa:** o briefing de 25/12 e o de 1/1 abrem com a saudação no lugar do "Bom dia", uma vez.
+- **Contagem para a virada ou para a ceia**, só quando você pede: "contagem regressiva para a ceia às 22h".
+- **Retrospectiva do ano:** tarefas e missões, quantas ideias, filme, jogos do Palmeiras e tempo de tela, dizendo desde quando há registro. Saúde e gastos não entram, e ela não abre com visita nem bloqueado.
+- **Saudação para a casa** só a pedido: "deseja feliz Natal para a casa".
+- **Sem peso e sem som:** nada se move no modo leve, em jogo, gravando ou com a tela parada. Bloqueado, só neve e brilho.
+
 **📱 Aplicativo do celular**
-- **"Como conecto no aplicativo mobile?"** abre um passo a passo com o estado de verdade: se o PC aceita o celular, o código, se há aparelho esperando permissão, as versões, o modo nuvem e o que fazer se falhar.
 - **Versão instalada e versão do PC** aparecem em Configurações › Acessível › APLICATIVO.
 - Com o app em dia, o botão Atualizar dizia que não conseguiu procurar; agora diz que está em dia.
 - **Fora de casa, nada fixo na barra:** ao abrir esta versão, some o aviso antigo "PC desligado · avisos pela nuvem". O estado da nuvem fica só na tela do app.
@@ -41,7 +52,6 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Uma tela só**, no lugar das quatro (Clássica, Orbe, Sentinela e Robô). O núcleo diz o estado por palavra e cor: BLOQUEADO, RECONHECENDO, RECONHECIDO, DIGITE O PIN e o erro.
 - **Só relógio, data, clima (se ligado) e estado do Jarvis.** Água, Spotify, jogo, mercado, manchetes, avatar, foto de fundo e frase não aparecem mais bloqueados. As escolhas continuam guardadas.
 - **PIN rápido:** digite um número e o teclado já abre com ele. As bolinhas mostram só o que foi digitado. PIN curto avisa sem gastar tentativa; o limite de tentativas é o mesmo.
-- **Só quem está na frente (25/12):** rosto pequeno, de quem passa ao fundo, não é comparado nem fotografado.
 - **Rosto sem insistência:** sem rosto, luz ruim ou câmera com erro, o PIN abre na hora. A tentativa sozinha para depois de duas e descansa 5 minutos.
 - **Entra direto na tela Hoje.** Janela que estava aberta quando bloqueou não reaparece por cima, e o texto de um lembrete só é buscado depois de entrar.
 - **Nenhum botão abre o microfone com a central bloqueada.** O "Jarvis" em espera segue a sua configuração, com o indicador à vista.

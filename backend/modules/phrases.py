@@ -109,9 +109,10 @@ POOLS: dict[str, list[str]] = {
     "certo": ["Certo, senhor.", "Entendido.", "Combinado, senhor.", "Perfeitamente.", "Tudo bem, senhor."],
     "espera": ["Um momento, senhor.", "Só um instante.", "Já estou vendo isso.", "Deixe comigo, um instante."],
     "erro": ["Não consegui concluir {title} agora, senhor. Tente de novo daqui a pouco.",
-             "{Title} não deu certo desta vez, senhor. Vale tentar de novo.",
-             "Algo falhou ao {title}, senhor. Pode pedir de novo."],
-    "demorou": ["{Title} demorou demais e eu interrompi, senhor.", "Parei no meio de {title}, senhor: estava demorando demais.",
+             # o título pode ser ação ("abrir o mapa") ou coisa ("retrospectiva do ano"): depois dos dois-pontos, os dois cabem
+             "Não deu certo desta vez, senhor: {title}. Vale tentar de novo.",
+             "Algo falhou por aqui, senhor: {title}. Pode pedir de novo."],
+    "demorou": ["{Title} demorou demais e eu interrompi, senhor.", "Interrompi, senhor: {title}. Estava demorando demais.",
                 "{Title} não respondeu a tempo, senhor. Parei por aqui."],
     "resto_tela": ["O resto está na tela, senhor.", "O restante ficou na tela.", "Deixei o resto por escrito, senhor."],
     "obrigado": ["Disponha{who}.", "Sempre às ordens{who}.", "Por nada, senhor.", "Foi um prazer.", "Às ordens.",
@@ -159,9 +160,9 @@ def _humor_pode(agora: datetime | None = None) -> bool:
     if _humor_em and time.monotonic() - _humor_em < HUMOR_S or 0 <= (agora or datetime.now()).hour < 6:
         return False
     try:
-        from modules import access, atencao
+        from modules import atencao, diario_saude
 
-        return not access.is_restricted() and atencao.contexto() == "livre"
+        return not diario_saude.com_visita() and atencao.contexto() == "livre"
     except Exception:  # noqa: BLE001 - na dúvida, sem graça
         log.exception("Não consegui ver o contexto para o humor")
         return False

@@ -101,6 +101,105 @@ def test_so_gasta_depois_de_falado(monkeypatch):
     assert festas.saudacao() == "" and not festas.manha_de_festa(Natal.now())
 
 
+def test_agenda_desconectada_e_clima_fora_sao_ditos(monkeypatch):
+    monkeypatch.setattr(calendar_hub, "connected", lambda: False)
+    monkeypatch.setattr(tools, "_fetch_weather", lambda cidade: 1 / 0)
+    d = asyncio.run(briefing.build_for("morning")())
+    assert [s["tab"] for s in d["segments"]] == ["clima", "agenda"]
+    assert "não está conectado" in d["speech"] and "Não consegui ver o clima" in d["speech"] and "livre" not in d["speech"]
+
+
+def _sequencia(monkeypatch, tocar, silencio=False):
+    """O bom dia de verdade, da montagem à voz: devolve os textos que chegaram à voz."""
+    ditos = []
+
+    async def voz(texto, *a, **k):
+        ditos.append(texto)
+        return await tocar()
+
+    class Musica:
+        async def _nada(self, *a, **k):
+            return None
+
+        wait_pause = wait_ready = finish = _nada
+
+    monkeypatch.setattr(speech, "generate_and_play_speech", voz)
+    monkeypatch.setattr(briefing_flow, "VOICE_RETRY_S", 0)
+    monkeypatch.setattr(briefing_flow, "MAX_READ_S", 0)
+    monkeypatch.setattr(briefing_flow, "SILENT_STEP_SECONDS", 0)
+    monkeypatch.setattr(briefing_flow.tts_module, "prefetch", lambda *a, **k: None)
+    monkeypatch.setattr(briefing_flow.memory, "add_conversation", lambda *a: None)
+    prefs.update(silent_mode=silencio)
+
+    async def cena():
+        dados = await briefing.build_for("morning")()
+        await briefing_flow.run_sequence("bom dia", session.turn_id, dados, 10, Musica())
+        return dados
+
+    dados = asyncio.run(cena())
+    prefs.update(silent_mode=False)
+    return dados, ditos
+
+
+async def _ok():
+    return None
+
+
+async def _sem_voz():
+    raise RuntimeError("voz fora do ar")
+
+
+def test_o_texto_que_o_fluxo_fala_gasta_a_saudacao_e_a_versao(monkeypatch):
+    dados, ditos = _sequencia(monkeypatch, _ok)
+    assert ditos[0].startswith("Feliz Natal, Ana. Hoje é") and ditos[0].endswith(dados["opening_speech"])
+    assert ditos[1:-1] == [s["speech"] for s in dados["segments"]] and ditos[-1] == dados["closing"]
+    assert festas.saudacao() == "" and not festas.manha_de_festa(Natal.now())
+
+
+def test_sem_voz_em_nenhuma_parte_nada_se_gasta(monkeypatch):
+    _sequencia(monkeypatch, _sem_voz)
+    assert festas.saudacao() == "Feliz Natal" and festas.manha_de_festa(Natal.now())
+
+
+def test_voz_que_so_falha_na_abertura_gasta_a_versao_mas_nao_a_saudacao(monkeypatch):
+    n = []
+
+    async def falha_no_comeco():
+        n.append(1)
+        if len(n) <= 2:  # a abertura e a segunda tentativa dela
+            raise RuntimeError("voz fora do ar")
+
+    _sequencia(monkeypatch, falha_no_comeco)
+    assert not festas.manha_de_festa(Natal.now()) and festas.saudacao() == "Feliz Natal"
+
+
+def test_no_silencioso_leu_na_tela_e_reiniciar_nao_repete(monkeypatch):
+    _, ditos = _sequencia(monkeypatch, _ok, silencio=True)
+    assert ditos == [] and festas.saudacao() == "Feliz Natal"
+    import json
+
+    assert json.loads(festas._PATH.read_text(encoding="utf-8")) == {"visto": "natal-2026"}  # noqa: SLF001 - em arquivo, não na memória
+    assert not festas.manha_de_festa(Natal.now())
+
+
+def test_outra_montagem_no_meio_nao_atrapalha(monkeypatch):
+    primeira = asyncio.run(briefing.build_for("morning")())["greeting"]
+    monkeypatch.setattr(face, "get_name", lambda: "")
+    asyncio.run(briefing.build_for("morning")())
+    festas.marcar_saudacao(primeira)
+    assert festas.saudacao() == ""
+    assert not festas.e_a_abertura("Feliz Natal a todos. Hoje é sexta-feira, 25 de dezembro.")
+
+
+def test_boa_noite_da_visita_se_despede(monkeypatch):
+    monkeypatch.setattr(access, "_state", access.GUEST)
+    monkeypatch.setattr(access, "_method", "guest")
+    TEMPO2 = {**TEMPO, "data": {**TEMPO["data"], "daily": {"temperature_2m_min": [18, 17], "temperature_2m_max": [30, 28]}}}
+    monkeypatch.setattr(tools, "_fetch_weather", lambda cidade: TEMPO2)
+    r = asyncio.run(sentinel.classify_and_answer("boa noite", "guest"))["reply"]
+    assert r == "Boa noite, e feliz Natal a todos. Bom descanso. Amanhã, mínima de 17 e máxima de 28 graus."
+
+
 def test_mostrado_em_silencio_o_proximo_volta_ao_resumo_de_sempre():
     festas.marcar_vista()
     assert not festas.manha_de_festa(Natal.now()) and festas.saudacao() == "Feliz Natal"
