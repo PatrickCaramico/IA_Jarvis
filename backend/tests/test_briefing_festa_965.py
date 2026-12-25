@@ -8,6 +8,9 @@ from core import briefing_flow, runtime, session, speech
 from modules import access, briefing, calendar_hub, face, festas, prefs, sentinel, tools
 
 
+MANHA_DE_FESTA = festas.manha_de_festa  # o conftest a desliga para os outros testes
+
+
 class Natal(datetime):
     @classmethod
     def now(cls, tz=None):
@@ -21,6 +24,8 @@ ALMOCO = {"title": "Almoço na casa da Rute", "start": "2026-12-25T12:30:00", "l
 
 @pytest.fixture(autouse=True)
 def natal(monkeypatch):
+    monkeypatch.setattr(festas, "manha_de_festa", MANHA_DE_FESTA)
+    monkeypatch.setattr(session, "turn_id", session.turn_id)  # o cancelamento de um teste não passa para os outros
     monkeypatch.setattr(briefing, "datetime", Natal)
     monkeypatch.setattr(festas, "datetime", Natal)
     monkeypatch.setattr(tools, "_fetch_weather", lambda cidade: TEMPO)
