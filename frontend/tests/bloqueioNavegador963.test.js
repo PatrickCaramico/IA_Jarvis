@@ -606,7 +606,7 @@ caso("festa: o cenário fica atrás, não recebe clique e só existe com o tema"
   assert.equal(await p.ver(`getComputedStyle(document.querySelector(".fs-cenario")).pointerEvents`), "none");
   const fundo = `getComputedStyle(document.querySelector(".hl-root")).backgroundColor`;
   await entra();
-  await p.ate(`document.querySelector(".hj-root .fs-cenario")`);
+  await p.ate(`document.querySelector(".hj-root .fs-cenario") && document.querySelector(".fs-linha button")`);
   assert.equal(await p.ver(fundo), "rgb(5, 10, 24)");
   assert.ok(await p.ver(`document.querySelector(".hl-root").scrollWidth <= innerWidth`));
   await p.ver(`document.querySelector(".fs-linha button").click()`);
