@@ -63,7 +63,7 @@ export function foraDeCasa(s) {
 export const SE_FALHAR = [
   ["O link não abre", "Confira se o celular está no Wi-Fi, não nos dados móveis, e na mesma rede do PC."],
   ["\"Aguardando aprovação\"", "Olhe a tela do PC e toque em PERMITIR. Passou de 2 minutos, peça de novo no celular."],
-  ["Abre na nuvem estando em casa", "O PC não respondeu. Veja se o JARVIS está aberto e feche e abra o aplicativo."],
+  ["Abre na nuvem estando em casa", "Toque no aviso ☁ do topo e em Conferir agora: ele diz se o PC está sem responder, se pede o certificado ou se recusou a chave, e o que fazer."],
   ["\"Acesso vencido\"", "São 30 dias sem usar. Leia o código de novo e permita no PC."],
   ["O Android recusa instalar", "Permita instalar pelo navegador só desta vez. Não desinstale o antigo: apagaria o login."],
 ];

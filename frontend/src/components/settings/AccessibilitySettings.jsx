@@ -4,6 +4,7 @@ import { TELA_REMOTA, api } from "../../utils/api.js";
 import { IS_JARVIS_APP } from "../../utils/device.js";
 import { estadoDoApp, versaoInstalada } from "../../utils/appVersao.js";
 import { ESCOLHAS, economiaTexto, salvarEscolha, useEconomiaInfo } from "../../utils/economia.js";
+import EstadoDoPc from "../EstadoDoPc.jsx";
 import { peekEnabled, setPeekEnabled } from "../../utils/chatPeek.js";
 
 // V9.6.3 (mobile): a escolha é do celular, não do PC (cada aparelho tem a própria bateria e a própria rede)
@@ -66,6 +67,7 @@ export default function AccessibilitySettings({ prefs, onPatch }) {
         />
       </Section>
 
+      {TELA_REMOTA && <Section title="ESTADO DO PC"><EstadoDoPc /></Section>}
       {IS_JARVIS_APP && <AppSection />}
       {TELA_REMOTA && <EconomiaSection />}
 

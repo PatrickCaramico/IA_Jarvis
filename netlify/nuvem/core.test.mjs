@@ -922,3 +922,30 @@ test("V9.6.5: dia que não existe não passa pela nuvem, e o fim do compromisso 
   assert.deepEqual(agenda.map((e) => [e.titulo, e.ate, e.fim]), [["Viagem", "2026-12-30", ""], ["Festa", "2026-12-27", "02:00"], ["Ao contrário", undefined, undefined]]);
   assert.match(agendaText(agenda, { date: "2026-12-29" }), /28\/12 \(dia todo\) até 30\/12: Viagem/);
 });
+
+test("V9.6.7: sinal do PC em minutos, com a versão, e a IA não afirma que ele está desligado", async () => {
+  const store = memStore();
+  const token = await login(store);
+  assert.equal((await call(store, "/pc")).status, 401);
+  assert.deepEqual((await call(store, "/pc", { token })).data, { idade_min: null, versao: "" });
+  const manda = (versao) => call(store, "/sync", { method: "POST", headers: { "X-Jarvis-Nuvem": ENV.JARVIS_NUVEM_CHAVE }, body: { ack: 0, snapshot: { perfil: { nome: "P", versao } } } });
+  await manda("9.6.7<b>");
+  assert.equal((await call(store, "/pc", { token })).data.versao, "");
+  await manda("9.6.7");
+  const depois = async (min) => (await call(store, "/pc", { token }, { nowDate: new Date(NOW.getTime() + min * 60_000) })).data;
+  assert.deepEqual(await depois(0), { idade_min: 0, versao: "9.6.7" });
+  assert.deepEqual(await depois(12), { idade_min: 12, versao: "9.6.7" });
+
+  let system = "";
+  const fetchFn = async (_url, init) => {
+    system = JSON.parse(init.body).systemInstruction.parts[0].text;
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"resposta":"Certo, senhor.","acoes":[]}' }] } }] }), { status: 200 });
+  };
+  const env = { ...ENV, GEMINI_API_KEY: "k" };
+  const falar = (min) => call(store, "/chat", { method: "POST", token, body: { message: "me conta uma curiosidade sobre abelhas" } }, { env, fetchFn, nowDate: new Date(NOW.getTime() + min * 60_000) });
+  await falar(1);
+  assert.match(system, /PC: ligado \(último sinal às 09:38\)/);
+  assert.doesNotMatch(system, /está desligado ou longe/);
+  await falar(30);
+  assert.match(system, /PC: sem contato desde 2026-11-13 09:38/);
+});

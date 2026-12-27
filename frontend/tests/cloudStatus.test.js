@@ -8,7 +8,7 @@ test("estado do PC pela nuvem: ligado, sem sinal (sem afirmar que está desligad
   assert.equal(pcState({ agora: "2026-11-13 15:13", sincronizado_em: "2026-11-13 15:09" }).estado, "ligado"); // modo leve: a cada 3 min
   const fora = pcState({ agora: "2026-11-14 18:00", sincronizado_em: "2026-11-13 15:09" });
   assert.equal(fora.curto, "PC sem sinal desde 13/11 15:09");
-  assert.match(fora.texto, /desligado ou sem internet.*desatualizados/);
+  assert.match(fora.texto, /desligado, suspenso ou sem internet.*desatualizados/);
   assert.equal(pcState({ agora: "2026-11-13 15:11" }).estado, "nunca");
   assert.equal(pcState(null).estado, "nunca");
 });

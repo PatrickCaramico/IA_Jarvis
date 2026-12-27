@@ -25,7 +25,7 @@ export function pcState(st) {
   if (gap >= -1 && gap <= SEM_SINAL_MIN) return { estado: "ligado", curto: `PC ligado · listas das ${q}`, texto: `PC ligado. Última sincronização: ${q}.` };
   return {
     estado: "sem_sinal", curto: `PC sem sinal desde ${q}`,
-    texto: `Sem sinal do PC desde ${q}: ele pode estar desligado ou sem internet. Agenda, finanças e o que mudou nele depois disso estão desatualizados aqui.`,
+    texto: `Sem sinal do PC desde ${q}: ele pode estar desligado, suspenso ou sem internet. Agenda, finanças e o que mudou nele depois disso estão desatualizados aqui.`,
   };
 }
 

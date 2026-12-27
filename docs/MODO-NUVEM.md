@@ -14,13 +14,17 @@ que roda no próprio Netlify (o mesmo site da central), sem custo para uso pesso
 
 A **mesma central** do app e do site. Depois do PIN da nuvem, um adaptador
 (`frontend/src/utils/cloudShim.js`) responde no lugar do PC. Um aviso no topo mostra
-"☁ MODO NUVEM · notebook desligado".
+"☁ NUVEM" com o que se sabe do PC, sem afirmar que ele está desligado.
 
 **Como o celular decide:** o app tenta o PC (Wi-Fi de casa e, se configurado, Tailscale). Achou: central
 do PC, como sempre. Não achou (dados móveis, outra rede ou PC desligado): a mesma central pela nuvem, com
-o aviso "☁ ACESSO PELA NUVEM" dizendo se o notebook está ligado em casa (sincronizou há menos de 3 min)
-ou desligado. No Chrome do celular, o site (https) não alcança o PC pela rede de casa (o navegador
+o aviso "☁ NUVEM" dizendo se o PC está ligado (falou com a nuvem há até 5 min), sem contato recente ou não
+confirmado, com a hora da última confirmação e o botão **Conferir agora** (V9.6.7). No Chrome do celular, o site (https) não alcança o PC pela rede de casa (o navegador
 bloqueia), então ele usa sempre a nuvem.
+
+**PC ligado, mas o app fica na nuvem?** Com a conexão segura (https) ligada, o celular precisa confiar no certificado do PC:
+abra `http://IP-DO-PC:8000/api/mobile/certificado` no navegador do celular e instale. Se a chave foi trocada no PC, leia o
+código de novo em JARVIS no celular. O **ESTADO DO PC** (Configurações › Acessível) diz qual dos dois é.
 
 ## O que funciona sem o notebook
 

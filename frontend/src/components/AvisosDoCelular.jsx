@@ -15,7 +15,7 @@ const gravar = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /
 function Aviso({ a, onPedir }) {
   return (
     <li>
-      <p className={a.importante ? "cst-estado is-pendente" : "cst-estado"}>{a.titulo} <small>{horaCurta(a.quando)}</small></p>
+      <p className={a.importante ? "cst-estado is-pendente" : "cst-estado"}>{a.titulo} <small>{horaCurta(a.quando)}{a.origem === "nuvem" && " · pela nuvem"}</small></p>
       {a.corpo && <p>{a.corpo}</p>}
       {a.pedir?.frase && <div className="cst-acoes"><button type="button" onClick={() => onPedir(a)}>{a.pedir.rotulo}</button></div>}
     </li>
@@ -116,7 +116,7 @@ export default function AvisosDoCelular({ pronto, onPedir }) {
       <section className="cst" role="dialog" aria-modal="true" aria-label="Avisos" onClick={(e) => e.stopPropagation()}>
         <div className="cst-topo"><h2>{tocado ? "Aviso" : "Avisos"}</h2><button type="button" onClick={fechar}>Fechar</button></div>
         {tocado?.expirou ? <p>Esse aviso já expirou neste celular. Os avisos ficam aqui por 3 dias; os mais antigos estão no resumo do PC.</p>
-          : <ul>{(tocado ? [tocado] : outros).map((a) => <Aviso key={a.id} a={a} onPedir={pedir} />)}</ul>}
+          : <ul>{(tocado ? [tocado] : outros.map((a) => ({ ...a, origem: origem() }))).map((a) => <Aviso key={a.id} a={a} onPedir={pedir} />)}</ul>}
         {tocado && outros.length > 0 && <button type="button" className="avc-mais" onClick={() => { fechar(); setAberto(true); }}>Ver mais {outros.length}</button>}
       </section>
     </div>, document.body);

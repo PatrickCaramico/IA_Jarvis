@@ -191,6 +191,44 @@ final class Regras {
         return false;
     }
 
+    // ------------------------------------------------------------------ V9.6.7: estado do PC
+    /** O PC manda sinal à nuvem a cada 1 min (3 no modo leve). O mesmo prazo de SEM_SINAL_MIN em cloudStatus.js. */
+    static final long SEM_SINAL_MIN = 5;
+    static final int REGISTRO_MAX = 30;
+
+    /**
+     * O que a resposta de /api/health prova. Recusar também é responder: o PC que pede https, ou que não aceita a chave, está
+     * ligado. Resposta que não é a do JARVIS (portal de Wi-Fi, outro aparelho no mesmo endereço) não prova nada.
+     */
+    static String leitura(int codigo, String tipo, String corpo) {
+        if (tipo == null || !tipo.contains("json") || corpo == null) return "nada";
+        if (codigo == 200) return corpo.contains("\"boot_id\"") ? "respondeu" : "nada";
+        if (!corpo.contains("\"code\"")) return "nada";
+        if (codigo == 403) return corpo.contains("https_required") ? "https" : "respondeu"; // 403 comum: a central está bloqueada
+        return codigo == 401 || codigo == 429 ? "chave" : "nada";
+    }
+
+    /** `idadeMin`: há quantos minutos a nuvem recebeu o último sinal do PC; negativo = não deu para saber. */
+    static String estadoPc(String casa, long idadeMin) {
+        if (!"nada".equals(casa)) return "ligado";
+        if (idadeMin < 0) return "nao_confirmado";
+        return idadeMin <= SEM_SINAL_MIN ? "ligado" : "sem_contato";
+    }
+
+    /** Uma linha por troca ("quando|estado|motivo"), as 30 últimas. Sem troca, devolve a mesma lista. */
+    static List<String> registrar(List<String> antes, String estado, String motivo, long agora) {
+        String fim = "|" + estado + "|" + motivo;
+        if (!antes.isEmpty() && antes.get(antes.size() - 1).endsWith(fim)) return antes;
+        List<String> novo = new ArrayList<>(antes.subList(Math.max(0, antes.size() - REGISTRO_MAX + 1), antes.size()));
+        novo.add(agora + fim);
+        return novo;
+    }
+
+    /** A notificação diz "pela nuvem" quando veio de lá, menos com o PC ligado: aí isso só confundiria, e fica na tela do aviso. */
+    static boolean dizNuvem(String origem, boolean pcLigado) {
+        return "nuvem".equals(origem) && !pcLigado;
+    }
+
     /** A agenda vai a 7 dias e o aviso pode chegar da fila bem depois do toque: passado isto, a identidade não volta mais. */
     static final long AVISADO_MS = 10 * 24 * 60 * MIN;
     static final int AVISADOS_MAX = 400;

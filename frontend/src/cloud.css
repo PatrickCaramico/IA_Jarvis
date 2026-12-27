@@ -245,3 +245,18 @@
 .avc-pill button { min-height: 48px; padding: 0 14px; background: transparent; border: 0; color: inherit; font: 600 0.95rem/1.3 "Rajdhani", system-ui, sans-serif; text-align: left; }
 .avc-pill button:first-child { flex: 1; }
 .avc-mais { margin-top: 12px; }
+
+/* V9.6.7: estado do PC no celular (cartão da nuvem e Configurações) */
+.epc { display: grid; gap: 8px; margin: 6px 0 14px; }
+.epc p { margin: 0; }
+.epc-titulo { font-size: 1.1rem; font-weight: 700; color: #fde68a; }
+.epc-titulo.is-ligado { color: #86efac; }
+.epc-fazer { padding: 8px 10px; border-left: 3px solid #fbbf24; overflow-wrap: anywhere; }
+.epc dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 0; }
+.epc dt { opacity: .75; }
+.epc dd { margin: 0; text-align: right; }
+.epc > button { justify-self: start; min-height: 44px; }
+.epc > button:disabled { opacity: .6; cursor: progress; }
+.epc summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.epc ul { list-style: none; margin: 0; padding: 0; }
+.epc li span { display: inline-block; min-width: 6.5em; opacity: .75; }

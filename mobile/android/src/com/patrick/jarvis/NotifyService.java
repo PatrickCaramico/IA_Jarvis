@@ -49,6 +49,7 @@ public class NotifyService extends JobService {
     private static final String KEY_CLOUD_SINCE = "cloud_notify_since";
     private static final String KEY_GUARDADOS = "avisos_guardados";
     private static final String KEY_FALHAS = "avisos_falhas";
+    private static final String CHAVE_RECUSADA = "O PC está ligado, mas não aceita mais a chave deste celular. No PC, abra JARVIS no celular e leia o código de novo.";
     private static final int JOB = 45;
     private static final Object TRAVA = new Object();
     /** Guardar o que chegou e trocar de conta não se cruzam: a resposta da conta antiga não entra na nova. */
@@ -137,9 +138,14 @@ public class NotifyService extends JobService {
             if (aoAbrir && !Regras.podeAoAbrir(prefs.getLong(KEY_QUANDO, 0), System.currentTimeMillis(), AO_ABRIR_MS, prefs.getInt(KEY_SEGUIDAS, 0),
                     prefs.getLong(KEY_PROXIMA, 0))) return;
             String estado = "sem";
+            EstadoPc.Casa casa = EstadoPc.casa(ctx); // V9.6.7: primeiro mede; recusar também é estar ligado
             try {
-                if (consultarPc(ctx, prefs)) estado = "pc";
+                if ("chave".equals(casa.motivo)) sessaoCaiu(ctx, prefs, "pc", CHAVE_RECUSADA);
+                else if (casa.respondeu() && consultarPc(ctx, prefs, casa.base)) estado = "pc";
             } catch (Exception e) {
+                android.util.Log.w("JARVIS", "o PC respondeu, mas a consulta de avisos falhou", e);
+            }
+            if ("nada".equals(casa.motivo)) {
                 // V9.6.3: o PC pode ter mudado de endereço na Wi-Fi: procura de novo de vez em quando, nunca nos dados móveis
                 int falhas = prefs.getInt(KEY_FALHAS, 0) + 1;
                 prefs.edit().putInt(KEY_FALHAS, falhas).apply();
@@ -147,9 +153,13 @@ public class NotifyService extends JobService {
                 if (falhas % 4 == 0 && !saved.isEmpty() && !Economia.estado(ctx).optBoolean("dados")) {
                     Uri u = Uri.parse(saved);
                     String host = PcFinder.find(ctx, u);
-                    if (host != null) prefs.edit().putString("url", PcFinder.withHost(u, host)).apply();
+                    if (host != null) {
+                        prefs.edit().putString("url", PcFinder.withHost(u, host)).apply();
+                        casa = EstadoPc.casa(ctx);
+                    }
                 }
             }
+            EstadoPc.concluir(ctx, casa); // antes dos avisos da nuvem: eles dependem de o PC estar ligado
             if ("sem".equals(estado)) {
                 try {
                     if (consultarNuvem(ctx, prefs)) estado = "nuvem";
@@ -170,13 +180,12 @@ public class NotifyService extends JobService {
         }
     }
 
-    private static boolean consultarPc(Context ctx, SharedPreferences prefs) throws Exception {
+    private static boolean consultarPc(Context ctx, SharedPreferences prefs, String base) throws Exception {
         String saved = prefs.getString("url", "");
         if (saved.isEmpty()) return false;
         Uri u = Uri.parse(saved);
         String token = u.getQueryParameter("token");
-        String base = PcAddress.base(u); // V6.5: Wi-Fi de casa (IP:8000) ou túnel (https)
-        if (base == null || token == null) return false;
+        if (base.isEmpty() || token == null) return false;
         long since = prefs.getLong(KEY_SINCE, -1);
         HttpURLConnection c = (HttpURLConnection) new URL(base + "/api/mobile/notifications?since=" + since).openConnection();
         c.setConnectTimeout(5000);
@@ -190,7 +199,7 @@ public class NotifyService extends JobService {
         int code = c.getResponseCode();
         if (code != 200) {
             c.disconnect();
-            if (code == 401) sessaoCaiu(ctx, prefs, "pc", "Este celular foi desconectado do PC. Abra o JARVIS para parear de novo.");
+            if (code == 401) sessaoCaiu(ctx, prefs, "pc", CHAVE_RECUSADA);
             return false;
         }
         JSONObject json = new JSONObject(ler(c));
@@ -296,7 +305,7 @@ public class NotifyService extends JobService {
         boolean mostrou = false;
         try {
             mostrou = mostrar(ctx, origem + "-" + n.optLong("id"), chave.isEmpty() ? origem + n.optLong("id") : chave, n.optString("title", "JARVIS"),
-                    n.optString("body", ""), kind, n.optString("photo", ""), n.optJSONObject("pedir"), quando, null);
+                    n.optString("body", ""), kind, n.optString("photo", ""), n.optJSONObject("pedir"), quando, null, origem);
         } finally {
             if (!mostrou && !ref.isEmpty()) Lembretes.soltar(prefs, ref);
         }
@@ -399,6 +408,12 @@ public class NotifyService extends JobService {
     /** Falso = não apareceu (notificações bloqueadas no Android). `origens`: de quem é o lembrete, para sair da barra ao desconectar. */
     static boolean mostrar(Context ctx, String id, String chave, String title, String body, String kind, String photo, JSONObject pedir, long quando,
                            java.util.List<String> origens) {
+        return mostrar(ctx, id, chave, title, body, kind, photo, pedir, quando, origens, "");
+    }
+
+    /** `origem`: de onde o aviso veio de verdade ("pc" ou "nuvem"); vazio = do próprio celular. */
+    private static boolean mostrar(Context ctx, String id, String chave, String title, String body, String kind, String photo, JSONObject pedir, long quando,
+                           java.util.List<String> origens, String origem) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm == null || bloqueadas(ctx)) return false;
         boolean intruder = "security".equals(kind) && photo != null && !photo.isEmpty();
@@ -420,6 +435,7 @@ public class NotifyService extends JobService {
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(oculto)
                 .setContentIntent(pi);
+        if (Regras.dizNuvem(origem, EstadoPc.ligado(ctx))) b.setSubText("pela nuvem"); // a hora já sai ao lado (setWhen)
         if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
         // a etiqueta é o assunto: a novidade do mesmo episódio troca a notificação em vez de empilhar outra
         try {
@@ -431,7 +447,7 @@ public class NotifyService extends JobService {
         // só depois de aparecer: guardado antes, o que o Android recusou ocupava o lugar de um que está na barra
         try {
             guardar(ctx, new JSONObject().put("id", id).put("etiqueta", chave).put("origens", origens == null ? null : new JSONArray(origens)).put("titulo", title).put("corpo", body).put("tipo", kind).put("quando", quando)
-                    .put("foto", intruder ? photo : "").put("pedir", pedir == null ? JSONObject.NULL : pedir));
+                    .put("foto", intruder ? photo : "").put("origem", origem).put("pedir", pedir == null ? JSONObject.NULL : pedir));
         } catch (Exception ignored) {
         }
         return true;

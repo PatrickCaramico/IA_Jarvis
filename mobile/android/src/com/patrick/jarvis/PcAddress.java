@@ -24,6 +24,11 @@ final class PcAddress {
         return "http://" + host + ":8000";
     }
 
+    /** V9.6.7: o endereço pareado por http, na porta segura do mesmo PC. */
+    static String comHttps(Uri saved) {
+        return saved.buildUpon().scheme("https").encodedAuthority(saved.getHost() + ":5443").build().toString();
+    }
+
     /** "?token=X" (ou "") para as rotas que pelo túnel exigem a chave. */
     static String tokenQuery(Uri saved) {
         String token = saved == null ? null : saved.getQueryParameter("token");

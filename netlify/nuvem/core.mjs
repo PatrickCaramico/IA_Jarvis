@@ -674,6 +674,7 @@ export async function receiveSnapshot(store, { ack = 0, snapshot = {}, results =
       // V6.8: lugares do agente de rotas ("trabalho" -> endereço)
       lugares: cleanPlaces(p.lugares),
       memorias: Array.isArray(p.memorias) ? p.memorias.filter((m) => typeof m === "string").map((m) => clean(m, 140)).filter(Boolean).slice(-30) : [],
+      versao: /^\d+(\.\d+){1,3}$/.test(p.versao || "") ? p.versao : "", // V9.6.7: a versão do PC na tela de estado do celular
       atualizado_em: now.stamp,
     });
   }
@@ -996,10 +997,12 @@ const PERSONA = (
   + "Fale sempre em português do Brasil, com tom formal e cordial. Trate o usuário por 'senhor', sem repetir em todas as frases. "
   + "Suas respostas são LIDAS EM VOZ ALTA: a resposta primeiro, em 1 a 3 frases curtas (só se alongue se pedirem detalhes), "
   + "sem listas, sem markdown e sem emojis. Humor seco e sutil é bem-vindo, no máximo uma tirada, nunca em assuntos sérios. "
-  + "Neste momento o senhor está usando o JARVIS pelo MODO NUVEM: o notebook dele está desligado ou longe. "
+  + "Neste momento o senhor está usando o JARVIS pelo MODO NUVEM: este aparelho não está ligado direto ao PC dele. "
+  // V9.6.7: a nuvem não sabe se o PC está desligado; antes a frase afirmava isso, e a IA repetia com ele ligado
+  + "Isso não quer dizer que o PC está desligado: sobre ele, diga só o que estiver em 'PC' no contexto. "
   + "Aqui você consegue: lista de compras, tarefas, lembretes, alarmes, registro de água, notícias e clima. "
   + "Não consegue: câmera, Sentinela, abrir programas ou sites no PC, controlar o computador ou o Spotify do PC. "
-  + "Se pedirem algo assim, diga em uma frase que isso precisa do notebook ligado. "
+  + "Se pedirem algo assim, diga em uma frase que isso só dá abrindo o JARVIS pelo Wi-Fi de casa ou pelo Tailscale. "
   + "Nunca diga que fez algo que não está nas suas ações. Use notícias e clima apenas quando vierem no contexto; nunca invente. "
   // V6.7: bem-estar (igual ao PC: services/llm_orchestrator.SYSTEM_PROMPT)
   + "Quando o usuário demonstrar cansaço, estresse, tristeza, ansiedade ou desabafar: acolha primeiro (nomeie o sentimento "
@@ -1085,6 +1088,21 @@ export function agendaText(agenda, now) {
   return `Agenda dos próximos 7 dias (a mais recente que o PC leu): ${items.map(fmt).join("; ")}.`;
 }
 
+const minutosDe = (s) => Date.parse(`${s.replace(" ", "T")}:00Z`) / 60000;
+
+/** V9.6.7: há quantos minutos o PC falou com a nuvem. `null` = nunca falou. Quem lê decide; aqui ninguém diz "desligado". */
+export function sinalDoPc(perfil, now) {
+  const visto = perfil?.atualizado_em;
+  return { idade_min: validStamp(visto) ? Math.max(0, minutosDe(now.stamp) - minutosDe(visto)) : null, versao: perfil?.versao || "" };
+}
+
+function falaDoPc(perfil, now) {
+  const { idade_min: idade } = sinalDoPc(perfil, now);
+  if (idade === null) return "PC: ainda não mandou sinal para a nuvem; não dá para confirmar se está ligado.";
+  if (idade <= 5) return `PC: ligado (último sinal às ${perfil.atualizado_em.slice(11, 16)}).`;
+  return `PC: sem contato desde ${perfil.atualizado_em}; pode estar desligado, suspenso ou sem internet, não dá para confirmar.`;
+}
+
 function describeState(state, now, perfil) {
   const pending = state.compras.filter((i) => !i.comprado).map((i) => i.texto);
   const tasks = state.tarefas.filter((t) => !t.concluida).map((t) => t.texto);
@@ -1094,6 +1112,7 @@ function describeState(state, now, perfil) {
   const weekday = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"][now.weekday];
   return [
     `Agora: ${weekday}, ${now.date} ${now.time} (horário de Brasília).`,
+    falaDoPc(perfil, now),
     perfil?.nome ? `Nome do usuário: ${perfil.nome}.` : "",
     perfil?.sobre ? `O que ele contou sobre si: ${perfil.sobre}` : "",
     agendaText(perfil?.agenda, now),
@@ -1866,6 +1885,7 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
       await logoutAll(store, now);
       return json({ ok: true });
     }
+    if (path === "/pc" && method === "GET") return json(sinalDoPc(await store.get("perfil"), now)); // V9.6.7: leve, sem conferir a agenda
     if (path === "/ops" && method === "GET") {
       const perfil = (await store.get("perfil")) || {};
       return json({ ...(await commandList(store, Math.min(1000, Math.max(1, Number(url.searchParams.get("limite")) || 50)))), sincronizado_em: perfil.atualizado_em || null, agora: now.stamp, vence: tokenEnd(auth) });
