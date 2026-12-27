@@ -232,6 +232,11 @@ async def recusar(o_que: str, norm: str) -> str:
     if o_que == "pausa":
         return "Certo, senhor. Pergunto só uma vez por semana."
     if o_que == "manha" and norm in {"nao", "negativo"}:  # revisão do #266: "não" a "é isso?" jogava fora o dia inteiro
+        # revisão do #268: o prazo volta ao começo (senão o rascunho vencia no meio da correção) e a tela relê o passo
+        tem = await asyncio.to_thread(lambda: bool(ds.rascunho() and ds.renovar()))
+        await avisar_tela("checkin")
+        if not tem:
+            return "Essas respostas já tinham vencido, senhor. Nada foi guardado."
         return "O que eu corrijo, senhor? Diga como dormiu ou conte ontem de novo. Para não guardar nada, diga: deixa pra lá."
     if o_que == "manha":
         await asyncio.to_thread(ds.hoje_nao)
@@ -381,6 +386,22 @@ async def responder(r: dict[str, Any]) -> str:
     await asyncio.to_thread(ds.contar_dia, "" if socorro else dia)
     await avisar_tela("checkin")
     return socorro or "Guardado só aqui, senhor. Obrigado por contar."
+
+
+@skill(
+    name="saude_dia_contado",
+    title="ouvir como foi o dia",
+    description="O usuário contou como foi o próprio dia ou a festa, sem a pergunta aberta.",
+    permission=Permission.READ,
+    timeout=5,
+    llm=False,
+    sensivel=True,
+    parse=lambda _norm, original: {} if ds.fala_do_dia(original) and not ds.checkin_aberto() and ("?" in original or not ds.sono_na_frase(original, solto=True)) else None,
+    examples=["a ceia foi ótima"],
+)
+def saude_dia_contado(ctx: SkillContext) -> SkillResult:
+    """V9.6.5 (revisão do #268): sem a pergunta aberta, a frase ia para a conversa e a IA. Aqui ela para, e digo como guardar."""
+    return _barrado() or _r("Isso fica só entre nós, senhor. Se quiser guardar no diário, diga: abre o check-in.")
 
 
 @skill(
