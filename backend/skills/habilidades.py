@@ -26,6 +26,7 @@ def groups(skills) -> list[str]:
 
 @skill(
     name="ver_habilidades",
+    sempre=True,  # V9.6.6: vai para a IA em todo pedido (core/skills/selector.py)
     title="ver as habilidades",
     description="Diz quais habilidades (skills) o JARVIS tem ligadas e abre a lista na tela.",
     permission=Permission.READ,

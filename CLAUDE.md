@@ -37,6 +37,8 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
 - `services/llm_orchestrator.py`: IA (Groq, Gemini, OpenAI, Anthropic; modo "auto" com reservas), prazo por
   chamada (`LLM_TIMEOUT_S`) e por turno (`LLM_TURN_BUDGET_S`), function calling das Skills, temperatura baixa
   (`LLM_TEMPERATURE`, V8.12).
+- `core/skills/selector.py` (V9.6.6): quais Skills vão para a IA em cada pedido (até 20, pelas palavras da frase contra nome, título, exemplos e descrição). Pedida pelo nome
+  e `sempre=True` entram sempre; sem acerto, só as `sempre`. Skill que a IA não acha: ponha em `examples` as palavras que o senhor usa. A OpenAI recusa mais de 128 funções.
 - `modules/rota_ia.py` (V9.6.3): rota de cada pedido à IA. Dado pessoal (`privado()`) só vai para o Claude e nunca cai para outra IA;
   o Claude (pago) só entra a pedido; teto em `data/gasto_ia.json`. Pergunta avulsa de skill: use `ask_text`, que classifica sozinha.
 - `services/grounding.py` (V8.12): contra alucinação. `needs_fresh_facts` manda pergunta de fato atual para a IA
@@ -154,7 +156,8 @@ from core.skills import Permission, SkillContext, SkillResult, service, skill
             "properties": {"layout": {"type": "string", "enum": ["foco", "lado a lado"]}},
             "required": ["layout"]},
     public=False,                            # True = vale com a central bloqueada (só sem dado pessoal)
-    examples=["organiza as janelas lado a lado"],
+    examples=["organiza as janelas lado a lado"],   # V9.6.6: também decidem se a IA recebe a skill (selector.py)
+    # sempre=True,                          # vai para a IA em TODO pedido: só para o que serve a qualquer conversa
 )
 async def workspace_layout(ctx: SkillContext, layout: str) -> SkillResult:
     ...

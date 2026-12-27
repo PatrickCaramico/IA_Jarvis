@@ -54,6 +54,7 @@ def _label(tid: int) -> str:
 
 @skill(
     name="pausar_timer",
+    sempre=True,  # V9.6.6: vai para a IA em todo pedido (core/skills/selector.py)
     title="pausar o timer",
     description="Pausa um timer em andamento (o aviso do fim só sai depois de continuar). Diga o nome se houver vários.",
     permission=Permission.ACTION,
@@ -75,6 +76,7 @@ async def pausar_timer(ctx: SkillContext, nome: str = "") -> SkillResult:
 
 @skill(
     name="continuar_timer",
+    sempre=True,  # V9.6.6: vai para a IA em todo pedido (core/skills/selector.py)
     title="continuar o timer",
     description="Continua (retoma) um timer pausado.",
     permission=Permission.ACTION,
