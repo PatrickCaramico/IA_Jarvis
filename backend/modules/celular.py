@@ -52,6 +52,9 @@ TEXTO_ABERTO = {
 }
 # aviso sem categoria: só estes tipos vão por extenso (o que o dono mandou para o celular, jogo, manchete, atualização e segurança)
 TIPO_ABERTO = {"handoff", "announce", "fan", "news", "system", "security"}
+# destes, os que não passam pela busca de saúde, senha e documento, de propósito: o senhor mandou aquele texto para o próprio
+# celular, ou é notícia pública ("vacina" na manchete não é dado seu). Antes "system" e "security" também escapavam
+TIPO_SEM_FILTRO = {"handoff", "fan", "news"}
 TEXTO_FECHADO = {
     "saude": "O JARVIS precisa de atenção. Os detalhes estão no PC.",
     "remedio": "Um lembrete pessoal chegou. Os detalhes estão no PC.",
@@ -70,6 +73,15 @@ _SENSIVEL = re.compile(
     r"|exames?|medic[oa]s?|doutora?|dra?|dentista|psicolog\w*|psiquiatr\w*|terapia|terapeuta|fisioterapia|ginecolog\w*|urolog\w*|cardiolog\w*"
     r"|dermatolog\w*|oftalmolog\w*|nutricionista|hospital|clinica|laboratorio|cirurgia|tratamento|quimio\w*|receita medica|senhas?|cpf|rg)\b"
     r"|\b\d+\s*(?:mg|mcg|ui)\b"
+    # o nome sozinho ("Losartana às 8h"): os mais comuns e as terminações que só remédio tem. Marca ou nome fora daqui ainda sai por
+    # extenso; o jeito de garantir é dizer "remédio" ou "tomar" no lembrete (está em docs/COMANDOS.md)
+    r"|\b(?:dipirona|paracetamol|ibuprofeno|aspirina|novalgina|dorflex|tylenol|neosaldina|buscopan|torsilax|nimesulida"
+    r"|diclofenaco|cetoprofeno|toragesic|rivotril|ritalina|venvanse|bupropiona|quetiapina|risperidona|zolpidem|melatonina"
+    r"|lexapro|citalopram|escitalopram|sertralina|venlafaxina|lamotrigina|carbamazepina|topiramato|pregabalina|gabapentina"
+    r"|puran|levotiroxina|glifage|metformina|ozempic|wegovy|mounjaro|semaglutida|prednisona|prednisolona|dexametasona"
+    r"|loratadina|desloratadina|azitromicina|hidroclorotiazida|espironolactona|furosemida|xarelto|varfarina|clopidogrel"
+    r"|tadalafila|sildenafila|viagra|anticoncepcional|pilulas?|finasterida|minoxidil|roacutan|isotretinoina)\b"
+    r"|\b\w{2,}(?:sartana|statina|prazol|cilina|zepam|zolam|oxetina|dipino|olol|floxacino|gliptina|gliflozina)\b"
     r"|\btomar\s+(?!(?:um |uma |o |a )?(?:cafe|agua|banho|sol|cha|suco|cerveja|vinho|sorvete|conta|cuidado)\b)")  # "tomar losartana": o nome do remédio não dá outra pista
 _LEMBRETE_PESSOAL = "Hora de um lembrete pessoal, senhor. O texto está na sua lista de lembretes."
 
@@ -105,7 +117,9 @@ def nivel(tipo: str, categoria: str = "") -> str:
 def texto_para_fora(tipo: str, categoria: str, titulo: str, corpo: str) -> tuple[str, str]:
     """(título, corpo) como podem aparecer numa notificação."""
     if categoria in TEXTO_ABERTO or (not categoria and tipo in TIPO_ABERTO):
-        if (categoria or tipo == "announce") and texto_sensivel(f"{titulo} {corpo}"):
+        if (categoria or tipo not in TIPO_SEM_FILTRO) and texto_sensivel(f"{titulo} {corpo}"):
+            if not categoria and tipo == "security":
+                return "JARVIS", TEXTO_FECHADO["vigia"]
             return ("Lembrete do JARVIS", _LEMBRETE_PESSOAL) if categoria == "lembrete" else ("JARVIS", _FECHADO_PADRAO)
         return titulo, corpo
     if categoria == "vigia" and tipo != "security":  # "me avisa quando o download terminar"

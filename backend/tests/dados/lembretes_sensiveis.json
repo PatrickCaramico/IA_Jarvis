@@ -12,5 +12,22 @@
   {"texto": "Reunião da escola", "sensivel": false},
   {"texto": "Beber 300 ml de água", "sensivel": false},
   {"texto": "Pagar a conta de luz", "sensivel": false},
-  {"texto": "Gravar o vídeo do canal", "sensivel": false}
+  {"texto": "Gravar o vídeo do canal", "sensivel": false},
+  {"texto": "Losartana às 8h", "sensivel": true},
+  {"texto": "dipirona de noite", "sensivel": true},
+  {"texto": "Sinvastatina", "sensivel": true},
+  {"texto": "Omeprazol antes do café", "sensivel": true},
+  {"texto": "Rivotril", "sensivel": true},
+  {"texto": "Ozempic no domingo", "sensivel": true},
+  {"texto": "Buscar a amoxicilina", "sensivel": true},
+  {"texto": "Propranolol", "sensivel": true},
+  {"texto": "Pílula às 21h", "sensivel": true},
+  {"texto": "Limpar a piscina", "sensivel": false},
+  {"texto": "Pagar a Marina", "sensivel": false},
+  {"texto": "Comprar gasolina", "sensivel": false},
+  {"texto": "Levar o gato na oficina", "sensivel": false},
+  {"texto": "Estudar química orgânica", "sensivel": false},
+  {"texto": "Comprar farinha e margarina", "sensivel": false},
+  {"texto": "Reunião em abril", "sensivel": false},
+  {"texto": "Ver o filme da Carolina", "sensivel": false}
 ]

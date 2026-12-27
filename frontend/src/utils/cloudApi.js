@@ -1,6 +1,7 @@
 // V6.6: cliente do MODO NUVEM (funções do Netlify em /api/cloud). Funciona com o notebook desligado.
 // A chave vem do PIN do modo nuvem e fica guardada neste aparelho (30 dias sem usar; abrir renova).
 // V6.6.3: só no CELULAR (Chrome do celular e app Android). No computador, sempre o site normal (PC).
+import { chaveDoComando, MUDA } from "./chaveDoComando.js";
 import { IS_JARVIS_APP } from "./device.js";
 
 const TOKEN_KEY = "jarvis.cloud.token";
@@ -52,6 +53,7 @@ export async function cloud(path, { method = "GET", body, timeout = 25000 } = {}
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
   const token = cloudToken();
+  const comando = method === "POST" && body && MUDA.test(path) ? chaveDoComando(path, body) : null;
   let res;
   try {
     res = await fetch(`${CLOUD_URL}${path}`, {
@@ -60,17 +62,19 @@ export async function cloud(path, { method = "GET", body, timeout = 25000 } = {}
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body !== undefined ? JSON.stringify(comando ? { ...body, chave: comando.chave } : body) : undefined,
       signal: ctrl.signal,
       cache: "no-store",
     });
   } catch {
+    comando?.ficouSemResposta();
     throw Object.assign(new Error("Sem internet agora. Tento de novo em instantes."), { status: 0 });
   } finally {
     clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status >= 500) comando?.ficouSemResposta(); // o servidor pode ter gravado antes de falhar
     if (res.status === 401 && path !== "/login") setCloudToken("");
     throw Object.assign(new Error(data.detail || `Erro ${res.status}`), { status: res.status });
   }

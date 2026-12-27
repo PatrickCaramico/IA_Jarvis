@@ -185,14 +185,14 @@ def test_app_guarda_antes_de_agendar_e_solta_o_que_nao_mostrou():
     gravar = _metodo("Lembretes.java", "private static void gravar(")
     assert gravar.index("putString(KEY_AGENDA") < gravar.index("am == null")
     assert "soltar(prefs, ref)" in _metodo("Lembretes.java", "public void onReceive(")
-    um = _metodo("NotifyService.java", "private static void receberUm(")
+    um = _metodo("NotifyService.java", "private static boolean receberUm(")
     assert um.index("importante") < um.index("reivindicar") and "soltar" in um
 
 
 def test_app_sem_fonte_nao_conta_falha_e_item_ruim_nao_para_o_cursor():
     conferir = _metodo("NotifyService.java", "private static void conferir(")
     assert conferir.index("não é falha") < conferir.index("podeAoAbrir") < conferir.index("consultarPc")
-    receber = _metodo("NotifyService.java", "private static void receber(")
+    receber = _metodo("NotifyService.java", "private static boolean receber(")
     assert receber.index("catch") < receber.index("putLong(cursor") < receber.index("Lembretes.receber")
 
 

@@ -182,6 +182,7 @@ const completo = (d) => ({
   ...Object.fromEntries(Object.entries(EMPTY).map(([k, vazio]) => [k, d[k] ?? vazio()])),
   ops: d.ops ?? { seq: 0, items: [] }, // o que espera o PC
   removidos: d.removidos ?? {}, // o que saiu da agenda, com a hora em que tocaria
+  atendidos: d.atendidos ?? [], // os últimos comandos com a identidade que o celular deu, para a segunda tentativa não valer de novo
 });
 
 /** V9.6.3 (mobile): listas, fila do PC e removidos moram num documento só, gravado com `mudar`. Antes eram chaves soltas: dois
@@ -375,14 +376,19 @@ function pruneWater(agua, now) {
 }
 
 // --------------------------------------------------------------------------- operações pendentes para o PC
+const MAX_ATENDIDOS = 200;
 /** Muda as listas (se `aplica`) e põe a operação na fila do PC, numa gravação só. `uid` é o que torna isso seguro de repetir: se a
- * gravação deu certo e só a resposta se perdeu, a segunda volta encontra a operação na fila e não aplica de novo. */
-async function registra(store, op, now, aplica) {
-  const uid = randomUUID();
+ * gravação deu certo e só a resposta se perdeu, a segunda volta encontra a operação na fila e não aplica de novo.
+ * `chave`: a identidade que o celular dá ao comando e repete se tentar outra vez. Antes a proteção valia só dentro de um pedido: a
+ * resposta que se perdia no caminho virava dois copos de água. Ela vale também depois de o PC ter buscado a fila. */
+async function registra(store, op, now, aplica, chave = "") {
+  const uid = chave ? `c:${chave}` : randomUUID();
   let result;
   let fora = [];
   const state = await mudarEstado(store, (s) => {
-    if (s.ops.items.some((o) => o.uid === uid)) return;
+    const ja = s.atendidos.find((a) => a.uid === uid);
+    if (ja) result = ja.r;
+    if (ja || s.ops.items.some((o) => o.uid === uid)) return;
     if (aplica) {
       const antes = agendaDe(s);
       const r = apply(s, op, now);
@@ -393,14 +399,18 @@ async function registra(store, op, now, aplica) {
     const fila = [...s.ops.items, { ...op, uid, id: s.ops.seq + 1, at: now.stamp }];
     fora = fila.slice(0, Math.max(0, fila.length - 500));
     s.ops = { seq: s.ops.seq + 1, items: fila.slice(fora.length) };
+    if (chave) s.atendidos = [...s.atendidos, { uid, r: result ?? null }].slice(-MAX_ATENDIDOS);
   });
   // V9.6.3 (mobile): antes as mais antigas sumiam caladas quando o PC ficava muito tempo desligado
   if (fora.length) await guardaFeitas(store, fora, () => ({ estado: "falhou", motivo: "O PC ficou tempo demais desligado e a fila encheu." }), now);
   return { state, result };
 }
 
+/** A identidade que veio do celular ("" = app antigo, sem ela). `parte`: um pedido que faz mais de uma coisa. */
+const chaveDe = (v, parte = "") => (typeof v === "string" && /^[\w-]{8,64}$/.test(v) ? `${v}${parte === "" ? "" : `.${parte}`}` : "");
+
 /** Só a fila: o que a nuvem não aplica (finanças, hábitos, apresentações). */
-const recordOp = (store, op, now) => registra(store, op, now, false);
+const recordOp = (store, op, now, chave) => registra(store, op, now, false, chave);
 
 // --------------------------------------------------------------------------- V9.6.3 (mobile): o que aconteceu com cada comando
 // Tudo que se faz fora de casa espera o PC. Antes a operação sumia da fila quando ele a buscava, tendo dado certo ou não.
@@ -501,8 +511,8 @@ function anotarRemovidos(s, antes, desde, now) {
 }
 
 /** Muda o estado (e guarda a operação para o PC). */
-export async function change(store, op, now = spNow()) {
-  return registra(store, op, now, true);
+export async function change(store, op, now = spNow(), chave = "") {
+  return registra(store, op, now, true, chave);
 }
 
 /** V8.1: resumo das missões e da ofensiva (só números e textos curtos), com as marcadas fora de casa. */
@@ -777,7 +787,7 @@ export async function tick(store, now = spNow()) {
 
 // O texto do lembrete aparece em notificação, relógio e carro. O comum vai por extenso (é para isso que ele serve); o de saúde ou
 // com senha e documento vira uma frase genérica. A mesma lista do PC (celular.SENSIVEL; casos em tests/dados/lembretes_sensiveis.json)
-const SENSIVEL = /\b(?:remedi\w*|medicament\w*|comprimid\w*|capsulas?|gotas|insulina|injec\w+|vacina\w*|pomada|antibiotic\w*|pressao|glicose|consultas?|exames?|medic[oa]s?|doutora?|dra?|dentista|psicolog\w*|psiquiatr\w*|terapia|terapeuta|fisioterapia|ginecolog\w*|urolog\w*|cardiolog\w*|dermatolog\w*|oftalmolog\w*|nutricionista|hospital|clinica|laboratorio|cirurgia|tratamento|quimio\w*|receita medica|senhas?|cpf|rg)\b|\b\d+\s*(?:mg|mcg|ui)\b|\btomar\s+(?!(?:um |uma |o |a )?(?:cafe|agua|banho|sol|cha|suco|cerveja|vinho|sorvete|conta|cuidado)\b)/;
+const SENSIVEL = /\b(?:remedi\w*|medicament\w*|comprimid\w*|capsulas?|gotas|insulina|injec\w+|vacina\w*|pomada|antibiotic\w*|pressao|glicose|consultas?|exames?|medic[oa]s?|doutora?|dra?|dentista|psicolog\w*|psiquiatr\w*|terapia|terapeuta|fisioterapia|ginecolog\w*|urolog\w*|cardiolog\w*|dermatolog\w*|oftalmolog\w*|nutricionista|hospital|clinica|laboratorio|cirurgia|tratamento|quimio\w*|receita medica|senhas?|cpf|rg)\b|\b\d+\s*(?:mg|mcg|ui)\b|\b(?:dipirona|paracetamol|ibuprofeno|aspirina|novalgina|dorflex|tylenol|neosaldina|buscopan|torsilax|nimesulida|diclofenaco|cetoprofeno|toragesic|rivotril|ritalina|venvanse|bupropiona|quetiapina|risperidona|zolpidem|melatonina|lexapro|citalopram|escitalopram|sertralina|venlafaxina|lamotrigina|carbamazepina|topiramato|pregabalina|gabapentina|puran|levotiroxina|glifage|metformina|ozempic|wegovy|mounjaro|semaglutida|prednisona|prednisolona|dexametasona|loratadina|desloratadina|azitromicina|hidroclorotiazida|espironolactona|furosemida|xarelto|varfarina|clopidogrel|tadalafila|sildenafila|viagra|anticoncepcional|pilulas?|finasterida|minoxidil|roacutan|isotretinoina)\b|\b\w{2,}(?:sartana|statina|prazol|cilina|zepam|zolam|oxetina|dipino|olol|floxacino|gliptina|gliflozina)\b|\btomar\s+(?!(?:um |uma |o |a )?(?:cafe|agua|banho|sol|cha|suco|cerveja|vinho|sorvete|conta|cuidado)\b)/;
 export const textoSensivel = (texto) => SENSIVEL.test(norm(texto || ""));
 export function textoDaAgenda(tipo, texto) {
   if (textoSensivel(texto)) return tipo === "alarme" ? "Está na hora, senhor." : "Hora de um lembrete pessoal, senhor. O texto está na sua lista de lembretes.";
@@ -1196,20 +1206,20 @@ const agentDescribe = (a) => ({
   cartao_compra: () => `Compra no cartão ${a.cartao || ""}: ${brl(a.valor)}${a.parcelas > 1 ? ` em ${a.parcelas}x` : ""}`,
 }[a.tipo]());
 
-async function runAgentAction(store, a, now) {
+async function runAgentAction(store, a, now, chave = "") {
   if (FIN_CLOUD.includes(a.tipo)) { // V7.10: fica anotado e vai para o PC (que aplica no controle financeiro)
-    await recordOp(store, { op: "fin_action", acao: a }, now);
+    await recordOp(store, { op: "fin_action", acao: a }, now, chave);
     return `✓ ${agentDescribe(a)} (vai para o PC na próxima sincronização)`;
   }
-  if (a.tipo === "compras_add") { const r = await change(store, { op: "shopping_add", itens: a.itens }, now); return `✓ ${r.result.length} item(ns) na lista de compras`; }
-  if (a.tipo === "compras_limpar_comprados") { const r = await change(store, { op: "shopping_clear" }, now); return `✓ ${r.result} item(ns) comprado(s) tirado(s) da lista`; }
-  if (a.tipo === "lembrete") { await change(store, { op: "reminder_add", texto: a.texto, data_hora: a.data_hora }, now); return `✓ ${agentDescribe(a)}`; }
-  if (a.tipo === "tarefa") { await change(store, { op: "task_add", texto: a.texto }, now); return `✓ Tarefa criada: ${a.texto}`; }
-  if (a.tipo === "tarefa_concluir") { await change(store, { op: "task_done", texto: a.texto }, now); return `✓ Tarefa concluída: ${a.texto}`; }
+  if (a.tipo === "compras_add") { const r = await change(store, { op: "shopping_add", itens: a.itens }, now, chave); return `✓ ${r.result.length} item(ns) na lista de compras`; }
+  if (a.tipo === "compras_limpar_comprados") { const r = await change(store, { op: "shopping_clear" }, now, chave); return `✓ ${r.result} item(ns) comprado(s) tirado(s) da lista`; }
+  if (a.tipo === "lembrete") { await change(store, { op: "reminder_add", texto: a.texto, data_hora: a.data_hora }, now, chave); return `✓ ${agentDescribe(a)}`; }
+  if (a.tipo === "tarefa") { await change(store, { op: "task_add", texto: a.texto }, now, chave); return `✓ Tarefa criada: ${a.texto}`; }
+  if (a.tipo === "tarefa_concluir") { await change(store, { op: "task_done", texto: a.texto }, now, chave); return `✓ Tarefa concluída: ${a.texto}`; }
   throw new HttpError(400, "Ação desconhecida.");
 }
 
-async function agentChat({ store, env, fetchFn, agent, message, now }) {
+async function agentChat({ store, env, fetchFn, agent, message, now, chave = "" }) {
   const key = resolveCloudAgent(agent);
   if (!key) throw new HttpError(404, `Não conheço o agente "${agent}".`);
   if (key === "pc") throw new HttpError(503, "Esse agente precisa do PC ligado. Fora de casa: @mercado, @secretario e @professor.");
@@ -1241,10 +1251,10 @@ async function agentChat({ store, env, fetchFn, agent, message, now }) {
   const done = [];
   const pending = [];
   let holo = "";
-  for (const a of acoes) {
+  for (const [i, a] of acoes.entries()) {
     if (a.tipo === "holograma") { holo = a.tema; done.push(`✓ ${agentDescribe(a)}`); }
     else if (agentNeedsConfirm(a)) pending.push({ ...a, descricao: agentDescribe(a) });
-    else { try { done.push(await runAgentAction(store, a, now)); } catch (err) { done.push(`Não consegui: ${agentDescribe(a)}`); } }
+    else { try { done.push(await runAgentAction(store, a, now, chaveDe(chave, i))); } catch (err) { done.push(`Não consegui: ${agentDescribe(a)}`); } }
   }
   if (!reply) reply = "Feito, senhor.";
   const msgs = [...(all[key] || []), { role: "user", text: clean(message, 1000), at: now.stamp }, { role: "agent", text: reply, at: now.stamp, done, pending }].slice(-30);
@@ -1621,7 +1631,7 @@ const ACTION_TO_OP = {
   lugar_salvar: (a) => ({ op: "place_set", nome: a.nome, endereco: a.endereco }),
 };
 
-async function runAction(store, action, now) {
+async function runAction(store, action, now, chave = "") {
   const kind = action?.tipo;
   if (kind === "abrir") return { tipo: "abrir", tela: action.tela, ok: true };
   // V6.8: agentes de rotas e pesquisa: devolvem o link para o aparelho abrir
@@ -1636,7 +1646,7 @@ async function runAction(store, action, now) {
   }
   if (kind === "lugar_salvar") {
     try {
-      const { result } = await change(store, { op: "place_set", nome: action.nome, endereco: action.endereco }, now);
+      const { result } = await change(store, { op: "place_set", nome: action.nome, endereco: action.endereco }, now, chave);
       const extra = (await store.get("lugares_nuvem")) || {};
       extra[result.nome] = result.endereco;
       await store.set("lugares_nuvem", extra);
@@ -1654,20 +1664,20 @@ async function runAction(store, action, now) {
     const state = await loadState(store);
     const rem = findByText(state.lembretes.filter((r) => !r.disparado), "texto", action.texto);
     if (!rem) return { tipo: kind, ok: false, erro: "Lembrete não encontrado." };
-    await change(store, { op: "reminder_remove", texto: rem.texto, data_hora: rem.data_hora }, now);
+    await change(store, { op: "reminder_remove", texto: rem.texto, data_hora: rem.data_hora }, now, chave);
     return { tipo: kind, ok: true };
   }
   if (kind === "alarme_remover") {
     const state = await loadState(store);
     const alarm = state.alarmes.find((a) => a.hora === action.hora);
     if (!alarm) return { tipo: kind, ok: false, erro: "Alarme não encontrado." };
-    await change(store, { op: "alarm_remove", hora: alarm.hora, rotulo: alarm.rotulo }, now);
+    await change(store, { op: "alarm_remove", hora: alarm.hora, rotulo: alarm.rotulo }, now, chave);
     return { tipo: kind, ok: true };
   }
   const toOp = ACTION_TO_OP[kind];
   if (!toOp) return { tipo: kind, ok: false, erro: "Ação desconhecida." };
   try {
-    await change(store, toOp(action), now);
+    await change(store, toOp(action), now, chave);
     return { tipo: kind, ok: true };
   } catch (err) {
     return { tipo: kind, ok: false, erro: err.message };
@@ -1700,7 +1710,7 @@ export function isPcCommand(text) {
   return !PC_NAO.test(frase) && PC_ORDEM.some((r) => r.test(frase));
 }
 
-export async function chat({ store, env, fetchFn, message, now = spNow(), canMusic = false }) {
+export async function chat({ store, env, fetchFn, message, now = spNow(), canMusic = false, chave = "" }) {
   const text = clean(message, 1200);
   if (!text) throw new HttpError(400, "Mensagem vazia.");
   // V6.7: bem-estar com respostas fixas (as mesmas do PC, modules/wellbeing.py). A de segurança vem antes de tudo.
@@ -1753,7 +1763,7 @@ export async function chat({ store, env, fetchFn, message, now = spNow(), canMus
   const system = [PERSONA, personality, music, perfil.assistente && perfil.assistente !== "JARVIS" ? `Seu nome aqui é ${perfil.assistente}.` : "", FORMAT, "Contexto:", describeState(state, now, perfil), ...extra].filter(Boolean).join("\n\n");
   const parsed = parseReply(await callLlm(fetchFn, cfg, system, history.map(({ role, text: t }) => ({ role, text: t }))));
   const actions = [];
-  for (const a of parsed.acoes.slice(0, 8)) actions.push(await runAction(store, a, now));
+  for (const [i, a] of parsed.acoes.slice(0, 8).entries()) actions.push(await runAction(store, a, now, chaveDe(chave, i)));
   history.push({ role: "assistant", text: parsed.resposta, at: now.stamp });
   await store.set("conversa", history.slice(-MAX_HISTORY));
   return { reply: parsed.resposta, actions };
@@ -1901,8 +1911,8 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
       return json({ latest: feed.seq, items: since < 0 ? [] : feed.items.filter((i) => i.id > since), agenda, ate, tipos: ["lembrete", "alarme"], removidos, dono: await celularDoDono(store) });
     }
     if (path === "/chat" && method === "POST") {
-      const { message, pode_musica: canMusic } = await body(req);
-      return json(await chat({ store, env, fetchFn, message, now, canMusic: Boolean(canMusic) }));
+      const { message, pode_musica: canMusic, chave } = await body(req);
+      return json(await chat({ store, env, fetchFn, message, now, canMusic: Boolean(canMusic), chave }));
     }
     if (path === "/vision" && method === "POST") {
       const { image, question } = await body(req);
@@ -1947,13 +1957,13 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
       return json({ itens: list.map(({ data, ...rest }) => rest) });
     }
     if (path === "/holo/saved" && method === "POST") {
-      const { data, query, id } = await body(req);
+      const { data, query, id, chave } = await body(req);
       if (!data || typeof data !== "object" || !HOLO_KINDS.includes(data.tipo)) throw new HttpError(400, "Apresentação inválida.");
       const clean2 = parseHolo(JSON.stringify(data), data.tipo); // confere de novo antes de guardar
       const list = (await store.get("holo_salvos")) || [];
       const same = list.find((i) => i.titulo === clean2.titulo);
       const op = { op: "holo_save", item: clean(id, 16) || same?.id || Math.random().toString(16).slice(2, 14), data: clean2, query: clean(query, 240) };
-      await recordOp(store, op, now);
+      await recordOp(store, op, now, chaveDe(chave));
       const next = holoSavedApply(list, { ...op, at: now.stamp });
       await store.set("holo_salvos", next);
       return json({ item: { id: op.item, titulo: clean2.titulo, tipo: clean2.tipo }, itens: next.map(({ data: _d, ...rest }) => rest) });
@@ -1972,22 +1982,22 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
       return json(d || { avatar: null, cor: "#22d3ee", nivel: { nivel: 1, xp: 0, no_nivel: 0, para_subir: 100, pct: 0 }, habitos: [] });
     }
     if (path === "/desk/habit" && method === "POST") {
-      const { item, feito } = await body(req);
+      const { item, feito, chave } = await body(req);
       const d = (await store.get("desk_resumo")) || { habitos: [] };
       if (!(d.habitos || []).some((h) => h.id === item)) throw new HttpError(404, "Não achei esse hábito.");
       const done = feito !== false;
-      await recordOp(store, { op: "habit_toggle", item: clean(item, 12), feito: done }, now);
+      await recordOp(store, { op: "habit_toggle", item: clean(item, 12), feito: done }, now, chaveDe(chave));
       d.habitos = d.habitos.map((h) => (h.id === item ? { ...h, hoje: done, sequencia: Math.max(0, h.sequencia + (done && !h.hoje ? 1 : !done && h.hoje ? -1 : 0)) } : h));
       await store.set("desk_resumo", d);
       return json(d);
     }
     if (path === "/desk/mission" && method === "POST") { // V8.1: marcar missão de bem-estar fora de casa
-      const { item } = await body(req);
+      const { item, chave } = await body(req);
       const d = (await store.get("desk_resumo")) || {};
       const m = d.missoes && (d.missoes.itens || []).find((i) => i.id === item);
       if (!m) throw new HttpError(404, "Não achei essa missão.");
       if (m.tipo !== "bem") throw new HttpError(400, "Essa missão se completa no PC.");
-      await recordOp(store, { op: "mission_done", item: clean(item, 24) }, now);
+      await recordOp(store, { op: "mission_done", item: clean(item, 24) }, now, chaveDe(chave));
       d.missoes = missionsSummary(d.missoes, [{ item: m.id }]);
       await store.set("desk_resumo", d);
       return json(d.missoes);
@@ -2003,13 +2013,13 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
       return json(await photoAsk(fetchFn, cfg, cleanImage(image), question, mode));
     }
     if (path === "/photo/apply" && method === "POST") { // V7.8: ação de "ler e agir" que o usuário CONFIRMOU
-      const { acao } = await body(req);
+      const { acao, chave } = await body(req);
       const a = cleanPhotoAction(acao);
       if (!a) throw new HttpError(400, "Ação inválida.");
       if (a.tipo === "contato") throw new HttpError(400, "Salvar contato só funciona com o PC ligado.");
-      if (a.tipo === "compras") await change(store, { op: "shopping_add", itens: a.itens }, now);
-      else if (a.tipo === "tarefas") for (const t of a.itens) await change(store, { op: "task_add", texto: t }, now);
-      else await change(store, { op: "reminder_add", texto: a.texto, data_hora: a.data_hora }, now);
+      if (a.tipo === "compras") await change(store, { op: "shopping_add", itens: a.itens }, now, chaveDe(chave));
+      else if (a.tipo === "tarefas") for (const [i, t] of a.itens.entries()) await change(store, { op: "task_add", texto: t }, now, chaveDe(chave, i));
+      else await change(store, { op: "reminder_add", texto: a.texto, data_hora: a.data_hora }, now, chaveDe(chave));
       const text = a.tipo === "compras" ? `${a.itens.length} item(ns) na lista de compras.`
         : a.tipo === "tarefas" ? `${a.itens.length} tarefa(s) adicionada(s).` : `Lembrete criado: ${a.texto}.`;
       return json({ status: "ok", text });
@@ -2018,16 +2028,16 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
       return json((await store.get("financas_resumo")) || { vazio: true });
     }
     if (path === "/agent-chat" && method === "POST") { // V7.9: conversa direta com um agente
-      const { agent, message } = await body(req);
+      const { agent, message, chave } = await body(req);
       if (!clean(message, 1000)) throw new HttpError(400, "Escreva a mensagem para o agente.");
-      return json(await agentChat({ store, env, fetchFn, agent, message, now }));
+      return json(await agentChat({ store, env, fetchFn, agent, message, now, chave }));
     }
     if (path === "/agent-chat/confirm" && method === "POST") {
-      const { agent, acao } = await body(req);
+      const { agent, acao, chave } = await body(req);
       const key = resolveCloudAgent(agent);
       const a = cleanAgentAction(key, acao);
       if (!a || a.tipo === "holograma") throw new HttpError(400, "Ação inválida para este agente.");
-      const text = await runAgentAction(store, a, now);
+      const text = await runAgentAction(store, a, now, chaveDe(chave));
       return json({ status: "ok", text });
     }
     if (path === "/agent-chat/history" && method === "GET") {
@@ -2048,11 +2058,11 @@ export async function handle(req, { store, env, fetchFn = fetch, nowDate = new D
       return json({ ok: true });
     }
     if (path === "/change" && method === "POST") {
-      const op = await body(req);
+      const { chave, ...op } = await body(req);
       const allowed = ["shopping_add", "shopping_set", "shopping_remove", "shopping_clear", "task_add", "task_done", "task_remove",
         "reminder_add", "reminder_remove", "alarm_add", "alarm_remove", "water_add", "water_undo", "water_goal", "place_set"];
       if (!allowed.includes(op.op)) throw new HttpError(400, "Operação desconhecida.");
-      const { result } = await change(store, op, now);
+      const { result } = await change(store, op, now, chaveDe(chave));
       if (op.op === "place_set") { // V6.8.3: lugar salvo pela Central de Agentes fora de casa
         const extra = (await store.get("lugares_nuvem")) || {};
         extra[result.nome] = result.endereco;

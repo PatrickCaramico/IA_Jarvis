@@ -126,6 +126,33 @@ public class RegrasTeste {
         ok(Regras.naValidade(AGORA - 1, AGORA, 10) && !Regras.naValidade(AGORA - 10, AGORA, 10), "prazo do aviso guardado");
         ok(Regras.hora(Double.NaN, AGORA) == AGORA && Regras.hora(1_800_000_000.0, 5) == AGORA, "aviso sem hora");
         ok(!Regras.visto("lixo-x;-;5-;", 1), "janela estragada");
+        // notificações bloqueadas: nada anda nem se perde; liberadas, cada aviso aparece uma vez
+        final boolean[] livre = {false};
+        final long[] cursor = {4};
+        final List<Long> apareceu = new ArrayList<>();
+        final long[] fila = {5, 6, 7}; // o 5 é "resumo": não vira notificação e não prende a fila
+        for (int volta = 0; volta < 5; volta++) {
+            if (volta == 2) livre[0] = true;
+            final long desde = cursor[0];
+            int n = 0;
+            for (long id : fila) if (id > desde) n++;
+            final long[] vieram = Arrays.copyOfRange(fila, fila.length - n, fila.length);
+            boolean todos = Regras.percorrer(vieram, desde, new Regras.Fila() {
+                @Override
+                public boolean tratar(int i) {
+                    if (vieram[i] == 5) return true;
+                    if (livre[0]) apareceu.add(vieram[i]);
+                    return livre[0];
+                }
+
+                @Override
+                public void andou(long id) {
+                    cursor[0] = id;
+                }
+            });
+            ok(todos == livre[0] && cursor[0] == (livre[0] ? 7 : 5), "cursor com as notificações " + (livre[0] ? "liberadas" : "bloqueadas"));
+        }
+        ok(apareceu.equals(Arrays.asList(6L, 7L)), "aviso perdido ou repetido depois de liberar: " + apareceu);
         System.out.println("ok " + feitos);
     }
 }

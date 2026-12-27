@@ -107,6 +107,12 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - Abrir o app respeita a espera depois de falhas, e celular sem conexão configurada não conta falha.
 - Sem rede, tocar num aviso abre o texto guardado, ou diz que expirou.
 - Comandos feitos fora de casa: lista com "Ver mais", e falha não vista nunca é trocada nem esquecida.
+- **Comando pela nuvem não vale em dobro.** Se a resposta se perde e você toca de novo, a nuvem reconhece o mesmo comando, também depois de o PC ter buscado a fila. Dois toques que deram certo continuam sendo dois.
+- **Aviso com as notificações bloqueadas não some mais.** Ele espera; quando você libera, aparece uma vez. Vale no aplicativo novo.
+- Visita, Modo Família ou o perfil de outra pessoa fecham os avisos também pela nuvem. A central só bloqueada não: é assim que o PC fica quando você sai.
+- Aviso do sistema e de segurança com assunto de saúde, senha ou documento também vira frase genérica no celular.
+- Lembrete só com o nome do remédio ("Losartana às 8h") é reconhecido para os mais comuns. **Limite:** marca pouco conhecida ainda aparece por extenso; diga "remédio" ou "tomar" para garantir.
+- A nuvem recebia o nome da voz no lugar do seu nome. Corrigido.
 - **Nome de gente, lugar ou empresa não sai mais da memória**, nem escrito em minúscula: a frase só vai para fora se todas as palavras forem conhecidas. Uma que o JARVIS não conheça fica no PC.
 - **Rotina pedida pelo celular** faz só o que pode: não abre programa nem site, não lê agenda, compras ou as frases dela, e diz quantos passos ficaram para o PC. Rotina que pede prévia só roda pelo PC.
 - "Repete" no celular recusa a fala que é só do PC. Antes contava a resposta anterior no lugar.

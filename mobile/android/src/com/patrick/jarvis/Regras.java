@@ -119,6 +119,25 @@ final class Regras {
         return origens.isEmpty();
     }
 
+    /** Uma consulta: `tratar` diz se o aviso i ficou resolvido (apareceu, ou não era para aparecer); `andou` grava o cursor. */
+    interface Fila {
+        boolean tratar(int i);
+
+        void andou(long id);
+    }
+
+    /**
+     * Passa pelos avisos na ordem e para no primeiro que não pôde aparecer (notificações bloqueadas no Android): o cursor fica antes
+     * dele, e ele volta na próxima consulta. Antes o cursor andava, e o aviso sumia sem ninguém ver. Devolve se passou por todos.
+     */
+    static boolean percorrer(long[] ids, long desde, Fila fila) {
+        for (int i = 0; i < ids.length; i++) {
+            if (!fila.tratar(i)) return false;
+            if (ids[i] > desde) fila.andou(ids[i]);
+        }
+        return true;
+    }
+
     /** Aviso guardado ainda vale? Relógio que voltou no tempo não o faz expirar. */
     static boolean naValidade(long quando, long agora, long prazo) {
         return agora - quando < prazo;
