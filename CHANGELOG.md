@@ -107,6 +107,12 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - Abrir o app respeita a espera depois de falhas, e celular sem conexão configurada não conta falha.
 - Sem rede, tocar num aviso abre o texto guardado, ou diz que expirou.
 - Comandos feitos fora de casa: lista com "Ver mais", e falha não vista nunca é trocada nem esquecida.
+- **Nome de gente, lugar ou empresa não sai mais da memória**, nem escrito em minúscula: a frase só vai para fora se todas as palavras forem conhecidas. Uma que o JARVIS não conheça fica no PC.
+- **Rotina pedida pelo celular** faz só o que pode: não abre programa nem site, não lê agenda, compras ou as frases dela, e diz quantos passos ficaram para o PC. Rotina que pede prévia só roda pelo PC.
+- "Repete" no celular recusa a fala que é só do PC. Antes contava a resposta anterior no lugar.
+- O 192 e o CVV que vêm junto de um dado de saúde chegam ao celular sozinhos, sem o dado.
+- A busca feita pelo celular não traz mais as conversas antigas (de antes da marca "só no PC"), as pesquisas guardadas nem assunto pessoal. No PC nada mudou.
+- Modo Fã: o celular mostra a hora da sessão e a contagem; o cinema, a sala e o assento não aparecem em nenhuma tela dele. O aviso "hora de sair" não diz mais o cinema.
 - **Memória para fora só por lista do que pode:** gostos, rotina e preferências do JARVIS. Pessoas, lugares, trabalho e "outros" não saem, mesmo sem palavra suspeita. Vale também para o texto "sobre mim".
 - Registro e foto do bloqueio só abrem no PC. O celular usa o fundo padrão.
 - Atalhos, protocolos, gatilhos e sites do Modo Gamer só mudam no PC; o celular vê os nomes. Cinema, sala e assento do Modo Fã e contagem de assunto pessoal também ficam no PC. Rotina pedida pelo celular não abre o que é só do PC.

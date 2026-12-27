@@ -63,7 +63,9 @@ _SO_LEITURA = (("/api/voice/mic", "O microfone do PC"), ("/api/shortcuts", "Muda
 # Todas as habilidades destes módulos, menos as que só anotam, param algo ou dizem um estado
 MODULOS = ("skills.diario_saude", "skills.memoria_controle", "skills.memoria_busca", "skills.perfil", "skills.segundo_cerebro",
            "skills.copiados", "skills.microfone")
-HABILIDADES = {"vigia_da_camera", "pendencias_esquecidas"}
+# as rotinas: criar e mudar já era só daqui (PREFS_SO_PC), e a prévia e "o que tem na rotina" leem os passos em voz alta
+HABILIDADES = {"vigia_da_camera", "pendencias_esquecidas", "criar_rotina", "ver_rotina", "agendar_rotina", "gatilho_rotina",
+               "autorizar_rotina", "apagar_rotina", "rotina_salvar", "rotina_agendar_previa"}
 # "nao_guardar_mais" saiu daqui: ela apaga e diz em voz alta o que estava anotado
 LIBERADAS = {"anotar_sobre_mim", "cerebro_anotar", "parar_de_ouvir", "estado_microfone"}
 
@@ -136,7 +138,9 @@ def contagens(itens: Iterable[dict]) -> list[dict]:
     return [c for c in itens or [] if not rota_ia.tem_dado_pessoal(str(c.get("title") or ""))]
 
 
-FA_SO_PC = frozenset({"cinema", "sala", "assento"})  # onde o senhor vai estar, e a que horas
+# Onde o senhor vai estar. A hora (`sessao`) fica fora desta lista de propósito: é dela que sai a contagem regressiva, que o
+# bloqueio já mostra a qualquer um (modo_fa.public)
+FA_SO_PC = frozenset({"cinema", "sala", "assento"})
 
 
 def prefs_para_fora(dados: dict[str, Any]) -> dict[str, Any]:
@@ -183,9 +187,10 @@ def para_fora(evento: Any, so_aqui: bool = False) -> Any:
         return evento
     from modules import diario_saude
 
-    if evento.get("type") == "response" and diario_saude.EMERGENCIA in str(evento.get("text") or ""):
-        if so_aqui or evento.get("so_pc"):  # o 192 nunca é segurado; o resto da resposta é
-            return {"type": "response", "text": diario_saude.EMERGENCIA, "cards": [], "local": True}
+    fixa = diario_saude.orientacao(str(evento.get("text") or "")) if evento.get("type") == "response" else ""
+    if fixa:
+        if so_aqui or evento.get("so_pc"):  # o 192 e o CVV nunca são segurados; o resto da resposta é
+            return {"type": "response", "text": fixa, "cards": [], "local": True}
         return evento
     if so_aqui and evento.get("type") not in _NEUTROS:
         return None

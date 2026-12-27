@@ -119,7 +119,9 @@ def voz_repetir(ctx: SkillContext) -> SkillResult:
     from core import runtime, session, speech
 
     marca = speech.ultima_marca()
-    if marca == "nunca" and not ctx.remote:  # V9.6.3: dado de saúde: está na tela, a voz não diz de novo
+    if speech.ultima_proibida() and ctx.remote:  # V9.6.3 (mobile): antes caía na resposta anterior da conversa, como se fosse a última
+        return SkillResult(speech="A última coisa que eu disse fica só no seu PC, senhor.")
+    if speech.ultima_proibida():  # V9.6.3: dado de saúde: está na tela, a voz não diz de novo
         return SkillResult(speech="Isso eu não repito em voz alta, senhor. Está no seu diário, na tela.")
     if marca == "pc" and not ctx.remote:
         runtime.marcar_so_neste_pc()  # V9.6.3 (mobile): repetida no PC, continua só no PC

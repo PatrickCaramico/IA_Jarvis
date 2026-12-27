@@ -1086,6 +1086,9 @@ erro e sem insistir. Sintoma contado pelo celular ouve que o diário fica no PC;
 - Aba que o PC recusaria (Automação, Modo Gamer, Atalhos) não aparece no celular. No Modo Fã, no lugar dos campos: "Cinema, sala e assento ficam só no PC."
 - Bloqueio com foto escolhida no PC: o celular usa o fundo padrão, sem moldura vazia.
 - Entrada: "Pelo celular a entrada é com PIN. Toque em ENTRAR COM PIN." para quem já tem; "Crie no PC, em Configurações › Bloqueio" só para quem não tem.
+- Rotina pedida pelo celular conta quantos passos ficaram, nunca quais: "Rodei uma parte da rotina Casa, senhor. 2 passos só rodam no PC."
+- Repetir, pelo celular, o que é do PC: "A última coisa que eu disse fica só no seu PC, senhor."
+- Modo Fã no celular: hora e contagem, sim; cinema, sala e assento, não.
 - Pedido de repetir uma fala do diário: "Isso eu não repito em voz alta, senhor. Está no seu diário, na tela."
 
 ### Celular: estado real e sessão (V9.6.3, 24/12)

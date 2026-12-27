@@ -204,6 +204,27 @@ def find(name: str, protos: dict[str, dict[str, Any]]) -> Optional[tuple[str, di
     return None
 
 
+# V9.6.3 (mobile): pedida de outro aparelho, a rotina não abre programa ou site no PC nem conta o que os passos dizem
+FALA_SO_PC = ("say", "tomorrow", "shopping")
+SO_PC = ("open", *FALA_SO_PC)
+
+
+def _fala_de_fora(label: str, falados: list[str], fez: int, ficou: int, falhou: int) -> str:
+    """A resposta para outro aparelho: quantos passos, nunca quais (a frase de um passo já é conteúdo da rotina)."""
+    if not fez and not falados:
+        inicio = f"Nada da rotina {label} rodou daqui, senhor."
+    elif ficou or falhou:
+        inicio = f"Rodei uma parte da rotina {label}, senhor."
+    else:
+        inicio = f"Protocolo {label} executado, senhor."
+    partes = [*falados, inicio]
+    if ficou:
+        partes.append(f"{ficou} {'passo só roda' if ficou == 1 else 'passos só rodam'} no PC.")
+    if falhou:
+        partes.append(f"{falhou} {'passo não deu' if falhou == 1 else 'passos não deram'} certo.")
+    return " ".join(partes)
+
+
 async def _run_step(step: dict) -> Optional[str]:
     """Executa um passo. Devolve um problema (texto) ou None se deu certo."""
     from modules import focus, prefs, spotify, system_control, tools
@@ -267,6 +288,8 @@ async def _run_command(phrase: str) -> Optional[str]:
         if result.pending:
             return f"{phrase} ficou esperando o seu sim"
         return None if result.ok else f"{phrase}: {result.speech or 'não deu certo'}"
+    if voice_route.is_remote():  # agentes e funções antigas não sabem de que aparelho veio o pedido
+        return f"{phrase} só roda no PC"
     reply = await agents.handle(phrase)
     if reply:
         return None
@@ -447,8 +470,16 @@ async def _registrar(label: str, feitos: list[dict], falhas: list[tuple[dict, st
 
 async def executar(key: str, label: str, steps: list[dict], record: bool = True) -> dict[str, Any]:
     """Roda exatamente estes passos (os da rotina salva ou os de uma prévia aprovada)."""
+    from core import runtime, voice_route
     from modules import acoes, focus, prefs
 
+    fora = voice_route.is_remote()
+    total = len(steps)
+    if fora:
+        steps = [s for s in steps if s["action"] not in SO_PC]
+    elif any(s["action"] in FALA_SO_PC for s in steps) and runtime.em_turno():
+        runtime.marcar_so_neste_pc()  # rodada aqui, o que ela diz não aparece no celular
+    ficou = total - len(steps)
     ids = {"silent": uuid.uuid4().hex[:10]}
     antes, estado = await asyncio.gather(asyncio.to_thread(acoes.foto), asyncio.to_thread(_estado))
     feitos: list[dict] = []
@@ -483,7 +514,12 @@ async def executar(key: str, label: str, steps: list[dict], record: bool = True)
         _silencio_a_caminho.add(ids["silent"])
     await _registrar(label, feitos, falhas, antes, estado, ids)
     reply = " ".join(say_parts) or f"Protocolo {label} executado, senhor."
-    if problems:
+    if fora:
+        if problems:
+            log.info("Rotina %s pedida de outro aparelho: %s", label, "; ".join(problems))
+        reply = _fala_de_fora(label, say_parts, len(feitos), ficou, len(problems))
+        problems = ["um passo não deu certo"] * len(problems)
+    elif problems:
         reply += " Atenção: " + "; ".join(problems) + "."
     if silence_after:
         asyncio.get_running_loop().create_task(_silence_later(min(15.0, 2.0 + len(reply) / 14), ids["silent"]))
@@ -538,6 +574,12 @@ async def pedir(key: str, proto: dict, sem: str = "", previa: bool = False) -> s
     if not (sem or previa or await asyncio.to_thread(rotina_previa.precisa, proto)):
         return (await run(key))["reply"]
     acoes.ja_registrei()  # só perguntou: não é uma ação feita
+    from core import runtime, voice_route
+
+    if voice_route.is_remote():  # V9.6.3 (mobile): a prévia lê os passos um a um
+        return f"A rotina {proto.get('label', key)} precisa da prévia e do seu sim no PC, senhor. Não executei nada."
+    if runtime.em_turno():
+        runtime.marcar_so_neste_pc()
     token = rotina_previa.previa_da_rotina(key, proto, sem)
     if token is None:
         return f"Não achei {sem} na rotina {proto.get('label', key)}, senhor. Não executei nada."

@@ -241,6 +241,11 @@ def em_pedido() -> bool:
     return t is not None and not t.get("avulso")
 
 
+def em_turno() -> bool:
+    """Há um bilhete (pedido, rotina no horário ou missão) que possa levar a marca de "só neste PC"?"""
+    return _turno.get() is not None
+
+
 def bilhete_avulso() -> None:
     """Para uma tarefa com contexto só dela (uma missão)."""
     _turno.set({"so_pc": False, "avulso": True})

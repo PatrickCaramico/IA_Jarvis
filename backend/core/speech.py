@@ -63,18 +63,25 @@ def _dizendo(texto: str, turno: bool, aparelho: bool = False, privada: bool = Fa
     finally:
         _falando.remove(fala)
         if texto != ESPERA:
-            marca = ("" if diario_saude.e_socorro(texto) else "nunca" if privada else "pc" if runtime.so_neste_pc()
+            marca = ("nunca" if privada else "pc" if runtime.so_neste_pc()
                      else "" if turno and runtime.em_pedido() else "avulsa")
             _ultima.update(texto=texto, fim=time.monotonic(), aparelho=aparelho, marca=marca)
 
 
 def ultima_fala() -> str:
     # V9.6.3 (mobile): "repete" pelo celular não conta o que foi dito só no PC, nem o lembrete do remédio que tocou sozinho
-    marca = _ultima.get("marca")
-    if marca == "nunca" or (voice_route.is_remote() and (
-            marca == "pc" or (marca == "avulsa" and rota_ia.tem_dado_pessoal(_ultima["texto"])))):
+    marca, fora = _ultima.get("marca"), voice_route.is_remote()
+    fixa = diario_saude.orientacao(_ultima["texto"])
+    if fixa and (fora or marca == "nunca"):  # "anotei a dor na lombar" + 192: só a orientação se repete
+        return fixa
+    if marca == "nunca" or (fora and (marca == "pc" or (marca == "avulsa" and rota_ia.tem_dado_pessoal(_ultima["texto"])))):
         return ""
     return _ultima["texto"]
+
+
+def ultima_proibida() -> bool:
+    """Houve uma última fala, mas quem pediu não pode ouvi-la de novo? (vazio sozinho é "ainda não falei nada")"""
+    return bool(_ultima["texto"]) and not ultima_fala()
 
 
 def ultima_marca() -> str:
@@ -137,7 +144,7 @@ async def speak(text: str, release_busy: bool = True, idle_after: bool = True, p
         return await _speak(text, release_busy, idle_after, privada=privada)
     alto = tts_module.falar_alto(True)
     try:
-        return await _speak(text, release_busy, idle_after, socorro=True)
+        return await _speak(text, release_busy, idle_after, privada=privada, socorro=True)
     finally:
         tts_module.reset_alto(alto)
 
@@ -181,6 +188,8 @@ async def _speak(text: str, release_busy: bool, idle_after: bool, privada: bool 
         await runtime.manager.broadcast({"type": "state", "state": "speaking"})
 
     device = voice_route.current()
+    if device and (privada or runtime.so_neste_pc()):  # V9.6.3 (mobile): no outro aparelho toca a orientação, sem o dado que veio junto
+        text = diario_saude.orientacao(text) or text
     session.speaking += 1
     dizendo = _dizendo(text, turno=True, aparelho=bool(device), privada=privada)
     dizendo.__enter__()
@@ -262,7 +271,7 @@ async def say_quietly(text: str, forcar: bool = False, privada: bool = False) ->
     """Fala sem mexer em estados da tela (avisos, erros). forcar (V9.6.3): só para o aviso que o senhor marcou como
     "sempre me interrompe" durante a gravação, quando o silêncio é do próprio modo estúdio. Devolve se falou."""
     if diario_saude.e_socorro(text):
-        return await falar_socorro(text)
+        return await falar_socorro(text, privada)
     if (prefs.is_silent_mode() and not forcar) or modo_gamer.ligado():  # V9.6.3: no Modo Gamer nem o alarme fala
         return False
     try:
@@ -274,13 +283,13 @@ async def say_quietly(text: str, forcar: bool = False, privada: bool = False) ->
         return False
 
 
-async def falar_socorro(text: str) -> bool:
+async def falar_socorro(text: str, privada: bool = False) -> bool:
     """V9.6.3 (Baymax): a orientação de emergência sai mesmo no modo silencioso, no sussurro e no Modo Gamer."""
     if voice_route.current():  # pedida pelo celular: toca nele (antes saía na caixa de som do PC, longe de quem precisa)
-        return await speak(text, release_busy=False)
+        return await speak(text, release_busy=False, privada=privada)
     alto = tts_module.falar_alto(True)
     try:
-        with _dizendo(text, turno=False):
+        with _dizendo(text, turno=False, privada=privada):
             await generate_and_play_speech(text)
         return True
     except Exception:  # noqa: BLE001

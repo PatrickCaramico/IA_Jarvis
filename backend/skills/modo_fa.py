@@ -46,6 +46,18 @@ def card(st: dict) -> dict:
                                       "rows": rows}}
 
 
+def _para(ctx: SkillContext, st: dict) -> dict:
+    """V9.6.3 (mobile): pedido de fora sai sem o lugar; pedido no PC, com o lugar, não aparece nos outros aparelhos."""
+    from core import runtime
+    from modules import so_no_pc
+
+    if ctx.remote:
+        return fa.sem_lugar(st)
+    if any(st.get(k) for k in so_no_pc.FA_SO_PC) and runtime.em_turno():
+        runtime.marcar_so_neste_pc()
+    return st
+
+
 async def _publish(st: dict) -> None:
     """A central e o bloqueio mudam na hora (mesmo evento das outras preferências ditas por voz)."""
     from core import runtime
@@ -93,7 +105,7 @@ async def modo_fa_ligar(ctx: SkillContext, ligar: Optional[bool] = None, acao: s
                       f"{fa.sombria()}")
         else:
             speech = "Modo Fã ativado, senhor. Diga quando é a sua sessão para eu começar a contagem."
-        return SkillResult(speech=speech, cards=[card(st)])
+        return SkillResult(speech=speech, cards=[card(_para(ctx, st))])
     st["ativo"] = False
     await _save(st)
     return SkillResult(speech="Modo Fã desligado, senhor. O ferro recua. Por enquanto.")
@@ -132,7 +144,7 @@ async def modo_fa_sessao(ctx: SkillContext, sessao: str, cinema: str = "", sala:
             st[field] = " ".join(str(value).split())[:fa.TEXTO_MAX]
     if not st.get("inicio"):
         st["inicio"] = datetime.now().strftime("%Y-%m-%dT%H:%M")
-    st = await _save(st)
+    st = _para(ctx, await _save(st))
     delta = fa.remaining(st)
     falta = f" Faltam {fa.falta_texto(delta)}." if delta is not None and delta.total_seconds() > 0 else ""
     return SkillResult(speech=f"Missão registrada, senhor: {fa.quando_texto(st)}.{falta}", cards=[card(st)])
@@ -154,7 +166,7 @@ async def modo_fa_sessao(ctx: SkillContext, sessao: str, cinema: str = "", sala:
     examples=["quanto falta para a sessão?", "status do modo fã", "nível de ameaça"],
 )
 async def modo_fa_status(ctx: SkillContext) -> SkillResult:
-    st = await asyncio.to_thread(fa.get)
+    st = _para(ctx, await asyncio.to_thread(fa.get))
     return SkillResult(speech=fa.status_texto(st), cards=[card(st)])
 
 
@@ -187,8 +199,8 @@ async def modo_fa_checklist(ctx: SkillContext, item: str = "") -> SkillResult:
         rotulo = dict(fa.CHECKLIST)[key]
         resto = fa.pendentes(st)
         fim = "Checklist completo, senhor." if not resto else fa.checklist_texto(st)
-        return SkillResult(speech=f"{rotulo} conferido. {fim}", cards=[card(st)])
-    return SkillResult(speech=fa.checklist_texto(st), cards=[card(st)])
+        return SkillResult(speech=f"{rotulo} conferido. {fim}", cards=[card(_para(ctx, st))])
+    return SkillResult(speech=fa.checklist_texto(st), cards=[card(_para(ctx, st))])
 
 
 @skill(
@@ -245,7 +257,7 @@ async def modo_fa_assisti(ctx: SkillContext) -> SkillResult:
     st = await _save(st)
     await _remember(st)
     return SkillResult(speech=f"Missão {st['titulo']} cumprida, senhor. O senhor sobreviveu ao juízo final. "
-                              "Que nota o senhor dá ao filme, de 0 a 10?", cards=[card_pos(st)])
+                              "Que nota o senhor dá ao filme, de 0 a 10?", cards=[card_pos(_para(ctx, st))])
 
 
 def card_pos(st: dict) -> dict:
@@ -300,7 +312,7 @@ async def modo_fa_nota(ctx: SkillContext, nota: int) -> SkillResult:
     st = await _save(st)
     await _remember(st)
     fim = "" if st.get("impressao") else " E o que o senhor achou? Diga \"achei o filme…\"."
-    return SkillResult(speech=f"Nota {st['nota']} registrada. {fa.nota_texto(st['nota'])}{fim}", cards=[card_pos(st)])
+    return SkillResult(speech=f"Nota {st['nota']} registrada. {fa.nota_texto(st['nota'])}{fim}", cards=[card_pos(_para(ctx, st))])
 
 
 def _parse_impressao(norm: str, original: str) -> Optional[dict]:
@@ -328,7 +340,7 @@ async def modo_fa_impressao(ctx: SkillContext, impressao: str) -> SkillResult:
     st = await _save(st)
     await _remember(st)
     fim = " E a nota, de 0 a 10?" if st.get("nota") is None else ""
-    return SkillResult(speech=f"Anotado, senhor. Fica registrado na memória da missão.{fim}", cards=[card_pos(st)])
+    return SkillResult(speech=f"Anotado, senhor. Fica registrado na memória da missão.{fim}", cards=[card_pos(_para(ctx, st))])
 
 
 def _parse_cena(norm: str, original: str) -> Optional[dict]:
@@ -357,7 +369,7 @@ async def modo_fa_cena(ctx: SkillContext, cena: str) -> SkillResult:
     await _remember(st)
     return SkillResult(speech="Cena favorita guardada, senhor. Fica só entre nós: ela não entra no roteiro do canal. "
                               "Quer um roteiro sem spoiler? Diga \"gera o roteiro do filme pro canal\".",
-                       cards=[card_pos(st)])
+                       cards=[card_pos(_para(ctx, st))])
 
 
 @skill(
@@ -423,7 +435,7 @@ async def modo_fa_marcos() -> None:
                 # V9.6.3: o "pos" (depois da sessão) é sempre o mais recente.
                 antes = dict((m[0], m[1]) for m in fa._marcos(st))
                 ultimo = "pos" if "pos" in due else min(due, key=lambda mid: antes[mid])
-                await watchers.deliver_alert("modo_fa", fa.marco_texto(ultimo, st))
+                await watchers.deliver_alert("modo_fa", fa.marco_texto(ultimo, fa.sem_lugar(st)))  # o aviso vai a todo aparelho
         except Exception:
             log.exception("Modo Fã: falha ao conferir os marcos")
         await asyncio.sleep(INTERVAL_S)
