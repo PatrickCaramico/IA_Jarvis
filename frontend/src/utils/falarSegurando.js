@@ -3,11 +3,12 @@
 export const SEGUROU_MS = 400;
 
 /** A vibração do toque rápido só vem quando o microfone abriu de fato: com a permissão ainda na tela, o celular vibrava como se
- *  já estivesse ouvindo. */
+ *  já estivesse ouvindo. `aberto`: ele ainda está abrindo? Se o erro chegou antes de o dedo soltar, não há o que esperar (antes a
+ *  espera ficava armada, e a próxima fala, segurando, vibrava por aquele toque que não deu certo). */
 export function vibrarAoAbrir(vibrar) {
   let espera = false;
   return {
-    ficou(ouvindo) { if (ouvindo) vibrar(); else espera = true; },
+    ficou(ouvindo, aberto = true) { if (ouvindo) vibrar(); else espera = aberto; },
     mudou({ ouvindo, abrindo }) {
       if (espera && ouvindo) vibrar();
       if (ouvindo || !abrindo) espera = false;
