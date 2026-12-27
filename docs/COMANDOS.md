@@ -124,7 +124,7 @@ Palmeiras", "como está o tempo em Recife".
 | "Quais são minhas tarefas?" | Lista as pendentes. |
 | "Completar tarefa 1" / "Apaga a tarefa 2" | Conclui ou remove. |
 | "Me lembra de ligar para o dentista amanhã às 3 da tarde" | Cria lembrete com data e hora (V5.1 entende "às 6 e meia", "às 7 da noite", "meio-dia", "sexta às 10", "dia 15 às 9", "daqui a 2 horas"). |
-| "Me lembra toda terça às 19 de levar o lixo" / "Todo dia às 8 tomar o remédio" | Lembrete que repete (dias da semana ou todo dia). |
+| "Me lembra toda terça às 19 de levar o lixo" / "Todo dia às 8 tomar o remédio" | Lembrete que repete (dias da semana ou todo dia). No celular, lembrete de saúde aparece sem o texto. Os remédios mais comuns são reconhecidos só pelo nome; com um pouco conhecido, diga "remédio" ou "tomar" junto. |
 | "Quais são meus lembretes?" | Lista os pendentes. |
 | "Cancela o lembrete do dentista" / "Cancela o lembrete das 15h" / "Apaga todos os lembretes" | Remove um só (pelo assunto ou pela hora) ou todos. |
 | "Anote: reunião com cliente na sexta" | Salva anotação (e põe no assunto, se ele já existir e aparecer na nota). Por assunto: veja "Segundo cérebro". |

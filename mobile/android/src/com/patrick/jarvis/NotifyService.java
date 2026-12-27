@@ -200,9 +200,11 @@ public class NotifyService extends JobService {
             prefs.edit().remove("sessao_pc").apply();
             long latest = json.optLong("latest", 0);
             // O PC reiniciou (a fila recomeçou do zero): volta a contar dali
-            if (since > latest) since = 0;
-            receber(ctx, prefs, json, "pc", since, KEY_SINCE);
-            prefs.edit().putLong(KEY_SINCE, latest).commit();
+            if (since > latest) {
+                since = 0;
+                prefs.edit().putLong(KEY_SINCE, 0).commit(); // se parar num aviso bloqueado, a próxima consulta também conta dali
+            }
+            if (receber(ctx, prefs, json, "pc", since, KEY_SINCE)) prefs.edit().putLong(KEY_SINCE, latest).commit();
         }
         return true;
     }
@@ -232,8 +234,7 @@ public class NotifyService extends JobService {
             String agora = prefs.getString(MainActivity.KEY_CLOUD_TOKEN, "");
             if (agora.isEmpty() || Regras.outraConta(token, agora)) return false; // saiu, ou entrou de novo, no meio
             prefs.edit().remove("sessao_nuvem").apply();
-            receber(ctx, prefs, json, "nuvem", since, KEY_CLOUD_SINCE);
-            prefs.edit().putLong(KEY_CLOUD_SINCE, json.optLong("latest", 0)).commit();
+            if (receber(ctx, prefs, json, "nuvem", since, KEY_CLOUD_SINCE)) prefs.edit().putLong(KEY_CLOUD_SINCE, json.optLong("latest", 0)).commit();
         }
         return true;
     }
@@ -249,37 +250,48 @@ public class NotifyService extends JobService {
         return sb.toString();
     }
 
-    private static void receber(Context ctx, SharedPreferences prefs, JSONObject json, String origem, long since, String cursor) {
+    /** Falso = parou num aviso que não pôde aparecer (notificações bloqueadas): quem chamou não avança o cursor até o fim. */
+    private static boolean receber(Context ctx, SharedPreferences prefs, JSONObject json, String origem, long since, String cursor) {
         String vista = prefs.getString(KEY_VISTA, "");
         JSONArray items = json.optJSONArray("items");
-        for (int i = 0; items != null && since >= 0 && i < items.length(); i++) {
-            JSONObject n = items.optJSONObject(i);
-            if (n == null) continue;
-            try {
-                receberUm(ctx, prefs, n, origem, vista);
-            } catch (Exception e) {
-                // um aviso estragado não segura os outros, nem a agenda, nem faz os anteriores tocarem de novo
-                android.util.Log.w("JARVIS", "aviso ignorado", e);
+        long[] ids = new long[items == null || since < 0 ? 0 : items.length()];
+        for (int i = 0; i < ids.length; i++) ids[i] = items.optJSONObject(i) == null ? 0 : items.optJSONObject(i).optLong("id");
+        boolean todos = Regras.percorrer(ids, since, new Regras.Fila() {
+            @Override
+            public boolean tratar(int i) {
+                JSONObject n = items.optJSONObject(i);
+                try {
+                    return n == null || receberUm(ctx, prefs, n, origem, vista);
+                } catch (Exception e) {
+                    // um aviso estragado não segura os outros, nem a agenda, nem faz os anteriores tocarem de novo
+                    android.util.Log.w("JARVIS", "aviso ignorado", e);
+                    return true;
+                }
             }
-            long id = n.optLong("id");
-            if (id > since) prefs.edit().putLong(cursor, id).commit(); // se o app parar no meio, continua do próximo
-        }
+
+            @Override
+            public void andou(long id) {
+                prefs.edit().putLong(cursor, id).commit(); // se o app parar no meio, continua do próximo
+            }
+        });
         try {
             Lembretes.receber(ctx, json, origem);
         } catch (Exception e) {
             android.util.Log.w("JARVIS", "agenda ignorada", e);
         }
+        return todos;
     }
 
-    private static void receberUm(Context ctx, SharedPreferences prefs, JSONObject n, String origem, String vista) {
-        if (!"importante".equals(n.optString("nivel", "importante"))) return;
+    /** Resolvido? Falso só quando era para aparecer e o Android está com as notificações do app bloqueadas. */
+    private static boolean receberUm(Context ctx, SharedPreferences prefs, JSONObject n, String origem, String vista) {
+        if (!"importante".equals(n.optString("nivel", "importante"))) return true;
         String kind = n.optString("kind", "");
-        if ("reminder".equals(kind) && Lembretes.calado(prefs, "lembrete")) return; // a nuvem não sabe da regra do dono
+        if ("reminder".equals(kind) && Lembretes.calado(prefs, "lembrete")) return true; // a nuvem não sabe da regra do dono
         String ref = n.optString("ref", "");
-        if (!ref.isEmpty() && !Lembretes.reivindicar(prefs, ref)) return; // já tocou na hora, pelo próprio celular
+        if (!ref.isEmpty() && !Lembretes.reivindicar(prefs, ref)) return true; // já tocou na hora, pelo próprio celular
         long quando = Regras.hora(n.optDouble("ts"), System.currentTimeMillis());
         // só a central do PC mostra o aviso na hora em que ele chega; a da nuvem não
-        if ("pc".equals(origem) && (Regras.visto(vista, quando) || MainActivity.mostrandoPc())) return;
+        if ("pc".equals(origem) && (Regras.visto(vista, quando) || MainActivity.mostrandoPc())) return true;
         String chave = n.optString("chave", "");
         boolean mostrou = false;
         try {
@@ -288,14 +300,15 @@ public class NotifyService extends JobService {
         } finally {
             if (!mostrou && !ref.isEmpty()) Lembretes.soltar(prefs, ref);
         }
+        return mostrou || !bloqueadas(ctx); // recusado só este (texto estragado): segue para o próximo
     }
 
     /** Uma vez por queda: sem isto os avisos paravam de chegar e ninguém sabia. */
     private static void sessaoCaiu(Context ctx, SharedPreferences prefs, String qual, String texto) {
         if (prefs.getBoolean("sessao_" + qual, false)) return;
-        prefs.edit().putBoolean("sessao_" + qual, true).apply();
         esquecer(ctx, qual);
-        if (!MainActivity.mostrando()) mostrar(ctx, "sessao-" + qual, "sessao-" + qual, "JARVIS sem acesso", texto, "system", "", null, System.currentTimeMillis(), null);
+        boolean viu = MainActivity.mostrando() || mostrar(ctx, "sessao-" + qual, "sessao-" + qual, "JARVIS sem acesso", texto, "system", "", null, System.currentTimeMillis(), null);
+        if (viu) prefs.edit().putBoolean("sessao_" + qual, true).apply(); // bloqueado, tenta de novo na próxima consulta
     }
 
     /** Desconectou: o que o PC (ou a nuvem) tinha deixado no celular sai, junto com as notificações dele na barra. O que veio da
@@ -374,21 +387,21 @@ public class NotifyService extends JobService {
         p.edit().putString(KEY_GUARDADOS, novo.put(aviso).toString()).apply();
     }
 
+    /** O senhor (ou o Android) bloqueou as notificações do app, ou só o canal dos avisos? */
+    private static boolean bloqueadas(Context ctx) {
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (nm == null || !nm.areNotificationsEnabled()) return true;
+        if (Build.VERSION.SDK_INT < 26) return false;
+        NotificationChannel canal = nm.getNotificationChannel(CH_ALERTS);
+        return canal != null && canal.getImportance() == NotificationManager.IMPORTANCE_NONE;
+    }
+
     /** Falso = não apareceu (notificações bloqueadas no Android). `origens`: de quem é o lembrete, para sair da barra ao desconectar. */
     static boolean mostrar(Context ctx, String id, String chave, String title, String body, String kind, String photo, JSONObject pedir, long quando,
                            java.util.List<String> origens) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
-        if (nm == null || !nm.areNotificationsEnabled()) return false;
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel canal = nm.getNotificationChannel(CH_ALERTS);
-            if (canal != null && canal.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
-        }
+        if (nm == null || bloqueadas(ctx)) return false;
         boolean intruder = "security".equals(kind) && photo != null && !photo.isEmpty();
-        try {
-            guardar(ctx, new JSONObject().put("id", id).put("etiqueta", chave).put("origens", origens == null ? null : new JSONArray(origens)).put("titulo", title).put("corpo", body).put("tipo", kind).put("quando", quando)
-                    .put("foto", intruder ? photo : "").put("pedir", pedir == null ? JSONObject.NULL : pedir));
-        } catch (Exception ignored) {
-        }
         // V9.6.3: abre no próprio aviso (ou na foto de quem não foi reconhecido). No endereço vai só o número dele
         Uri destino = Uri.parse("jarvis://aviso?id=" + Uri.encode(id));
         Intent open = new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).setAction(Intent.ACTION_VIEW).setData(destino);
@@ -414,6 +427,12 @@ public class NotifyService extends JobService {
         } catch (RuntimeException e) {
             android.util.Log.w("JARVIS", "notificação recusada", e);
             return false;
+        }
+        // só depois de aparecer: guardado antes, o que o Android recusou ocupava o lugar de um que está na barra
+        try {
+            guardar(ctx, new JSONObject().put("id", id).put("etiqueta", chave).put("origens", origens == null ? null : new JSONArray(origens)).put("titulo", title).put("corpo", body).put("tipo", kind).put("quando", quando)
+                    .put("foto", intruder ? photo : "").put("pedir", pedir == null ? JSONObject.NULL : pedir));
+        } catch (Exception ignored) {
         }
         return true;
     }

@@ -715,6 +715,50 @@ test("gravou e a resposta se perdeu: a segunda volta não aplica de novo", async
   assert.equal((await call(store, "/sync", { headers: { "X-Jarvis-Nuvem": ENV.JARVIS_NUVEM_CHAVE } })).data.ops[0].uid, undefined);
 });
 
+test("a mesma operação tentada duas vezes pelo celular vale uma, também depois de o PC buscar a fila", async () => {
+  const store = memStore();
+  const token = await login(store);
+  const sync = { "X-Jarvis-Nuvem": ENV.JARVIS_NUVEM_CHAVE };
+  const agua = (chave) => call(store, "/change", { method: "POST", token, body: { op: "water_add", ml: 250, ...(chave ? { chave } : {}) } });
+  const total = async () => (await loadState(store)).agua.days["2026-11-13"].total_ml;
+  const primeira = await agua("comando-um");
+  assert.deepEqual((await agua("comando-um")).data, primeira.data); // a resposta é a mesma
+  assert.equal(await total(), 250);
+  const fila = (await call(store, "/sync", { headers: sync })).data;
+  assert.equal(fila.ops.length, 1);
+  assert.doesNotMatch(JSON.stringify(fila), /comando-um/);
+  await receiveSnapshot(store, { ack: fila.last_id, snapshot: {} }, spNow(NOW));
+  await agua("comando-um");
+  assert.deepEqual([await total(), (await loadState(store)).ops.items.length], [250, 0]);
+  await agua("comando-dois"); // outro toque é outro copo
+  await agua(); await agua(); // app antigo, sem identidade: cada pedido é um
+  await agua("x"); // identidade inválida não vale como identidade
+  assert.equal(await total(), 1250);
+});
+
+test("a mesma tentativa nas outras portas: lugar, tarefas da foto, agente, hábito e conversa", async () => {
+  const store = memStore();
+  const token = await login(store);
+  await store.set("desk_resumo", { habitos: [{ id: "h1", nome: "Ler", hoje: false, sequencia: 2 }] });
+  const resposta = JSON.stringify({ resposta: "Feito, senhor.", acoes: [{ tipo: "agua_add", ml: 300 }, { tipo: "agua_add", ml: 200 }] });
+  const fetchFn = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: resposta }] } }] }));
+  for (const [i, [rota, corpo]] of [
+    ["/change", { op: "place_set", nome: "Academia", endereco: "Rua A, 1" }],
+    ["/photo/apply", { acao: { tipo: "tarefas", itens: ["um", "dois"] } }],
+    ["/agent-chat/confirm", { agent: "mercado", acao: { tipo: "compras_add", itens: ["café"] } }],
+    ["/desk/habit", { item: "h1", feito: true }],
+    ["/chat", { message: "marca meio litro de água" }],
+  ].entries()) {
+    for (let volta = 0; volta < 2; volta += 1) {
+      const r = await call(store, rota, { method: "POST", token, body: { ...corpo, chave: `tentativa-${i}` } }, { fetchFn, env: { ...ENV, GEMINI_API_KEY: "g" } });
+      assert.equal(r.status, 200, `${rota} ${JSON.stringify(r.data)}`);
+    }
+  }
+  const s = await loadState(store);
+  assert.deepEqual(s.ops.items.map((o) => o.op), ["place_set", "task_add", "task_add", "shopping_add", "habit_toggle", "water_add", "water_add"]);
+  assert.equal(s.agua.days["2026-11-13"].total_ml, 500);
+});
+
 test("foto repetida ou incompleta dá no mesmo: nada em dobro", async () => {
   const store = memStore();
   const token = await login(store);

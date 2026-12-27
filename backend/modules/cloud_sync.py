@@ -296,7 +296,7 @@ def _memorias() -> list[str]:
 
 
 def snapshot() -> dict:
-    from modules import access, celular
+    from modules import celular
 
     st = water.get_status()
     try:
@@ -315,8 +315,8 @@ def snapshot() -> dict:
     try:  # V6.6.9: a mesma voz do PC (estilo escolhido em Ajustes: nome, velocidade e tom) na nuvem
         from modules import tts
 
-        name, rate, pitch = tts.voice_params()
-        shared["voice"] = {"name": name, "rate": rate, "pitch": pitch}
+        voz, rate, pitch = tts.voice_params()  # V9.6.5: era `name`, e a nuvem recebia o nome da voz no lugar do nome do dono
+        shared["voice"] = {"name": voz, "rate": rate, "pitch": pitch}
     except Exception:  # noqa: BLE001
         pass
     try:  # temas de notícias do "bom dia" (os seus ou os padrões) viram atalhos na aba NOTÍCIAS da nuvem
@@ -331,7 +331,7 @@ def snapshot() -> dict:
         "lembretes": [r for r in reminders.get_reminders(only_pending=True)][:120],
         "alarmes": alarms.list_alarms(),
         "removidos": celular.removidos(),  # V9.6.3 (mobile): a prova do que foi apagado aqui também chega ao celular pela nuvem
-        "familia": bool(access.familia()) or not profiles.is_owner_active(),  # fora de casa, a tela de avisos segue a mesma regra
+        "familia": _com_visita(),  # fora de casa, a tela de avisos segue a mesma regra
         "agua": {"goal_ml": st["goal_ml"], "today": {"date": st["date"], "total_ml": st["total_ml"], "logs": st["logs"]},
                  # V6.8: ofensiva até ontem (a nuvem continua a contagem fora de casa)
                  "streak": {"date": st["date"], "base": st.get("streak_base", 0), "best": st.get("streak_best", 0)}},
@@ -352,6 +352,15 @@ def snapshot() -> dict:
         "tocando": _now_playing(),  # V8.12.2: o cartão do Spotify da central no site (antes: sempre "sem sinal")
         "desk": _desk(),  # V8.0: Modo Desk fora de casa (aparência, nível e hábitos; os Copiados ficam no PC)  # V7.14: para rever as apresentações salvas fora de casa  # V7.10: só o resumo (os detalhes ficam no PC)
     }
+
+
+def _com_visita() -> bool:
+    """Há outra pessoa na central? Família, modo visitante ou o perfil de alguém fecham os avisos também na nuvem.
+    Diferença de propósito para a foto de segurança (diario_saude.com_visita): a central só BLOQUEADA não conta. É assim que o PC
+    fica quando o senhor sai de casa, e o celular na sua mão perderia os avisos justamente fora."""
+    from modules import access
+
+    return access.get_state() == access.GUEST or bool(access.familia()) or not profiles.is_owner_active()
 
 
 def _atencao() -> dict | None:

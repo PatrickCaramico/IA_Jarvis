@@ -49,6 +49,8 @@ Antes: instale o APK novo, abra o app em casa e digite o PIN. Anote o modelo do 
 | 40 | Festa no celular | Entre 24 e 26/12, abra em casa e toque em Desligar tema | O tema some na hora, no celular e no PC |
 | 41 | Ajuda para conectar | No PC, diga "como conecto no aplicativo mobile?" e siga os passos com um celular novo (ou removido em Aparelhos) | O código abre o aplicativo, o PC mostra PERMITIR, os passos 3 e 4 só ficam verdes depois de permitir e de fazer um pedido nesse celular |
 | 42 | Ajuda pelo celular | Faça a mesma pergunta no aplicativo | Ele diz que o código só aparece no PC e não mostra código nenhum |
+| 43 | Aviso com notificação bloqueada | Bloqueie as notificações do JARVIS no Android. No PC, crie um lembrete para daqui a 2 min e espere 20 min. Libere e espere mais 20 min | O aviso aparece uma vez, sem repetir |
+| 44 | Comando com rede ruim | No 4G, marque um copo de água e ligue o modo avião no mesmo instante. Volte a rede e marque de novo | A água soma um copo só, e a lista de comandos mostra um |
 
 ## Atualizar o app sem perder nada
 

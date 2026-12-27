@@ -1089,6 +1089,8 @@ erro e sem insistir. Sintoma contado pelo celular ouve que o diário fica no PC;
 - Rotina pedida pelo celular conta quantos passos ficaram, nunca quais: "Rodei uma parte da rotina Casa, senhor. 2 passos só rodam no PC."
 - Repetir, pelo celular, o que é do PC: "A última coisa que eu disse fica só no seu PC, senhor."
 - Modo Fã no celular: hora e contagem, sim; cinema, sala e assento, não.
+- Aviso que o Android bloqueou não é dado como entregue: aparece uma vez, quando as notificações são liberadas.
+- Aviso de sistema ou segurança com saúde, senha ou documento usa a mesma frase genérica dos outros.
 - Pedido de repetir uma fala do diário: "Isso eu não repito em voz alta, senhor. Está no seu diário, na tela."
 
 ### Celular: estado real e sessão (V9.6.3, 24/12)
