@@ -243,7 +243,7 @@ def _weather_skill(calls):
         calls.append((cidade, ctx.origin))
         return SkillResult(speech=f"Em {cidade}, 25 graus.", cards=[{"type": "teste", "cidade": cidade}])
 
-    _add(clima_teste, description="Clima de uma cidade.",
+    _add(clima_teste, description="Clima (o tempo) de uma cidade.",
          params={"type": "object", "properties": {"cidade": {"type": "string"}}, "required": ["cidade"]})
 
 

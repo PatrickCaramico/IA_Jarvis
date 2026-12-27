@@ -1022,9 +1022,11 @@ def _tool_session(user_text: str, routine: bool, deep: bool, frame: bool) -> Opt
         return None
     try:
         from core import voice_route
-        from core.skills import registry
+        from core.skills import registry, selector
 
-        skills = registry.llm_skills()
+        # V9.6.6: só as Skills que têm a ver com o pedido. Antes iam todas (190): a OpenAI recusa mais de 128 funções, e
+        # o pedido era repetido sem nenhuma; nas outras, eram milhares de tokens a mais em cada pergunta.
+        skills = selector.escolher(user_text, registry.llm_skills())
         if not skills:
             return None
         return _ToolSession(asyncio.get_running_loop(), skills, user_text, get_name() or "", voice_route.current(),

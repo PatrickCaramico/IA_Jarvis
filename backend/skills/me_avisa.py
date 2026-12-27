@@ -211,6 +211,7 @@ def _card(items: list[dict], source: str) -> dict:
 
 @skill(
     name="criar_vigia",
+    sempre=True,  # V9.6.6: vai para a IA em todo pedido (core/skills/selector.py)
     title="criar o aviso",
     description="Avisa UMA vez quando algo acontecer no PC: um programa fechar (tipo=programa, com o nome), o "
                 "download terminar (tipo=download) ou o processador baixar (tipo=cpu, limite em %). Não serve para "
