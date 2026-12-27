@@ -61,16 +61,20 @@ def preparar(titulo: str, dia: date, hora: str = "", minutos: int = 60, local: s
     elif not calendar_hub.connected():
         sem_conferir = "O Google Agenda não está conectado: não consegui conferir choque."
     else:
-        lido = calendar_hub.periodo(dia, fim.date())
-        if lido["erro"] or not lido["em"] or lido["cobre_ate"]:
+        ultimo = max(dia, (fim - timedelta(minutes=1)).date())  # até meia-noite em ponto ainda é o mesmo dia
+        lido = calendar_hub.periodo(dia, ultimo)
+        # corte depois do último dia que interessa não atrapalha (revisão do #269)
+        if lido["erro"] or not lido["em"] or (lido["cobre_ate"] and lido["cobre_ate"] < ultimo.isoformat()):
             sem_conferir = f"Não consegui conferir choque. {lido['erro']}".strip()
         for e in lido["eventos"]:
             if e["dia_todo"] or not e["inicio"]:
-                if e["de"] <= dia.isoformat() <= e["ate"]:
+                if e["de"] <= ultimo.isoformat() and e["ate"] >= dia.isoformat():  # também no dia em que ele termina, depois da meia-noite
                     o_dia_todo.append(e["titulo"])
                 continue
             comeca = datetime.fromisoformat(f"{e['de']}T{e['inicio']}")
             acaba = datetime.fromisoformat(f"{e['ate']}T{e['fim']}") if e["fim"] else comeca + timedelta(hours=1)
+            if e["fim"] == "00:00" and not e.get("instante"):  # "ate" é o dia que acabou: a meia-noite dele é a do dia seguinte
+                acaba += timedelta(days=1)
             if comeca < fim and inicio < max(acaba, comeca + timedelta(minutes=1)):
                 choque.append(f"{e['titulo']} às {e['inicio']}")
     if o_dia_todo and not sem_conferir:

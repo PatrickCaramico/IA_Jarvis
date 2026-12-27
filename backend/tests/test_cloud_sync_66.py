@@ -82,6 +82,14 @@ def test_snapshot_sends_pc_voice():
     assert (voice["name"], voice["rate"], voice["pitch"]) == tts.voice_params()
 
 
+def _lido(*eventos, erro="", cobre_ate="", link=""):
+    """O que calendar_hub.periodo devolve para (título, começo, fim); sem hora = o dia todo."""
+    import time
+
+    es = [{"titulo": t, "de": a[:10], "ate": b[:10], "inicio": a[11:], "fim": b[11:], "dia_todo": len(a) == 10, "local": "Centro", "lembrete": None, "link": link} for t, a, b in eventos]
+    return {"eventos": es, "em": time.time(), "erro": erro, "cobre_ate": cobre_ate}
+
+
 def test_snapshot_sends_agenda_without_google_keys(monkeypatch):
     from modules import calendar_hub
 
@@ -89,13 +97,13 @@ def test_snapshot_sends_agenda_without_google_keys(monkeypatch):
     monkeypatch.setattr(cloud_sync, "_agenda_cache", {"at": 0.0, "items": []})
     monkeypatch.setattr(calendar_hub, "connected", lambda: True)
 
-    def events(days=14, limit=10):
-        calls.append(days)
-        return [{"id": "x", "title": "Dentista", "start": "2099-01-02T15:00:00", "location": "Centro", "link": "https://secret"}]
+    def periodo(de, ate):
+        calls.append((ate - de).days + 1)
+        return _lido(("Dentista", "2099-01-02T15:00", "2099-01-02T16:00"), link="https://secret")
 
-    monkeypatch.setattr(calendar_hub, "upcoming_events", events)
+    monkeypatch.setattr(calendar_hub, "periodo", periodo)
     agenda = cloud_sync.snapshot()["perfil"]["agenda"]
-    assert agenda == [{"titulo": "Dentista", "inicio": "2099-01-02T15:00:00", "local": "Centro"}]
+    assert agenda == [{"titulo": "Dentista", "inicio": "2099-01-02T15:00:00", "local": "Centro", "ate": "2099-01-02", "fim": "16:00"}]
     cloud_sync.snapshot()
     assert calls == [7]  # guarda por 10 min (não consulta a agenda a cada minuto)
 
@@ -105,17 +113,37 @@ def test_snapshot_diz_ate_quando_leu_a_agenda(monkeypatch):
 
     from modules import calendar_hub
 
-    def le(eventos, ligada=True):
+    def le(lido, ligada=True):
         monkeypatch.setattr(cloud_sync, "_agenda_cache", {"at": 0.0, "items": []})
         monkeypatch.setattr(calendar_hub, "connected", lambda: ligada)
-        monkeypatch.setattr(calendar_hub, "upcoming_events", lambda days, limit: eventos)
+        monkeypatch.setattr(calendar_hub, "periodo", lambda de, ate: lido)
         return cloud_sync.snapshot()["perfil"]["agenda_cobre"]
 
-    hoje = date.today()
-    assert le([])["ate"] == (hoje + timedelta(days=6)).isoformat()
-    cheia = [{"title": "x", "start": f"{(hoje + timedelta(days=i // 9)).isoformat()}T10:00:00"} for i in range(25)]
-    assert le(cheia)["ate"] == (hoje + timedelta(days=1)).isoformat()  # veio cortada: o último dia pode estar pela metade
-    assert le([], ligada=False) is None
+    dia = lambda n: (date.today() + timedelta(days=n)).isoformat()  # noqa: E731
+    assert le(_lido())["ate"] == dia(6) and le(_lido())["so"] in {"google", "ical"}
+    cheia = [("x", f"{dia(1 + i // 9)}T10:00", f"{dia(1 + i // 9)}T11:00") for i in range(26)]
+    assert le(_lido(*cheia[:25]))["ate"] == dia(6)  # couberam todos
+    assert le(_lido(*cheia))["ate"] == dia(2)  # um ficou de fora: o dia dele está pela metade
+    assert le(_lido(*[("x", f"{dia(0)}", f"{dia(0)}")] * 26))["ate"] == dia(-1)  # nenhum dia inteiro
+    assert le(_lido(cobre_ate=dia(3)))["ate"] == dia(3)
+    assert le(_lido(), ligada=False) is None
+    assert le(_lido(erro="Sem conexão.")) is None
+
+
+def test_snapshot_manda_ate_que_dia_vai_cada_compromisso(monkeypatch):
+    """Revisão do #269: a viagem que começou ontem e o que atravessa a noite vão com o fim; o que já acabou, não."""
+    from datetime import date, timedelta
+
+    from modules import calendar_hub
+
+    dia = lambda n: (date.today() + timedelta(days=n)).isoformat()  # noqa: E731
+    monkeypatch.setattr(cloud_sync, "_agenda_cache", {"at": 0.0, "items": []})
+    monkeypatch.setattr(calendar_hub, "connected", lambda: True)
+    monkeypatch.setattr(calendar_hub, "periodo", lambda de, ate: _lido(
+        ("Acabou", f"{dia(-1)}T10:00", f"{dia(-1)}T11:00"), ("Viagem", dia(-1), dia(1)), ("Festa", f"{dia(0)}T22:00", f"{dia(1)}T02:00"), ("Vira", f"{dia(0)}T00:00", f"{dia(0)}T00:00")))
+    agenda = cloud_sync.snapshot()["perfil"]["agenda"]
+    assert [(e["titulo"], e["inicio"], e["ate"], e["fim"]) for e in agenda] == [
+        ("Viagem", dia(-1), dia(1), ""), ("Festa", f"{dia(0)}T22:00:00", dia(1), "02:00"), ("Vira", f"{dia(0)}T00:00:00", dia(0), "00:00")]
 
 
 def test_v832_retries_when_ssl_is_cut(monkeypatch):

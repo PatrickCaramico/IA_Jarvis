@@ -400,10 +400,21 @@ _AGENDA_TTL = 10 * 60
 _agenda_cache: dict = {"at": 0.0, "items": []}
 
 
+AGENDA_MAX = 25
+
+
+def _acaba(e: dict) -> str:
+    """Quando o compromisso termina, para comparar como texto. Meia-noite em ponto é o fim do dia "ate" (24:00), não o começo."""
+    if e.get("instante"):
+        return f"{e['de']}T{e['inicio']}"
+    # sem hora de fim não sei quando acaba: vale até o fim do dia (revisão do #271; antes saía da nuvem assim que começava)
+    return f"{e['ate']}T{'24:00' if e['fim'] in {'', '00:00'} else e['fim']}"
+
+
 def _agenda() -> list[dict]:
     """V6.7.4: compromissos dos próximos 7 dias (Google Agenda ou iCal) para a nuvem. Atualiza a cada 10 min.
 
-    A nuvem nunca recebe a chave do Google: só os compromissos (título, início e local).
+    A nuvem nunca recebe a chave do Google: só os compromissos (título, começo, fim e local).
     """
     import time
 
@@ -416,13 +427,21 @@ def _agenda() -> list[dict]:
         from modules import calendar_hub
 
         if calendar_hub.connected():
-            for ev in calendar_hub.upcoming_events(days=7, limit=25):
-                items.append({"titulo": str(ev.get("title") or "Compromisso")[:120],
-                              "inicio": str(ev.get("start") or "")[:19], "local": str(ev.get("location") or "")[:80]})
-            ate = datetime.fromtimestamp(now).date() + timedelta(days=6)  # o sétimo dia só vai até esta hora
-            if len(items) >= 25:  # veio o máximo: o dia do último pode estar pela metade
-                ate = min(ate, date.fromisoformat(max(i["inicio"] for i in items)[:10]) - timedelta(days=1))
-            cobre = {"em": datetime.fromtimestamp(now).strftime("%Y-%m-%dT%H:%M"), "ate": ate.isoformat()}
+            # Revisão do #269: a mesma leitura do calendário da tela. A de antes só dizia o começo: no segundo dia da viagem, o celular
+            # afirmava "nenhum compromisso", e o que atravessa a noite sumia depois da meia-noite
+            hoje = datetime.fromtimestamp(now).date()
+            lido = calendar_hub.periodo(hoje, hoje + timedelta(days=6))
+            if lido["erro"] or not lido["em"]:
+                raise RuntimeError(lido["erro"] or "agenda não lida")
+            em = datetime.fromtimestamp(lido["em"]).strftime("%Y-%m-%dT%H:%M")
+            faltam = [e for e in lido["eventos"] if _acaba(e) >= em]
+            ate = min(filter(None, [(hoje + timedelta(days=6)).isoformat(), lido["cobre_ate"]]))
+            if len(faltam) > AGENDA_MAX:  # não cabe tudo: o dia do primeiro que ficou de fora está pela metade
+                ate = min(ate, (date.fromisoformat(faltam[AGENDA_MAX]["de"]) - timedelta(days=1)).isoformat())
+            for e in faltam[:AGENDA_MAX]:
+                items.append({"titulo": e["titulo"][:120], "inicio": e["de"] + (f"T{e['inicio']}:00" if e["inicio"] else ""),
+                              "local": e["local"][:80], "ate": e["ate"], "fim": "" if e.get("instante") else e["fim"]})
+            cobre = {"em": em, "ate": ate, "so": "google" if calendar_hub.google_calendar.connected() else "ical"}
     except Exception as exc:  # noqa: BLE001 - agenda fora do ar: manda o que tinha
         log.debug("Agenda indisponível para a nuvem: %s", exc)
         return _agenda_cache["items"]

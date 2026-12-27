@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { agendaComPrazo, apply, checkToken, describeOp, EMERGENCY_REPLY, HEALTH_DIARY_REPLY, handle, isPcCommand, loadState, makeToken, nextAlarm, parseReply, parseRss, receiveSnapshot, refDe, spNow, textoSensivel, tick } from "./core.mjs";
+import { agendaComPrazo, agendaText, apply, checkToken, describeOp, EMERGENCY_REPLY, HEALTH_DIARY_REPLY, handle, isPcCommand, loadState, makeToken, nextAlarm, parseReply, parseRss, receiveSnapshot, refDe, spNow, textoSensivel, tick } from "./core.mjs";
 
 function memStore() {
   const data = new Map();
@@ -856,7 +856,25 @@ test("V9.6.5: até quando o PC leu a agenda passa pela nuvem, e valor estranho v
   const manda = (agenda_cobre) => call(store, "/sync", { method: "POST", headers: { "X-Jarvis-Nuvem": ENV.JARVIS_NUVEM_CHAVE }, body: { ack: 0, snapshot: { perfil: { agenda: [], agenda_cobre } } } });
   const le = async () => (await call(store, "/state", { token })).data.agenda_cobre;
   await manda({ em: "2026-12-25T08:00", ate: "2026-12-31", outro: "x" });
-  assert.deepEqual(await le(), { em: "2026-12-25T08:00", ate: "2026-12-31" });
+  assert.deepEqual(await le(), { em: "2026-12-25T08:00", ate: "2026-12-31", so: "" });
   await manda({ em: "<b>", ate: "2026-12-31" });
   assert.equal(await le(), null);
+});
+
+test("V9.6.5: dia que não existe não passa pela nuvem, e o fim do compromisso passa conferido", async () => {
+  const store = memStore();
+  const token = await login(store);
+  const manda = async (perfil) => {
+    await call(store, "/sync", { method: "POST", headers: { "X-Jarvis-Nuvem": ENV.JARVIS_NUVEM_CHAVE }, body: { ack: 0, snapshot: { perfil } } });
+    return (await call(store, "/state", { token })).data;
+  };
+  for (const ruim of [{ ate: "2026-99-99" }, { ate: "2026-02-30" }, { em: "2026-12-25T27:00" }, { em: "2026-13-01T08:00" }]) {
+    assert.equal((await manda({ agenda: [], agenda_cobre: { em: "2026-12-25T08:00", ate: "2026-12-31", ...ruim } })).agenda_cobre, null);
+  }
+  const { agenda, agenda_cobre } = await manda({ agenda_cobre: { em: "2026-12-25T08:00", ate: "2026-12-31", so: "google" }, agenda: [
+    { titulo: "Viagem", inicio: "2026-12-28", ate: "2026-12-30", fim: "" }, { titulo: "Festa", inicio: "2026-12-26T22:00:00", ate: "2026-12-27", fim: "02:00" },
+    { titulo: "Ao contrário", inicio: "2026-12-28", ate: "2026-12-01", fim: "x" }, { titulo: "Não existe", inicio: "2026-99-99" }] });
+  assert.equal(agenda_cobre.so, "google");
+  assert.deepEqual(agenda.map((e) => [e.titulo, e.ate, e.fim]), [["Viagem", "2026-12-30", ""], ["Festa", "2026-12-27", "02:00"], ["Ao contrário", undefined, undefined]]);
+  assert.match(agendaText(agenda, { date: "2026-12-29" }), /28\/12 \(dia todo\) até 30\/12: Viagem/);
 });

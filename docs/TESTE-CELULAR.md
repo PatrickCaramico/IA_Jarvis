@@ -59,7 +59,7 @@ Antes: instale o APK novo, abra o app em casa e digite o PIN. Anote o modelo do 
 4. **Não desinstale o antigo.** Instalar por cima mantém o login, o PC pareado e as preferências; desinstalar apaga tudo. Se o Android disser que
    o pacote entra em conflito, pare e anote: a assinatura está diferente.
 
-**Calendário (V9.6.5):** no menu do app, toque em Calendário. Em casa, confira um mês com o Google Agenda ao lado. No 4G, ele deve dizer "enviados pelo PC" e a hora. Ainda no 4G, toque num dia do mês que vem: tem de dizer "Não sei deste dia", nunca "Nenhum compromisso" (precisa da nuvem atualizada).
+**Calendário (V9.6.5):** no menu do app, toque em Calendário. Em casa, confira um mês com o Google Agenda ao lado. No 4G, ele deve dizer "enviados pelo PC" e a hora. Ainda no 4G, toque num dia do mês que vem: tem de dizer "Não sei deste dia", nunca "Nenhum compromisso" (precisa da nuvem atualizada). Se houver uma viagem de vários dias na agenda, toque no segundo dia: ela tem de aparecer.
 
 **O que sincroniza só ao abrir:** listas, agenda e o resultado do que foi pedido fora de casa. **Com o app fechado**, ele confere os avisos a cada
 15 minutos (1 hora poupando bateria), e os lembretes já recebidos tocam na hora pelo próprio Android.
