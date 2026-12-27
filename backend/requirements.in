@@ -1,0 +1,25 @@
+# V9.6.6: AQUI se diz o que o backend usa (a versão mínima). O requirements.txt é GERADO a partir deste arquivo, com a
+# versão exata de cada biblioteca: antes era tudo ">=", e uma versão nova podia quebrar o JARVIS sem aviso (edge-tts, V8.1.5).
+# Mudou algo aqui? Na pasta backend, rode (o --universal guarda também o que é só do Windows):
+#   uv pip compile --universal --python-version=3.11 requirements.in -o requirements.txt
+fastapi>=0.110
+uvicorn[standard]>=0.29
+opencv-python>=4.9
+openai>=1.30
+google-genai>=1.0
+anthropic>=0.40
+edge-tts>=7.3.0  # V8.1.5: as antigas pararam (Microsoft mudou o serviço: 403 / "No audio was received")
+python-dotenv>=1.0
+pygame>=2.5
+requests>=2.31
+websockets>=12  # V9.0: macros de navegador (CDP); já vinha com uvicorn[standard]
+psutil>=6.0
+pycaw>=20230407; sys_platform == "win32"  # só existe no Windows
+
+# V5.6: agenda pelo endereço iCal (Google Agenda sem OAuth), com eventos repetidos
+icalendar>=6,<7
+recurring-ical-events>=3,<4
+
+# V7.7: certificado da conexão criptografada (https) na rede de casa
+cryptography>=42
+pypdf>=5.0,<7  # V9.6.2: leitor de PDF da conversa (texto das páginas, puro Python)

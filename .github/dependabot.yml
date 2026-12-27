@@ -1,0 +1,42 @@
+# V9.6.6: as versões ficam travadas (requirements.txt e package-lock.json) e só mudam por aqui: toda segunda o GitHub abre
+# PRs com as atualizações e o CI roda antes de qualquer uma chegar ao PC. Correções e novidades pequenas vêm juntas num PR
+# por grupo; versão grande (ex.: React 18 -> 19) vem em PR próprio, para uma que quebre não segurar as outras.
+version: 2
+updates:
+  # "uv" e não "pip": é ele que refaz o requirements.txt com o --universal do cabeçalho. O "pip" refaria no Linux e
+  # tiraria as bibliotecas que só existem no Windows (pycaw, comtypes).
+  - package-ecosystem: "uv"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    groups:
+      backend:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # a central (frontend) e as funções da nuvem (raiz)
+  - package-ecosystem: "npm"
+    directories: ["/frontend", "/"]
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    groups:
+      npm:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    groups:
+      actions:
+        patterns: ["*"]

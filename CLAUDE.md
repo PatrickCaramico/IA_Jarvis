@@ -29,6 +29,10 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   muda num lançamento, porque a atualização automática (`modules/auto_update.py`) compara esse número.
 - Commit e push só no branch de trabalho combinado; PR só quando o usuário pedir.
 
+- Bibliotecas travadas (V9.6.6): biblioteca nova entra em `backend/requirements.in` (versão mínima) e o `requirements.txt`, com a versão exata, é gerado:
+  `cd backend && uv pip compile --universal --python-version=3.11 requirements.in -o requirements.txt` (sem o `--universal` somem as que só existem no Windows; há teste).
+  Nunca edite o `.txt` à mão. As atualizações chegam por PR do Dependabot (`.github/dependabot.yml`), toda segunda.
+
 ## Mapa do backend
 
 - `main.py`: log, middleware de segurança (rede, token, bloqueio), CORS, `lifespan` (tarefas de fundo), rotas.
