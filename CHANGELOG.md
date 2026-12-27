@@ -2,6 +2,30 @@
 
 Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
+## 9.6.6 — 27 de dezembro de 2026
+
+**🧠 IA mais leve em cada pergunta**
+- **A IA recebe só as habilidades que têm a ver com o pedido:** até 20, em vez das 190. Antes, a lista inteira ia em toda pergunta.
+- **A OpenAI volta a usar as habilidades.** Ela aceita no máximo 128 por pedido: recusava a lista, e a resposta vinha sem nenhuma.
+- **Limite:** a escolha olha só a frase atual. Em "e amanhã?", a habilidade da frase anterior pode não ir; repita o assunto.
+
+**🔒 O que não sai do PC**
+- **Memória:** frase com nome de gente, lugar ou empresa não vai mais para fora, nem escrita em minúscula. Uma palavra que o JARVIS não conheça também segura a frase no PC.
+- **Rotina pedida pelo celular** não abre programa nem lê agenda, compras ou frases, e diz quantos passos ficaram para o PC.
+- **"Repete", busca e Modo Fã no celular:** a fala que é só do PC é recusada, conversas antigas e pesquisas guardadas não aparecem, e o cinema, a sala e o assento também não.
+- **192 e CVV** chegam ao celular sem o dado de saúde que veio junto.
+
+**🔔 Avisos no celular**
+- **Aviso com as notificações bloqueadas não some mais:** espera e aparece uma vez quando você libera. Vale no aplicativo novo.
+- **Comando pela nuvem não vale em dobro** quando a resposta se perde e você toca de novo.
+- **Com visita ou no Modo Família,** os avisos fecham também pela nuvem.
+- **Aviso do sistema** com assunto de saúde, senha ou documento vira frase genérica. Remédio só pelo nome é reconhecido nos mais comuns; nos outros, diga "remédio" ou "tomar".
+
+**🎙️ Microfone e tela Hoje no celular**
+- **O botão do microfone não muda mais de lugar** ao abrir, ouvir ou parar.
+- **Sem vibração à toa** depois de um toque que deu erro.
+- **Clima e contas que demoram mais de 10 segundos** têm a busca cancelada de verdade.
+
 ## 9.6.5 — 25 de dezembro de 2026
 
 **💬 Falas e bom dia de Natal**
