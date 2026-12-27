@@ -94,6 +94,9 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Microfone que não se perde:** desistiu durante o pedido de permissão e apertou de novo, ele abre. O erro da tentativa que você cancelou não aparece mais, e permitir o microfone depois de desistir não o abre sozinho.
 - Todos os botões do topo e do rodapé têm 44 px no mínimo, também no tablet e no celular deitado.
 - A vibração do toque rápido só vem quando o microfone abriu de verdade.
+- De 641 a 900 px, o botão do microfone não muda mais de lugar ao abrir, ouvir ou parar: a legenda fica sempre acima dele.
+- Toque rápido que dá erro não faz mais a próxima fala vibrar à toa.
+- Clima ou contas que passam de 10 segundos têm a busca cancelada de verdade, sem gastar dados por trás.
 - A legenda OUVINDO aparece acima do botão. Antes ela empurrava o microfone para o lado, para fora do dedo, e escondia os CONTROLES.
 - Tela Hoje: dado atrasado diz a data, não só a hora. Clima e contas que vieram da memória do celular dizem de quando são, e uma fonte que não responde não segura mais a tela.
 - Lembrete vencido, fora de casa, é só o que tocou com o PC sem sinal e você ainda não viu.

@@ -864,3 +864,20 @@ caso("calendário: bloqueado, o aviso não abre a janela nem pede a agenda", asy
   assert.equal(await p.ver(`Boolean(document.querySelector(".cal"))`), false);
   assert.equal(pediu("GET /api/calendario"), 0);
 });
+
+// ------------------------------------------------------------------ microfone do rodapé
+caso("microfone: o botão não sai do lugar parado, abrindo, ouvindo ou falando, no tablet e no celular", async () => {
+  const mede = (estado, legenda) => p.ver(`(() => { const w = document.querySelector(".hc-mic-wrap"); w.className = "hc-mic-wrap is-${estado}";
+    w.querySelector(".hc-mic-cap").textContent = ${JSON.stringify(legenda)}; const r = w.querySelector(".hl-mic").getBoundingClientRect(); return [r.left, r.top, r.width]; })()`);
+  await abre({}, { largura: 820, altura: 1180 });
+  await entra();
+  for (const [w, h] of [[820, 1180], [641, 900], [900, 700], [390, 844]]) {
+    await p.tamanho(w, h);
+    await espera(150);
+    const parado = await mede("idle", "FALAR");
+    assert.ok(parado[2] >= 44, `sem botão em ${w}px`);
+    for (const [e, l] of [["idle", "ABRINDO…"], ["listening", "OUVINDO · TOQUE P/ ENVIAR"], ["processing", "AGUARDE"], ["speaking", "FALANDO"]]) {
+      assert.deepEqual(await mede(e, l), parado, `${w}px, ${l}`);
+    }
+  }
+});

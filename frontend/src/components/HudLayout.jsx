@@ -1191,7 +1191,7 @@ export default function HudLayout({
     aberto: () => micRef.current.aberto,
     alternar: () => micRef.current.alternar?.(),
     cancelar: () => micRef.current.cancelar?.(),
-    ficouAberto: () => vibra.ficou(micRef.current.ouvindo), // o toque rápido deixou ouvindo: dá para sentir, além da legenda
+    ficouAberto: () => vibra.ficou(micRef.current.ouvindo, micRef.current.aberto), // o toque rápido deixou ouvindo: dá para sentir, além da legenda
   }), [vibra]);
   const atualizar = async () => { // V8.12.1: confere e atualiza no PC; no site, recarrega
     if (!onCheckUpdate) {

@@ -4,10 +4,12 @@ export const VALE_MS = 15 * 60_000;
 const ESPERA_MS = 60_000;
 const PRAZO_MS = 10_000; // a fonte que não responde não segura a tela Hoje inteira
 
+/** Vencido o prazo, a busca é cancelada de verdade: antes ela continuava por trás até 25 s, gastando dados à toa. */
 function comPrazo(buscar, ms) {
   let relogio;
-  const prazo = new Promise((_, falha) => { relogio = setTimeout(() => falha(new Error("demorou demais")), ms); });
-  return Promise.race([buscar(), prazo]).finally(() => clearTimeout(relogio));
+  const corte = new AbortController();
+  const prazo = new Promise((_, falha) => { relogio = setTimeout(() => { falha(new Error("demorou demais")); corte.abort(); }, ms); });
+  return Promise.race([buscar(corte.signal), prazo]).finally(() => clearTimeout(relogio));
 }
 
 export function criarBuscaLenta(agora = Date.now, prazo = PRAZO_MS) {

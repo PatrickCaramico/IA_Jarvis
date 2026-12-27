@@ -242,7 +242,7 @@ async function chat(message) {
 const lento = criarBuscaLenta(); // V9.6.3 (mobile): clima e contas mudam devagar
 
 async function telaHoje() {
-  const [st, clima, fin] = await Promise.all([refresh(), lento("clima", () => cloud("/weather")), lento("contas", () => cloud("/finance"))]);
+  const [st, clima, fin] = await Promise.all([refresh(), lento("clima", (signal) => cloud("/weather", { signal })), lento("contas", (signal) => cloud("/finance", { signal }))]);
   // o lembrete vencido que o senhor já abriu ou dispensou neste celular não volta como novidade
   let ponto = null; let lidos = [];
   try {

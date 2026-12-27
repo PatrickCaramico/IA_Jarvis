@@ -91,7 +91,7 @@ test("celular: microfone protegido também de 761 a 900 px, e alvos de 44 px", (
   assert.match(bloco, /\.hl-btn-power \{ min-width: 44px; min-height: 44px/);
   assert.doesNotMatch(css, /\.hl-(view|btn-power) \{[^}]*40px/);
   // a legenda OUVINDO fica fora da fileira: dentro dela, o microfone saía de baixo do dedo
-  assert.match(ler("../src/hud-center.css"), /\.hc-mic-wrap\.is-listening \.hc-mic-cap \{\s*position: absolute/);
+  assert.match(ler("../src/hud-center.css"), /max-width: 900px\) \{\s*\.hc-mic-cap \{ position: absolute/);
 });
 
 test("Hoje pela nuvem: avisos guardados e lembrete vencido, com a idade do que veio do PC", () => {

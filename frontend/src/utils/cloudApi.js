@@ -49,9 +49,11 @@ export function isPhone() {
 /** O modo nuvem existe aqui? Só no celular; no computador, a central é sempre a do PC. */
 export const CLOUD_AVAILABLE = isPhone();
 
-export async function cloud(path, { method = "GET", body, timeout = 25000 } = {}) {
+export async function cloud(path, { method = "GET", body, timeout = 25000, signal } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
+  if (signal?.aborted) ctrl.abort();
+  signal?.addEventListener("abort", () => ctrl.abort(), { once: true }); // quem pediu desistiu antes do prazo
   const token = cloudToken();
   const comando = method === "POST" && body && MUDA.test(path) ? chaveDoComando(path, body) : null;
   let res;
