@@ -59,7 +59,7 @@ function CloudLogin({ status, onLogged, onBack }) {
   // V9.6.3: a mesma tela de bloqueio do PC, sempre com o PIN da nuvem (antes, o bloqueio do robô ou um cartão à parte)
   return (
     <LockScreen prefs={{ ...(status?.prefs || {}), lock_cards: [] }} phase={pinOpen ? "pin" : "ready"} hasPin phoneApp silent
-      message="O notebook não está respondendo. Entre com o PIN da nuvem." onPin={() => { setDigito(""); setPinOpen(true); }}
+      message="Não alcancei o PC por aqui. Entre com o PIN da nuvem." onPin={() => { setDigito(""); setPinOpen(true); }}
       pin={{ title: "PIN da nuvem", busy, message, erro: erro ? "incorreto" : "", initial: digito, onSubmit: submit,
         onCancel: () => { setPinOpen(false); setMessage(""); setErro(false); } }}
       extra={onBack ? <button type="button" className="bl-btn is-quieto" onClick={onBack}>Voltar</button> : null} />

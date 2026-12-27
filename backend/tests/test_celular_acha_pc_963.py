@@ -24,7 +24,7 @@ def test_pcfinder_pergunta_a_wifi_com_a_chave_do_celular():
 
 def test_app_procura_o_pc_quando_o_endereco_salvo_falha():
     src = _read("MainActivity.java")
-    assert "return findMovedPc();" in src
+    assert '"nada".equals(casa.motivo) && findMovedPc()' in src  # V9.6.7: só procura quando ninguém respondeu
     assert "FIND_EVERY_MS = 90_000" in src  # não varre a rede o tempo todo
     assert "prefs.edit().putString(KEY_URL, fresh).apply();" in src
     assert 'String now = prefs.getString(KEY_URL, saved);' in src  # abre o endereço novo

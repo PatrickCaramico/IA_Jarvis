@@ -135,6 +135,7 @@ public class MainActivity extends Activity {
     private volatile boolean cloudScreen = false; // V6.6: no modo nuvem, conferindo o PC em segundo plano
     private TextToSpeech tts;
     private ConnectivityManager.NetworkCallback networkCallback;
+    private final java.util.concurrent.atomic.AtomicBoolean medindoPc = new java.util.concurrent.atomic.AtomicBoolean(false);
     private long pausedAt = 0; // V6.4: para avisar a rede só quando o app é "aberto" de novo
 
     // V6.0: acesso fora de casa (Tailscale): endereço do PC que o PC informa em /api/mobile/info
@@ -476,7 +477,8 @@ public class MainActivity extends Activity {
                         retryAttempt = 0;
                         web.loadUrl(prefs.getString(KEY_URL, ""));
                     } else {
-                        retryHandler.postDelayed(pcProbe, PC_PROBE_MS);
+                        // chave recusada não se resolve sozinha, e insistir faz o PC bloquear este celular
+                        retryHandler.postDelayed(pcProbe, "chave".equals(EstadoPc.motivo(MainActivity.this)) ? 15 * PC_PROBE_MS : PC_PROBE_MS);
                     }
                 });
             }).start();
@@ -535,35 +537,19 @@ public class MainActivity extends Activity {
         retryHandler.removeCallbacks(pcProbe);
     }
 
-    /** O backend do PC responde (Wi-Fi de casa, Tailscale ou túnel)? */
+    /** O PC deixa abrir a central (Wi-Fi de casa, Tailscale ou túnel)? Guarda o que mediu para a tela de estado. */
     private boolean pcAnswers() {
-        Uri saved = savedUri();
-        if (saved == null) return false;
-        ArrayList<String> bases = new ArrayList<>();
-        String base = PcAddress.base(saved);
-        if (base != null) bases.add(base);
-        String remote = prefs.getString(KEY_REMOTE, "");
-        if (!remote.isEmpty() && base != null && base.startsWith("http://")) bases.add("http://" + remote + ":8000");
-        // V6.6.7: o PC exige a chave de pareamento de quem vem do celular. Antes o teste ia sem a chave, o PC
-        // respondia 401 e o app achava que o PC estava fora do ar (caía na nuvem mesmo em casa).
-        String token = saved.getQueryParameter("token");
-        String query = token == null || token.isEmpty() ? "" : "?token=" + Uri.encode(token);
-        for (String b : bases) {
-            try {
-                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(b + "/api/health" + query).openConnection();
-                c.setConnectTimeout(3000);
-                c.setReadTimeout(4000);
-                if (token != null && !token.isEmpty()) c.setRequestProperty("X-Jarvis-Token", token);
-                int code = c.getResponseCode();
-                // 200 = JARVIS respondeu com a chave; 403 = JARVIS bloqueado (também é ele). Outro aparelho
-                // com o mesmo endereço numa Wi-Fi de fora não passa por aqui.
-                String server = c.getHeaderField("content-type");
-                c.disconnect();
-                if ((code == 200 || code == 403) && server != null && server.contains("json")) return frontAnswers(saved);
-            } catch (Exception ignored) {
-            }
+        if (savedUri() == null) return false;
+        EstadoPc.Casa casa = EstadoPc.casa(this);
+        // V9.6.7: "use https" e "chave recusada" provam que ele está ligado, mas a central não abriria: o app entrava nela, esperava
+        // 15 s, voltava à nuvem e repetia. Agora fica na nuvem e diz o motivo
+        if ("nada".equals(casa.motivo) && findMovedPc()) casa = EstadoPc.casa(this); // achado em outro endereço: mede lá
+        boolean abre = casa.respondeu() && frontAnswers(savedUri());
+        if (!"nada".equals(casa.motivo) || (visible && EstadoPc.velho(this))) {
+            EstadoPc.concluir(this, casa);
+            emitEstadoPc();
         }
-        return findMovedPc();
+        return abre;
     }
 
     // V9.6.3: o PC trocou de endereço na Wi-Fi (o roteador muda): procura de novo, no máximo a cada 90 s
@@ -712,6 +698,18 @@ public class MainActivity extends Activity {
     private void emitEconomia() {
         if (web == null) return;
         web.evaluateJavascript(event("jarvis-app-economia", Economia.estado(this)), null);
+    }
+
+    /** V9.6.7: a tela troca o estado do PC sozinha, sem reabrir o app. */
+    private void emitEstadoPc() {
+        runOnUiThread(() -> {
+            if (web == null || isFinishing()) return;
+            try {
+                web.evaluateJavascript(event("jarvis-app-pc", EstadoPc.paraTela(this)), null);
+            } catch (Exception e) {
+                android.util.Log.w("JARVIS", "estado do PC não chegou à tela", e);
+            }
+        });
     }
 
     private void emitNetwork(String reason) {
@@ -982,6 +980,7 @@ public class MainActivity extends Activity {
         prefs.edit().putString(KEY_URL, url.trim()).commit(); // antes de esquecer: uma consulta no meio já vê que a conta mudou
         // outro PC (ou outra chave): os avisos, os lembretes e a contagem do anterior saem. O mesmo PC em outro endereço continua de onde parou
         if (outro) NotifyService.esquecer(this, "pc");
+        if (outro) EstadoPc.esquecer(this);
         NotifyService.refeito(this, "pc");
         web.loadUrl(url.trim());
         enableNotifications(true);
@@ -1734,6 +1733,31 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "{}";
             }
+        }
+
+        /** V9.6.7: o que se sabe do PC, para a tela de estado. */
+        @JavascriptInterface
+        public String estadoPc() {
+            if (!fromJarvis()) return "{}";
+            try {
+                return EstadoPc.paraTela(MainActivity.this).put("fonte", prefs.getString("avisos_fonte", "")).toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        /** "Conferir agora": mede fora da tela e responde com o evento jarvis-app-pc. */
+        @JavascriptInterface
+        public void conferirPc() {
+            if (!fromJarvis() || !medindoPc.compareAndSet(false, true)) return;
+            new Thread(() -> {
+                try {
+                    EstadoPc.medir(MainActivity.this);
+                } finally {
+                    medindoPc.set(false);
+                    emitEstadoPc();
+                }
+            }, "jarvis-estado-pc").start();
         }
 
         @JavascriptInterface

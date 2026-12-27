@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cloud, setCloudToken } from "../utils/cloudApi.js";
 import { commandRow, pcState, pillText, sessionLine } from "../utils/cloudStatus.js";
+import EstadoDoPc from "./EstadoDoPc.jsx";
 import { startPolling } from "../utils/polling.js";
 
 // V9.6.3 (mobile): o cartão da nuvem. Antes era um texto no topo que dizia "notebook desligado" mesmo quando só faltava
@@ -61,7 +62,8 @@ export default function CloudStatus() {
           <section className="cst" role="dialog" aria-modal="true" aria-label="Acesso pela nuvem">
             <div className="cst-topo"><h2>ACESSO PELA NUVEM</h2><button type="button" onClick={() => setAberto(false)}>Fechar</button></div>
             {erro && <p role="alert">{erro} O que aparece abaixo pode estar antigo.</p>}
-            <p>{info ? pcState(info).texto : "Conferindo o PC…"}</p>
+            <EstadoDoPc />
+            {info && pcState(info).estado !== "ligado" && <p>Agenda, finanças e o que mudou no PC depois da última sincronização estão desatualizados aqui.</p>}
             <p>Pela nuvem eu cuido das listas e da conversa. Para mandar no PC, abra pelo Wi-Fi de casa ou pelo Tailscale.</p>
             <h3>O QUE VOCÊ PEDIU FORA DE CASA</h3>
             {linhas.length === 0 ? <p>Nada pedido por aqui ainda. O que você mudar nas listas aparece aqui até o PC confirmar.</p> : (

@@ -1547,3 +1547,16 @@ Nenhuma no momento.
 ---
 
 *Escrito e desenvolvido por Patrick Souza.*
+
+### O estado do PC no celular (V9.6.7, 27/12)
+
+Antes, o celular dizia "PC desligado · avisos pela nuvem" com o PC ligado: bastava ele recusar a conexão antiga, sem https.
+
+- **Três estados, sempre com a hora da última confirmação:** "PC ligado" (verde `#86efac`), "PC sem contato recente" e "PC não
+  confirmado" (âmbar `#fde68a`). Nunca "PC desligado": sem resposta, o mordomo diz o que não sabe.
+- **Frases:** "Respondendo a este celular. Última confirmação: 14:32." / "Pode estar desligado, suspenso ou sem internet. Última
+  confirmação: 14:25." / "Não consegui confirmar agora se o PC está ligado."
+- **Ligado, mas não deixa entrar:** diz o motivo (certificado ou chave recusada) e o próximo passo.
+- **Onde:** Configurações › Acessível › ESTADO DO PC e o cartão do aviso ☁. **Conferir agora** mede na hora, sem travar a tela.
+- **Na barra do Android:** nada sobre o estado do PC. Aviso da nuvem leva "pela nuvem"; com o PC ligado, só ao abrir o aviso.
+- **No código:** `EstadoPc.java`, `Regras.java`, `components/EstadoDoPc.jsx`, `utils/estadoPc.js`, `/api/cloud/pc`.

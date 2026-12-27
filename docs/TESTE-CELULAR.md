@@ -51,6 +51,12 @@ Antes: instale o APK novo, abra o app em casa e digite o PIN. Anote o modelo do 
 | 42 | Ajuda pelo celular | Faça a mesma pergunta no aplicativo | Ele diz que o código só aparece no PC e não mostra código nenhum |
 | 43 | Aviso com notificação bloqueada | Bloqueie as notificações do JARVIS no Android. No PC, crie um lembrete para daqui a 2 min e espere 20 min. Libere e espere mais 20 min | O aviso aparece uma vez, sem repetir |
 | 44 | Comando com rede ruim | No 4G, marque um copo de água e ligue o modo avião no mesmo instante. Volte a rede e marque de novo | A água soma um copo só, e a lista de comandos mostra um |
+| 45 | PC ligado | Em casa, com o PC em uso, abra Configurações › Acessível › ESTADO DO PC e toque em Conferir agora | "PC ligado", com a hora de agora. Nenhuma notificação de PC desligado ou de nuvem durante 1 hora |
+| 46 | PC desligado | Desligue o PC, espere 10 min e toque em Conferir agora | "PC sem contato recente", com a hora em que ele parou. Nada na barra |
+| 47 | PC voltando | Com o app aberto pela nuvem, ligue o PC e espere | O app volta sozinho para a central do PC, sem fechar e abrir |
+| 48 | Fora de casa | No 4G, com o PC ligado, toque em Conferir agora | "PC ligado", dizendo que falou com a nuvem há pouco |
+| 49 | Troca de rede | Alterne entre Wi-Fi e 4G três vezes | O estado acompanha, sem notificação; as trocas aparecem em Últimas trocas de estado |
+| 50 | Sem rede | Em modo avião, com o app aberto pela nuvem, toque em Conferir agora | "PC não confirmado", com a hora da última confirmação |
 
 ## Atualizar o app sem perder nada
 

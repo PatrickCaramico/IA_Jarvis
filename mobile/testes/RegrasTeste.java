@@ -153,6 +153,23 @@ public class RegrasTeste {
             ok(todos == livre[0] && cursor[0] == (livre[0] ? 7 : 5), "cursor com as notificações " + (livre[0] ? "liberadas" : "bloqueadas"));
         }
         ok(apareceu.equals(Arrays.asList(6L, 7L)), "aviso perdido ou repetido depois de liberar: " + apareceu);
+        // V9.6.7: recusar também prova que o PC está ligado; quem não é o JARVIS não prova nada
+        final String json = "application/json";
+        ok(Regras.leitura(200, json, "{\"status\":\"ok\",\"boot_id\":\"x\"}").equals("respondeu"), "PC respondendo");
+        ok(Regras.leitura(403, json, "{\"code\":\"https_required\"}").equals("https"), "PC que pede https está ligado");
+        ok(Regras.leitura(403, json, "{\"code\":\"locked\"}").equals("respondeu"), "central bloqueada");
+        ok(Regras.leitura(401, json, "{\"code\":\"unauthorized\"}").equals("chave") && Regras.leitura(429, json, "{\"code\":\"blocked\"}").equals("chave"), "chave recusada");
+        ok(Regras.leitura(200, "text/html", "boot_id").equals("nada") && Regras.leitura(200, json, "{}").equals("nada")
+                && Regras.leitura(401, json, "{}").equals("nada") && Regras.leitura(500, json, "{\"code\":1}").equals("nada") && Regras.leitura(200, null, null).equals("nada"), "outro aparelho no endereço do PC");
+        for (String m : new String[]{"respondeu", "https", "chave", "certificado"}) ok(Regras.estadoPc(m, 600).equals("ligado"), "nuvem velha não desmente a rede: " + m);
+        ok(Regras.estadoPc("nada", 0).equals("ligado") && Regras.estadoPc("nada", 5).equals("ligado"), "PC falando com a nuvem");
+        ok(Regras.estadoPc("nada", 6).equals("sem_contato") && Regras.estadoPc("nada", -1).equals("nao_confirmado"), "sem sinal e sem medida");
+        List<String> reg = new ArrayList<>();
+        reg = Regras.registrar(reg, "ligado", "respondeu", 1);
+        ok(Regras.registrar(reg, "ligado", "respondeu", 2) == reg, "sem troca, sem linha nova");
+        for (int i = 0; i < 100; i++) reg = Regras.registrar(reg, i % 2 == 0 ? "sem_contato" : "ligado", "nada", 10 + i);
+        ok(reg.size() == Regras.REGISTRO_MAX && reg.get(reg.size() - 1).equals("109|ligado|nada"), "registro curto, o mais novo no fim");
+        ok(Regras.dizNuvem("nuvem", false) && !Regras.dizNuvem("nuvem", true) && !Regras.dizNuvem("pc", false) && !Regras.dizNuvem("", false), "rótulo da nuvem");
         System.out.println("ok " + feitos);
     }
 }

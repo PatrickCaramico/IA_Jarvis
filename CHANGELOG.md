@@ -2,6 +2,17 @@
 
 Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
+## 9.6.7 — 27 de dezembro de 2026
+
+**📱 O celular só afirma o que mediu**
+- **"PC desligado" com o PC ligado, corrigido.** Desde que a conexão segura (https) da rede de casa foi ligada, em 14/11, o PC respondia "use https" ao celular pareado antes disso, e o aplicativo contava a recusa como PC fora do ar. Agora, recusar também prova que ele está ligado.
+- **Três estados:** PC ligado, sem contato recente e não confirmado, sempre com a hora da última confirmação. Nenhum deles afirma "desligado".
+- **Estado do PC**, em Configurações › Acessível e no aviso ☁: a última confirmação, de onde vêm os avisos, as versões do aplicativo e do PC, as últimas trocas e o botão **Conferir agora**.
+- **Diz o que fazer** quando o PC está ligado mas não deixa entrar: instalar o certificado ou ler o código de novo.
+- **Pareado antes do https?** Com o certificado instalado, o aplicativo passa sozinho para a conexão segura, sem ler o código de novo se a chave ainda valer.
+- **Notificação:** nenhuma fala do estado do PC. Aviso que veio da nuvem diz "pela nuvem", com a hora; com o PC ligado, isso só aparece ao abrir o aviso.
+- **A IA da nuvem** não diz mais que o notebook está desligado: usa o último sinal que ele mandou.
+
 ## 9.6.6 — 27 de dezembro de 2026
 
 **🧠 IA mais leve em cada pergunta**

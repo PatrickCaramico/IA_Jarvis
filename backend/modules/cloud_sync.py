@@ -24,6 +24,7 @@ from config import settings
 from core import safe_io
 from modules import about, alarms, profiles, reminders, shopping, tasks, water
 from modules.quick_replies import _norm
+from version import VERSION
 
 log = logging.getLogger("jarvis.cloud_sync")
 
@@ -338,6 +339,7 @@ def snapshot() -> dict:
         "perfil": {
             "nome": name if name not in {"Principal", ""} else settings.USER_NAME,
             "assistente": assistant,
+            "versao": VERSION,  # V9.6.7: a tela de estado do celular mostra a versão do PC também fora de casa
             "cidade": settings.WEATHER_CITY,
             "sobre": _sobre(),
             "prefs": shared,
