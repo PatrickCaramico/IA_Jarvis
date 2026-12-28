@@ -92,6 +92,11 @@ const ICONE = {
   erro: "M7 7l10 10M17 7L7 17",
 };
 
+/** O desenho do estado, igual no núcleo e no botão que leva a ele. */
+const Icone = ({ id }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={id === "pin" ? 3 : 1.7} strokeLinecap="round" strokeLinejoin="round"><path d={ICONE[id]} /></svg>
+);
+
 function Nucleo({ estado, frame, estrela = false }) {
   return (
     <div className="bl-nucleo" aria-hidden="true">
@@ -102,7 +107,7 @@ function Nucleo({ estado, frame, estrela = false }) {
       <span className="bl-centro">
         {frame
           ? <img src={`data:image/jpeg;base64,${frame}`} alt="" />
-          : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={estado.id === "pin" ? 3 : 1.7} strokeLinecap="round" strokeLinejoin="round"><path d={ICONE[estado.id]} /></svg>}
+          : <Icone id={estado.id} />}
       </span>
     </div>
   );
@@ -227,7 +232,7 @@ export default function LockScreen({
       {look.clock !== "escondido" && (
         <div className="bl-relogio">
           <time>{agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</time>
-          <p>{agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}{clima && <span> · {clima}</span>}</p>
+          <p>{agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}{clima && <span className="bl-clima"> · {clima}</span>}</p>
         </div>
       )}
       {look.clock === "escondido" && clima && <div className="bl-relogio"><p>{clima}</p></div>}
@@ -244,9 +249,9 @@ export default function LockScreen({
           <div className="bl-acoes" ref={acoesRef}>
             {parado && phoneApp && onBiometric && <button type="button" className="bl-btn is-forte" onClick={onBiometric}>👆 Entrar com a digital</button>}
             {parado && !phoneApp && !keyGate && onFace && (
-              <button type="button" className="bl-btn is-forte" onClick={onFace}>{phase === "failed" ? "Tentar de novo" : "Entrar com o rosto"} <kbd>Espaço</kbd></button>
+              <button type="button" className="bl-btn is-forte" onClick={onFace}><Icone id="reconhecendo" />{phase === "failed" ? "Tentar de novo" : "Entrar com o rosto"} <kbd>Espaço</kbd></button>
             )}
-            {hasPin && onPin && <button type="button" className={`bl-btn${phoneApp && !onBiometric ? " is-forte" : ""}`} onClick={() => onPin()}>Digitar o PIN</button>}
+            {hasPin && onPin && <button type="button" className={`bl-btn${phoneApp && !onBiometric ? " is-forte" : ""}`} onClick={() => onPin()}><Icone id="pin" />Digitar o PIN</button>}
             {phase === "scanning" && onCancelScan && (
               <button type="button" className="bl-btn is-quieto" onClick={() => { cancelouRef.current = true; onCancelScan(); }}>Cancelar <kbd>Esc</kbd></button>
             )}

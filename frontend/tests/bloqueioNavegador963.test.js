@@ -462,7 +462,7 @@ caso("⚙ Mais › Diagnóstico: o Tab fica na janela de cima, e Esc fecha só e
   await abre();
   await p.clica("Mais");
   await p.clica("Diagnóstico");
-  await p.ate(`document.querySelector(".dg-overlay")`);
+  await p.ate(NA(".dg-overlay")); // na página e já com o foco
   for (let i = 0; i < 6; i += 1) {
     await p.tecla("Tab");
     assert.ok(await p.ver(NA(".dg-overlay")), `Tab ${i}`);
@@ -580,11 +580,13 @@ for (const [largura, altura] of [[1536, 864], [1920, 1080], [1000, 620]]) {
     await abre({ prefs: { sentinel_enabled: true, sentinel_night_dim: true } }, { largura, altura, agora: "2026-12-27T23:17:00" });
     const r = await p.ver(`(() => { const raiz = document.querySelector(".bl-root"), c = (s) => document.querySelector(s).getBoundingClientRect();
       return { noite: raiz.classList.contains("is-noite"), veu: getComputedStyle(raiz, "::after").content, rola: raiz.scrollHeight - raiz.clientHeight,
-        topo: c(".bl-topo").bottom, relogio: c(".bl-relogio").top, junto: c(".bl-nucleo").top - c(".bl-relogio").bottom, acoes: c(".bl-acoes").bottom, pe: c(".bl-pe").top, hora: c(".bl-relogio time").height }; })()`);
+        topo: c(".bl-topo").bottom, relogio: c(".bl-relogio").top, junto: c(".bl-nucleo").top - c(".bl-relogio").bottom, acoes: c(".bl-acoes").bottom, pe: c(".bl-pe").top, hora: c(".bl-relogio time").height, botoes: [...document.querySelectorAll(".bl-acoes .bl-btn")].map((b) => b.getBoundingClientRect()).map((b) => [Math.round(b.top), Math.round(b.width)]) }; })()`);
     assert.deepEqual([r.noite, r.veu, r.rola], [true, "none", 0]);
     assert.ok(r.relogio >= r.topo && r.acoes <= r.pe, JSON.stringify(r));
     assert.ok(Math.abs((r.relogio - r.topo) - (r.pe - r.acoes)) < 4, JSON.stringify(r)); // mesma sobra em cima e embaixo
-    assert.ok(r.junto >= 0 && r.junto < 30 && r.hora >= altura * 0.12, JSON.stringify(r));
+    assert.ok(r.junto >= 0 && r.junto < 40 && r.hora >= altura * 0.12, JSON.stringify(r));
+    assert.equal(r.botoes.length, 2);
+    assert.deepEqual(r.botoes[0], r.botoes[1]); // lado a lado e do mesmo tamanho
     await p.clica("Digitar o PIN");
     await p.ate(PALAVRA("DIGITE O PIN"));
     if (altura > 640) assert.equal(await p.ver(`(() => { const r = document.querySelector(".bl-root"); return r.scrollHeight - r.clientHeight; })()`), 0);

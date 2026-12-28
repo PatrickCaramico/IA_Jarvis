@@ -1,7 +1,7 @@
 /* V9.6.3: a tela de bloqueio (LockScreen.jsx). Uma cor por estado em --bl; sem backdrop-filter e sem filtro animado.
    Só o arco e o halo se movem (transform e opacity), e param depois de alguns segundos sem ninguém mexer (.is-parada). */
 /* V9.6.8: mais luz. --luz regula só o brilho do fundo: antes, das 22h às 7h, um véu preto de 35% cobria também o relógio, o núcleo e os botões. */
-.bl-root { --bl: 103, 232, 249; --luz: 1; position: fixed; inset: 0; z-index: 1; display: grid; grid-template-rows: auto 1fr auto auto 1fr auto; gap: clamp(8px, 2vh, 22px);
+.bl-root { --bl: 103, 232, 249; --luz: 1; --nucleo: clamp(130px, 38vh - 84px, 310px); position: fixed; inset: 0; z-index: 1; display: grid; grid-template-rows: auto 1fr auto auto 1fr auto; gap: clamp(8px, 2vh, 22px);
   padding: max(18px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
   overflow: hidden auto; color: #f2faff; font-family: system-ui, "Segoe UI", sans-serif;
   background: radial-gradient(ellipse 62% 85% at 0% 22%, rgba(34, 211, 238, calc(0.32 * var(--luz))), transparent 72%), radial-gradient(ellipse 62% 85% at 100% 82%, rgba(168, 85, 247, calc(0.36 * var(--luz))), transparent 72%), #091326; }
@@ -28,23 +28,30 @@
 .bl-jarvis[data-j="pensando"], .bl-jarvis[data-j="falando"] { --j: 192, 132, 252; }
 
 /* relógio: para ler da cadeira */
-.bl-relogio { text-align: center; }
+.bl-relogio { text-align: center; padding-bottom: clamp(6px, 2.6vh, 30px); }
+.bl-relogio p::first-letter { text-transform: uppercase; }
+.bl-clima { color: #a5ecf8; }
 .bl-relogio time { display: block; font-size: clamp(3rem, min(12vw, 22vh - 52px), 9rem); font-weight: 400; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .bl-relogio p { margin: 8px 0 0; font-size: clamp(1.05rem, 2.7vh, 1.6rem); color: #d9e9f3; }
 .bl-root[data-lk-clock="compacto"] .bl-relogio time { font-size: clamp(2rem, min(7vw, 7vh), 3.4rem); font-weight: 400; }
 
 /* núcleo */
-.bl-meio { isolation: isolate; align-self: center; display: flex; flex-direction: column; align-items: center; gap: clamp(10px, 2.2vh, 20px); width: min(560px, 100%); margin: 0 auto; }
-.bl-nucleo { position: relative; flex: none; width: clamp(130px, 42vh - 108px, 330px); aspect-ratio: 1; color: rgb(var(--bl)); }
+.bl-meio { position: relative; isolation: isolate; align-self: center; display: flex; flex-direction: column; align-items: center; gap: clamp(10px, 2.2vh, 20px); width: min(660px, 100%); margin: 0 auto; }
+.bl-nucleo { position: relative; flex: none; width: var(--nucleo); aspect-ratio: 1; color: rgb(var(--bl)); }
 .bl-nucleo::before { content: ""; position: absolute; z-index: -1; inset: -58%; border-radius: 50%; background: radial-gradient(circle, rgba(var(--bl), calc(0.22 * var(--luz))) 30%, transparent 70%); }
-.bl-nucleo::after { content: ""; position: absolute; inset: 4.5%; border-radius: 50%; border: 2px dotted rgba(var(--bl), 0.55); }
-html[data-festa] .bl-nucleo::after { display: none; } /* ali ficam as luzes da festa */
+/* marcas de reator em volta do aro, e uma linha fina de cada lado que ocupa a largura do monitor; tudo parado */
+.bl-nucleo::after { content: ""; position: absolute; inset: -7%; border-radius: 50%; background: repeating-conic-gradient(from -0.5deg, rgba(var(--bl), 0.75) 0 1deg, transparent 1deg 7.5deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); }
+.bl-meio::before { content: ""; position: absolute; z-index: -1; top: calc(var(--nucleo) / 2); left: 50%; width: min(88vw, 1180px); height: 1px; transform: translateX(-50%);
+  background: linear-gradient(90deg, transparent, rgba(var(--bl), 0.5) 32%, transparent 38% 62%, rgba(var(--bl), 0.5) 68%, transparent); }
+.bl-root:has(.pp-root) .bl-meio::before { display: none; }
 .bl-nucleo > * { position: absolute; border-radius: 50%; }
 .bl-halo { inset: -22%; background: radial-gradient(circle, rgba(var(--bl), 0.3) 30%, transparent 68%); animation: bl-respira 4s ease-in-out infinite alternate; }
 .bl-aro { inset: 0; border: 2px solid rgba(var(--bl), 0.5); }
 .bl-arco { inset: 0; border: 4px solid transparent; border-top-color: rgb(var(--bl)); border-right-color: rgba(var(--bl), 0.6); animation: bl-gira 14s linear infinite; }
 .bl-centro { inset: 11%; display: grid; place-items: center; overflow: hidden; border: 2px solid rgba(var(--bl), 0.6); background: radial-gradient(circle at 50% 42%, rgba(var(--bl), 0.36), rgba(8, 22, 44, 0.95) 76%); }
-.bl-centro svg { width: 42%; height: 42%; }
+.bl-centro svg { width: 46%; height: 46%; }
+.is-bloqueado .bl-centro path { fill: rgba(var(--bl), 0.2); }
 .bl-centro img { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .is-reconhecendo .bl-arco { animation-duration: 1.6s; }
 .is-reconhecido .bl-arco { border-color: rgb(var(--bl)); animation: none; }
@@ -59,20 +66,24 @@ html[data-festa] .bl-nucleo::after { display: none; } /* ali ficam as luzes da f
 @keyframes bl-respira { from { opacity: 0.55; transform: scale(0.96); } to { opacity: 1; transform: scale(1.03); } }
 @media (prefers-reduced-motion: reduce) { .bl-nucleo > *, .bl-tecla { animation: none !important; } }
 
-.bl-estado { text-align: center; }
-.bl-estado h1 { margin: 0; font-size: clamp(1.35rem, 3.4vh, 1.9rem); font-weight: 700; letter-spacing: 0.1em; color: rgb(var(--bl)); }
+.bl-estado { text-align: center; margin-top: clamp(4px, 1.4vh, 16px); }
+.bl-root:has(.pp-root) .bl-estado { margin-top: 0; }
+.bl-estado h1 { margin: 0; font-size: clamp(1.2rem, 2.7vh, 1.6rem); font-weight: 700; letter-spacing: 0.2em; margin-right: -0.2em; color: rgb(var(--bl)); }
 .bl-estado p { margin: 6px 0 0; font-size: clamp(1.05rem, 2.1vh, 1.35rem); line-height: 1.4; color: #e0eef6; }
 .bl-tecla { padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(var(--bl), 0.45); font-weight: 600; }
 .bl-tecla.is-errada { border-color: #fb7185; color: #fecdd3; animation: ls-key-shake 0.4s ease; }
 
 /* botões grandes, foco sempre visível */
-.bl-acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.bl-acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; width: 100%; margin-top: clamp(0px, 1vh, 12px); }
+.bl-acoes .bl-btn { flex: 1 1 270px; max-width: clamp(290px, 29vh, 318px); padding-inline: 16px; min-height: clamp(52px, 6.6vh, 64px); }
+.bl-btn svg { flex: none; width: 1.4em; height: 1.4em; }
 .bl-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 10px 24px; border-radius: 14px; cursor: pointer;
   border: 1px solid rgba(165, 214, 234, 0.6); background: rgba(24, 48, 78, 0.94); color: #f2faff; font: 600 clamp(1rem, 1.9vh, 1.2rem)/1.2 system-ui, "Segoe UI", sans-serif; }
 .bl-btn:hover { background: #22507a; }
 .bl-btn.is-forte { border-color: #a5f3fc; background: #2cc4e4; color: #04202c; box-shadow: 0 0 26px rgba(34, 211, 238, 0.35); }
 .bl-btn.is-forte:hover { background: #67e0f5; }
 .bl-btn.is-quieto { background: transparent; }
+.bl-abre { min-height: 44px; padding: 8px 18px; border-radius: 999px; border-color: rgba(165, 214, 234, 0.35); font-size: 0.95rem; color: #d9e9f3; }
 .bl-btn.is-danger { border-color: #fb7185; background: #5b1324; }
 .bl-btn kbd { padding: 2px 7px; border-radius: 6px; border: 1px solid currentColor; font: 600 0.75rem system-ui, "Segoe UI", sans-serif; }
 .bl-root :is(button, a):focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
@@ -87,6 +98,7 @@ html[data-festa] .bl-nucleo::after { display: none; } /* ali ficam as luzes da f
 
 /* PIN: o núcleo encolhe para o teclado caber sem rolar */
 .bl-root:has(.pp-root) .bl-nucleo { width: clamp(56px, 10vh, 92px); }
+.bl-root:has(.pp-root) .bl-relogio { padding-bottom: 0; }
 .bl-root:has(.pp-root) .bl-relogio time { font-size: clamp(1.8rem, 6vh, 3.2rem); }
 .bl-root:has(.pp-root) .bl-relogio p { margin-top: 2px; }
 .pp-root:focus { outline: none; }
@@ -111,13 +123,14 @@ html[data-festa] .bl-nucleo::after { display: none; } /* ali ficam as luzes da f
 .pp-pe button { min-height: 44px; padding: 6px 14px; border-radius: 12px; border: 0; background: none; color: #b7dcec; font: 500 0.95rem system-ui, "Segoe UI", sans-serif; text-decoration: underline; cursor: pointer; }
 
 @media (max-width: 600px) {
-  .bl-acoes, .bl-acoes .bl-btn { width: 100%; }
+  .bl-meio::before { display: none; }
+  .bl-acoes .bl-btn { flex-basis: 100%; max-width: none; }
   .bl-pe { flex-direction: column; align-items: center; }
   .bl-fala { text-align: center; }
   .bl-menu { right: 50%; transform: translateX(50%); }
 }
 /* tela baixa (celular deitado): tudo menor; se ainda não couber, a página rola */
-@media (max-height: 520px) { .bl-nucleo { width: 84px; } .bl-relogio time { font-size: 2.2rem; } }
+@media (max-height: 520px) { .bl-root { --nucleo: 84px; } .bl-relogio time { font-size: 2.2rem; } }
 
 [data-contrast="high"] .bl-root { background: #000; }
 [data-contrast="high"] .bl-root :is(p, .pp-title) { color: #fff; }
