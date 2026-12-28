@@ -25,6 +25,7 @@ import { startSlowSpin } from "./utils/slowSpin.js";
 import { startFrameWatch } from "./utils/frameWatch.js";
 import NetworkNotice from "./components/NetworkNotice.jsx";
 import CloudStatus from "./components/CloudStatus.jsx";
+import Desbloqueio from "./components/Desbloqueio.jsx"; // V9.6.8
 import SecurityLayer from "./components/SecurityLayer.jsx";
 import "./mobile.css";
 import "./cloud.css";
@@ -55,6 +56,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(isPacman ? <PacmanAp
   <React.StrictMode>
     {/* V6.7.6: um erro na tela vira um aviso com RECARREGAR, nunca mais a tela preta */}
     <PieceBoundary fullscreen>{isPopout ? <ScreensPopout /> : <App />}</PieceBoundary>
+    {!isPopout && <Desbloqueio />}
     {IS_JARVIS_APP && !isPopout && <NetworkNotice />}
     {/* V7.6: chave por aparelho e aprovação de aparelho novo, por cima de qualquer tela */}
     {!isPopout && <SecurityLayer />}

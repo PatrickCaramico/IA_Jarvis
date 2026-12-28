@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ArcReactorHUD from "./components/ArcReactorHUD.jsx";
 import LockScreen from "./components/LockScreen.jsx";
+import { animar, intensidadeAgora } from "./utils/desbloqueio.js"; // V9.6.8
 import BlueprintStamp from "./components/BlueprintStamp.jsx";
 import { depoisDoErro, depoisDoRosto, digitoAbrePin, erroDaEntrada, mexeuChamaRosto, tempoDaLegenda } from "./utils/bloqueio.js";
 import CommandBar from "./components/CommandBar.jsx";
@@ -1881,7 +1882,9 @@ export default function App() {
     else if (lockPhase === "failed") verify();
   }, [lockPhase, verify, hasPin, loadPinStatus]);
 
-  // V9.6.3: confirmado (rosto, PIN ou digital), mostra RECONHECIDO por meio segundo e abre. Antes esperava 1,5 s ou um clique.
+  // V9.6.8: confirmado (rosto, PIN ou digital), abre na hora. Antes mostrava RECONHECIDO parado por meio segundo. A espera curta é só o
+  // tempo de os bytes chegarem à placa de vídeo: daí eles andam sozinhos enquanto a central é montada. Não use requestAnimationFrame
+  // aqui: com a janela escondida ele não roda, e a central não abriria.
   useEffect(() => {
     if (screen !== "lock" || lockPhase !== "verified") return undefined;
     if (pinResetRef.current) return undefined; // "Esqueci o PIN": espera o PIN novo antes de entrar
@@ -1890,9 +1893,10 @@ export default function App() {
       setPendingRequest(null);
       if (pending) setPendingToRun(pending);
       enterMain(microphoneId, { skipSummary: Boolean(pending) });
-    }, 500);
+    }, 34);
     return () => clearTimeout(t);
   }, [screen, lockPhase, enterMain, microphoneId]);
+  useEffect(() => { if (screen === "main") animar("aberto"); }, [screen]);
 
   // PIN de reserva (seção 17.1)
   const openPin = useCallback((digito = "") => {
@@ -1989,6 +1993,7 @@ export default function App() {
       setAccessInfo(snap);
       setGuestReply("Modo visitante ativo. Pergunte as horas, o clima ou controle a música.");
       setScreen("guest");
+      setTimeout(() => animar("volta", intensidadeAgora(appPrefsRef.current?.lock_motion, appPrefsRef.current?.modo_gamer?.ativo))); // V9.6.8: visita não abre a central: os bytes recuam
     } catch (err) {
       setLockMessage(err.message);
     }
@@ -3543,7 +3548,7 @@ export default function App() {
           motivo={lockMotivo.motivo}
           quieto={lockMotivo.quieto}
           message={lockMessage}
-          name={name}
+          abrindo={!pinReset}
           hasPin={hasPin}
           onFace={handleLockContinue}
           onPin={openPin}

@@ -164,8 +164,8 @@ test("microfone: a tela mostra o estado, mas nada nela liga a escuta", () => {
   assert.doesNotMatch(app, /P abre o microfone para UM pedido no bloqueio/);
 });
 
-test("entrar: meio segundo de RECONHECIDO e abre; as janelas de antes não voltam por cima", () => {
-  assert.match(app, /enterMain\(microphoneId, \{ skipSummary: Boolean\(pending\) \}\);\n    \}, 500\);/);
+test("entrar: confirmado, abre na hora (V9.6.8: sem o meio segundo parado); as janelas de antes não voltam por cima", () => {
+  assert.match(app, /enterMain\(microphoneId, \{ skipSummary: Boolean\(pending\) \}\);\n    \}, 34\);/);
   assert.doesNotMatch(app, /clap_auto_enter/);
   assert.match(app, /\[setNotesOpen, setPhotoWin, setPdfWin, [^\]]*\]\.forEach\(\(fechar\) => fechar\(null\)\)/);
 });

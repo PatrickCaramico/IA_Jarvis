@@ -21,7 +21,8 @@ export const BACKGROUNDS = {
 };
 
 export const CLOCK_STYLES = { grande: "Grande", compacto: "Compacto", escondido: "Escondido" };
-export const MOTIONS = { forte: "Forte", normal: "Normal", leve: "Leve (gasta menos o PC)" };
+// V9.6.8: vale para o núcleo e para os bytes do desbloqueio (utils/desbloqueio.js). As chaves são as de antes: nada salvo se perde.
+export const MOTIONS = { forte: "Completo", normal: "Discreto", leve: "Desligado (gasta menos o PC)" };
 
 // Temas prontos: um clique ajusta tudo de uma vez (depois dá para mexer item por item).
 export const PRESETS = [

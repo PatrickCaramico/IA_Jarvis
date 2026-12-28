@@ -64,6 +64,7 @@ Se `curl` não responder, o JARVIS provavelmente está desligado: use o `Iniciar
 | --- | --- |
 | **Espaço** (tela principal) | Liga ou desliga o microfone. Na tela de entrada, confirma a entrada. |
 | **Espaço** (tela de bloqueio) | Começa a ler o rosto. Um **número** já abre o PIN com ele digitado; **Esc** volta, ou cancela a leitura do rosto (V9.6.3). |
+| **Animação do desbloqueio** (V9.6.8) | Configurações › Bloqueio › Aparência › **Animação**: Completo, Discreto ou Desligado. Não atrasa a entrada e se desliga sozinha no modo leve e no Modo Gamer. |
 | **Esc** | Cancela a fala e a resposta em andamento. Se as configurações estiverem abertas, fecha as configurações. |
 | **Setas esquerda e direita** | Trocam de tela quando o painel de telas está aberto. |
 | **Ctrl + F5** | Recarrega o painel sem cache (bom depois de uma atualização). |

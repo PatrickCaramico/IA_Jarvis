@@ -43,7 +43,12 @@
 .bl-centro svg { width: 42%; height: 42%; }
 .bl-centro img { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .is-reconhecendo .bl-arco { animation-duration: 1.6s; }
-.is-reconhecido .bl-arco, .is-erro .bl-arco { border-color: rgb(var(--bl)); animation: none; }
+.is-reconhecido .bl-arco { border-color: rgb(var(--bl)); animation: none; }
+/* V9.6.8: bloqueado = núcleo apagado, respirando devagar. No erro ele volta a esse estado: quem conta é a palavra e o ícone, sem vermelho */
+.is-erro .bl-nucleo { --bl: var(--lk-nucleo); }
+:is(.is-bloqueado, .is-erro) .bl-halo { animation-duration: 6s; background: radial-gradient(circle, rgba(var(--bl), 0.15) 30%, transparent 66%); }
+:is(.is-bloqueado, .is-erro) .bl-arco { opacity: 0.5; }
+:is(.is-bloqueado, .is-erro) .bl-centro { color: rgba(var(--bl), 0.75); background: radial-gradient(circle at 50% 35%, rgba(var(--bl), 0.08), rgba(4, 10, 24, 0.95) 72%); }
 .bl-root[data-lk-motion="forte"] .bl-halo { inset: -32%; }
 .is-parada .bl-nucleo > *, html.is-app-hidden .bl-nucleo > *, html.is-eco .bl-root:not(.is-reconhecendo) .bl-nucleo > * { animation-play-state: paused; }
 .bl-root[data-lk-motion="leve"] :is(.bl-nucleo > *, .bl-tecla), html.is-leve :is(.bl-nucleo > *, .bl-tecla), [data-motion="reduce"] :is(.bl-nucleo > *, .bl-tecla) { animation: none !important; }

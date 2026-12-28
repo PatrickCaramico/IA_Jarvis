@@ -1,0 +1,46 @@
+/* V9.6.8: bytes que vão das bordas ao núcleo (Desbloqueio.jsx). Só transform e opacity, sem receber clique, abaixo do alarme (200). */
+.db-root { --db: 103, 232, 249; position: fixed; inset: 0; z-index: 120; overflow: hidden; pointer-events: none; contain: strict; }
+.db-root.is-entra { --db: 134, 239, 172; }
+.db-centro { position: absolute; width: 0; height: 0; transition: transform 380ms ease-in-out; } /* na troca de tela, desliza até o reator da central */
+.db-centro > * { position: absolute; opacity: 0; }
+.db-grupo { width: 0; height: 0; will-change: transform, opacity; }
+.db-grupo > b { position: absolute; margin: -8px 0 0 -5px; color: rgb(var(--db)); font: 700 15px/1 "JetBrains Mono", Consolas, monospace; }
+
+/* reconhecendo: chegam sem parar, sempre no mesmo ritmo (não é barra de progresso) */
+.is-vem .db-grupo { animation: db-vem var(--dura) linear calc(var(--a) * -1 * var(--dura)) infinite; }
+@keyframes db-vem {
+  0% { transform: scale(1); opacity: 0; }
+  18% { opacity: 0.8; }
+  80% { opacity: 0.65; }
+  100% { transform: scale(var(--perto)); opacity: 0; }
+}
+
+/* abriu: correm para o núcleo, ele acende e a luz se abre sobre a central */
+.is-entra .db-grupo { animation: db-entra calc(var(--dura) * 0.42) cubic-bezier(0.5, 0, 0.9, 0.6) calc(var(--a) * var(--dura) * 0.14) both; }
+@keyframes db-entra {
+  0% { transform: scale(1); opacity: 0; }
+  20%, 85% { opacity: 1; }
+  100% { transform: scale(calc(var(--perto) * 0.6)); opacity: 0; }
+}
+.db-luz, .db-anel, .db-onda { left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: calc(var(--r) * 2); border-radius: 50%; }
+.db-luz { background: radial-gradient(circle, rgba(240, 255, 250, 0.95) 0%, rgba(var(--db), 0.6) 32%, transparent 70%); animation: db-luz var(--dura) ease-out both; }
+@keyframes db-luz { 0%, 30% { transform: scale(0.35); opacity: 0; } 58% { transform: scale(1); opacity: 0.95; } 100% { transform: scale(1.35); opacity: 0; } }
+.db-anel { border: 3px solid transparent; border-top-color: rgb(var(--db)); border-bottom-color: rgba(var(--db), 0.6); animation: db-anel var(--dura) ease-out both; }
+.db-anel.is-dois { border-width: 2px; border-color: transparent rgba(var(--db), 0.8) transparent transparent; animation-name: db-anel-dois; }
+@keyframes db-anel { 0% { transform: rotate(0); opacity: 0.9; } 65% { opacity: 0.9; } 100% { transform: rotate(420deg) scale(1.15); opacity: 0; } }
+@keyframes db-anel-dois { 0% { transform: rotate(0) scale(0.78); opacity: 0.8; } 65% { opacity: 0.8; } 100% { transform: rotate(-500deg) scale(0.95); opacity: 0; } }
+.db-onda { border: 2px solid rgba(var(--db), 0.8); animation: db-onda var(--dura) ease-out both; }
+@keyframes db-onda { 0%, 50% { transform: scale(0.9); opacity: 0; } 56% { opacity: 0.8; } 100% { transform: scale(4.5); opacity: 0; } }
+.is-discreto :is(.db-onda, .is-dois) { display: none; }
+.is-discreto .db-luz { background: radial-gradient(circle, rgba(var(--db), 0.6) 0%, transparent 68%); }
+
+/* a central já está aberta embaixo e aceita cliques: o véu só tira o corte seco da troca de tela */
+.db-veu { position: absolute; inset: 0; background: #050a16; animation: db-veu 320ms ease-out both; }
+@keyframes db-veu { from { opacity: 0.55; } to { opacity: 0; } }
+
+/* recusado, cancelado ou visita: recuam e somem, sempre do mesmo jeito */
+.is-volta .db-grupo { animation: db-volta var(--dura) cubic-bezier(0.1, 0.7, 0.4, 1) both; }
+@keyframes db-volta { 0% { transform: scale(0.34); opacity: 0.6; } 100% { transform: scale(1); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) { .db-root { display: none; } }
+html[data-motion="reduce"] .db-root, html.is-leve .db-root { display: none; }
