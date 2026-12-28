@@ -1182,8 +1182,11 @@ Substitui as quatro telas anteriores (Clássica, Orbe, Sentinela e Robô); o que
   DIGITE O PIN (roxo `192, 132, 252`) e o erro (rosa claro `253, 164, 175`, só na palavra; o núcleo volta à cor de bloqueado): NÃO RECONHECIDO, NÃO VI SEU ROSTO, SEM CÂMERA, PIN INCORRETO, PIN BLOQUEADO, DIGITAL RECUSADA, SEM RESPOSTA e NÃO BLOQUEOU.
   Nenhum destaque pode parecer um estado. O núcleo BLOQUEADO usa o tom vizinho e o fundo fica na cor escolhida: vermelho → laranja (`255, 140, 66`),
   verde → lima (`200, 235, 90`), azul → azul forte (`50, 110, 255`), roxo → violeta (`139, 92, 246`), ciano → `103, 232, 249`. Dourado não muda. O desenho no núcleo muda junto: nunca só a cor.
-- **Fundo:** quase preto com um clarão ciano no alto e um roxo embaixo. Grade, estrelas e liso continuam valendo; a foto não aparece bloqueada.
-- **Botões:** "Entrar com o rosto" em ciano cheio, "Digitar o PIN" ao lado, 44 px no mínimo, foco com contorno claro.
+- **Fundo (V9.6.8):** azul bem escuro (`#091326`) com ciano entrando pela esquerda e roxo pela direita, e um halo suave atrás do núcleo. Grade e estrelas ganharam a mesma luz; **Escuro liso** continua quase preto, para quem prefere. A foto não aparece bloqueada.
+- **Composição (V9.6.8):** relógio, núcleo e botões são um bloco só, no centro, com a mesma sobra em cima e embaixo. Relógio de 138 px numa tela de 864 px de altura e de 144 px na de 1080; data e dica crescem com a tela.
+- **Núcleo em repouso (V9.6.8):** aceso, com três anéis visíveis (o do meio pontilhado) e o cadeado na cor cheia.
+- **Modo noturno, 22h às 7h (V9.6.8):** escurece só o brilho do fundo. Relógio, núcleo e botões ficam iguais aos do dia (antes, um véu preto de 35% cobria tudo).
+- **Botões:** "Entrar com o rosto" é o único aceso (ciano `#2cc4e4`, texto escuro, brilho em volta); "Digitar o PIN" em azul escuro com borda clara. 44 px no mínimo, foco com contorno branco.
 - **PIN:** teclado 3 x 4, Apagar e Entrar. As bolinhas aparecem conforme se digita, sem casas vazias que contem o tamanho.
   Em janela baixa o núcleo sai para o teclado caber; a palavra fica. Cabe em 320 px e com zoom de 400%.
   Parado 45 s, avisa: "Ainda está aí? Os números somem em 15 segundos."
@@ -1202,7 +1205,7 @@ Bytes (0 e 1) saem das bordas da tela e vão para o núcleo. A animação acompa
 
 | Estado | Núcleo | Bytes |
 |---|---|---|
-| Bloqueado | apagado, respirando a cada 6 s; para sem ninguém por perto | nenhum |
+| Bloqueado | em repouso: aceso, respirando a cada 6 s; para sem ninguém por perto | nenhum |
 | Reconhecendo | azul, arco girando | chegam sem parar, sempre no mesmo ritmo: não é barra de progresso |
 | Desbloqueado | acende em verde, dois anéis e uma onda de luz; termina no reator da central, já aberta | correm para o núcleo |
 | Não reconhecido, cancelado ou visita | volta ao bloqueado, com o desenho e a palavra | recuam em círculo e somem |

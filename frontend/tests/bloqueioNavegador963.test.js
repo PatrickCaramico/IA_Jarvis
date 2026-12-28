@@ -574,6 +574,23 @@ for (const [nome, tela] of [["320 px", { largura: 320, altura: 568 }], ["celular
   });
 }
 
+// V9.6.8: os dois monitores do PC e uma janela menor. Tudo à vista sem rolar, num bloco no centro, e aceso à noite.
+for (const [largura, altura] of [[1536, 864], [1920, 1080], [1000, 620]]) {
+  caso(`de noite em ${largura}x${altura}: relógio, núcleo e botões à vista, sem rolar, no centro e sem véu por cima`, async () => {
+    await abre({ prefs: { sentinel_enabled: true, sentinel_night_dim: true } }, { largura, altura, agora: "2026-12-27T23:17:00" });
+    const r = await p.ver(`(() => { const raiz = document.querySelector(".bl-root"), c = (s) => document.querySelector(s).getBoundingClientRect();
+      return { noite: raiz.classList.contains("is-noite"), veu: getComputedStyle(raiz, "::after").content, rola: raiz.scrollHeight - raiz.clientHeight,
+        topo: c(".bl-topo").bottom, relogio: c(".bl-relogio").top, junto: c(".bl-nucleo").top - c(".bl-relogio").bottom, acoes: c(".bl-acoes").bottom, pe: c(".bl-pe").top, hora: c(".bl-relogio time").height }; })()`);
+    assert.deepEqual([r.noite, r.veu, r.rola], [true, "none", 0]);
+    assert.ok(r.relogio >= r.topo && r.acoes <= r.pe, JSON.stringify(r));
+    assert.ok(Math.abs((r.relogio - r.topo) - (r.pe - r.acoes)) < 4, JSON.stringify(r)); // mesma sobra em cima e embaixo
+    assert.ok(r.junto >= 0 && r.junto < 30 && r.hora >= altura * 0.12, JSON.stringify(r));
+    await p.clica("Digitar o PIN");
+    await p.ate(PALAVRA("DIGITE O PIN"));
+    if (altura > 640) assert.equal(await p.ver(`(() => { const r = document.querySelector(".bl-root"); return r.scrollHeight - r.clientHeight; })()`), 0);
+  });
+}
+
 caso("sem relógio e sem clima, o núcleo continua no meio e o rodapé embaixo", async () => {
   await abre({ prefs: { lock_clock_style: "escondido", lock_cards: [] } });
   const [meio, pe, alto] = await p.ver(`[".bl-meio", ".bl-pe"].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return s === ".bl-pe" ? r.bottom : r.top + r.height / 2; }).concat(innerHeight)`);

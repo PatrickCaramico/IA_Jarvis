@@ -6,7 +6,7 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #04070d;
 }
 .lk-preview[data-lk-bg="padrao"] {
-  background: radial-gradient(ellipse 55% 60% at 22% 15%, rgba(34, 211, 238, 0.2), transparent 70%), radial-gradient(ellipse 60% 60% at 82% 88%, rgba(168, 85, 247, 0.24), transparent 70%), #050a16;
+  background: radial-gradient(ellipse 62% 85% at 0% 22%, rgba(34, 211, 238, 0.32), transparent 72%), radial-gradient(ellipse 62% 85% at 100% 82%, rgba(168, 85, 247, 0.36), transparent 72%), #091326;
 }
 .lk-preview[data-lk-bg="grade"] {
   background:
