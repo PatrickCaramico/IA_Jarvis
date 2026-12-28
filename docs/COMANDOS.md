@@ -1113,6 +1113,16 @@ Ao entrar na central: na primeira vez do dia o JARVIS já começa o **briefing**
 
 Habilidades plug-and-play (pasta `backend/skills/`). Funcionam pela frase exata **e** pela IA: dá para pedir do seu jeito ("joga o Chrome lá na tela da direita") que a IA chama a skill certa. Ações marcadas com ⚠️ sempre pedem um "sim" antes e só valem no próprio PC.
 
+**Ilha em outra tela (V9.6.8, skill `ilha_tela`, só no Windows)**
+
+| Diga | O que acontece |
+|---|---|
+| "Joga a ilha para a outra tela" / "ilha no monitor 2" / "leva a ilha para a tela da esquerda" | A ilha vai para lá em até 3 segundos. Com três telas, "outra" é a seguinte, da esquerda para a direita. |
+| "Volta a ilha para a tela principal" | Volta para o monitor 1. |
+
+Também dá para **arrastar** a ilha até a outra tela ou escolher em Modo Desk › Configurações › **Ilha** › **Tela**. Cada tela lembra o lugar e o
+tamanho dela. Se a tela escolhida for desligada, a ilha vai para a principal e volta sozinha quando ela ligar.
+
 **Workspace (janelas e monitores, só no Windows)**
 
 | Diga | O que acontece |

@@ -21,6 +21,12 @@ _SKIP_TITLES = {"program manager", "windows input experience", "configurações"
 _SKIP_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"}
 
 
+def id_do_monitor(caminho: str, aparelho: str) -> str:
+    """V9.6.8: "\\\\?\\DISPLAY#GSM5B7F#5&1a&0&UID4353#{...}" -> "GSM5B7F#5&1a&0&UID4353". Igual à de desktop/jarvis_desktop.py (há teste)."""
+    partes = (caminho or "").split("#")
+    return f"{partes[1]}#{partes[2]}" if len(partes) >= 3 else aparelho
+
+
 class WindowsDesktop:
     def __init__(self) -> None:
         import ctypes
@@ -58,7 +64,11 @@ class WindowsDesktop:
         ct, wt = self.ct, self.wt
 
         class MONITORINFO(ct.Structure):
-            _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT), ("rcWork", wt.RECT), ("dwFlags", wt.DWORD)]
+            _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT), ("rcWork", wt.RECT), ("dwFlags", wt.DWORD), ("nome", wt.WCHAR * 32)]
+
+        class DISPLAY(ct.Structure):
+            _fields_ = [("cb", wt.DWORD), ("nome", wt.WCHAR * 32), ("texto", wt.WCHAR * 128), ("flags", wt.DWORD),
+                        ("id", wt.WCHAR * 128), ("chave", wt.WCHAR * 128)]
 
         found: list[tuple[int, Monitor]] = []
 
@@ -68,7 +78,11 @@ class WindowsDesktop:
             info.cbSize = ct.sizeof(MONITORINFO)
             if self.u.GetMonitorInfoW(hmon, ct.byref(info)):
                 r = info.rcWork
-                found.append((int(hmon or 0), Monitor(0, r.left, r.top, r.right, r.bottom, bool(info.dwFlags & 1))))
+                dd, m = DISPLAY(), info.rcMonitor
+                dd.cb = ct.sizeof(DISPLAY)
+                self.u.EnumDisplayDevicesW(info.nome, 0, ct.byref(dd), 1)  # EDD_GET_DEVICE_INTERFACE_NAME
+                found.append((int(hmon or 0), Monitor(0, r.left, r.top, r.right, r.bottom, bool(info.dwFlags & 1),
+                                                      id_do_monitor(dd.id, info.nome), (m.right - m.left, m.bottom - m.top))))
             return True
 
         self.u.EnumDisplayMonitors(None, None, each, 0)

@@ -166,8 +166,7 @@ def test_island_drag_and_position_v841():
     assert x1 + w1 == 1920 and w1 >= 900  # painel largo, sem passar da direita
     _, _, wsmall, _ = d.island_position(800, "media", "painel", 0.5)
     assert wsmall <= 800
-    assert d.drag_x(100, 500, 650, 380, 1920) == 250
-    assert d.drag_x(100, 500, -400, 380, 1920) == 0 and d.drag_x(100, 500, 9000, 380, 1920) == 1920 - 380
+    # V9.6.8: arrastar em qualquer monitor é a `lugar_arrastando` (test_ilha_telas_968.py)
     assert d.center_fraction(770, 380, 1920) == 0.5 and d.center_fraction(0, 0, 0) == 0.5
     b = d.Bridge()
     assert "island_center" in {n for n in dir(b) if not n.startswith("_")}

@@ -25,7 +25,9 @@ import sys
 import threading
 import time
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
+from typing import NamedTuple
 
 try:  # gerado pelo build (pasta do JARVIS neste PC e versão)
     from _build_info import JARVIS_ROOT, VERSION  # type: ignore
@@ -138,9 +140,143 @@ def should_reveal(cursor: tuple[int, int], island_cx: float, island_w: float, sc
     return y <= 2 and abs(x - island_cx) <= island_w / 2 + REVEAL_SIDE_PX * scale
 
 
-def drag_x(start_win_x: int, start_cursor_x: int, cursor_x: int, win_w: int, screen_w: int) -> int:
-    """Nova posição (x) da janela enquanto arrasta, sem sair da tela."""
-    return max(0, min(start_win_x + (cursor_x - start_cursor_x), screen_w - win_w))
+# ------------------------------------------------------------------ V9.6.8: a ilha em qualquer monitor
+# Antes ela só conhecia a largura da tela principal. As contas aqui são em pixels de verdade, os mesmos em todos os
+# monitores (veja `pixels_reais`): a tela da esquerda tem x negativo, e cada uma tem a sua escala.
+MARGEM_TOPO = 6
+CONFERE_TELAS_S = 1.0
+RELE_TELAS_S = 10.0
+MOSTRA_AO_TROCAR_S = 3.0  # trocou de tela por comando ou porque um monitor sumiu: fica à vista esse tempo
+
+
+class Tela(NamedTuple):
+    id: str  # do aparelho (modelo e porta): o mesmo depois de desligar e ligar
+    x: int
+    y: int
+    w: int
+    h: int
+    ax: int  # área de trabalho: sem a barra de tarefas
+    ay: int
+    aw: int
+    ah: int
+    dpi: int = 96
+    principal: bool = False
+
+
+def tela_escolhida(telas: list[Tela], escolhida: str) -> Tela | None:
+    """O monitor escolhido; desligado ou desconectado, o principal (a escolha continua guardada para quando ele voltar)."""
+    return next((t for t in telas if t.id == escolhida), None) or next((t for t in telas if t.principal), telas[0] if telas else None)
+
+
+def tela_do_ponto(telas: list[Tela], x: int, y: int) -> Tela | None:
+    """O monitor onde o ponto está; fora de todos (monitores de alturas diferentes), o mais perto."""
+    def longe(t: Tela) -> int:
+        return max(t.x - x, x - (t.x + t.w - 1), 0) + max(t.y - y, y - (t.y + t.h - 1), 0)
+    return min(telas, key=longe) if telas else None
+
+
+def lugar_na_tela(tela: Tela, dpi_app: int, size: str, mode: str, pos: float, panel: str) -> tuple[int, int, int, int]:
+    """(x, y, largura, altura) da ilha nesse monitor: mesmo tamanho aparente em qualquer escala, dentro da área de trabalho."""
+    k = tela.dpi / (dpi_app or 96)
+    x, y, w, h = island_position(int(tela.aw / k), size, mode, pos, panel)
+    w, h = min(round(w * k), tela.aw), min(round(h * k), tela.ah - 2 * MARGEM_TOPO)
+    x = tela.ax + max(0, min(round(x * k), tela.aw - w))
+    return x, tela.ay + round(y * k), w, h
+
+
+def lugar_arrastando(tela: Tela, cursor_x: int, fracao: float, w: int) -> int:
+    """x da ilha com o mouse segurando o mesmo ponto dela (`fracao` da largura), sem sair desse monitor."""
+    return max(tela.ax, min(round(cursor_x - fracao * w), tela.ax + tela.aw - w))
+
+
+def y_escondida(tela: Tela, h: int) -> int:
+    """Logo acima do monitor (com a barra de tarefas no alto, também acima dela)."""
+    return tela.y + hidden_y(h)
+
+
+def aparece_em_outra(telas: list[Tela], tela: Tela, x: int, w: int, h: int) -> bool:
+    """Subir para se esconder cairia dentro de outro monitor (o que fica em cima)? Aí a janela some, em vez de subir."""
+    y = y_escondida(tela, h)
+    return any(t.id != tela.id and x < t.x + t.w and x + w > t.x and y < t.y + t.h and y + h > t.y for t in telas)
+
+
+@contextmanager
+def pixels_reais():
+    """Nesta thread, o Windows fala em pixels de verdade em todos os monitores. Sem isto ele converte as medidas dos
+    monitores de outra escala: a tela de 1920 à esquerda da de 125% aparecia para o app como 2400 de largura."""
+    if sys.platform != "win32":
+        yield
+        return
+    import ctypes
+
+    antes, u = None, ctypes.WinDLL("user32")
+    try:
+        u.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+        u.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+        antes = u.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # PER_MONITOR_AWARE_V2
+    except AttributeError:
+        log.info("Windows antigo: sem pixels reais por monitor")
+    try:
+        yield
+    finally:
+        if antes:
+            u.SetThreadDpiAwarenessContext(ctypes.c_void_p(antes))
+
+
+def id_do_monitor(caminho: str, aparelho: str) -> str:
+    """"\\\\?\\DISPLAY#GSM5B7F#5&1a&0&UID4353#{...}" -> "GSM5B7F#5&1a&0&UID4353". O "DISPLAY2" troca de dono quando se
+    religa um monitor. A mesma regra está em backend/skills/workspace/desktop.py (há teste)."""
+    partes = (caminho or "").split("#")
+    return f"{partes[1]}#{partes[2]}" if len(partes) >= 3 else aparelho
+
+
+def ler_telas() -> list[Tela]:
+    """Os monitores ligados agora. Lista vazia fora do Windows ou se a leitura falhar."""
+    if sys.platform != "win32":
+        return []
+    import ctypes
+    from ctypes import wintypes as wt
+
+    class INFO(ctypes.Structure):
+        _fields_ = [("cb", wt.DWORD), ("m", wt.RECT), ("a", wt.RECT), ("flags", wt.DWORD), ("nome", wt.WCHAR * 32)]
+
+    class DD(ctypes.Structure):
+        _fields_ = [("cb", wt.DWORD), ("nome", wt.WCHAR * 32), ("texto", wt.WCHAR * 128), ("flags", wt.DWORD),
+                    ("id", wt.WCHAR * 128), ("chave", wt.WCHAR * 128)]
+
+    u, achadas = ctypes.WinDLL("user32"), []
+    u.GetMonitorInfoW.argtypes = [wt.HMONITOR, ctypes.c_void_p]
+
+    @ctypes.WINFUNCTYPE(wt.BOOL, wt.HMONITOR, wt.HDC, ctypes.POINTER(wt.RECT), wt.LPARAM)
+    def cada(hmon, _hdc, _rect, _lp):
+        i, dd, dpi, _y = INFO(), DD(), wt.UINT(96), wt.UINT(96)
+        i.cb, dd.cb = ctypes.sizeof(INFO), ctypes.sizeof(DD)
+        if not u.GetMonitorInfoW(hmon, ctypes.byref(i)):
+            return True
+        try:
+            ctypes.WinDLL("shcore").GetDpiForMonitor(wt.HMONITOR(hmon), 0, ctypes.byref(dpi), ctypes.byref(_y))
+        except (OSError, AttributeError):  # Windows antigo: uma escala só
+            dpi.value = 96
+        u.EnumDisplayDevicesW(i.nome, 0, ctypes.byref(dd), 1)  # EDD_GET_DEVICE_INTERFACE_NAME
+        m, a = i.m, i.a
+        achadas.append(Tela(id_do_monitor(dd.id, i.nome), m.left, m.top, m.right - m.left, m.bottom - m.top,
+                            a.left, a.top, a.right - a.left, a.bottom - a.top, dpi.value or 96, bool(i.flags & 1)))
+        return True
+
+    with pixels_reais():
+        u.EnumDisplayMonitors(None, None, cada, 0)
+    return achadas
+
+
+def sinal_das_telas() -> tuple:
+    """Muda quando um monitor liga, desliga ou troca de resolução. Custa quase nada; a `ler_telas` a cada segundo dobrava o que
+    a ilha gasta parada."""
+    if sys.platform != "win32":
+        return ()
+    import ctypes
+
+    u = ctypes.WinDLL("user32")
+    return tuple(u.GetSystemMetrics(i) for i in (0, 1, 76, 77, 78, 79, 80))  # principal, área de todos e quantos são
 
 
 def center_fraction(win_x: int, win_w: int, screen_w: int) -> float:
@@ -183,7 +319,34 @@ def _user32():
     u.GetDpiForWindow.restype = wintypes.UINT
     u.SetForegroundWindow.argtypes = [wintypes.HWND]
     u.GetForegroundWindow.restype = wintypes.HWND
+    u.IsWindow.argtypes = [wintypes.HWND]
+    u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     return u
+
+
+def por_janela(hwnd: int, x: int, y: int, w: int, h: int) -> None:
+    """Lugar e tamanho em pixels de verdade (chame dentro de `pixels_reais`), sem tirar o foco de ninguém."""
+    import ctypes
+    from ctypes import wintypes
+
+    u = _user32()
+    u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT]
+    u.SetWindowPos(hwnd, None, x, y, w, h, 0x0004 | 0x0010)  # SWP_NOZORDER | SWP_NOACTIVATE
+
+
+def mostrar_janela(hwnd: int, mostra: bool) -> None:
+    if sys.platform == "win32" and hwnd:
+        _user32().ShowWindow(hwnd, 8 if mostra else 0)  # SW_SHOWNA (sem pegar o foco) | SW_HIDE
+
+
+def escala_do_app(hwnd: int, telas: list[Tela]) -> int:
+    """A escala (dpi) em que o Windows desenha as janelas deste processo: a do monitor principal quando ele abriu. Só a janela
+    sabe dizer: antes de ela existir o Windows responde sempre 96 (a ilha nascia 25% maior na tela de 125%)."""
+    try:
+        dpi = int(_user32().GetDpiForWindow(hwnd)) if sys.platform == "win32" and hwnd else 0
+    except AttributeError:  # Windows antigo
+        dpi = 0
+    return dpi or next((t.dpi for t in telas if t.principal), 96)
 
 
 def focus_window(hwnd: int) -> bool:
@@ -486,6 +649,17 @@ class Bridge:
         self._main_min = False  # V9.6.3: minimizada (também não desenha)
         self._marcas: dict[str, tuple[bool, bool]] = {}  # janela -> (tem que estar parada?, a página já sabe?)
         self._sem_marca: set[tuple[str, bool]] = set()  # (janela, escondida?) cuja falha já foi para o log
+        self._telas: list[Tela] = []  # V9.6.8: os monitores ligados agora
+        self._dpi_app = 96  # a escala em que o Windows abriu o app (a da tela principal)
+        self._tela_id = ""  # o monitor escolhido ("" = o principal)
+        self._por_tela: dict[str, dict] = {}  # {monitor: {"posicao": 0..1, "tamanho": ...}}
+        self._padrao = {"posicao": 0.5, "tamanho": "media"}  # monitor em que ela nunca esteve
+        self._hwnd = 0
+        self._sumida = False  # escondida sem subir: há outro monitor em cima
+        self._arrastando = False
+        self._acertos = 0  # um monitor mudou: o Windows ainda pode mexer na janela por alguns segundos
+        self._sinal, self._reler_em = (), 0.0
+        self._mostrar_ate = 0.0
 
     def show_main(self) -> None:
         log.info("mostrando a janela do JARVIS")
@@ -618,21 +792,125 @@ class Bridge:
             return
         self._mode = mode
         log.info("ilha: modo %s", mode)
-        x, y, w, h = island_position(self._screen_w, self._size, mode, self._pos, self._panel)
-        if mode != "mini":
+        if mode != "mini" or not self._autohide:
             if self._hidden:
                 self._mark(self._island, False)
             self._hidden = False  # respondendo ou com o painel aberto: aparece
-        elif self._autohide and self._hidden:
-            y = hidden_y(h)
-        self._island.resize(w, h)
-        self._island.move(x, y)
+        h = self._assentar()
         shape_window(self._island, island_radius(mode, h))
         # V8.5.0: o Windows muda o tamanho um instante DEPOIS; o recorte feito antes ficava com o tamanho antigo
         # (a pílula voltava com cantos "quadrados"). Refaz o recorte quando o tamanho novo já valeu.
         threading.Thread(target=self._reshape_later, args=(mode, h), daemon=True).start()
         if mode == "painel":  # os menus abertos: a ilha pega o foco do teclado (para digitar)
             focus_window(island_hwnd(self._island))
+
+    # -------------------------------------------------------------- V9.6.8: monitores
+    def _tela(self) -> Tela | None:
+        return tela_escolhida(self._telas, self._tela_id)
+
+    def _guardado(self, tela: Tela | None) -> tuple[float, str]:
+        """(posição, tamanho) da ilha nesse monitor."""
+        g = {**self._padrao, **(self._por_tela.get(tela.id) or {} if tela else {})}
+        try:
+            pos = min(1.0, max(0.0, float(g["posicao"])))
+        except (TypeError, ValueError):
+            pos = 0.5
+        return pos, g["tamanho"] if g["tamanho"] in ISLAND_SIZES else "media"
+
+    def _lugar(self) -> tuple[int, int, int, int]:
+        t = self._tela()
+        if t is None:  # não deu para ler os monitores: as contas de antes
+            return island_position(self._screen_w, self._size, self._mode, self._pos, self._panel)
+        return lugar_na_tela(t, self._dpi_app, self._size, self._mode, self._pos, self._panel)
+
+    def _janela(self) -> int:
+        """A janela da ilha DESTE processo (guardada: procurar entre todas as do Windows a cada passo pesaria)."""
+        if not self._hwnd or not _user32().IsWindow(self._hwnd):
+            self._hwnd = own_window(ISLAND_TITLE)
+        return self._hwnd
+
+    def _por(self, x: int, y: int, w: int, h: int) -> None:
+        hwnd = self._janela() if sys.platform == "win32" else 0
+        if not hwnd:
+            self._island.resize(w, h)
+            self._island.move(x, y)
+            return
+        with pixels_reais():  # o move() do pywebview multiplicava pela escala e o resize() não: "no centro" ficava 52 px à esquerda
+            por_janela(hwnd, x, y, w, h)
+
+    def _sumir(self, some: bool) -> None:
+        if some != self._sumida:
+            self._sumida = some
+            mostrar_janela(self._janela(), not some)
+
+    def _teto_ocupado(self, x: int, w: int, h: int) -> bool:
+        t = self._tela()
+        return t is not None and aparece_em_outra(self._telas, t, x, w, h)
+
+    def _assentar(self) -> int:
+        """Põe a ilha onde ela deve estar agora (à vista ou escondida). Devolve a altura."""
+        self._dpi_app = escala_do_app(self._janela() if self._telas else 0, self._telas)
+        x, y, w, h = self._lugar()
+        some = self._hidden and self._teto_ocupado(x, w, h)
+        if self._hidden and not some:
+            t = self._tela()
+            y = y_escondida(t, h) if t else hidden_y(h)
+        self._por(x, y, w, h)
+        self._sumir(some)
+        return h
+
+    def _ajustar(self, mostrar: bool = False) -> None:
+        """Mudou de monitor, de lugar ou de tamanho: carrega o que ficou guardado para este monitor e vai para lá."""
+        self._pos, self._size = self._guardado(self._tela())
+        if not self._island:
+            return
+        self.island_mode(self._mode)
+        if mostrar and not self._gamer:  # mostra onde ficou; no jogo, continua recolhida
+            self._mostrar_ate = time.time() + MOSTRA_AO_TROCAR_S
+            self.island_reveal()
+
+    def _conferir_telas(self) -> None:
+        """Um monitor ligou, desligou, trocou de escala ou de lugar? O escolhido sumiu: vai para o principal; voltou: volta."""
+        if self._arrastando:
+            return
+        sinal, hora = sinal_das_telas(), time.time()
+        novo = sinal != self._sinal or hora >= self._reler_em  # de tempos em tempos lê tudo: a escala e a barra de tarefas não dão sinal
+        if novo:
+            self._sinal, self._reler_em = sinal, hora + RELE_TELAS_S
+        agora = ler_telas() if novo or self._acertos else []
+        if agora and agora != self._telas:
+            antes, self._telas = self._tela(), agora
+            t = self._tela()
+            log.info("monitores: %d; ilha no %s (%dx%d, escala %d%%)", len(agora), "principal" if t.principal else "secundário", t.w, t.h, t.dpi * 100 // 96)
+            self._acertos = 4
+            self._ajustar(mostrar=antes is not None and antes.id != t.id)
+        elif self._acertos:  # o Windows reorganiza as janelas depois da troca e podia deixar a ilha fora de vista
+            self._acertos -= 1
+            self._assentar()
+
+    def island_config(self, ilha: dict) -> None:
+        """A página avisa: o monitor, a posição ou o tamanho mudaram (Configurações › Ilha ou por voz)."""
+        if not isinstance(ilha, dict):
+            return
+        antes, tinha = self._tela(), (self._pos, self._size)
+        self._tela_id = str(ilha.get("tela") or "")
+        self._por_tela = {str(k): dict(v) for k, v in (ilha.get("telas") or {}).items() if isinstance(v, dict)}
+        self._padrao.update({k: v for k, v in (ilha.get("padrao") or {}).items() if k in self._padrao})
+        t = self._tela()
+        trocou = t is not None and antes is not None and t.id != antes.id
+        if not self._arrastando and (trocou or self._guardado(t) != tinha):
+            self._ajustar(mostrar=trocou)
+
+    def _soltou(self, tela: Tela, pos: float) -> None:
+        """Largou a ilha: lembra o lugar neste monitor e, se mudou de monitor, que agora ela mora nele."""
+        antes = self._tela()
+        mudou = antes is None or antes.id != tela.id
+        if mudou:
+            self._tela_id = tela.id
+        self._arrastando = False
+        self._set_pos(pos, mudou)
+        if mudou:
+            self._ajustar()
 
     def _reshape_later(self, mode: str, h: int) -> None:
         for wait in (0.15, 0.5, 1.2):
@@ -704,16 +982,25 @@ class Bridge:
         if not self._island or self._hidden or not self._autohide or self._mode != "mini":
             return
         self._hidden = True
-        self._slide(False)
+        x, _y, w, h = self._lugar()
+        if self._teto_ocupado(x, w, h):  # V9.6.8: subindo, ela apareceria no monitor de cima
+            self._sumir(True)
+        else:
+            self._slide(False)
         if self._hidden:  # o mouse pode ter voltado enquanto ela subia
             self._mark(self._island, True)
 
     def _slide(self, down: bool) -> None:
-        x, y, _w, h = island_position(self._screen_w, self._size, self._mode, self._pos, self._panel)
-        start, end = (hidden_y(h), y) if down else (y, hidden_y(h))
+        x, y, w, h = self._lugar()
+        if down and self._sumida:
+            self._assentar()
+            return
+        t = self._tela()
+        fora = y_escondida(t, h) if t else hidden_y(h)
+        start, end = (fora, y) if down else (y, fora)
         for i in range(1, 7):
             try:
-                self._island.move(x, round(start + (end - start) * i / 6))
+                self._por(x, round(start + (end - start) * i / 6), w, h)
             except Exception as exc:  # noqa: BLE001
                 log.info("ilha: não consegui mover: %s", exc)
                 return
@@ -724,10 +1011,14 @@ class Bridge:
         self._set_pos(0.5)
         self.island_mode(self._mode)
 
-    def _set_pos(self, pos: float) -> None:
-        """Guarda a posição (aqui e no JARVIS, para lembrar na próxima vez)."""
+    def _set_pos(self, pos: float, mudou_de_tela: bool = False) -> None:
+        """Guarda a posição (aqui e no JARVIS, para lembrar na próxima vez). V9.6.8: uma por monitor."""
         self._pos = min(1.0, max(0.0, float(pos)))
-        threading.Thread(target=patch_json, args=(f"{API}/api/desk", {"ilha": {"posicao": self._pos}}), daemon=True).start()
+        t, ilha = self._tela(), {"posicao": self._pos}
+        if t:
+            self._por_tela[t.id] = {**(self._por_tela.get(t.id) or {}), "posicao": self._pos}
+            ilha = {"telas": {t.id: {"posicao": self._pos}}, **({"tela": t.id} if mudou_de_tela else {})}
+        threading.Thread(target=patch_json, args=(f"{API}/api/desk", {"ilha": ilha}), daemon=True).start()
 
     def copy_text(self, text: str) -> bool:
         """⧉ Copiados na ilha: copia de novo pelo Windows."""
@@ -766,21 +1057,21 @@ def autohide_tick(bridge: Bridge, user32, hide_at: float) -> float:
     try:
         pt = wintypes.POINT()
         user32.GetCursorPos(ctypes.byref(pt))
-        screen_w = user32.GetSystemMetrics(0) or 1920
-        hwnd = island_hwnd(bridge._island)
-        if not hwnd:
+        hwnd, tela = bridge._janela(), bridge._tela()
+        if not hwnd or not tela:
             return hide_at
         r = wintypes.RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(r))
         w = r.right - r.left
-        scale = (user32.GetDpiForWindow(hwnd) or 96) / 96
         now = time.time()
+        hide_at = max(hide_at, bridge._mostrar_ate)
         if bridge._hidden:
-            if not bridge._gamer and should_reveal((pt.x, pt.y), bridge._pos * screen_w, w, scale):
+            nela = tela.x <= pt.x < tela.x + tela.w and tela.y <= pt.y  # o topo dos outros monitores não a chama
+            if not bridge._gamer and nela and should_reveal((pt.x, pt.y - tela.y), tela.ax + bridge._pos * tela.aw, w, tela.dpi / 96):
                 bridge.island_reveal()
                 return now + HIDE_DELAY_S
             return hide_at
-        near = r.left - 30 <= pt.x <= r.right + 30 and pt.y <= r.bottom + 30
+        near = r.left - 30 <= pt.x <= r.right + 30 and tela.y - 30 <= pt.y <= r.bottom + 30
         if near:
             return now + HIDE_DELAY_S
         if now >= hide_at:
@@ -801,19 +1092,25 @@ def watch_island_clicks(bridge: Bridge) -> None:
       grande do JARVIS. Com o painel aberto, o resto do painel recebe o mouse normalmente (não é repassado);
     - clicou fora com o painel aberto: fecha o painel.
     O ponto é testado contra a janela da ilha achada pelo título (Win32), não pelo .NET.
+    V9.6.8: arrasta para qualquer monitor; ela fica sempre no topo daquele em que o mouse está.
     """
     if sys.platform != "win32":
         return
+    with pixels_reais():
+        _vigiar_ilha(bridge)
+
+
+def _vigiar_ilha(bridge: Bridge) -> None:
     import ctypes
     from ctypes import wintypes
 
     user32 = _user32()
     user32.GetAsyncKeyState.restype = ctypes.c_short
     user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
-    swp = 0x0001 | 0x0004 | 0x0010  # SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
     was_down, last_click, shaped = False, 0.0, False
     last_mode = "mini"  # V8.3.2: o modo da ilha no PRIMEIRO clique (o 1º clique já abre o painel)
-    press = None  # {"hit", "cursor_x", "win_x", "win_w", "y", "dragging", "mode"} enquanto o botão está apertado
+    press = None  # {"hit", "cursor_x", "fracao", "tela", "hwnd", "dragging", "mode"} enquanto o botão está apertado
+    conferir_em = 0.0
     hide_at = time.time() + 4  # V8.7.0: esconde logo depois de abrir (dá tempo de ver que ela está lá)
     started = time.time()
 
@@ -828,11 +1125,17 @@ def watch_island_clicks(bridge: Bridge) -> None:
         if not shaped and time.time() - started > 1.5:  # o recorte de novo, depois que a janela existe de verdade
             shaped = shape_window(bridge._island, 9999 if bridge._mode == "mini" else 44) or time.time() - started > 20
         down = bool(user32.GetAsyncKeyState(0x01) & 0x8000)  # VK_LBUTTON
+        if bridge._island and not press and time.time() >= conferir_em:
+            conferir_em = time.time() + CONFERE_TELAS_S
+            try:
+                bridge._conferir_telas()
+            except Exception as exc:  # noqa: BLE001 - tenta de novo no próximo segundo
+                log.info("ilha: conferir os monitores falhou: %s", exc)
         if bridge._autohide and bridge._mode == "mini" and not press and bridge._island:
             hide_at = autohide_tick(bridge, user32, hide_at)
         try:
             if down and not was_down and bridge._island:  # o botão DESCEU
-                hwnd = island_hwnd(bridge._island)
+                hwnd, tela = bridge._janela(), bridge._tela()
                 pt = wintypes.POINT()
                 user32.GetCursorPos(ctypes.byref(pt))
                 under = user32.GetAncestor(user32.WindowFromPoint(pt), 2) or 0  # GA_ROOT
@@ -840,15 +1143,12 @@ def watch_island_clicks(bridge: Bridge) -> None:
                 hit = None
                 if hwnd:
                     user32.GetWindowRect(hwnd, ctypes.byref(r))
-                    try:
-                        scale = (user32.GetDpiForWindow(hwnd) or 96) / 96
-                    except Exception:  # noqa: BLE001
-                        scale = 1
-                    hit = island_hit((pt.x, pt.y), (r.left, r.top, r.right, r.bottom), scale)
+                    scale = tela.dpi / 96 if tela else 1
+                    hit = None if bridge._sumida else island_hit((pt.x, pt.y), (r.left, r.top, r.right, r.bottom), scale)
                 if hit and (int(under) == hwnd or not under):
                     on_bar = bridge._mode != "painel" or hit[1] < BAR_H
                     if on_bar:
-                        press = {"hit": hit, "cursor_x": pt.x, "win_x": r.left, "win_w": r.right - r.left, "y": r.top,
+                        press = {"hit": hit, "cursor_x": pt.x, "fracao": (pt.x - r.left) / max(1, r.right - r.left), "tela": tela,
                                  "dragging": False, "mode": bridge._mode, "hwnd": hwnd}
                         if bridge._mode != "painel":
                             js("window.__jarvisIslandDown && window.__jarvisIslandDown()")
@@ -859,17 +1159,17 @@ def watch_island_clicks(bridge: Bridge) -> None:
             elif down and press:  # segurando: arrastou?
                 pt = wintypes.POINT()
                 user32.GetCursorPos(ctypes.byref(pt))
-                if press["dragging"] or abs(pt.x - press["cursor_x"]) > DRAG_PX:
-                    press["dragging"] = True
-                    screen_w = user32.GetSystemMetrics(0) or 1920  # SM_CXSCREEN (mesma escala do cursor)
-                    x = drag_x(press["win_x"], press["cursor_x"], pt.x, press["win_w"], screen_w)
-                    user32.SetWindowPos(press["hwnd"], None, x, press["y"], 0, 0, swp)
-                    press["x"] = x
+                tela = tela_do_ponto(bridge._telas, pt.x, pt.y)
+                if tela and (press["dragging"] or abs(pt.x - press["cursor_x"]) > DRAG_PX or tela != press["tela"]):
+                    press["dragging"] = bridge._arrastando = True
+                    _x, y, w, h = lugar_na_tela(tela, bridge._dpi_app, bridge._guardado(tela)[1], bridge._mode, 0.5, bridge._panel)
+                    x = lugar_arrastando(tela, pt.x, press["fracao"], w)
+                    por_janela(press["hwnd"], x, y, w, h)
+                    press.update(solta=(tela, center_fraction(x - tela.ax, w, tela.aw)))
             elif not down and was_down and press:  # SOLTOU
                 if press["dragging"]:
-                    screen_w = user32.GetSystemMetrics(0) or 1920
-                    bridge._set_pos(center_fraction(press.get("x", press["win_x"]), press["win_w"], screen_w))
-                    log.info("ilha arrastada para %.2f da tela", bridge._pos)
+                    bridge._soltou(*press["solta"])
+                    log.info("ilha arrastada para %.2f da tela (%d ligadas)", bridge._pos, len(bridge._telas))
                     js("window.__jarvisIslandDragged && window.__jarvisIslandDragged()")
                 else:
                     now = time.time()
@@ -889,7 +1189,7 @@ def watch_island_clicks(bridge: Bridge) -> None:
                 press = None
         except Exception as exc:  # noqa: BLE001
             log.info("clique na ilha falhou: %s", exc)
-            press = None
+            press, bridge._arrastando = None, False
         was_down = down
 
 
@@ -1327,6 +1627,10 @@ def main() -> None:
         bridge._pos = min(1.0, max(0.0, float(cfg.get("posicao", 0.5))))
     except (TypeError, ValueError):
         bridge._pos = 0.5
+    bridge._padrao = {"posicao": bridge._pos, "tamanho": bridge._size}
+    bridge._telas = ler_telas()  # V9.6.8
+    bridge._dpi_app = escala_do_app(0, bridge._telas)
+    bridge.island_config({"tela": cfg.get("tela"), "telas": cfg.get("telas")})  # ainda sem janela: só carrega
     if cfg.get("painel") in PANEL_SIZES:
         bridge._panel = cfg["painel"]
     bridge._autohide = cfg.get("ocultar", True) is not False
@@ -1356,6 +1660,7 @@ def main() -> None:
                                               on_top=True, resizable=False, easy_drag=False, background_color="#000000",
                                               js_api=bridge, focus=True, min_size=(120, 30))  # o padrão (200x100) esticava a ilha
         bridge._island.events.loaded += lambda: bridge._mark(bridge._island, bridge._hidden)  # V9.6.3: a página nova não sabe que está escondida
+        bridge._island.events.shown += lambda: bridge._assentar()  # V9.6.8: no monitor em que ela estava, na medida dele
         bridge._island.events.shown += lambda: shape_window(bridge._island, island_radius("mini", 9999))
         bridge._island.events.shown += lambda: set_window_icon(ISLAND_TITLE)  # V9.5.9
         # V8.6.0: a janelinha do modo Pac-Man (transparente e "atravessável": só o avatar aparece; começa escondida)

@@ -1156,6 +1156,15 @@ A sessão mostra a data em que vence.
   `utils/slowSpin.js` (`passoDaIlha`) pega sozinho as sem fim com 0,7 s ou mais. Pausa de propósito (`animation-play-state: paused`)
   é respeitada. Desenho em canvas não passa por esse relógio: use `useLeve()` (`utils/lite.js`) e pare o `requestAnimationFrame`.
 
+### Ilha em qualquer tela (V9.6.8, 28/12)
+
+- **Sempre no topo** do monitor em que está: é ali que ela se esconde e desce quando o mouse encosta. Arrastada, salta para a tela do mouse.
+- **Mesmo tamanho aparente** em telas de escalas diferentes. Lugar e tamanho são lembrados por tela.
+- **Tela desligada:** vai para a principal e fica à vista por 4 segundos, para o senhor ver onde ela foi parar. No Modo Gamer, muda sem aparecer.
+- **Com outro monitor em cima**, ela some em vez de subir: subindo, apareceria no pé da tela de cima.
+- **Nas Configurações:** um chip por tela ("2 · à esquerda · 1920 × 1080"); o tamanho e o centralizar valem para a tela em que ela está.
+- **Fala:** "Levando a ilha para o monitor 2, da esquerda, senhor." Com a ilha fechada, diz que guardou e que ela vai para lá quando abrir.
+
 ### Peso do JARVIS e aviso de processador (V9.6.3, 24/12)
 
 O JARVIS sabe quanto pesa e assume quando o culpado é ele.

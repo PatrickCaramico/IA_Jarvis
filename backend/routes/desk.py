@@ -34,6 +34,14 @@ async def desk_patch(body: dict) -> dict:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
+@router.get("/api/desk/telas")
+async def desk_telas() -> dict:
+    """V9.6.8: os monitores ligados e em qual a ilha está."""
+    from modules import ilha_telas
+
+    return await asyncio.to_thread(ilha_telas.para_tela, desk.config()["ilha"])
+
+
 @router.get("/api/desk/xp")
 async def desk_xp() -> dict:
     d = desk._load()
@@ -236,16 +244,19 @@ async def island() -> dict:
     from datetime import datetime
 
     from core import runtime, voice_route
-    from modules import microfone, modo_gamer, modo_leve
+    from modules import ilha_telas, microfone, modo_gamer, modo_leve
 
     st = runtime.ISLAND
     gamer = modo_gamer.ligado()  # V9.6.3: a ilha fica recolhida e não mostra resposta por cima do jogo
     fora = voice_route.is_remote()  # V9.6.3 (mobile): outro aparelho não lê a resposta privada nem o microfone por aqui
     fresh = not gamer and not (fora and st.get("so_pc")) and time.time() - float(st.get("resposta_em") or 0) < 25
     cfg = desk.config()
+    if not fora:  # V9.6.8
+        ilha_telas.anotar_vista()
+    ilha = await asyncio.to_thread(ilha_telas.resolver, cfg["ilha"])
     return {"estado": runtime.island_state(), "resposta": st.get("resposta", "") if fresh else "",
             "hora": datetime.now().strftime("%H:%M"), "avatar": cfg["avatar"], "cor": cfg["cor"], "gamer": gamer,
-            "ilha": {**cfg["ilha"], "ocultar": True} if gamer else cfg["ilha"], "tema": cfg.get("tema"),
+            "ilha": {**ilha, "ocultar": True} if gamer else ilha, "tema": cfg.get("tema"),
             "desempenho": cfg["desempenho"], "leve_agora": await asyncio.to_thread(modo_leve.estado),
             **({} if fora else {"microfone": microfone.situacao()})}
 

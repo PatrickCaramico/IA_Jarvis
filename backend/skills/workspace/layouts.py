@@ -22,6 +22,8 @@ class Monitor:
     right: int
     bottom: int  # área de trabalho (sem a barra de tarefas)
     primary: bool = False
+    id: str = ""  # V9.6.8: do aparelho (modelo e porta); o número muda quando se liga ou desliga um monitor
+    real: tuple[int, int] = (0, 0)  # V9.6.8: a resolução, com a barra de tarefas
 
     @property
     def width(self) -> int:

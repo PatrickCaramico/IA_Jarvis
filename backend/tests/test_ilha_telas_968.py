@@ -1,0 +1,247 @@
+"""V9.6.8: a ilha em qualquer monitor, lembrando lugar e tamanho em cada um, e voltando sozinha se um deles sumir."""
+import sys
+
+import pytest
+
+from core.skills import registry
+from modules import desk, ilha_telas
+from skills.workspace import desktop as ws
+from skills.workspace.layouts import Monitor, order_monitors
+from tests.test_desktop_80 import _client, _desktop
+from tests.test_ilha_leve_963 import Janela
+
+# os monitores do senhor: o do notebook (principal, 125%) e o da esquerda (100%)
+P, E = "CMN1522#a&UID1", "GSM5A26#a&UID2"
+
+
+def _telas(d):
+    return (d.Tela(P, 0, 0, 1920, 1080, 0, 0, 1920, 1020, 120, True), d.Tela(E, -1920, 0, 1920, 1080, -1920, 0, 1920, 1032, 96))
+
+
+class Falsa(Janela):
+    def __init__(self):
+        super().__init__()
+        self.lugar = [0, 0, 0, 0]
+
+    def resize(self, w, h):
+        self.lugar[2:] = w, h
+
+    def move(self, x, y):
+        self.lugar[:2] = x, y
+
+
+@pytest.fixture
+def ilha(monkeypatch):
+    d = _desktop()
+    d.salvo, d.ligadas = [], list(_telas(d))
+    monkeypatch.setattr(d.time, "sleep", lambda s: None)
+    monkeypatch.setattr(d, "shape_window", lambda *a: True)
+    monkeypatch.setattr(d, "ler_telas", lambda: list(d.ligadas))
+    monkeypatch.setattr(d, "sinal_das_telas", lambda: (len(d.ligadas),))
+    monkeypatch.setattr(d, "own_window", lambda t: 0)  # nunca a ilha de verdade deste PC
+    monkeypatch.setattr(d, "mostrar_janela", lambda hwnd, mostra: d.salvo.append(("visivel", mostra)))
+    monkeypatch.setattr(d, "patch_json", lambda url, corpo, **k: d.salvo.append(corpo))
+    b = d.Bridge()
+    b._island, b._telas, b._mod = Falsa(), list(d.ligadas), d
+    return b
+
+
+# ------------------------------------------------------------------ contas
+def test_mesmo_tamanho_aparente_e_dentro_da_area_de_cada_monitor():
+    d = _desktop()
+    p, e = _telas(d)
+    assert d.lugar_na_tela(p, 120, "media", "mini", 0.5, "medio") == (750, 6, 420, 60)  # no meio de verdade
+    x, y, w, h = d.lugar_na_tela(e, 120, "media", "mini", 0.5, "medio")
+    assert (w, h) == (336, 48) and x + w / 2 == -960 and y >= 0
+    for t in (p, e, d.Tela("alto", 0, 0, 800, 480, 0, 40, 800, 440, 144)):  # barra de tarefas no alto, tela pequena
+        for modo in d.ISLAND_MODES:
+            for pos in (0, 0.5, 1):
+                x, y, w, h = d.lugar_na_tela(t, 120, "grande", modo, pos, "grande")
+                assert t.ax <= x and x + w <= t.ax + t.aw and t.ay <= y and y + h <= t.ay + t.ah, (t.id, modo, pos)
+
+
+def test_monitor_do_mouse_e_segurar_o_mesmo_ponto():
+    d = _desktop()
+    telas = list(_telas(d))
+    assert d.tela_do_ponto(telas, -5, 10).id == E and d.tela_do_ponto(telas, 0, 10).id == P
+    assert d.tela_do_ponto(telas, 5000, -300).id == P and d.tela_do_ponto([], 0, 0) is None
+    assert d.lugar_arrastando(telas[1], -1000, 0.5, 336) == -1168
+    assert d.lugar_arrastando(telas[1], -1919, 0.5, 336) == -1920 and d.lugar_arrastando(telas[1], -1, 0.5, 336) == -336
+
+
+def test_id_do_monitor_igual_no_app_e_no_backend():
+    d = _desktop()
+    for caminho in (r"\\?\DISPLAY#GSM5A26#4&3b88f39d&0&UID4145#{e6f07b5f}", "", "torto"):
+        assert d.id_do_monitor(caminho, r"\\.\DISPLAY2") == ws.id_do_monitor(caminho, r"\\.\DISPLAY2")
+    assert d.id_do_monitor(r"\\?\DISPLAY#GSM5A26#4&3b88f39d&0&UID4145#{e6f07b5f}", "") == "GSM5A26#4&3b88f39d&0&UID4145"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="lê os monitores do Windows")
+def test_app_e_backend_veem_os_mesmos_monitores():
+    vistos = {(t.id, t.ax, t.ay, t.aw, t.ah, t.principal) for t in _desktop().ler_telas()}
+    assert vistos == {(m.id, m.left, m.top, m.width, m.height, m.primary) for m in ws.get_desktop().monitors()}
+
+
+# ------------------------------------------------------------------ o app
+def test_soltar_em_outro_monitor_guarda_a_tela_e_o_lugar(ilha):
+    ilha._soltou(ilha._telas[1], 0.25)
+    assert ilha._tela().id == E and ilha._island.lugar[2:] == [336, 48] and ilha._island.lugar[0] == -1920 + 480 - 168
+    ilha._soltou(ilha._telas[1], 0.75)  # no mesmo monitor, só o lugar
+    import time
+    time.sleep(0.05)
+    corpos = [c["ilha"] for c in ilha._mod.salvo if isinstance(c, dict)]
+    assert {"telas": {E: {"posicao": 0.25}}, "tela": E} in corpos and {"telas": {E: {"posicao": 0.75}}} in corpos
+
+
+def test_cada_monitor_lembra_posicao_e_tamanho(ilha):
+    ilha.island_config({"tela": E, "telas": {E: {"posicao": 0.0, "tamanho": "grande"}, P: {"posicao": 1.0}}, "padrao": {"tamanho": "pequena"}})
+    assert ilha._island.lugar == [-1920, 5, 400, 56]
+    ilha.island_config({"tela": P, "telas": {E: {"posicao": 0.0, "tamanho": "grande"}, P: {"posicao": 1.0}}})
+    assert ilha._island.lugar == [1580, 6, 340, 52]
+
+
+def test_monitor_que_some_leva_a_ilha_ao_principal_e_ela_volta(ilha):
+    ilha._soltou(ilha._telas[1], 0.25)
+    ilha._hidden = True
+    ilha._mod.ligadas.pop()
+    ilha._conferir_telas()
+    assert ilha._tela().id == P and ilha._island.lugar[0] >= 0 and ilha._island.lugar[1] == 6 and not ilha._hidden  # mostra onde ficou
+    assert ilha._tela_id == E  # a escolha não se perde
+    ilha._mod.ligadas = list(_telas(ilha._mod))
+    ilha._conferir_telas()
+    assert ilha._tela().id == E and ilha._island.lugar[0] == -1920 + 480 - 168
+
+
+def test_parada_nao_rele_os_monitores_a_cada_segundo(ilha, monkeypatch):
+    lidas, d = [], ilha._mod
+    monkeypatch.setattr(d, "ler_telas", lambda: lidas.append(1) or list(d.ligadas))
+    for _ in range(8):
+        ilha._conferir_telas()
+    assert len(lidas) == 1
+    ilha._reler_em = 0  # passou o tempo: a barra de tarefas mudou de lugar e nada mais avisa
+    d.ligadas[0] = d.ligadas[0]._replace(ay=48)
+    ilha._conferir_telas()
+    assert ilha._island.lugar[1] == 54
+
+
+def test_windows_mexeu_na_janela_depois_da_troca_e_ela_e_reposta(ilha):
+    ilha._mod.ligadas.pop()
+    ilha._conferir_telas()
+    certo = list(ilha._island.lugar)
+    ilha._island.lugar = [-1500, 6, 420, 60]
+    ilha._conferir_telas()
+    assert ilha._island.lugar == certo
+
+
+def test_arrastando_nao_confere_e_sem_leitura_nao_perde_o_monitor(ilha):
+    ilha._arrastando = True
+    ilha._mod.ligadas.pop()
+    ilha._conferir_telas()
+    assert len(ilha._telas) == 2
+    ilha._arrastando = False
+    ilha._mod.ligadas.clear()  # a leitura do Windows falhou
+    ilha._conferir_telas()
+    assert len(ilha._telas) == 2
+
+
+def test_no_modo_gamer_a_troca_nao_faz_a_ilha_aparecer(ilha):
+    ilha.island_gamer(True)
+    ilha.island_config({"tela": E, "telas": {}})
+    assert ilha._tela().id == E and ilha._hidden and ilha._island.lugar[1] < 0
+
+
+def test_com_monitor_em_cima_ela_some_em_vez_de_subir(ilha):
+    d = ilha._mod
+    ilha._telas.append(d.Tela("cima", 0, -1080, 1920, 1080, 0, -1080, 1920, 1080))
+    ilha.island_conceal()
+    assert ilha._hidden and d.salvo == [("visivel", False)] and ilha._island.lugar[1] >= 0  # nunca passou pelo monitor de cima
+    ilha.island_reveal()
+    assert d.salvo[-1] == ("visivel", True) and ilha._island.lugar[1] == 6
+    ilha._telas.pop()
+    ilha.island_conceal()
+    assert ilha._island.lugar[1] <= -60 and d.salvo[-1] == ("visivel", True)
+
+
+def test_config_repetida_nao_mexe_na_janela(ilha):
+    cfg = {"tela": E, "telas": {E: {"posicao": 0.3}}}
+    ilha.island_config(cfg)
+    ilha._island.lugar = ["intocada"] * 4
+    ilha.island_config(cfg)
+    ilha.island_config("lixo")
+    assert ilha._island.lugar == ["intocada"] * 4
+
+
+# ------------------------------------------------------------------ o que fica guardado
+@pytest.fixture
+def monitores(monkeypatch):
+    mons = order_monitors([Monitor(0, 0, 0, 1920, 1020, True, P, (1920, 1080)), Monitor(0, -1920, 0, 0, 1032, False, E, (1920, 1080))])
+    from skills.tela_jarvis import tela
+
+    ilha_telas.reset_for_tests()
+    monkeypatch.setattr(tela, "monitors", lambda: list(mons))
+    antes = desk.config()["ilha"]
+    yield mons
+    d = desk._load()
+    d["ilha"] = antes
+    desk._save(d)
+    ilha_telas.reset_for_tests()
+
+
+def test_preferencia_aceita_so_o_que_vale(monitores):
+    desk.update_config({"ilha": {"telas": {E: {"posicao": 7, "tamanho": "gigante"}, "a b": {"posicao": 0.1}, P: "x"}}})
+    ilha = desk.update_config({"ilha": {"tela": "ruim;rm", "telas": {E: {"tamanho": "grande"}}}})["ilha"]
+    assert ilha["telas"] == {E: {"posicao": 1.0, "tamanho": "grande"}} and ilha["tela"] == ""
+    for i in range(20):
+        ilha = desk.update_config({"ilha": {"telas": {f"M{i}": {"posicao": 0.5}}}})["ilha"]
+    assert len(ilha["telas"]) == desk.MAX_TELAS and "M19" in ilha["telas"]
+
+
+def test_rota_diz_em_que_monitor_esta_e_avisa_do_desligado(monitores):
+    c = _client()
+    c.patch("/api/desk", json={"ilha": {"tela": E, "telas": {E: {"tamanho": "grande"}}}})
+    r = c.get("/api/desk/telas").json()
+    assert r["atual"] == E and r["tamanho"] == "grande" and not r["desligada"]
+    assert [(t["numero"], t["lado"], t["altura"], t["atual"]) for t in r["telas"]] == [(1, "direita", 1080, False), (2, "esquerda", 1080, True)]
+    assert c.get("/api/desk/island").json()["ilha"]["tamanho"] == "grande"
+    monitores.pop()
+    ilha_telas._cache["ts"] = 0
+    r = c.get("/api/desk/telas").json()
+    assert r["atual"] == P and r["desligada"] and r["escolhida"] == E and r["tamanho"] == "media"
+
+
+# ------------------------------------------------------------------ voz e texto
+def _match(frase):
+    return registry.match(desk._norm(frase), frase)
+
+
+@pytest.mark.parametrize("frase,esperado", [
+    ("joga a ilha para a outra tela", {"lado": "outra"}), ("Jarvis, leva a ilha pro monitor 2", {"monitor": 2}),
+    ("ilha na tela da esquerda", {"lado": "esquerda"}), ("coloca a ilha no segundo monitor", {"monitor": 2}),
+    ("volta a ilha para a tela principal", {"lado": "principal"}), ("passa a ilha pra tela dois", {"monitor": 2}),
+])
+def test_frases(real_skills, frase, esperado):
+    achou = _match(frase)
+    assert achou and achou[0].name == "ilha_tela" and achou[1] == esperado
+
+
+@pytest.mark.parametrize("frase", ["usa a tela da direita", "joga essa janela para o monitor 2", "mostra o hud na outra tela", "o que é uma ilha",
+                                   "qual a maior ilha do Brasil", "quero viajar para a ilha", "coloca na lista ilha bela no monitor"])
+def test_frases_que_nao_sao_dela(real_skills, frase):
+    achou = _match(frase)
+    assert not achou or achou[0].name != "ilha_tela"
+
+
+def test_fala_so_o_que_fez(monitores, monkeypatch):
+    from modules import modo_gamer
+    from skills.ilha_tela import ilha_tela
+
+    monkeypatch.setattr(modo_gamer, "ligado", lambda: False)
+    assert "não está aberta" in ilha_tela(None, lado="outra").speech and desk.config()["ilha"]["tela"] == E
+    ilha_telas.anotar_vista()
+    assert ilha_tela(None, lado="outra").speech == "Levando a ilha para o monitor 1, da direita (o principal), senhor."
+    assert not ilha_tela(None, monitor=5).ok and desk.config()["ilha"]["tela"] == P
+    monkeypatch.setattr(modo_gamer, "ligado", lambda: True)
+    assert "recolhida" in ilha_tela(None, monitor=2).speech
+    monitores.pop()
+    ilha_telas._cache["ts"] = 0
+    assert "Só há um monitor" in ilha_tela(None, lado="outra").speech
