@@ -203,7 +203,7 @@ export default function LockSettings({ api, prefs, onPatch }) {
           checked={prefs.sentinel_enabled}
           onChange={(v) => onPatch({ sentinel_enabled: v })}
         />
-        <Toggle label="Modo noturno (22h às 7h)" hint="Tela mais escura e voz mais baixa com a central bloqueada." checked={prefs.sentinel_night_dim !== false}
+        <Toggle label="Modo noturno (22h às 7h)" hint="Fundo mais escuro (relógio e botões continuam acesos) e voz mais baixa com a central bloqueada." checked={prefs.sentinel_night_dim !== false}
           onChange={(v) => onPatch({ sentinel_night_dim: v })} />
         <Note>O microfone (espera pelo “Jarvis”, botão e teste) fica na aba Microfone.</Note>
       </Section>

@@ -35,7 +35,7 @@
 .is-discreto .db-luz { background: radial-gradient(circle, rgba(var(--db), 0.6) 0%, transparent 68%); }
 
 /* a central já está aberta embaixo e aceita cliques: o véu só tira o corte seco da troca de tela */
-.db-veu { position: absolute; inset: 0; background: #050a16; animation: db-veu 320ms ease-out both; }
+.db-veu { position: absolute; inset: 0; background: #091326; animation: db-veu 320ms ease-out both; }
 @keyframes db-veu { from { opacity: 0.55; } to { opacity: 0; } }
 
 /* recusado, cancelado ou visita: recuam e somem, sempre do mesmo jeito */
