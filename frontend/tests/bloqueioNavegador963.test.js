@@ -66,10 +66,7 @@ caso("PIN: o primeiro número já conta, o foco vai para o teclado e Enter entra
   assert.equal(await p.ver(`document.querySelector(".pp-conta").getAttribute("aria-live") + ":" + document.querySelector(".pp-conta").textContent`), "polite:1 número digitado");
   await p.digita(PIN.slice(1));
   await p.tecla("Enter");
-  await p.ate(PALAVRA("RECONHECIDO"));
-  const t = Date.now();
   await p.ate(`document.querySelector(".hl-root.hl-hoje")`);
-  assert.ok(Date.now() - t < 2500, "abre direto depois do meio segundo de RECONHECIDO");
   assert.equal(pediu("POST /api/auth/pin"), 1);
 });
 
@@ -422,10 +419,12 @@ caso("bloqueada ou reconhecida, nada privado aparece; a legenda some sozinha", a
   await p.ver(`__acelerar(1)`);
   Object.assign(pc, { face: "ok" });
   pc.avisar({ type: "sentinel_reply", text: "Um instante." });
+  await p.ver(`window.__visto = []; new MutationObserver(() => { const b = document.querySelector(".bl-root.is-reconhecido"); if (b) __visto.push(b.outerHTML); }).observe(document.body, { childList: true, subtree: true, attributes: true })`);
   await p.tecla(" ");
-  await p.ate(PALAVRA("RECONHECIDO"));
-  assert.equal(await p.ver(`document.querySelector(".bl-estado p").textContent`), "Olá, Teste.");
-  await limpo();
+  await p.ate(`document.querySelector(".hl-root")`);
+  const visto = await p.ver(`__visto.join("")`); // RECONHECIDO dura um instante: guarda o que passou pela tela
+  assert.match(visto, /RECONHECIDO.*Abrindo a central\./);
+  assert.doesNotMatch(visto, /PRIVAD[AO]|Teste/); // nem o nome de quem entrou
 });
 
 caso("nada na tela de bloqueio liga o microfone nem mexe no som do PC", async () => {
@@ -863,6 +862,90 @@ caso("calendário: bloqueado, o aviso não abre a janela nem pede a agenda", asy
   await espera(400);
   assert.equal(await p.ver(`Boolean(document.querySelector(".cal"))`), false);
   assert.equal(pediu("GET /api/calendario"), 0);
+});
+
+// ------------------------------------------------------------------ desbloqueio animado (V9.6.8)
+const FASE = `document.querySelector(".db-root")?.className || ""`;
+const GUARDA = `window.__fases = []; new MutationObserver(() => { const f = ${FASE}; if (f && __fases.at(-1) !== f) __fases.push(f); }).observe(document.body, { childList: true, subtree: true, attributes: true })`;
+const COMPLETO = { lock_motion: "forte" };
+caso("desbloqueio: rosto converge, abre na hora com os bytes ainda andando, e a central já recebe clique", async () => {
+  await abre({ prefs: COMPLETO });
+  await p.ate(`!document.querySelector(".db-root")`); // a leitura de antes já recuou: parada, não há nada na página
+  await p.ver(GUARDA);
+  Object.assign(pc, { face: "ok", demoraRosto: 600 });
+  await p.tecla(" ");
+  await p.ate(`document.querySelector(".db-root.is-vem.is-completo")`);
+  assert.equal(await p.ver(`document.querySelectorAll(".db-root b").length`), 48);
+  await p.ate(`document.querySelector(".hl-root")`);
+  const [fase, clique, texto] = await p.ver(`[${FASE}, Boolean(document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest(".db-root")), document.querySelector(".db-root")?.textContent]`);
+  assert.match(fase, /is-entra/); // a central abriu durante a animação, não depois
+  assert.equal(clique, false);
+  const longe = await p.ver(`(() => { const c = document.querySelector(".db-centro"); c.style.transition = "none"; const a = c.getBoundingClientRect(), b = document.querySelector(".hl-orb .wo").getBoundingClientRect(); return Math.hypot(a.x - b.x - b.width / 2, a.y - b.y - b.height / 2); })()`);
+  assert.ok(longe < 3, `a luz termina no reator da central (${longe} px)`);
+  assert.match(texto, /^[01]*$/); // só bytes: nem nome, nem resultado, nem porcentagem
+  await p.ate(`!document.querySelector(".db-root")`, 3000);
+  assert.deepEqual(await p.ver(`__fases`), ["db-root is-vem is-completo", "db-root is-entra is-completo"]);
+});
+
+caso("desbloqueio: PIN curto não anima; errado, com 4 ou 8 números, recua igual; certo entra", async () => {
+  await abre({ prefs: COMPLETO });
+  await p.ate(`!document.querySelector(".db-root")`);
+  await p.ver(GUARDA);
+  await p.digita("12");
+  await p.tecla("Enter");
+  await p.ate(`document.querySelector('.pp-msg[role="alert"]')`);
+  assert.deepEqual(await p.ver(`__fases`), []); // digitar não mexe em nada: não conta quantos números são
+  const recuo = [];
+  for (const errado of ["1212", "12121212"]) {
+    while (await p.ver(BOLINHAS)) await p.tecla("Backspace");
+    await p.digita(errado);
+    await p.tecla("Enter");
+    await p.ate(`document.querySelector(".db-root.is-volta")`);
+    recuo.push(await p.ver(`document.querySelector(".db-root").outerHTML`));
+    assert.notEqual(await p.ver(`getComputedStyle(document.querySelector(".bl-nucleo")).color`), "rgb(251, 113, 133)"); // sem vermelho no núcleo
+    await p.ate(`!document.querySelector(".db-root") && !document.querySelector(".pp-ok").disabled`);
+  }
+  assert.equal(recuo[0], recuo[1]);
+  assert.equal(await p.ver(H1), "PIN INCORRETO");
+  await entra();
+  assert.match(await p.ver(`__fases.at(-1)`), /is-entra/);
+});
+
+for (const [nome, prefs, tela, antes] of [["Desligado", { lock_motion: "leve" }, {}, ""], ["Modo Gamer", { ...COMPLETO, modo_gamer: { ativo: true } }, {}, ""],
+  ["modo leve do PC", COMPLETO, {}, `document.documentElement.classList.add("is-leve")`], ["janela escondida", COMPLETO, {}, `document.documentElement.classList.add("is-app-hidden")`],
+  ["reduzir movimento do Windows", COMPLETO, { semMovimento: true }, ""]]) {
+  caso(`desbloqueio: ${nome}: abre igual, sem nenhum byte`, async () => {
+    await abre({ prefs }, tela);
+    if (antes) await p.ver(antes);
+    await p.ver(GUARDA);
+    pc.face = "ok";
+    await p.tecla(" ");
+    await p.ate(`document.querySelector(".hl-root")`);
+    await espera(200);
+    assert.deepEqual(await p.ver(`__fases`), []);
+  });
+}
+
+caso("desbloqueio: cancelar e visita recuam; bloquear no meio da animação a apaga", async () => {
+  await abre({ prefs: { lock_guest_enabled: true }, extra: { "/api/guest/enter": { state: "guest", effective: "guest", enforced: true } } });
+  pc.demoraRosto = 1500;
+  await p.tecla(" ");
+  await p.ate(`document.querySelector(".db-root.is-vem.is-discreto")`);
+  await p.tecla("Escape");
+  await p.ate(`document.querySelector(".db-root.is-volta")`);
+  await p.ate(`!document.querySelector(".db-root")`);
+  await espera(1200); // a leitura cancelada termina
+  await p.clica("Mais");
+  await p.ate(`document.querySelector(".bl-menu")`);
+  await p.clica("Modo visitante");
+  await p.ate(`!document.querySelector(".bl-root") && document.querySelector(".db-root.is-volta")`);
+  await p.fechar();
+  await abre({ prefs: COMPLETO });
+  await entra();
+  await p.ate(`document.querySelector(".db-root.is-entra")`);
+  pc.bloquear();
+  await p.ate(PALAVRA("BLOQUEADO"));
+  assert.equal(await p.ver(FASE), ""); // núcleo aceso sobre a tela trancada seria mentira
 });
 
 // ------------------------------------------------------------------ microfone do rodapé

@@ -4,6 +4,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
 ## 9.6.7 — 27 de dezembro de 2026
 
+**🔓 Desbloqueio animado**
+- **Bytes vão das bordas ao núcleo** enquanto ele reconhece; confirmado, os anéis giram, o núcleo acende e a luz termina no reator da central.
+- **A central abre na hora.** Saiu a espera de meio segundo em RECONHECIDO: a animação toca por cima da central já aberta, que recebe cliques.
+- **Não reconhecido, cancelado ou visita:** os bytes recuam e o núcleo volta ao bloqueado, sem vermelho. O recuo é sempre igual e não diz o que estava errado.
+- **Intensidade** em Configurações › Bloqueio › Aparência › Animação: **Completo**, **Discreto** ou **Desligado** (eram Forte, Normal e Leve; a sua escolha continua). No modo leve, no Modo Gamer e com movimento reduzido, ela se desliga sozinha.
+- **Sem o nome:** ao reconhecer, a tela diz "Abrindo a central.", e não mais "Olá" com o seu nome.
+
 **📱 O celular só afirma o que mediu**
 - **"PC desligado" com o PC ligado, corrigido.** Desde que a conexão segura (https) da rede de casa foi ligada, em 14/11, o PC respondia "use https" ao celular pareado antes disso, e o aplicativo contava a recusa como PC fora do ar. Agora, recusar também prova que ele está ligado.
 - **Três estados:** PC ligado, sem contato recente e não confirmado, sempre com a hora da última confirmação. Nenhum deles afirma "desligado".

@@ -1179,7 +1179,7 @@ Substitui as quatro telas anteriores (Clássica, Orbe, Sentinela e Robô); o que
 - **O que aparece:** relógio e data no alto, clima geral ao lado da data (temperatura e tempo, sem a cidade), o núcleo no
   centro, estado do Jarvis no canto esquerdo, indicador do microfone no direito e **⚙ Mais** no rodapé. Mais nada.
 - **Estado por palavra e cor:** BLOQUEADO (cor de destaque), RECONHECENDO (azul `96, 165, 250`), RECONHECIDO (verde `74, 222, 128`),
-  DIGITE O PIN (roxo `192, 132, 252`) e o erro (vermelho `251, 113, 133`): NÃO RECONHECIDO, NÃO VI SEU ROSTO, SEM CÂMERA, PIN INCORRETO, PIN BLOQUEADO, DIGITAL RECUSADA, SEM RESPOSTA e NÃO BLOQUEOU.
+  DIGITE O PIN (roxo `192, 132, 252`) e o erro (rosa claro `253, 164, 175`, só na palavra; o núcleo volta à cor de bloqueado): NÃO RECONHECIDO, NÃO VI SEU ROSTO, SEM CÂMERA, PIN INCORRETO, PIN BLOQUEADO, DIGITAL RECUSADA, SEM RESPOSTA e NÃO BLOQUEOU.
   Nenhum destaque pode parecer um estado. O núcleo BLOQUEADO usa o tom vizinho e o fundo fica na cor escolhida: vermelho → laranja (`255, 140, 66`),
   verde → lima (`200, 235, 90`), azul → azul forte (`50, 110, 255`), roxo → violeta (`139, 92, 246`), ciano → `103, 232, 249`. Dourado não muda. O desenho no núcleo muda junto: nunca só a cor.
 - **Fundo:** quase preto com um clarão ciano no alto e um roxo embaixo. Grade, estrelas e liso continuam valendo; a foto não aparece bloqueada.
@@ -1192,9 +1192,28 @@ Substitui as quatro telas anteriores (Clássica, Orbe, Sentinela e Robô); o que
   Rótulo de timer, música atual, detalhes do diagnóstico e aparelhos de som pedem a central aberta. A pergunta falada nunca é escrita.
 - **⚙ Mais:** visitante, nova pessoa (com o PIN do dono), atualizar, Modo Desk, diagnóstico (só a situação) e desligar (dois cliques, só neste PC).
 - **Falas:** "Não vi o seu rosto. Pode ser a luz. Digite o PIN.", "A câmera não abriu. Digite o PIN.", "O PIN tem de 4 a 8 números."
-- **Movimento:** o núcleo gira devagar e para depois de 10 s (30 s na animação forte, na leve ou no modo leve nunca se move, nem reconhecendo, nem o tremor da tecla de acesso errada).
+- **Movimento:** o núcleo gira devagar e para depois de 10 s (30 s na Completa; Desligada ou no modo leve, nunca se move, nem reconhecendo, nem o tremor da tecla de acesso errada).
   Medido em janela WebView2 de 1280 x 720: parada, de cerca de 200% para 0% de um núcleo do processador; recém-aberta, 56%.
-- **Entrada:** RECONHECIDO por meio segundo e a tela Hoje.
+- **Entrada:** confirmado, a central abre na hora (V9.6.8; antes, meio segundo parado em RECONHECIDO).
+
+### Desbloqueio animado (V9.6.8, 27/12)
+
+Bytes (0 e 1) saem das bordas da tela e vão para o núcleo. A animação acompanha a entrada; nunca a segura.
+
+| Estado | Núcleo | Bytes |
+|---|---|---|
+| Bloqueado | apagado, respirando a cada 6 s; para sem ninguém por perto | nenhum |
+| Reconhecendo | azul, arco girando | chegam sem parar, sempre no mesmo ritmo: não é barra de progresso |
+| Desbloqueado | acende em verde, dois anéis e uma onda de luz; termina no reator da central, já aberta | correm para o núcleo |
+| Não reconhecido, cancelado ou visita | volta ao bloqueado, com o desenho e a palavra | recuam em círculo e somem |
+
+- **Intensidade** (Configurações › Bloqueio › Aparência › Animação): **Completo**, 48 bytes e 1,3 s; **Discreto**, 18 bytes, 0,9 s, um anel e sem onda; **Desligado**.
+  Modo leve, jogo, Modo Gamer, janela escondida e movimento reduzido desligam sozinhos. Com o PC sem acompanhar, Completo vira Discreto.
+- **Não conta nada:** digitar o PIN não anima; o recuo é igual para qualquer PIN errado, de 4 ou de 8 números, e para qualquer rosto.
+- **Sem nome** na tela, nem ao reconhecer: "Abrindo a central."
+- **HUD do segundo monitor:** não anima. Lá a regra é nada piscando.
+- **Técnica:** só transform e opacity, sem canvas; parada, não existe nada na página. Medidas em `docs/MEDICAO-DESBLOQUEIO.md`.
+- **No código:** `components/Desbloqueio.jsx`, `utils/desbloqueio.js`, `desbloqueio.css`.
 
 ### Calendário (V9.6.5, 25/12)
 

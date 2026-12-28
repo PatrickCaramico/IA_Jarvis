@@ -517,6 +517,12 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     await ws.send_json({"type": "access_state", **access.snapshot()})
     # V5.5: aparelhos conectados (a central mostra quem está ligado; o celular aparece ao conectar)
     await runtime.manager.broadcast({"type": "devices", "items": runtime.manager.devices()})
+    if is_local:  # V9.6.8: a tela que abre já bloqueada, no meio de um jogo, não anima. Só diz que está leve, nunca por quê
+        from modules import modo_leve
+
+        leve = await asyncio.to_thread(modo_leve.estado)
+        if leve["ativo"]:
+            await ws.send_json({"type": "desempenho", "data": {"leve": leve["leve"], "ativo": True}})
     try:
         while True:
             message = await ws.receive_text()  # mantém a conexão viva

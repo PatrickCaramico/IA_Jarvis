@@ -8,6 +8,7 @@ import { startPolling } from "../utils/polling.js";
 import { lockSleeping } from "../utils/lockLook.js";
 import { lockLook, lockLookProps } from "../utils/lockAppearance.js";
 import { ateOProximoMinuto, climaGeral, dicaDoEstado, estadoDoJarvis, estadoDoNucleo, paradaEm } from "../utils/bloqueio.js";
+import { animar, faseDaMudanca, intensidadeAgora } from "../utils/desbloqueio.js";
 import { Cenario, Estrela, Neve } from "./Festa.jsx"; // V9.6.4
 import "../bloqueio.css";
 
@@ -146,7 +147,7 @@ function Mais({ children, aviso = 0 }) {
 }
 
 export default function LockScreen({
-  api = null, prefs = {}, phase = "ready", motivo = "", quieto = false, message = "", name = "",
+  api = null, prefs = {}, phase = "ready", motivo = "", quieto = false, message = "", abrindo = true,
   hasPin = false, onFace = null, onPin = null, pin = null, liveScan = null,
   phoneApp = false, onBiometric = null, // no celular não há câmera do PC: digital ou PIN
   lockKeyOn = false, keyShake = 0, // tecla de acesso ligada: a câmera só começa depois da tecla certa
@@ -162,7 +163,7 @@ export default function LockScreen({
   const jarvis = estadoDoJarvis({ connected, jarvisState, listening });
   const parado = phase === "ready" || phase === "failed";
   const keyGate = lockKeyOn && !phoneApp && parado;
-  const dica = dicaDoEstado({ phase, message, name, hasPin, phone: phoneApp, digital: Boolean(onBiometric), keyGate });
+  const dica = dicaDoEstado({ phase, message, hasPin, phone: phoneApp, digital: Boolean(onBiometric), keyGate });
   const hora = agora.getHours();
   const noite = Boolean(prefs.sentinel_enabled) && prefs.sentinel_night_dim !== false && (hora >= 22 || hora < 7);
   const introSound = prefs.lock_intro_sound || "default";
@@ -175,6 +176,15 @@ export default function LockScreen({
     } else if (phase === "verified" && introSound !== "off") soundManager.playSuccess();
     else if (phase === "failed" && !quieto) soundManager.playAlert(); // tentativa que ninguém pediu não faz barulho
   }, [phase, introSound, silent, quieto]);
+
+  // V9.6.8: os bytes acompanham o estado do núcleo. Quem abre a central é o App, sem esperar por eles.
+  const estadoAntes = useRef("");
+  const gamer = Boolean(prefs.modo_gamer?.ativo);
+  useEffect(() => {
+    animar(faseDaMudanca(estadoAntes.current, estado.id, abrindo), intensidadeAgora(look.motion, gamer));
+    estadoAntes.current = estado.id;
+  }, [estado.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (estadoAntes.current !== "reconhecido") animar("fim"); }, []); // saiu do bloqueio de outro jeito
 
   // V9.6.3: saiu do PIN ou cancelou o rosto: o foco volta ao botão de entrar, em vez de se perder no alto da página
   const acoesRef = useRef(null);

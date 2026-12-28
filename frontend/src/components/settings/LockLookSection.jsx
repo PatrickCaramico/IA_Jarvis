@@ -44,7 +44,7 @@ export default function LockLookSection({ prefs, onPatch }) {
       <SelectRow label="Relógio" value={look.clock} onChange={(v) => onPatch({ lock_clock_style: v })} options={Object.entries(CLOCK_STYLES)} />
       <SelectRow label="Animação" value={look.motion} onChange={(v) => onPatch({ lock_motion: v })} options={Object.entries(MOTIONS)} />
 
-      <Note>A cor vale para o estado bloqueado. Reconhecendo, reconhecido, PIN e erro têm cor própria. A animação para sozinha com a tela parada.</Note>
+      <Note>A cor vale para o estado bloqueado. Reconhecendo, reconhecido, PIN e erro têm cor própria. A animação acompanha o desbloqueio sem atrasar a entrada, para sozinha com a tela parada e se desliga no modo leve e no Modo Gamer.</Note>
     </Section>
   );
 }

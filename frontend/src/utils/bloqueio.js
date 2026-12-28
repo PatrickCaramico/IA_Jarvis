@@ -7,7 +7,7 @@ export const ESTADOS = {
   reconhecendo: { palavra: "RECONHECENDO", cor: "96, 165, 250" },
   reconhecido: { palavra: "RECONHECIDO", cor: "74, 222, 128" },
   pin: { palavra: "DIGITE O PIN", cor: "192, 132, 252" }, // roxo, como no Branding Book
-  erro: { palavra: "NÃO RECONHECIDO", cor: "251, 113, 133" },
+  erro: { palavra: "NÃO RECONHECIDO", cor: "253, 164, 175" }, // V9.6.8: rosa claro, só na palavra; o núcleo volta ao bloqueado
 };
 
 const PIN_ERRO = { incorreto: "PIN INCORRETO", bloqueado: "PIN BLOQUEADO", rede: "SEM RESPOSTA", falhou: "NÃO DEU CERTO", digital: "DIGITAL RECUSADA", aberta: "NÃO BLOQUEOU" };
@@ -23,8 +23,8 @@ export function estadoDoNucleo({ phase = "ready", motivo = "", pinErro = "" } = 
 }
 
 /** A linha embaixo da palavra: o próximo passo. O recado do momento vence. */
-export function dicaDoEstado({ phase = "ready", message = "", name = "", hasPin = false, phone = false, digital = false, keyGate = false } = {}) {
-  if (phase === "verified") return name ? `Olá, ${name}.` : "Abrindo a central.";
+export function dicaDoEstado({ phase = "ready", message = "", hasPin = false, phone = false, digital = false, keyGate = false } = {}) {
+  if (phase === "verified") return "Abrindo a central."; // V9.6.8: sem o nome: quem está atrás também lê
   if (phase === "scanning") return "Olhe para a câmera.";
   if (phase === "pin") return "";
   if (message) return message;
