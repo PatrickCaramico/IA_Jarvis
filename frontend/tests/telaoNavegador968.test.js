@@ -65,9 +65,10 @@ caso("central: com os cartões na outra tela, ela fica livre e o botão os traz 
   await p.ver(`new Promise((r) => setTimeout(r, 300))`);
   assert.equal(await p.ver(`Boolean(${PALCO})`), false);
   await p.clica("Trazer para cá");
+  for (let i = 0; i < 200 && !pc.pedidos.includes("POST /api/telao/trazer"); i += 1) await espera(25);
+  assert.ok(pc.pedidos.includes("POST /api/telao/trazer"), "o clique não chegou ao botão");
   await p.ate(`${PALCO} && !${FAIXA}`);
   assert.match(await p.ver(`${PALCO}.textContent`), /São Paulo/);
-  assert.ok(pc.pedidos.includes("POST /api/telao/trazer"));
 });
 
 caso("central: a seta do teclado não pula o assunto com os cartões na outra tela", async () => {
