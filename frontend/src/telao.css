@@ -1,0 +1,36 @@
+/* V9.6.8: os cartões na segunda tela (TelaoApp) e a faixa deles na central (BriefingFora). Só transform e opacity. */
+html.is-telao, html.is-telao body { background: #071021; overflow: hidden; }
+.tl { position: fixed; inset: 0; overflow: hidden; color: var(--j-text); cursor: pointer;
+  background: radial-gradient(90% 80% at 50% 0%, #12294a, #071021 75%); }
+.tl .bf-stage { inset: 14px 16px 52px; }
+.tl .bf-opening { backdrop-filter: none; }
+.tl-espera { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-size: 1.1rem; color: var(--j-muted); }
+.tl-acoes { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 10px; }
+.tl :is(.bf-pill, .bf-skip), .tl-faixa .bf-pill { min-height: 32px; cursor: pointer; }
+
+.tl-novidade { position: absolute; inset: 0; box-sizing: border-box; padding: 20px 52px 20px 24px; display: flex; flex-direction: column; justify-content: center; gap: 8px;
+  border-left: 4px solid var(--j-core); }
+.tl-novidade p { margin: 0; font-size: 1.15rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.is-critica .tl-novidade { border-left-color: #fbbf24; }
+.tl-x { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; border: 0; border-radius: 8px; background: none; color: var(--j-text); font-size: 1rem; cursor: pointer; }
+.tl-x:hover { background: rgba(255, 255, 255, 0.1); }
+
+/* chegam do lado da central */
+.tl.is-animado { --de: 70px; }
+.tl.is-animado.is-direita { --de: -70px; }
+.tl.is-animado :is(.bf-focus-slot > .bf-card, .tl-novidade > *) { animation: tl-chega 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.tl:not(.is-animado) * { animation: none !important; }
+@keyframes tl-chega { from { opacity: 0; transform: translateX(var(--de)) scale(0.94); } }
+
+/* na central: a faixa e o voo */
+.tl-faixa { position: fixed; z-index: 40; right: 18px; bottom: 76px; display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 16px;
+  border: 1px solid var(--g-edge-hi, rgba(125, 211, 252, 0.45)); border-radius: 12px; background: #0b1b33; color: var(--j-text); font-size: 0.85rem; white-space: nowrap; }
+.tl-voo { position: fixed; z-index: 39; left: 50%; top: 45%; pointer-events: none; --para: 60vw; }
+.tl-voo.is-esquerda { --para: -60vw; }
+.tl-voo span { position: absolute; width: 120px; height: 76px; margin: -38px 0 0 -60px; display: grid; place-items: center; font-size: 1.5rem; color: var(--j-core);
+  border: 1px solid var(--g-edge-hi, rgba(125, 211, 252, 0.45)); border-radius: 12px; background: #0f2747; opacity: 0;
+  animation: tl-voa 760ms cubic-bezier(0.5, 0, 0.8, 0.4) calc(var(--i) * 110ms) both; }
+@keyframes tl-voa { 0% { opacity: 0; transform: scale(0.7); } 25% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(var(--para)) scale(0.8); } }
+html.is-leve .tl-voo, html[data-motion="reduce"] .tl-voo { display: none; }
+html[data-motion="reduce"] .tl * { animation: none !important; }
+@media (max-width: 760px) { .tl-faixa { right: 12px; left: 12px; bottom: 132px; justify-content: center; } }

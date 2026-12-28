@@ -1165,6 +1165,14 @@ A sessão mostra a data em que vence.
 - **Nas Configurações:** um chip por tela ("2 · à esquerda · 1920 × 1080"); o tamanho e o centralizar valem para a tela em que ela está.
 - **Fala:** "Levando a ilha para o monitor 2, da esquerda, senhor." Com a ilha fechada, diz que guardou e que ela vai para lá quando abrir.
 
+### Briefing na segunda tela (V9.6.8, 28/12)
+
+- **Animação:** quatro cartões saem do centro da central para o lado em que está a outra tela, em pouco mais de 1 segundo. Lá, cada cartão entra vindo do lado da central. Só movimento e transparência; desliga nas Configurações, no modo leve e com movimento reduzido.
+- **Janela:** no meio do segundo monitor (72% x 82% da área livre), fundo azul-noite, o mesmo palco do briefing. Nasce quando há o que mostrar e deixa de existir no fim. Não recebe o teclado, por isso não mostra a dica da seta.
+- **Central:** segue como se não houvesse briefing. Só uma faixa no canto direito, "Briefing na tela da esquerda", com **Próximo** e **Trazer para cá**.
+- **Novidade importante:** cartão pequeno no alto, à direita, por 12 segundos. Barra ciano; âmbar quando é crítica. Assunto pessoal aparece como "aviso pessoal", sem dizer qual.
+- **Fala:** "Cartões de volta na central, senhor." Quando não pode, diz o porquê: "Não joguei para a outra tela, senhor: há uma gravação."
+
 ### Peso do JARVIS e aviso de processador (V9.6.3, 24/12)
 
 O JARVIS sabe quanto pesa e assume quando o culpado é ele.

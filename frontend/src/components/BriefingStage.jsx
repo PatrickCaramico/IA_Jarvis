@@ -400,7 +400,7 @@ function FocusRow({ row, final }) {
   );
 }
 
-function RunningStage({ briefing, onSkip }) {
+function RunningStage({ briefing, onSkip, atalho }) {
   const { tabs = [], activeTab, index = -1, total = 0, progress, speech, plan = [] } = briefing;
   const tabIdx = tabs.findIndex((t) => t.id === activeTab);
   // V9.6.2: modelo do vídeo (focusModel): o assunto falado é o cartão em foco no centro e os já falados descem
@@ -462,7 +462,7 @@ function RunningStage({ briefing, onSkip }) {
                 PRÓXIMO ▸
               </button>
             )}
-            {onSkip && total > 1 && <span className="bf-count">ou aperte →</span>}
+            {onSkip && atalho && total > 1 && <span className="bf-count">ou aperte →</span>}
           </div>
         </div>
       </div>
@@ -470,8 +470,8 @@ function RunningStage({ briefing, onSkip }) {
   );
 }
 
-export default function BriefingStage({ briefing, onClose, onSkip, onSay, jarvisState }) {
+export default function BriefingStage({ briefing, onClose, onSkip, onSay, jarvisState, atalho = true }) {
   if (!briefing) return null;
   if (briefing.phase === "done") return <DoneRow briefing={briefing} onClose={onClose} onSay={onSay} jarvisState={jarvisState} />;
-  return <RunningStage briefing={briefing} onSkip={onSkip} />;
+  return <RunningStage briefing={briefing} onSkip={onSkip} atalho={atalho} />;
 }

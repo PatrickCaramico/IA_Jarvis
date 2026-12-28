@@ -4,6 +4,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
 ## 9.6.7 — 27 de dezembro de 2026
 
+**🗂 Briefing na segunda tela**
+- **Os cartões vão para o outro monitor** quando o briefing do dia começa e aparecem lá, um a um, enquanto a voz conta. A tela principal fica livre: a janela não pega o foco nem o teclado.
+- **Somem sozinhos** no fim, com um clique ou com "fecha os cartões da outra tela". **Trazer para a central** (lá, na faixa da central ou por voz) devolve tudo no ponto em que estava.
+- **Novidade importante** (segurança, lembrete, remédio...) aparece lá por 12 segundos, além de continuar na central. Assunto pessoal sai só como "aviso pessoal".
+- **Você escolhe** em Configurações › Cartões na segunda tela: briefing e novidade importante (padrão), só o briefing ou nunca. A animação desliga ali também.
+- **Nunca vai para lá** com Modo Gamer, jogo ou programa em tela cheia, gravação, reunião ou tela compartilhada, visita ou central bloqueada. Se um deles começar no meio, os cartões voltam para a central.
+
 **▭ Ilha em qualquer tela**
 - **Arraste para qualquer monitor**, escolha em Modo Desk › Configurações › Ilha ou diga "joga a ilha para a outra tela".
 - **Cada monitor lembra** o lugar e o tamanho da ilha nele. Ela mantém o mesmo tamanho aparente quando a escala do Windows muda e nunca passa das bordas nem da barra de tarefas.

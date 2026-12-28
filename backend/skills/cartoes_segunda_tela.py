@@ -1,0 +1,46 @@
+"""Os cartões da segunda tela por voz ou texto (V9.6.8): trazer de volta, fechar, jogar para lá."""
+from __future__ import annotations
+
+import re
+from typing import Optional
+
+from core.skills import Permission, SkillContext, SkillResult, skill
+
+_J = r"^(?:jarvis[\s,]+)?(?:por\s+favor[\s,]+)?"
+_COISA = r"(?:o\s+briefing|os\s+(?:cartoes|cards)(?:\s+do\s+briefing)?)"
+_LA = r"(?:(?:a\s+)?(?:outra|segunda)\s+tela|(?:o\s+)?(?:outro|segundo)\s+monitor|(?:a\s+)?tela\s+d[aoe]\s+(?:lado|esquerda|direita))"
+_ACOES = [
+    ("trazer", rf"{_J}(?:traz|traga|volta|volte|devolve|devolva)\s+{_COISA}(?:\s+de\s+volta)?(?:\s+(?:para|pra)\s+(?:ca|(?:a\s+)?(?:central|tela\s+principal)))?$"),
+    ("fechar", rf"{_J}(?:fecha|feche|tira|tire|some\s+com|limpa|limpe)\s+(?:{_COISA}\s+(?:d|n)?{_LA}|{_COISA}|(?:a\s+)?segunda\s+tela)$"),
+    ("jogar", rf"{_J}(?:joga|jogue|manda|mande|leva|leve|poe|ponha|coloca|coloque|passa|passe|mostra|mostre)\s+{_COISA}\s+(?:para|pra|pro|na|no|em)\s*{_LA}$"),
+]
+
+
+def _parse(norm: str, _original: str) -> Optional[dict]:
+    texto = norm.strip(" .!?")
+    return next(({"acao": a} for a, rx in _ACOES if re.match(rx, texto)), None)
+
+
+@skill(
+    name="cartoes_segunda_tela",
+    title="mudar os cartões de tela",
+    description="Leva os cartões do briefing para a segunda tela, traz de volta para a central ou fecha.",
+    permission=Permission.ACTION,
+    timeout=12,
+    parse=_parse,
+    params={"type": "object", "required": ["acao"], "properties": {"acao": {"type": "string", "enum": ["trazer", "fechar", "jogar"]}}},
+    examples=["traz os cartões de volta para a central", "fecha os cartões da outra tela", "joga o briefing para a segunda tela"],
+)
+async def cartoes_segunda_tela(ctx: SkillContext, acao: str) -> SkillResult:
+    from modules import telao
+
+    if acao == "jogar":
+        motivo = await telao.jogar()
+        if not motivo:
+            return SkillResult(speech="Jogando os cartões para a outra tela, senhor.")
+        if motivo == "sem_briefing":
+            return SkillResult(ok=False, speech="Não há briefing passando agora, senhor.")
+        return SkillResult(ok=False, speech=f"Não joguei para a outra tela, senhor: {telao.MOTIVOS[motivo]}.")
+    if not await telao.fechar("trazido" if acao == "trazer" else "fechado"):
+        return SkillResult(ok=False, speech="Não há cartões na outra tela agora, senhor.")
+    return SkillResult(speech="Cartões de volta na central, senhor." if acao == "trazer" else "Cartões fechados, senhor.")

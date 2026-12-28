@@ -3,6 +3,7 @@
 // aqui elas viram grupos com nome e ícone. Skill nova de um módulo desconhecido entra num grupo com o nome dele.
 
 export const GROUPS = {
+  cartoes_segunda_tela: { label: "Segunda tela", icon: "🗂", order: 1.2 }, // V9.6.8
   ilha_tela: { label: "Ilha", icon: "▭", order: 1.1 }, // V9.6.8
   workspace: { label: "Janelas e monitores", icon: "🪟", order: 1 },
   recuperacao: { label: "Recuperação", icon: "🔁", order: 2.2 }, // V9.6.3

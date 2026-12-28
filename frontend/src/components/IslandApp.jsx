@@ -166,6 +166,9 @@ export default function IslandApp() {
   // V9.6.8: monitor, lugar e tamanho em cada um. O app só anda se algo mudou de verdade para ele
   const telas = st?.ilha?.padrao ? JSON.stringify({ tela: st.ilha.tela, telas: st.ilha.telas, padrao: st.ilha.padrao }) : "";
   useEffect(() => { if (telas) pyApi().island_config?.(JSON.parse(telas)); }, [telas]);
+  // V9.6.8: os cartões da segunda tela: quem abre e fecha a janela é o app
+  const telao = JSON.stringify((!st?.offline && st?.telao) || null);
+  useEffect(() => { pyApi().telao?.(JSON.parse(telao)); }, [telao]);
   const posRef = useRef(null);
   const pos = st?.ilha?.posicao;
   useEffect(() => {

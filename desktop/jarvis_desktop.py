@@ -660,6 +660,33 @@ class Bridge:
         self._acertos = 0  # um monitor mudou: o Windows ainda pode mexer na janela por alguns segundos
         self._sinal, self._reler_em = (), 0.0
         self._mostrar_ate = 0.0
+        self._telao = None  # V9.6.8: a janela dos cartões na segunda tela; só existe enquanto há o que mostrar
+        self._telao_id = 0
+        self._telao_trava = threading.Lock()
+
+    def telao(self, pedido: dict | None) -> None:
+        """V9.6.8: a página da ilha diz que cartões devem estar na segunda tela agora (None = nenhum)."""
+        threading.Thread(target=self._por_telao, args=(pedido if isinstance(pedido, dict) else {},), daemon=True).start()
+
+    def telao_fim(self, n: int) -> None:
+        """A própria janela viu que acabou: some já, sem esperar a página da ilha."""
+        if n == self._telao_id:
+            self.telao(None)
+
+    def _por_telao(self, pedido: dict) -> None:
+        with self._telao_trava:
+            n = int(pedido.get("id") or 0)
+            if n == self._telao_id or self._quitting:
+                return
+            velha, self._telao, self._telao_id = self._telao, None, n
+            try:
+                if velha:
+                    velha.destroy()
+                t = next((t for t in self._telas if t.id == pedido.get("monitor") and not t.principal), None) if n else None
+                if t:
+                    self._telao = abrir_telao(n, lugar_do_telao(t, str(pedido.get("tipo")), self._dpi_app), self.telao_fim)
+            except Exception:  # noqa: BLE001 - sem a janela, o backend desiste em segundos e tudo segue na central
+                log.exception("não consegui mostrar os cartões na segunda tela")
 
     def show_main(self) -> None:
         log.info("mostrando a janela do JARVIS")
@@ -754,7 +781,7 @@ class Bridge:
         no atalho caíam em "o app já estava aberto" e nada aparecia (08/12, 08:11 e 11:21)."""
         log.info("saindo do app (⏻)")
         self._quitting = True
-        for w in (self._chaser, self._island, self._main):
+        for w in (self._telao, self._chaser, self._island, self._main):
             try:
                 if w:
                     w.destroy()
@@ -1228,6 +1255,20 @@ def chase_speed(elapsed: float, scale: float = 1.0) -> float:
     return scale * min(26.0, 7.0 + elapsed * 2.2)
 
 
+TELAO_TITLE = "Cartões do JARVIS"
+
+
+def lugar_do_telao(t: Tela, tipo: str, dpi: int) -> tuple[int, int, int, int]:
+    """V9.6.8: (x, y, largura, altura) em pixels de verdade: o briefing no meio da tela, a novidade no alto, à direita.
+    dpi é a do app: é nela que a página é desenhada, em qualquer monitor."""
+    if tipo == "novidade":
+        folga = round(24 * dpi / 96)
+        w, h = min(t.aw, round(460 * dpi / 96)), min(t.ah, round(150 * dpi / 96))
+        return t.ax + max(0, t.aw - w - folga), t.ay + min(folga, t.ah - h), w, h
+    w, h = round(t.aw * 0.72), round(t.ah * 0.82)
+    return t.ax + (t.aw - w) // 2, t.ay + (t.ah - h) // 2, w, h
+
+
 def create_chaser_window():
     """A janelinha transparente do modo Pac-Man (começa escondida). None se o Windows/pywebview não deixar."""
     try:
@@ -1241,6 +1282,39 @@ def create_chaser_window():
     except Exception as exc:  # noqa: BLE001 - sem o Pac-Man o resto continua
         log.info("pac-man indisponível: %s", exc)
         return None
+
+
+class PonteDoTelao:
+    """O que a página dos cartões pode pedir ao app: só fechar a si mesma."""
+
+    def __init__(self, fim) -> None:
+        self._fim = fim
+
+    def telao_fim(self, n: int) -> None:
+        self._fim(n)
+
+
+def abrir_telao(n: int, lugar: tuple[int, int, int, int], fim):
+    """V9.6.8: a janela nasce fora da área visível, vira "sem teclado e sem botão na barra de tarefas" e só então vai para o lugar."""
+    import webview
+
+    x, y, w, h = lugar
+    u = _user32()
+    antes = u.GetForegroundWindow()
+    win = webview.create_window(TELAO_TITLE, f"{FRONT}/?telao={n}", x=-32000, y=-32000, width=w, height=h, frameless=True, on_top=True,
+                                background_color="#071021", js_api=PonteDoTelao(fim), resizable=False, easy_drag=False, focus=False, min_size=(200, 80))
+    hwnd = own_window(TELAO_TITLE)
+    if not hwnd:
+        raise RuntimeError("a janela não nasceu")
+    mostrar_janela(hwnd, False)  # o botão na barra de tarefas só some se ela mudar escondida
+    u.SetWindowLongW(hwnd, -20, u.GetWindowLongW(hwnd, -20) | 0x08000000 | 0x80)  # WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+    mostrar_janela(hwnd, True)
+    if antes and u.GetForegroundWindow() == hwnd:
+        u.SetForegroundWindow(antes)
+    win.events.loaded.wait(6)
+    with pixels_reais():
+        por_janela(hwnd, x, y, w, h)
+    return win
 
 
 # V8.6.3: a cabeça do robô dentro da janelinha do Pac-Man (px da página, janela de PACMAN_SIZE): o rosto arredondado

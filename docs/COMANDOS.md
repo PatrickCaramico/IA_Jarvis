@@ -1123,6 +1123,16 @@ Habilidades plug-and-play (pasta `backend/skills/`). Funcionam pela frase exata 
 Também dá para **arrastar** a ilha até a outra tela ou escolher em Modo Desk › Configurações › **Ilha** › **Tela**. Cada tela lembra o lugar e o
 tamanho dela. Se a tela escolhida for desligada, a ilha vai para a principal e volta sozinha quando ela ligar.
 
+**Cartões na segunda tela (V9.6.8, skill `cartoes_segunda_tela`, só no próprio PC)**
+
+| Diga | O que acontece |
+|---|---|
+| "Traz o briefing de volta" / "volta os cartões para a central" | Os cartões saem da segunda tela e continuam na central. |
+| "Fecha os cartões da outra tela" / "limpa a segunda tela" | Fecha. A voz do briefing não depende deles. |
+| "Joga o briefing para a segunda tela" | Leva o briefing que está passando. Se não puder, diz o motivo. |
+
+Falar com o JARVIS no meio do briefing interrompe a leitura, como sempre. Para mudar os cartões de tela sem parar a voz, use os botões.
+
 **Workspace (janelas e monitores, só no Windows)**
 
 | Diga | O que acontece |

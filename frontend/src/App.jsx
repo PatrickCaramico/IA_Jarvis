@@ -223,6 +223,7 @@ export default function App() {
   const [responseCards, setResponseCards] = useState([]);
   // V4.3: briefing "bom dia" em etapas (null | {phase: "running" | "done", tabs, current, cards...})
   const [briefing, setBriefing] = useState(null);
+  const [telao, setTelao] = useState(null); // V9.6.8: o briefing está na segunda tela
   // V9.6.2: palco do mercado (skill panorama_mercado): item falado, gráfico atrás do orbe e coluna de cotações
   const [marketStage, setMarketStage] = useState(null);
   const clearMarket = useCallback((id) => setMarketStage((s) => (s && (!id || s.id === id) ? null : s)), []);
@@ -853,6 +854,10 @@ export default function App() {
         break;
       case "market_stage": // V9.6.2
         setMarketStage((s) => reduceMarket(s, msg));
+        break;
+      case "telao": // V9.6.8: os cartões do briefing foram para a segunda tela, ou voltaram dela
+        if (msg.motivo === "fim") setBriefing(null);
+        setTelao(msg.na_tela ? msg : msg.motivo === "fechado" ? { ...msg, na_tela: false } : null);
         break;
       case "briefing_start":
         setBriefing({
@@ -4179,7 +4184,9 @@ export default function App() {
         streamText={stream.text}
         onStop={stopTurn}
         briefing={briefing}
-        onCloseBriefing={() => setBriefing(null)}
+        onCloseBriefing={() => { setBriefing(null); setTelao(null); }}
+        telao={telao}
+        onTrazerBriefing={() => { setTelao(null); api("/api/telao/trazer", { method: "POST" }).catch(() => {}); }}
         onSkipBriefing={() => api("/api/briefing/skip", { method: "POST" }).catch(() => {})}
         marketStage={marketStage}
         onClearMarket={clearMarket}

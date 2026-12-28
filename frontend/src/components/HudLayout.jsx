@@ -14,6 +14,7 @@ import { APP_VERSION } from "../utils/version.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import MotivationWidget from "./MotivationWidget.jsx";
 import ReactiveCard from "./ReactiveCard.jsx";
+import BriefingFora from "./BriefingFora.jsx"; // V9.6.8
 import BriefingStage, { VoiceHints } from "./BriefingStage.jsx";
 import RemindersStrip from "./RemindersStrip.jsx";
 import { OrbTelemetry, StateHint } from "./HudCenter.jsx";
@@ -1048,7 +1049,9 @@ export default function HudLayout({
   tasksSlot,
   fanModeEnabled = false,
   fanTeam = "palmeiras",
-  briefing = null,
+  briefing: briefingInteiro = null,
+  telao = null, // V9.6.8: { na_tela, lado, animado } com os cartões do briefing na segunda tela
+  onTrazerBriefing,
   onCloseBriefing,
   onSkipBriefing,
   marketStage = null, // V9.6.2: palco do mercado (utils/marketStage.js)
@@ -1067,6 +1070,9 @@ export default function HudLayout({
   silent = false, // modo silencioso
   onRemoveCountdown,
 }) {
+  // V9.6.8: com os cartões na segunda tela, aqui tudo segue como se não houvesse briefing: só a faixa para trazê-los
+  const fora = telao ? briefingInteiro : null;
+  const briefing = fora ? null : briefingInteiro;
   const [clock, todayLabel] = useBrasiliaClock();
   const [screensOpen, setScreensOpen] = useState(false);
   // V6.5: janela de notícias (botão NOTÍCIAS e toque no aviso de notícia do celular)
@@ -1485,6 +1491,7 @@ export default function HudLayout({
         {!briefing && !zenMode && !hoje && api && <RemindersStrip api={api} /* V9.4.2: lembretes visíveis na central */ />}
         {!briefing && !hoje && <div className="hl-quote"><MotivationWidget /></div>}
         {!briefing && !busy && !hoje && <VoiceHints onSay={onCommand} />}
+        {fora && <BriefingFora telao={telao} briefing={fora} jarvisState={jarvisState} onTrazer={onTrazerBriefing} onSkip={onSkipBriefing} onClose={onCloseBriefing} />}
         <BriefingStage briefing={briefing} onClose={onCloseBriefing} onSkip={onSkipBriefing} onSay={onCommand} jarvisState={jarvisState} />
       </main>
 
