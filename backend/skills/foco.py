@@ -34,7 +34,7 @@ DISTRACOES = {
     "kwai": r"\bkwai\b", "prime video": r"\bprime video\b", "disney": r"\bdisney\b", "jogos": r"\bsteam\b|\bepic games\b",
 }
 JOGOS_EXE = {"steam.exe", "epicgameslauncher.exe", "riotclientservices.exe", "leagueclient.exe", "valorant.exe",
-             "fortniteclient-win64-shipping.exe", "robloxplayerbeta.exe", "minecraft.exe", "minecraft.windows.exe", "gta5.exe", "cs2.exe",
+             "fortniteclient-win64-shipping.exe", "robloxplayerbeta.exe", "minecraft.exe", "minecraftlauncher.exe", "minecraft.windows.exe", "gta5.exe", "cs2.exe",
              "rocketleague.exe", "fc25.exe", "fc26.exe"}
 
 
@@ -165,12 +165,15 @@ def janela_frente() -> tuple[str, str]:
 
 def distracao(exe: str, titulo: str, tarefa: str, liberados: list[str]) -> Optional[str]:
     """Nome da distração na frente, ou None (o que está liberado ou na própria tarefa não conta)."""
+    from modules import partida
+
     t = _norm(titulo)
     tarefa_n = _norm(tarefa)
     for nome, rx in DISTRACOES.items():
         if nome in liberados or (nome != "jogos" and nome in tarefa_n):
             continue
-        if re.search(rx, t) or (nome == "jogos" and exe in JOGOS_EXE):
+        # V9.6.8: o Minecraft Java é um javaw.exe comum, e passava pelo foco sem aviso; o iniciador continua contando
+        if re.search(rx, t) or (nome == "jogos" and (exe in JOGOS_EXE or partida.minecraft_java(exe, titulo=titulo))):
             return nome
     return None
 

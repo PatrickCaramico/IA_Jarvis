@@ -1,7 +1,8 @@
 """V9.6.3 (companheiro de jogo): a partida de agora e as sessões que terminaram.
 
 Um serviço (skills/companheiro.py) olha a cada 10 s se há um jogo na frente. Só guarda o NOME do jogo e o tempo, neste PC.
-O título da janela só é lido quando o programa está numa pasta de jogos: em outro programa ele pode ser pessoal.
+O título da janela só é usado quando o programa está numa pasta de jogos (em outro programa ele pode ser pessoal) ou, num java.exe ou
+javaw.exe, para ver se começa por "Minecraft" e a versão.
 "tô jogando Elden Ring" cria a partida à mão (videogame com placa de captura, por exemplo); "parei de jogar" encerra.
 Marcadores e ideias não moram aqui: ficam no estúdio (data/estudio.json), que o "desfaz" alcança.
 """
@@ -29,7 +30,14 @@ _PASTAS = re.compile(r"\\(?:steamapps\\common|epic games|riot games|xboxgames|go
 # V9.6.8: "Minecraft.exe" é o iniciador, não o jogo: aberto na segunda tela, sem ninguém jogando, ele segurava os cartões do briefing.
 _LANCADORES = {"steam.exe", "epicgameslauncher.exe", "riotclientservices.exe", "minecraft.exe", "minecraftlauncher.exe"}
 # O Minecraft Java roda num javaw.exe comum: o que o denuncia é a pasta do Java que o iniciador baixou (4297127D64EC6 é a da loja).
-_MINECRAFT_JAVA = re.compile(r"(?:minecraft|4297127d64ec6).*\\javaw?\.exe$", re.I)
+# São as pastas de verdade, uma a uma: antes bastava "minecraft" em qualquer ponto do caminho, e um programa Java qualquer guardado
+# em "projetos-minecraft" virava jogo.
+_JAVAS = {"java.exe", "javaw.exe"}
+_MINECRAFT_JAVA = re.compile(r"\\(?:\.minecraft|curseforge\\minecraft\\install|minecraft launcher(?:\\content)?|"
+                             r"microsoft\.4297127d64ec6_[^\\]+\\localcache\\local)\\runtime\\(?:[^\\]+\\)*javaw?\.exe$", re.I)
+# Iniciador de terceiros (Prism, MultiMC, TLauncher), Java escolhido à mão, ou caminho que o Windows não deixa ver: vale o título que o
+# próprio jogo põe, "Minecraft 1.21.4" ("Minecraft* ..." com mods). Cliente que troca o título e usa Java próprio só conta em tela cheia.
+_MINECRAFT_TITULO = re.compile(r"^minecraft\*?\s+\d", re.I)
 
 _lock = threading.RLock()
 _agora: dict[str, Any] = {}  # {jogo, inicio, visto, segundos, manual}
@@ -53,12 +61,17 @@ def _caminho_frente() -> str:
         return ""  # jogo com proteção não deixa ver a pasta
 
 
-def e_jogo(processo: str, caminho: str) -> bool:
+def minecraft_java(processo: str, caminho: str = "", titulo: str = "") -> bool:
+    """V9.6.8: este Java é o Minecraft?"""
+    return (processo or "").lower() in _JAVAS and bool(_MINECRAFT_JAVA.search(caminho or "") or _MINECRAFT_TITULO.match(titulo or ""))
+
+
+def e_jogo(processo: str, caminho: str, titulo: str = "") -> bool:
     """V9.6.8: programa conhecido como jogo, pelo nome ou pela pasta, esteja em tela cheia ou em janela."""
     from skills import foco
 
     exe = (processo or "").lower()
-    return exe not in _LANCADORES and (exe in foco.JOGOS_EXE or bool(_PASTAS.search(caminho or "") or _MINECRAFT_JAVA.search(caminho or "")))
+    return exe not in _LANCADORES and (exe in foco.JOGOS_EXE or bool(_PASTAS.search(caminho or "")) or minecraft_java(exe, caminho, titulo))
 
 
 def jogo_da_frente() -> str:
@@ -71,7 +84,7 @@ def jogo_da_frente() -> str:
         exe, titulo = foco.janela_frente()
         if not exe or exe in palavra_jarvis.NOT_GAMES or exe in _LANCADORES:
             return ""
-        de_jogo = e_jogo(exe, _caminho_frente())
+        de_jogo = e_jogo(exe, _caminho_frente(), titulo)
         if not de_jogo and not palavra_jarvis._in_game():  # noqa: SLF001
             return ""
         nome = " ".join(re.sub(r"[^\w\s:'’&.+-]", " ", titulo).split())[:50] if de_jogo else ""
