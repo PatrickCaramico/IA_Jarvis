@@ -69,6 +69,23 @@ def backend_up(timeout: float = 2.0) -> bool:
         return False
 
 
+def backend_aberto(porta: int = 8000) -> bool:
+    """V9.6.8: há um JARVIS aberto na porta, mesmo que demore a responder? Quem diz é o Windows (quem escuta a porta), não o
+    próprio JARVIS: com o PC sobrecarregado ele não responde a tempo, mas continua vivo."""
+    try:
+        import psutil
+
+        return any(c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == porta
+                   for c in psutil.net_connections(kind="tcp"))
+    except Exception:  # noqa: BLE001 - sem o psutil (ou sem permissão): tenta só abrir a conexão, sem esperar resposta
+        log.debug("Sem a lista de portas; tentando conectar", exc_info=True)
+    try:
+        with socket.create_connection(("127.0.0.1", porta), timeout=5):
+            return True
+    except OSError:
+        return False
+
+
 def start_command(bat: Path = BAT, mode: str = "site") -> list[str]:
     return ["cmd.exe", "/c", str(bat), mode if mode in MODES else "site"]
 

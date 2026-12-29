@@ -24,6 +24,10 @@ V9.6.2: não religa enquanto o PC está desligando ou reiniciando. O backend cai
 (que ainda não foi encerrado) via "o JARVIS parou de responder" e abria outro Iniciar no meio do desligamento. Agora
 confere ligar_jarvis.pc_desligando() (a marca logs/desligando.flag, gravada pelo backend quando o Windows avisa, e o
 próprio Windows, por SM_SHUTTINGDOWN).
+V9.6.8: lento não é caído. Em 27 e 28/12 ele religou 9 vezes, quase todas com o PC sobrecarregado: o JARVIS estava aberto,
+mas levava mais de 2 s para responder, e subir de novo num PC cheio demorou até 107 s. Agora, com o JARVIS ainda aberto
+(ligar_jarvis.backend_aberto()), espera até 3 min; fechado de verdade, religa em 45 s como antes. E a volta da suspensão
+não conta como tempo sem resposta.
 """
 from __future__ import annotations
 
@@ -47,6 +51,8 @@ GAVE_UP_PATH = LOGS / "guardiao.desistiu"  # V9.6.1: aviso para o backend mostra
 STARTING_FLAG = LOGS / "iniciando.flag"
 CHECK_EVERY_S = 10
 DOWN_FOR_S = 45
+SLOW_FOR_S = 180  # V9.6.8: aberto, mas sem responder: PC cheio costuma passar; travado de verdade ainda é religado
+PAUSA_S = 60  # V9.6.8: mais que isso entre duas conferidas = o PC dormiu
 STARTING_GRACE_S = 300  # o Iniciar leva até uns minutos (interface nova, dependências)
 COOLDOWNS_S = (60, 300, 900)
 MAX_PER_HOUR = 4
@@ -76,7 +82,8 @@ class Guardian:
         recent = [t for t in self.revives if now - t < WINDOW_S]
         return len(self.revives) >= MAX_PER_HOUR or len(recent) >= MAX_IN_WINDOW
 
-    def should_revive(self, up: bool, now: float, starting_age: Optional[float], shutting_down: bool = False) -> bool:
+    def should_revive(self, up: bool, now: float, starting_age: Optional[float], shutting_down: bool = False,
+                      aberto: bool = False) -> bool:
         if up:
             self.seen_up, self.down_since, self.gave_up = True, None, False
             return False
@@ -91,12 +98,12 @@ class Guardian:
                 return False
             if self.down_since is None:
                 self.down_since = self.started  # conta desde que o guardião ligou
-            if now - self.down_since < NEVER_UP_S:
+            if now - self.down_since < (SLOW_FOR_S if aberto else NEVER_UP_S):
                 return False
         else:
             if self.down_since is None:
                 self.down_since = now
-            if now - self.down_since < DOWN_FOR_S:
+            if now - self.down_since < (SLOW_FOR_S if aberto else DOWN_FOR_S):
                 return False
         if starting_age is not None and starting_age < STARTING_GRACE_S:
             return False  # ligando/atualizando agora
@@ -186,7 +193,7 @@ def _starting_age(now: float) -> Optional[float]:
 
 
 def main() -> int:
-    from ligar_jarvis import backend_up, pc_desligando, start_hidden
+    from ligar_jarvis import backend_aberto, backend_up, pc_desligando, start_hidden
 
     LOGS.mkdir(exist_ok=True)
     logging.basicConfig(filename=LOGS / "guardiao.log", level=logging.INFO, encoding="utf-8",
@@ -201,10 +208,14 @@ def main() -> int:
     except OSError:
         pass
     guardian = Guardian(history=HISTORY_PATH)
-    avisou_desligando = False
+    avisou_desligando = avisou_lento = False
+    ultima = time.time()
     log.info("Guardião ligado.")
     while True:
         now = time.time()
+        if now - ultima > PAUSA_S:
+            guardian.down_since = None  # V9.6.8: o PC dormiu: o JARVIS ganha o prazo inteiro para voltar a responder
+        ultima = now
         try:
             BEAT_PATH.write_text(str(int(now)), encoding="ascii")
         except OSError:
@@ -214,8 +225,16 @@ def main() -> int:
         if desligando and not avisou_desligando:
             log.info("O PC está desligando: não religo o JARVIS.")
         avisou_desligando = desligando
-        if guardian.should_revive(up, now, _starting_age(now), shutting_down=desligando):
-            log.warning("O JARVIS parou de responder há %d s; ligando de novo.", DOWN_FOR_S)
+        aberto = not up and not desligando and backend_aberto()
+        desde = guardian.down_since
+        if aberto and not avisou_lento and desde is not None and now - desde >= DOWN_FOR_S:
+            log.info("O JARVIS está aberto, mas lento para responder: esperando até %d s antes de religar.", SLOW_FOR_S)
+            avisou_lento = True
+        elif up:
+            avisou_lento = False
+        if guardian.should_revive(up, now, _starting_age(now), shutting_down=desligando, aberto=aberto):
+            avisou_lento = False
+            log.warning("O JARVIS parou de responder há %d s; ligando de novo.", SLOW_FOR_S if aberto else DOWN_FOR_S)
             try:
                 start_hidden()
             except Exception:  # noqa: BLE001
