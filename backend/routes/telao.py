@@ -11,8 +11,8 @@ router = APIRouter()
 
 
 @router.get("/api/telao")
-async def ver(olhando: int = 0) -> dict:
-    return telao.para_tela(olhando)
+async def ver(olhando: int = 0, na_tela: bool = False) -> dict:
+    return telao.para_tela(olhando, na_tela)
 
 
 @router.get("/api/telao/esperar")

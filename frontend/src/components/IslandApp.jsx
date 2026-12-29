@@ -167,7 +167,8 @@ export default function IslandApp() {
   const telas = st?.ilha?.padrao ? JSON.stringify({ tela: st.ilha.tela, telas: st.ilha.telas, padrao: st.ilha.padrao }) : "";
   useEffect(() => { if (telas) pyApi().island_config?.(JSON.parse(telas)); }, [telas]);
   // V9.6.8: os cartões da segunda tela: quem abre e fecha a janela é o app
-  const telao = st ? JSON.stringify((!st.offline && st.telao) || null) : ""; // "" = ainda não sei: recarregar a ilha não fecha os cartões
+  // "" = não sei (recarregando ou sem resposta agora): os cartões ficam, e quem desiste do PC é a página deles (TelaoApp)
+  const telao = st && !st.offline ? JSON.stringify(st.telao || null) : "";
   useEffect(() => { if (telao) pyApi().telao?.(JSON.parse(telao)); }, [telao]);
   useEffect(() => { // V9.6.8: o "bom dia" abre a janela na hora: esperar a próxima consulta custava de 1 a 3,5 s de tela vazia
     let vivo = true;

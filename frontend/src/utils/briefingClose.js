@@ -21,7 +21,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /** V9.6.8: a ordem em que ele vai ler, numa frase (na segunda tela as abas já vêm sem o que é pessoal). */
 export function ordemDosAssuntos(tabs) {
-  const nomes = [...new Set((Array.isArray(tabs) ? tabs : []).map((t) => t?.label).filter(Boolean))];
+  const nomes = (Array.isArray(tabs) ? tabs : []).map((t) => t?.label).filter(Boolean); // "Pessoal" aparece quantas vezes ele vai ler
   if (nomes.length < 2) return "";
   const resto = nomes.slice(1);
   return `Começo por ${nomes[0]}. Depois, ${resto.length > 1 ? `${resto.slice(0, -1).join(", ")} e ${resto.at(-1)}` : resto[0]}.`;

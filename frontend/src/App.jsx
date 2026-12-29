@@ -872,7 +872,9 @@ export default function App() {
       case "briefing_end":
       case "briefing_fim": // V9.6.8: utils/briefingEstado.js
         setBriefing((b) => reduzBriefing(b, msg));
-        if (msg.type === "briefing_fim") setTelao(null);
+        // V9.6.8: um briefing novo começa na central; se for para a outra tela, o aviso `telao` chega. Antes o "fechado" do anterior
+        // valia para ele, e ele passava escondido atrás da faixa "Cartões fechados"
+        if (msg.type === "briefing_fim" || (msg.type === "briefing_start" && (msg.preparando || String(msg.mode).startsWith("topic:")))) setTelao(null);
         else if (msg.text) setResponse(msg.text); // Canal Ativo ao vivo: cada parte entra como mensagem
         break;
       case "chat_cleared": // V6.5.16: apagaram a conversa em outro aparelho

@@ -8,6 +8,13 @@ import TelaoCena from "./TelaoCena.jsx";
 const PASSO_MS = 500;
 const JUNTO_MS = 250; // V9.6.8: lendo, o cartão troca junto com a voz (antes, até meio segundo depois)
 const SAIDA_MS = 280; // tl-sai em telao.css
+const SEM_PC_MS = 8000;
+/** O app confirma que a janela saiu de fora da área visível. O app de antes não sabe responder: vale como sim. */
+async function estaNaTela() {
+  const app = window.pywebview?.api;
+  if (!app?.telao_fim) return false;
+  return app.telao_visivel ? Boolean(await app.telao_visivel().catch(() => false)) : true;
+}
 const N = Number(new URLSearchParams(window.location.search).get("telao")) || 0; // o pedido desta janela
 
 export default function TelaoApp() {
@@ -19,9 +26,19 @@ export default function TelaoApp() {
   useEffect(() => {
     let vivo = true;
     let t;
+    let naTela = false;
+    let desde = 0; // a primeira de uma série de consultas sem resposta
+    // V9.6.8: um engasgo da rede não derruba os cartões. Recusa (bloqueou, visita) fecha na hora; silêncio, só se durar
+    const falhou = (e) => {
+      desde = desde || Date.now();
+      return e?.status || Date.now() - desde > SEM_PC_MS ? { aberto: false } : null;
+    };
     const ler = async () => {
-      const d = await api(`/api/telao?olhando=${N}`, { timeout: 3000 }).catch(() => ({ aberto: false }));
+      if (!naTela) naTela = await estaNaTela();
+      const d = await api(`/api/telao?olhando=${N}${naTela ? "&na_tela=true" : ""}`, { timeout: 3000 }).catch((e) => falhou(e));
       if (!vivo) return;
+      if (!d) { t = setTimeout(ler, PASSO_MS); return; }
+      desde = 0;
       if (saindo.current && d.aberto) { t = setTimeout(ler, PASSO_MS); return; }
       setSt(d);
       if (!d.aberto) window.pywebview?.api?.telao_fim?.(N); // acabou: a janela some já, sem esperar a página da ilha

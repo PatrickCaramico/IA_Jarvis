@@ -7,7 +7,7 @@ import "../telao.css";
  *  O fundo é o da central: as regras de .hl-root valem também para .tl-papel. */
 export default function TelaoCena({ st, festa = "", onPedir, onSkip, onContinuar, onEncerrar }) {
   // clicar no fundo dispensa. V9.6.8: no cartão, não: quem achava que era para escolher um fechava o briefing sem querer
-  const dispensar = (e) => { if (!e.target.closest("a, button, .bf-card, .bf-head, .bf-bottom, .bf-ordem")) onPedir("fechar"); };
+  const dispensar = (e) => { if (!e.target.closest("a, button, .bf-card, .bf-opening, .bf-head, .bf-bottom, .bf-dock, .bf-ordem")) onPedir("fechar"); };
   return (
     <main className={`tl is-${st.tipo} is-${st.lado} is-${st.forma || "cheia"}${st.animado ? " is-animado" : ""}${st.critica ? " is-critica" : ""}${st.saindo ? " is-saindo" : ""}`} onClick={dispensar}>
       <div className="tl-papel" aria-hidden="true">
@@ -24,7 +24,7 @@ export default function TelaoCena({ st, festa = "", onPedir, onSkip, onContinuar
         </article>
       ) : (
         <>
-          {st.briefing ? <BriefingStage briefing={st.briefing} onSkip={onSkip} onContinuar={onContinuar} onEncerrar={onEncerrar} atalho={false} /> : <p className="tl-espera">Preparando o briefing… já começo a ler.</p>}
+          {st.briefing ? <BriefingStage briefing={st.briefing} onSkip={onSkip} onContinuar={onContinuar} onEncerrar={onEncerrar} atalho={false} troca={st.forma === "canto" && Boolean(st.animado)} /> : <p className="tl-espera">Preparando o briefing… já começo a ler.</p>}
           <nav className="tl-acoes">
             <button type="button" className="bf-pill" onClick={() => onPedir("trazer")}>Trazer para a central</button>
             <button type="button" className="bf-pill" onClick={() => onPedir("fechar")}>Fechar</button>

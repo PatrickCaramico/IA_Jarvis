@@ -132,7 +132,7 @@ caso("janela: mostra o assunto da vez, os botões cabem e clicar no vazio fecha"
   await p.ver(`new Promise((r) => setTimeout(r, 200))`);
   assert.ok(pc.pedidos.includes("POST /api/briefing/skip") && !pc.pedidos.includes("POST /api/telao/fechar"));
   await p.ver(`document.querySelector(".tl").click()`);
-  await p.ver(`new Promise((r) => setTimeout(r, 200))`);
+  await p.ver(`new Promise((r) => setTimeout(r, 600))`);
   assert.ok(pc.pedidos.includes("POST /api/telao/fechar"));
 });
 
@@ -245,14 +245,15 @@ caso("central: a novidade voa para a outra tela sem mexer no que está aberto", 
   await p.ate(`document.querySelectorAll(".tl-voo span").length === 1`); // e a próxima voa de novo
 });
 
-caso("ilha: sem resposta ela fecha os cartões, e na volta pede a mesma janela de novo", async () => {
+caso("ilha: um engasgo do PC não fecha os cartões, e na volta ela pede a mesma janela de novo", async () => {
   const pedido = { id: 3, monitor: "S", tipo: "briefing", forma: "cheia", texto: 100 };
   pc.zerar({ extra: { "/api/desk/island": { estado: "idle", ilha: {}, telao: pedido } } });
   p = await nav.pagina(`${pc.url}/?ilha=1`);
   await p.ate(`document.querySelector("#root")?.children.length`);
   await p.ver(`window.__p = []; window.pywebview = { api: { telao: (x) => window.__p.push(x && x.id) } }`);
   delete pc.extra["/api/desk/island"];
-  await p.ate(`window.__p.at(-1) === null`);
+  await espera(3500); // mais de uma consulta sem resposta
+  assert.deepEqual(await p.ver(`window.__p`), []); // antes, a primeira falha já mandava fechar
   pc.extra["/api/desk/island"] = { estado: "idle", ilha: {}, telao: pedido };
   await p.ate(`window.__p.at(-1) === 3`);
 });
@@ -263,6 +264,65 @@ caso("janela: acabou ou o PC sumiu, ela pede para fechar a si mesma", async () =
   await p.ver(`window.pywebview = { api: { telao_fim: (n) => { window.__fim = n; } } }`);
   pc.extra["/api/telao"] = { aberto: false };
   await p.ate(`window.__fim === 7 && !document.querySelector(".bf-stage")`);
+});
+
+caso("janela: um engasgo não derruba os cartões; ela só conta como vista depois que o app confirma", async () => {
+  await janela({ ...BRIEFING });
+  await p.ate(`document.querySelector(".tl .bf-stage")`);
+  await p.ver(`window.__v = 0; window.pywebview = { api: { telao_fim: (n) => { window.__fim = n; }, telao_visivel: async () => { window.__v += 1; return true; } } }`);
+  await p.ate(`window.__v === 1`);
+  pc.cala = ["/api/telao"]; // o PC para de responder por um instante
+  await espera(1500);
+  assert.equal(await p.ver(`Boolean(document.querySelector(".tl .bf-stage")) && window.__fim === undefined`), true);
+  pc.cala = [];
+  pc.extra["/api/telao"] = { ...BRIEFING, briefing: { ...BRIEFING.briefing, speech: "Voltei." } };
+  await p.ate(`document.querySelector(".bf-caption").textContent === "Voltei."`);
+  assert.equal(await p.ver(`window.__v`), 1);
+});
+
+caso("janela: pausado, diz onde parou e oferece continuar; preparando, o lugar dos cartões já está lá", async () => {
+  const tema = { ...LISO, a11y_reduce_motion: true };
+  const st = (mais) => ({ ...BRIEFING, forma: "canto", tema, briefing: { ...BRIEFING.briefing, ...mais } });
+  await janela(st({ index: -1, current: null, cards: [], plan: [], tabs: [], total: 0, preparando: true, opening: "BRIEFING", speech: "Bom dia, senhor." }));
+  await p.tamanho(480, 500);
+  await p.ate(`document.querySelectorAll(".bf-vazios i").length === 3`);
+  assert.deepEqual(await cortados(), []);
+  await foto("preparando");
+  pc.extra["/api/telao"] = st({ pausado: { em: 2, total: 2, sozinho: false } });
+  pc.extra["/api/briefing/continuar"] = { ok: true };
+  await p.ate(`document.querySelector(".bf-caption")?.textContent === "Briefing pausado em 2 de 2."`);
+  await foto("pausado");
+  assert.deepEqual(await cortados(), []);
+  assert.equal(await p.ver(`document.querySelectorAll(".bf-passos i").length`), 2);
+  assert.equal(await p.ver(`Boolean(document.querySelector(".bf-skip"))`), false);
+  await p.clica("Continuar");
+  await espera(200);
+  assert.ok(pc.pedidos.includes("POST /api/briefing/continuar") && !pc.pedidos.includes("POST /api/telao/fechar"));
+});
+
+caso("central: fechado na outra tela, o briefing seguinte aparece aqui; em espera não o apaga; pausado, a faixa continua", async () => {
+  await central();
+  pc.avisar(INICIO);
+  pc.avisar(FORA);
+  await p.ate(FAIXA);
+  pc.avisar({ ...FORA, na_tela: false, motivo: "fechado" });
+  await p.ate(`${FAIXA}?.textContent.includes("Cartões fechados")`);
+  pc.avisar({ ...INICIO, preparando: true, plan: [], tabs: [], total: 0 }); // e nenhum aviso telao: está impedido de ir para lá
+  await p.ate(`${PALCO} && !${FAIXA}`);
+  pc.avisar(INICIO);
+  pc.avisar(PASSO);
+  pc.avisar({ type: "state", state: "idle" });
+  await espera(300);
+  assert.equal(await p.ver(`Boolean(${PALCO})`), true);
+  pc.avisar(FORA);
+  pc.avisar({ type: "briefing_pausado", em: 1, total: 2, sozinho: false });
+  await p.ate(`${FAIXA}?.textContent.includes("Briefing pausado em 1 de 2.")`);
+  pc.extra["/api/briefing/continuar"] = { ok: true };
+  await p.clica("Continuar");
+  await espera(200);
+  assert.ok(pc.pedidos.includes("POST /api/briefing/continuar"));
+  pc.avisar({ type: "briefing_fim" });
+  await p.ate(`!${FAIXA} && !${PALCO}`);
 });
 
 caso("janela: a novidade cabe na janelinha", async () => {

@@ -411,7 +411,7 @@ function Passos({ index, total }) {
   );
 }
 
-function RunningStage({ briefing, onSkip, onContinuar, onEncerrar, atalho }) {
+function RunningStage({ briefing, onSkip, onContinuar, onEncerrar, atalho, troca }) {
   const { tabs = [], activeTab, index = -1, total = 0, progress, speech, preparando, pausado } = briefing;
   const tabIdx = tabs.findIndex((t) => t.id === activeTab);
   // V9.6.2: modelo do vídeo (focusModel): o assunto falado é o cartão em foco no centro e os já falados descem
@@ -419,7 +419,7 @@ function RunningStage({ briefing, onSkip, onContinuar, onEncerrar, atalho }) {
   // o senhor precisava escolher um: ele lê tudo sozinho, na ordem.
   const model = focusModel(briefing);
   const ordem = model.opening ? ordemDosAssuntos(tabs) : "";
-  const saiu = !atalho && index > 0 ? (briefing.cards || [])[index - 1] : null; // V9.6.8: na janelinha da segunda tela, um cartão se desfaz enquanto o outro chega
+  const saiu = troca && index > 0 ? (briefing.cards || [])[index - 1] : null; // V9.6.8: na janelinha da segunda tela, um cartão se desfaz enquanto o outro chega
   return (
     <div className={`bf-stage is-running${model.opening ? " is-opening" : ""}${model.final ? " is-final" : ""}${pausado ? " is-pausado" : ""}`} aria-live="polite">
       <div className="bf-head">
@@ -443,7 +443,7 @@ function RunningStage({ briefing, onSkip, onContinuar, onEncerrar, atalho }) {
       </div>
 
       <div className="bf-focus-area">
-        {saiu && <div className="bf-focus-sai" key={`sai${index}`} aria-hidden="true"><BriefingCard card={saiu} wide /></div>}
+        {saiu && <div className="bf-focus-sai" key={`sai${index}`} aria-hidden="true" inert=""><BriefingCard card={saiu} wide /></div>}
         {model.focus && (
           <div className={`bf-focus-slot${model.final ? " is-final" : ""}`} key={index}>
             <BriefingCard card={model.focus} entering wide />
@@ -480,8 +480,8 @@ function RunningStage({ briefing, onSkip, onContinuar, onEncerrar, atalho }) {
   );
 }
 
-export default function BriefingStage({ briefing, onClose, onSkip, onContinuar, onEncerrar, onSay, jarvisState, atalho = true }) {
+export default function BriefingStage({ briefing, onClose, onSkip, onContinuar, onEncerrar, onSay, jarvisState, atalho = true, troca = false }) {
   if (!briefing) return null;
   if (briefing.phase === "done") return <DoneRow briefing={briefing} onClose={onClose} onSay={onSay} jarvisState={jarvisState} />;
-  return <RunningStage briefing={briefing} onSkip={onSkip} onContinuar={onContinuar} onEncerrar={onEncerrar} atalho={atalho} />;
+  return <RunningStage briefing={briefing} onSkip={onSkip} onContinuar={onContinuar} onEncerrar={onEncerrar} atalho={atalho} troca={troca} />;
 }
