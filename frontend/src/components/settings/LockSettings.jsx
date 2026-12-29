@@ -11,7 +11,7 @@ const METHOD_TEXT = { face: "rosto", pin: "PIN", clap: "palmas", wake: "pedido p
 // Aba "Bloqueio" (seção 17 e Modo Sentinela).
 export default function LockSettings({ api, prefs, onPatch }) {
   const [abertura, setAbertura] = useState(null); // V9.6.8: por que a central está aberta
-  useEffect(() => { api("/api/access").then((a) => setAbertura(a.abertura || null)).catch(() => {}); }, [api]);
+  useEffect(() => { api("/api/access/abertura").then((a) => setAbertura(a.abertura || null)).catch(() => {}); }, [api]);
   const [pinStatus, setPinStatus] = useState(null);
   const [currentPin, setCurrentPin] = useState("");
   const [newPin, setNewPin] = useState("");

@@ -67,7 +67,7 @@ Se `curl` não responder, o JARVIS provavelmente está desligado: use o `Iniciar
 | **Animação do desbloqueio** (V9.6.8) | Configurações › Bloqueio › Aparência › **Animação**: Completo, Discreto ou Desligado. Não atrasa a entrada e se desliga sozinha no modo leve e no Modo Gamer. |
 | **Esc** | Cancela a fala e a resposta em andamento. Se as configurações estiverem abertas, fecha as configurações. |
 | **Setas esquerda e direita** | Trocam de tela quando o painel de telas está aberto. |
-| **Ctrl + F5** | Recarrega o painel sem cache (bom depois de uma atualização). V9.6.8: se a sessão ainda vale, abre sem nova leitura e diz isso; ela vence 12 horas depois do rosto, do PIN ou da digital, ou se a central ficou fechada mais tempo que o bloqueio automático. |
+| **Ctrl + F5** | Recarrega o painel sem cache (bom depois de uma atualização). V9.6.8: se a sessão ainda vale, abre sem nova leitura e diz isso; ela vence 12 horas depois do rosto, do PIN ou da digital, mesmo com a central aberta, ou se ela ficou fechada mais tempo que o bloqueio automático. |
 
 O Espaço e o P não agem enquanto você está digitando em um campo de texto.
 

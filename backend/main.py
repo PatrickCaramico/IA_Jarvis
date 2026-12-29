@@ -104,6 +104,7 @@ async def lifespan(app: FastAPI):
     runtime.track_service(auto_update.auto_update_loop)  # V8.5.0: atualiza sozinho com o JARVIS parado
     from modules import always_on
 
+    runtime.track_service(access.vigiar_prazo)  # V9.6.8: a sessão vence também com a central aberta e parada
     runtime.track_service(always_on.always_on_loop)  # V8.12.3: liga com o Windows, PC acordado e guardião
     from modules import ligar_desligar
 

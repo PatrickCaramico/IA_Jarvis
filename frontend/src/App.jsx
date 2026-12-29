@@ -1332,9 +1332,10 @@ export default function App() {
       if (profile.access) setAccessInfo(profile.access);
       // V5.2: já entrou aqui há pouco e o JARVIS do PC continua liberado (F5, nova aba, site):
       // reabre direto na central, sem bloqueio nem verificação de novo. O backend é quem decide.
-      // V9.6.8: e decide mesmo: o prazo da sessão é contado lá (antes, só aqui). Sem o sim dele, passa pelo bloqueio.
-      if (profile.has_photo && canResumeSession(profile.access)) {
-        const volta = await api("/api/access/retomar", { method: "POST", timeout: 8000 }).catch(() => null);
+      // V9.6.8: e decide mesmo: o prazo da sessão é contado lá (antes, só aqui). Sem o sim dele, passa pelo bloqueio. Sem resposta
+      // nenhuma, não é um "não": tenta de novo pela tela de reconexão, em vez de trancar um PC que está liberado.
+      if (profile.has_photo && canResumeSession(profile.access, { nestePc: BACKEND_ON_THIS_PC })) {
+        const volta = await api("/api/access/retomar", { method: "POST", timeout: 8000 }).catch((e) => { if (!e.status) throw e; return null; });
         if (volta?.access) setAccessInfo(volta.access);
         if (volta?.pode) {
           wakeHandledRef.current = true;
@@ -1346,7 +1347,8 @@ export default function App() {
       if (profile.has_photo) {
         // A tela de bloqueio visível significa central bloqueada também no backend.
         // Só no próprio PC: abrir o painel pelo celular (modo rede) não derruba a sessão do computador.
-        if (BACKEND_ON_THIS_PC) {
+        // V9.6.8: liberado, quem bloqueia é o próprio PC, ao negar a volta ali em cima
+        if (BACKEND_ON_THIS_PC && profile.access?.state !== "unlocked") {
           api("/api/access/lock", { method: "POST" }).then(setAccessInfo).catch(() => {});
         }
         loadPinStatus();
@@ -3133,11 +3135,13 @@ export default function App() {
   const motivoDitoRef = useRef(false);
   useEffect(() => {
     if (screen !== "main") { motivoDitoRef.current = false; return; }
-    const texto = motivoDitoRef.current ? "" : porQueAbriu(accessInfo?.abertura, { semLeitura: semLeituraRef.current });
-    if (!texto) return;
+    if (motivoDitoRef.current) return;
     motivoDitoRef.current = true;
-    setNotice(texto);
-  }, [screen, accessInfo]);
+    api("/api/access/abertura").then((r) => {
+      const texto = screenRef.current === "main" ? porQueAbriu(r?.abertura, { semLeitura: semLeituraRef.current }) : "";
+      if (texto) setNotice(texto);
+    }).catch(() => {}); // sem a resposta, só não diz o motivo
+  }, [screen]);
 
   // ================= Estado de acesso vindo do backend =================
   useEffect(() => {
@@ -3153,7 +3157,7 @@ export default function App() {
         setScreen("guest");
       });
     } else if (naVisita && accessInfo.effective === "unlocked" && !accessInfo.familia) {
-      enterMainRef.current(undefined, { resume: true });
+      enterMainRef.current(undefined, { resume: true, semLeitura: true }); // V9.6.8: aqui ninguém olhou para a câmera desta tela
     } else if (naVisita && accessInfo.effective === "locked") {
       setScreen("lock");
     }

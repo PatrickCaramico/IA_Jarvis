@@ -1225,7 +1225,7 @@ Substitui as quatro telas anteriores (Clássica, Orbe, Sentinela e Robô); o que
 - **Movimento:** o núcleo gira devagar e para depois de 10 s (30 s na Completa; Desligada ou no modo leve, nunca se move, nem reconhecendo, nem o tremor da tecla de acesso errada).
   Medido em janela WebView2 de 1280 x 720: parada, de cerca de 200% para 0% de um núcleo do processador; recém-aberta, 56%.
 - **Entrada:** confirmado, a central abre na hora (V9.6.8; antes, meio segundo parado em RECONHECIDO).
-- **Motivo da abertura (V9.6.8):** na central já aberta, um aviso de 8 segundos: "Aberta pelo rosto às 22:25." ou, sem leitura, "Aberta sem nova leitura: a entrada pelo rosto, às 22:25, vale até 10:25." Só o jeito e as horas, nunca nome, nota do rosto ou perfil. Nada disso aparece bloqueado nem para visita.
+- **Motivo da abertura (V9.6.8):** na central já aberta, um aviso de 8 segundos: "Aberta pelo rosto às 22:25." ou, sem leitura, "Aberta sem nova leitura: a entrada pelo rosto, às 22:25, vale até 10:25." Só o jeito e as horas, nunca nome, nota do rosto ou perfil. Vindo do modo visitante ou família, vale a frase "sem nova leitura". Nada disso aparece bloqueado nem para visita.
 
 ### Desbloqueio animado (V9.6.8, 27/12)
 

@@ -47,9 +47,11 @@ export function isRecentLogin(now = Date.now(), windowMs = RESUME_WINDOW_MS) {
   return at > 0 && now - at >= 0 && now - at < windowMs;
 }
 
-// Reabrir direto na central? Só com entrada recente aqui E o JARVIS do PC ainda liberado.
-export function canResumeSession(access, now = Date.now()) {
-  return Boolean(access && access.state === "unlocked" && isRecentLogin(now));
+// Vale perguntar ao PC se dá para reabrir direto? No próprio PC, basta ele estar liberado: o prazo é contado lá (V9.6.8; antes a hora
+// guardada neste navegador também valia, e discordava da dele). Em outro aparelho, só se alguém já entrou nele há pouco: o PC
+// liberado em casa não abre a central num celular em que ninguém pôs o PIN.
+export function canResumeSession(access, { nestePc = false, now = Date.now() } = {}) {
+  return Boolean(access && access.state === "unlocked" && (nestePc || isRecentLogin(now)));
 }
 
 // V9.6.8: por que a central abriu, numa frase. `abertura` vem do PC (access.snapshot): só o jeito e as horas. Antes, um F5 com a sessão

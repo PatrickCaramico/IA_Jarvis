@@ -910,10 +910,20 @@ caso("motivo: sessão vencida ou central fechada tempo demais: F5 para no bloque
   await p.ate(PALAVRA("BLOQUEADO"));
   await espera(400);
   assert.equal(await p.ver(`Boolean(document.querySelector(".hl-root, .dk-root"))`), false);
-  assert.equal(pc.aberta, false); // e trancou o PC também
+  assert.equal(pc.aberta, false); // o próprio PC trancou, ao negar: a tela não precisa mandar
+  assert.equal(pediu("POST /api/access/lock"), 0);
   pc.venceu = false;
   await p.ate(`[...document.querySelectorAll(".bl-btn")].some((b) => b.textContent === "Digitar o PIN")`);
   await entra();
+});
+
+caso("motivo: a hora guardada no navegador não manda: sem ela, o PC liberado reabre do mesmo jeito", async () => {
+  await abre();
+  await entra();
+  await p.ver(`localStorage.removeItem("jarvis.lastLogin"); location.reload()`);
+  await espera(300);
+  await p.ate(`(${AVISO}).startsWith("Aberta sem nova leitura: ")`);
+  assert.equal(pediu("POST /api/access/lock"), 0);
 });
 
 caso("motivo: o rosto lido sozinho ao abrir diz que foi sozinho, e a visita não vê motivo nenhum", async () => {

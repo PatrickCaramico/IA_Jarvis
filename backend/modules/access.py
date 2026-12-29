@@ -12,6 +12,7 @@ Regras:
 """
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import logging
 import threading
@@ -33,10 +34,13 @@ _method: Optional[str] = None
 # o PC ficava liberado para sempre. `_prova` é a hora em que alguém mostrou o rosto, o PIN ou a digital: reabrir não a renova.
 SESSAO_MAX_S = 12 * 3600
 _prova = 0.0
+_prova_mono = 0.0  # a mesma hora no relógio que não volta: atrasar o relógio do Windows não estica a sessão
 _sozinho = False  # a leitura do rosto que abriu começou sozinha, sem ninguém pedir
 _atualizou = False  # a sessão atravessou uma atualização
 _sem_central_desde: Optional[float] = time.time()  # None = há uma central aberta neste PC
+_sem_central_mono: Optional[float] = time.monotonic()
 _fechada_por = 0.0  # quanto tempo a central ficou fechada antes de abrir de novo
+_avisar_telas = False  # a sessão venceu e as telas ainda não sabem
 _familia_pausada = False  # V9.6.3: o rosto liberou UM pedido; para qualquer outra voz ou tela, continua o modo família
 # V9.6.3: só o que roda dentro do pedido que mostrou o rosto enxerga a central liberada. Antes a liberação valia para o PC
 # inteiro por 8 segundos, e quem falasse nesse intervalo era atendido como a pessoa reconhecida.
@@ -68,16 +72,48 @@ def _de_fora() -> bool:
 def _conferir_prazo() -> None:
     """Sessão vencida bloqueia na hora em que alguém pergunta: nenhum caminho enxerga o PC liberado depois do prazo."""
     global _state
-    if _state != UNLOCKED or time.time() - _prova <= SESSAO_MAX_S:
+    global _since, _method, _familia_pausada, _avisar_telas
+    if not _venceu():
         return
     with _lock:
-        if _state != UNLOCKED:
+        if not _venceu():  # alguém entrou enquanto esta conta era feita: a entrada nova não cai pela sessão antiga
             return
-        _state = LOCKED
+        _state, _method, _since, _familia_pausada, _avisar_telas = LOCKED, "venceu", time.time(), False, True
     from modules import lock_log
 
     lock_log.add("session", "lock")
-    lock("venceu")
+    log.info("Estado de acesso: %s (venceu)", LOCKED)
+    if _state == LOCKED:
+        forget_restart()
+        _volta_ao_dono()
+
+
+def _passou(desde: float, desde_mono: float) -> float:
+    """Segundos desde então, pelo relógio que tiver andado mais: o de parede pode ser atrasado, o outro pode parar com o PC dormindo."""
+    return max(time.time() - desde, time.monotonic() - desde_mono)
+
+
+def _venceu() -> bool:
+    return _state == UNLOCKED and _passou(_prova, _prova_mono) > SESSAO_MAX_S
+
+
+PRAZO_OLHA_S = 15
+
+
+async def vigiar_prazo() -> None:
+    """Serviço: com a central aberta e parada ninguém perguntava nada, e a sessão vencida continuava na tela."""
+    global _avisar_telas
+    from core import speech
+
+    while True:
+        await asyncio.sleep(PRAZO_OLHA_S)
+        try:
+            await asyncio.to_thread(_conferir_prazo)
+            if _avisar_telas:
+                _avisar_telas = False
+                await speech.broadcast_access()
+        except Exception:  # noqa: BLE001 - confere de novo na próxima volta
+            log.exception("Não consegui conferir o prazo da sessão")
 
 
 def get_state() -> str:
@@ -102,7 +138,6 @@ def is_restricted() -> bool:
 def snapshot() -> dict:
     """O que as telas recebem. Durante o pedido com rosto, elas continuam no modo família."""
     _conferir_prazo()
-    aberta = _state == UNLOCKED and not _familia_pausada
     return {
         "state": GUEST if _familia_pausada else _state,
         "effective": GUEST if _familia_pausada else effective_state(),
@@ -110,29 +145,47 @@ def snapshot() -> dict:
         "method": "familia" if _familia_pausada else _method,
         "enforced": enforcement_active(),
         "familia": "ligada" if _familia_pausada else familia(),
-        # V9.6.8: por que está aberta. Só o jeito e as horas; bloqueada não diz nada
-        "abertura": {"como": _method, "sozinho": _sozinho, "em": _prova, "ate": _prova + SESSAO_MAX_S, "atualizou": _atualizou} if aberta else None,
     }
 
 
+def abertura() -> Optional[dict]:
+    """V9.6.8: por que está aberta. Só o jeito e as horas; bloqueada não diz nada. Fica fora do `snapshot`, que vai em rota pública e em
+    todo aviso ao vivo: só sai em rota que exige a central liberada."""
+    _conferir_prazo()
+    if _state != UNLOCKED or _familia_pausada:
+        return None
+    return {"como": _method, "sozinho": _sozinho, "em": _prova, "ate": _prova + SESSAO_MAX_S, "atualizou": _atualizou}
+
+
+def _volta_ao_dono() -> None:
+    # V4.5: bloqueado (ou visitante), o PC volta para o perfil principal (o dono).
+    try:
+        from modules import profiles
+
+        profiles.activate_owner()
+    except Exception:  # noqa: BLE001
+        log.debug("Não foi possível voltar ao perfil principal", exc_info=True)
+
+
 def _set(state: str, method: Optional[str] = None, so_o_pedido: bool = False, sozinho: bool = False, prova: Optional[float] = None) -> dict:
-    global _state, _since, _method, _familia_pausada, _prova, _sozinho, _atualizou
+    global _state, _since, _method, _familia_pausada, _prova, _prova_mono, _sozinho, _atualizou, _avisar_telas
+    global _sem_central_desde, _sem_central_mono, _fechada_por
     with _lock:
         _state = state
         _familia_pausada = so_o_pedido
         _since = time.time()
         _method = method
         _prova = _since if prova is None else prova
+        _prova_mono = time.monotonic() - max(0.0, _since - _prova)
+        _avisar_telas = False
+        if state == UNLOCKED:  # o tempo fechada antes desta entrada não pesa contra ela
+            _fechada_por = 0.0
+            if _sem_central_desde is not None:
+                _sem_central_desde, _sem_central_mono = _since, time.monotonic()
         _sozinho, _atualizou = sozinho, prova is not None
     log.info("Estado de acesso: %s (%s)", state, method or "-")
     if state != UNLOCKED:
-        # V4.5: bloqueado (ou visitante), o PC volta para o perfil principal (o dono).
-        try:
-            from modules import profiles
-
-            profiles.activate_owner()
-        except Exception:  # noqa: BLE001
-            log.debug("Não foi possível voltar ao perfil principal", exc_info=True)
+        _volta_ao_dono()
     return snapshot()
 
 
@@ -146,23 +199,29 @@ def central_abriu() -> None:
     """A primeira central deste PC conectou."""
     global _sem_central_desde, _fechada_por
     if _sem_central_desde is not None:
-        _fechada_por = max(0.0, time.time() - _sem_central_desde)
+        _fechada_por = max(0.0, _passou(_sem_central_desde, _sem_central_mono))
         _sem_central_desde = None
 
 
 def central_fechou() -> None:
     """A última central deste PC saiu. Com ela fechada, ninguém conta o tempo do bloqueio automático: quem conta é `retomar`."""
-    global _sem_central_desde
-    _sem_central_desde = time.time()
+    global _sem_central_desde, _sem_central_mono
+    _sem_central_desde, _sem_central_mono = time.time(), time.monotonic()
 
 
 def retomar(minutos: float, local: bool = True) -> dict:
     """Dá para abrir a central sem nova leitura? Só com a sessão no prazo e, neste PC, sem ela ter ficado fechada mais tempo do que o
-    bloqueio automático permitiria. Antes, fechar a janela pulava o bloqueio automático: reabrir horas depois entrava direto."""
+    bloqueio automático permitiria. Antes, fechar a janela pulava o bloqueio automático: reabrir horas depois entrava direto.
+    Passou do tempo, bloqueia aqui mesmo: enquanto isso dependia do pedido da tela, fechar e reabrir depressa entrava sem rosto."""
     if effective_state() != UNLOCKED or _state != UNLOCKED or _familia_pausada:
         return {"pode": False, "access": snapshot()}
-    fechada = _fechada_por if _sem_central_desde is None else time.time() - _sem_central_desde
-    return {"pode": not (local and minutos and fechada > minutos * 60), "access": snapshot()}
+    fechada = _fechada_por if _sem_central_desde is None else _passou(_sem_central_desde, _sem_central_mono)
+    if local and minutos and fechada > minutos * 60:
+        from modules import lock_log
+
+        lock_log.add("auto", "lock")
+        return {"pode": False, "access": lock("fechada")}
+    return {"pode": True, "access": {**snapshot(), "abertura": abertura()}}
 
 
 def lock(reason: str = "manual") -> dict:
@@ -187,7 +246,7 @@ def _resume_path():
 
 def remember_for_restart(now: Optional[float] = None) -> bool:
     """Chamado logo antes do reinício da atualização. True se a central estava liberada (e foi guardado)."""
-    if get_state() != UNLOCKED:
+    if get_state() != UNLOCKED or _familia_pausada:  # V9.6.8: o rosto liberou um pedido da visita, não a central
         forget_restart()
         return False
     from core import safe_io
@@ -230,16 +289,17 @@ def resume_after_restart(now: Optional[float] = None) -> bool:
     # V9.6.8: volta para a mesma pessoa, com a hora da entrada de verdade. Antes a sessão de outro perfil voltava como a do dono, e o
     # prazo recomeçava. Marca antiga, sem o perfil: só vale se há uma pessoa só.
     perfil = str(data.get("perfil") or (profiles.OWNER_ID if profiles.count() <= 1 else ""))
-    prova = float(data.get("prova") or at)
-    if time.time() - prova > SESSAO_MAX_S and data.get("prova"):
-        return False
+    prova = float(data.get("prova") or at)  # marca antiga: na pior das hipóteses, a entrada foi na hora em que ela foi gravada
+    if not 0 <= time.time() - prova <= SESSAO_MAX_S:
+        return False  # vencida, ou no futuro: o relógio foi mexido e a hora não prova nada
     if perfil != profiles.OWNER_ID and perfil not in {p["id"] for p in profiles.list_profiles()}:
         return False
-    global _sem_central_desde
+    global _sem_central_desde, _sem_central_mono
     profiles.activate(perfil)
-    _set(UNLOCKED, str(data.get("method") or "atualizacao"), sozinho=bool(data.get("sozinho")), prova=prova if data.get("prova") else time.time())
+    _set(UNLOCKED, str(data.get("method") or "atualizacao"), sozinho=bool(data.get("sozinho")), prova=prova)
     if data.get("sem_central_desde"):
         _sem_central_desde = float(data["sem_central_desde"])
+        _sem_central_mono = time.monotonic() - max(0.0, time.time() - _sem_central_desde)
     lock_log.add("update", "resume")
     log.info("Atualização concluída: a central continua liberada (sem nova verificação).")
     return True
@@ -289,8 +349,8 @@ def exit_guest() -> dict:
 
 
 def reset_for_tests(state: str = LOCKED) -> None:
-    global _sem_central_desde, _fechada_por
-    _sem_central_desde, _fechada_por = time.time(), 0.0
+    global _sem_central_desde, _sem_central_mono, _fechada_por
+    _sem_central_desde, _sem_central_mono, _fechada_por = time.time(), time.monotonic(), 0.0
     _set(state, "test")
 
 

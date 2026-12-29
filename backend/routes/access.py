@@ -266,9 +266,26 @@ async def get_access() -> dict:
 async def retomar_acesso(request: Request) -> dict:
     """V9.6.8: F5 ou janela nova com o PC ainda liberado. Quem decide é o PC, e a volta fica no histórico."""
     volta = access.retomar(float(prefs.get_all().get("lock_auto_relock_minutes") or 0), local=runtime.is_local_conn(request))
-    if volta["pode"]:
-        lock_log.add("session", "resume")
+    if not volta["pode"]:
+        if volta["access"]["state"] == access.LOCKED:  # bloqueou agora: as outras telas ficam sabendo
+            await speech.broadcast_access()
+        return volta
+    global _volta_anotada
+    prova, em = _volta_anotada
+    if prova != volta["access"]["abertura"]["em"] or time.monotonic() - em > VOLTA_DE_NOVO_S:
+        _volta_anotada = (volta["access"]["abertura"]["em"], time.monotonic())
+        await asyncio.to_thread(lock_log.add, "session", "resume")
     return volta
+
+
+VOLTA_DE_NOVO_S = 600  # V9.6.8: um F5 atrás do outro é uma volta só no histórico, que guarda um número limitado de linhas
+_volta_anotada = (0.0, 0.0)
+
+
+@router.get("/api/access/abertura")
+async def por_que_abriu() -> dict:
+    """V9.6.8: o jeito e a hora da entrada. Só com a central liberada (antes ia no /api/access, que responde bloqueado ou não)."""
+    return {"abertura": access.abertura()}
 
 
 @router.post("/api/access/lock")
