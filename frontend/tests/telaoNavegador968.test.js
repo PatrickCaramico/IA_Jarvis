@@ -113,9 +113,10 @@ caso("central: animação desligada ou movimento reduzido não voa nada", async 
   assert.equal(await p.ver(`Boolean(document.querySelector(".tl-voo"))`), false);
 });
 
+const LISO = { background_style: "blueprint", fan_mode_enabled: false, modo_fa: { ativo: false }, modo_gamer: { ativo: false }, festas: null, modo: "" };
 const janela = async (resposta) => {
   pc.zerar({ aberta: true, extra: { "/api/telao": resposta, "/api/telao/fechar": { ok: true }, "/api/telao/trazer": { ok: true }, "/api/briefing/skip": { status: "ok" } } });
-  p = await nav.pagina(`${pc.url}/?telao=7`, { largura: 1100, altura: 677 });
+  p = await nav.pagina(`${pc.url}/?telao=7`, { largura: 1536, altura: 826 });
 };
 const BRIEFING = { aberto: true, id: 7, tipo: "briefing", lado: "esquerda", animado: true,
   briefing: { phase: "running", mode: "morning", tabs: TABS, activeTab: "agenda", index: 1, total: 2, opening: "PANORAMA", progress: "Agenda", speech: "Um compromisso.", plan: [CLIMA, AGENDA], cards: [CLIMA, AGENDA], current: AGENDA } };
@@ -135,6 +136,60 @@ caso("janela: mostra o assunto da vez, os botões cabem e clicar no vazio fecha"
   assert.ok(pc.pedidos.includes("POST /api/telao/fechar"));
 });
 
+/** Textos à vista que ficaram cortados ou fora da janela. */
+const cortados = () => p.ver(`[...document.querySelectorAll(".tl *")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).flatMap((e) => {
+  const f = document.createRange(); f.selectNodeContents(e); const r = f.getBoundingClientRect(); if (!r.width || getComputedStyle(e).display === "none") return [];
+  let c = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  for (let x = e; x && x !== document.body; x = x.parentElement) if (getComputedStyle(x).overflow !== "visible") { const q = x.getBoundingClientRect(); c = { left: Math.max(c.left, q.left), top: Math.max(c.top, q.top), right: Math.min(c.right, q.right), bottom: Math.min(c.bottom, q.bottom) }; }
+  return r.left < c.left - 2 || r.top < c.top - 2 || r.right > c.right + 2 || r.bottom > c.bottom + 2 ? [e.textContent.trim().slice(0, 30)] : []; })`);
+
+for (const texto of [100, 130]) {
+  caso(`canto: cada assunto cabe inteiro, com a letra em ${texto}%`, async () => {
+    const tema = { ...LISO, a11y_text_scale: texto, a11y_reduce_motion: true };
+    const st = (card, index) => ({ ...BRIEFING, forma: "canto", tema, briefing: { ...BRIEFING.briefing, index, current: card, speech: "O senhor tem dois compromissos hoje, e o primeiro começa às dez da manhã." } });
+    await janela(st(AGENDA, 1));
+    await p.tamanho(Math.round(480 * texto / 100), Math.round(500 * texto / 100));
+    for (const [nome, card, tem] of [["agenda", { ...AGENDA, items: [...AGENDA.items, { time: "19:30", title: "Jantar com a família" }] }, "Jantar"], ["clima", { ...CLIMA, apparent: 28, rain_probability: 20, wind: 9, description: "Sol com nuvens", footer: "Open-Meteo", tip: "Leve um guarda-chuva: pode chover no fim da tarde." }, "São Paulo"],
+      ["noticia", { kind: "news", label: "NOTÍCIAS", title: "Games", headline: "Estúdio anuncia um jogo novo para o ano que vem", items: [], footer: "Fonte de teste" }, "Estúdio"]]) {
+      pc.extra["/api/telao"] = st(card, nome === "clima" ? 0 : 1);
+      await p.ate(`document.querySelector(".tl .bf-focus-slot")?.textContent.includes("${tem}")`);
+      await p.ate(`document.documentElement.dataset.motion === "reduce"`);
+      await espera(200);
+      await foto(`canto_${nome}_${texto}`);
+      assert.deepEqual(await cortados(), [], nome);
+      const caixas = await p.ver(`[".bf-opening", ".bf-focus-slot > .bf-card", ".bf-caption", ".bf-controls-row", ".tl-acoes"].map((s) => { const r = document.querySelector(".tl " + s).getBoundingClientRect(); return [s, r.left, r.top, r.right, r.bottom]; })`);
+      const [largura] = await p.ver(`[innerWidth]`);
+      caixas.forEach(([s, l, t, r, b], i) => {
+        assert.ok(l >= 0 && r <= largura - (s === ".tl-acoes" ? 0 : 8), `${nome}: ${s} passa da margem`);
+        if (i) assert.ok(t >= caixas[i - 1][4] - 1, `${nome}: ${s} em cima de ${caixas[i - 1][0]}`);
+      });
+      for (const [t, valor] of await contraste()) assert.ok(valor >= (/[\p{L}\d]/u.test(t) ? 4.5 : 3), `"${t}" com contraste ${valor}`);
+    }
+    assert.equal(await p.ver(`document.getAnimations().filter((a) => a.playState === "running").length`), 0); // movimento reduzido
+  });
+}
+
+caso("novidade: a urgência está escrita, cabe com a letra maior e entra como os cartões do briefing", async () => {
+  const st = { aberto: true, id: 7, tipo: "novidade", forma: "canto", lado: "esquerda", animado: true, critica: true, titulo: "segurança", texto: "Movimento percebido na câmera da sala às 14:32.", tema: { ...LISO, a11y_text_scale: 130 } };
+  await janela(st);
+  await p.tamanho(598, 195);
+  await p.ate(`document.querySelector(".tl-novidade")`);
+  assert.equal(await p.ver(`getComputedStyle(document.querySelector(".tl-novidade")).animationName`), "tl-chega");
+  assert.match(await p.ver(`document.querySelector(".tl-grau").textContent`), /URGENTE/);
+  await espera(600);
+  await foto("novidade_130");
+  assert.deepEqual(await cortados(), []);
+  pc.extra["/api/telao"] = { ...st, critica: false };
+  await p.ate(`document.querySelector(".tl-grau").textContent.includes("IMPORTANTE")`);
+});
+
+caso("central: a novidade voa para a outra tela sem mexer no que está aberto", async () => {
+  await central();
+  pc.avisar({ ...FORA, tipo: "novidade" });
+  await p.ate(`document.querySelectorAll(".tl-voo span").length === 1`);
+  assert.equal(await p.ver(`Boolean(${FAIXA})`), false);
+});
+
 caso("janela: acabou ou o PC sumiu, ela pede para fechar a si mesma", async () => {
   await janela({ ...BRIEFING });
   await p.ate(`document.querySelector(".tl .bf-stage")`);
@@ -152,7 +207,6 @@ caso("janela: a novidade cabe na janelinha", async () => {
 });
 
 // ---- o papel de parede ----
-const LISO = { background_style: "blueprint", fan_mode_enabled: false, modo_fa: { ativo: false }, modo_gamer: { ativo: false }, festas: null, modo: "" };
 const TEMAS = [
   ["planta de manhã", {}, "manha"], ["planta à tarde", {}, "tarde"], ["planta à noite", {}, "noite"], ["planta de madrugada", {}, "madrugada"],
   ["universo", { background_style: "space" }, "noite"], ["clássico", { background_style: "classic" }, "tarde"],

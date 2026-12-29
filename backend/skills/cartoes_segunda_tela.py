@@ -1,6 +1,7 @@
 """Os cartões da segunda tela por voz ou texto (V9.6.8): trazer de volta, fechar, jogar para lá."""
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Optional
 
@@ -14,6 +15,14 @@ _ACOES = [
     ("fechar", rf"{_J}(?:fecha|feche|tira|tire|some\s+com|limpa|limpe)\s+(?:{_COISA}\s+(?:d|n)?{_LA}|{_COISA}|(?:a\s+)?segunda\s+tela)$"),
     ("jogar", rf"{_J}(?:joga|jogue|manda|mande|leva|leve|poe|ponha|coloca|coloque|passa|passe|mostra|mostre)\s+{_COISA}\s+(?:para|pra|pro|na|no|em)\s*{_LA}$"),
 ]
+
+
+_TUDO = re.compile(rf"{_J}(?:traz|traga|volta|volte|devolve|devolva|passa|passe)\s+tudo\s+(?:de\s+volta(?:\s+(?:para|pra)\s+(?:ca|aqui|(?:a\s+)?(?:central|tela\s+principal)))?|"
+                   r"(?:para|pra)\s+(?:ca|aqui|(?:a\s+)?(?:central|tela\s+principal))|(?:d[aoe]|n[ao])\s+(?:outra|segunda)\s+tela(?:\s+de\s+volta)?)$")
+
+
+def _parse_tudo(norm: str, _original: str) -> Optional[dict]:
+    return {} if _TUDO.match(norm.strip(" .!?")) else None
 
 
 def _parse(norm: str, _original: str) -> Optional[dict]:
@@ -44,3 +53,28 @@ async def cartoes_segunda_tela(ctx: SkillContext, acao: str) -> SkillResult:
     if not await telao.fechar("trazido" if acao == "trazer" else "fechado"):
         return SkillResult(ok=False, speech="Não há cartões na outra tela agora, senhor.")
     return SkillResult(speech="Cartões de volta na central, senhor." if acao == "trazer" else "Cartões fechados, senhor.")
+
+
+@skill(
+    name="tudo_de_volta",
+    title="trazer tudo para a tela principal",
+    description="Traz de volta para a tela principal o que o JARVIS pôs em outra tela: os cartões do briefing e a ilha.",
+    permission=Permission.ACTION,
+    timeout=12,
+    parse=_parse_tudo,
+    params={"type": "object", "properties": {}},
+    examples=["traz tudo de volta", "traz tudo para a tela principal"],
+)
+async def tudo_de_volta(ctx: SkillContext) -> SkillResult:
+    from modules import desk, ilha_telas, telao
+
+    cartoes = await telao.fechar("trazido")
+    mons, ilha = await asyncio.to_thread(ilha_telas.monitores), desk.config()["ilha"]
+    onde, principal = ilha_telas.atual(ilha), next((m for m in mons if m.primary and m.id), None)
+    fora = principal is not None and onde is not principal
+    if fora:
+        await asyncio.to_thread(desk.update_config, {"ilha": {"tela": principal.id}})
+    vieram = " e ".join([*(["os cartões"] if cartoes else []), *(["a ilha"] if fora else [])])
+    if not vieram:
+        return SkillResult(speech="Já está tudo na tela principal, senhor.")
+    return SkillResult(speech=f"De volta na tela principal, senhor: {vieram}.")

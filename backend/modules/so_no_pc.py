@@ -90,7 +90,7 @@ PREFS_SO_PC = frozenset({
     "lock_daily_summary", "lock_unlock_greeting", "lock_cards", "lock_auto_relock_minutes", "lock_presence_check", "lock_save_failed_photo",
     "lock_avatar_enabled", "lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_phrase", "lock_motion",
     "lock_intro_sound", "lock_intro_playlist_uri", "lock_backend_enforce", "lock_guest_enabled",
-    "telao", "telao_animacao",  # V9.6.8: o que aparece na segunda tela deste PC
+    "telao", "telao_animacao", "telao_lugar",  # V9.6.8: o que aparece na segunda tela deste PC
     # saúde, memória e fontes
     "checkin_saude", "checkin_saude_hora", "checkin_saude_bom_dia", "checkin_saude_dia", "saude_resumo_semanal", "saude_cartao_hoje",
     "memory_auto_learn", "calendar_ics_url", "skills_disabled",

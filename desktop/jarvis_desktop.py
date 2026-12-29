@@ -551,13 +551,13 @@ def use_dwm_corners(build: int | None = None) -> bool:
     return (windows_build() if build is None else build) >= WIN11_BUILD
 
 
-def round_corners(hwnd) -> bool:
+def round_corners(hwnd, redondo: bool = True) -> bool:
     """V9.6.2: cantos arredondados do Windows 11 e sem a borda fina; tira o recorte antigo, se houver."""
     import ctypes
 
     try:
         dwm = ctypes.WinDLL("dwmapi")
-        pref = ctypes.c_int(DWMWCP_ROUND)
+        pref = ctypes.c_int(DWMWCP_ROUND if redondo else 1)  # 1 = DWMWCP_DONOTROUND
         ok = dwm.DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(pref), ctypes.sizeof(pref)) == 0
         color = ctypes.c_uint(DWMWA_COLOR_NONE)
         dwm.DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ctypes.byref(color), ctypes.sizeof(color))
@@ -671,6 +671,8 @@ class Bridge:
         self._mostrar_ate = 0.0
         self._telao = None  # V9.6.8: a janela dos cartões na segunda tela; só existe enquanto há o que mostrar
         self._telao_id = 0
+        self._telao_pedido: dict = {}
+        self._telao_lugar = (0, 0, 0, 0)
         self._telao_trava = threading.Lock()
 
     def telao(self, pedido: dict | None) -> None:
@@ -685,15 +687,23 @@ class Bridge:
     def _por_telao(self, pedido: dict) -> None:
         with self._telao_trava:
             n = int(pedido.get("id") or 0)
-            if n == self._telao_id or self._quitting:
+            if self._quitting or (n == self._telao_id and not self._telao):
                 return
-            velha, self._telao, self._telao_id = self._telao, None, n
+            t = next((t for t in self._telas if t.id == pedido.get("monitor") and not t.principal), None) if n else None
+            lugar = lugar_do_telao(t, str(pedido.get("tipo")), self._dpi_app, str(pedido.get("forma")), int(pedido.get("texto") or 100)) if t else None
+            self._telao_pedido = pedido
             try:
+                if n == self._telao_id and t:  # a mesma janela: no máximo muda de lugar
+                    if lugar != self._telao_lugar:
+                        self._telao_lugar = lugar
+                        mover_telao(lugar)
+                    return
+                velha, self._telao, self._telao_id = self._telao, None, n
                 if velha:
                     velha.destroy()
-                t = next((t for t in self._telas if t.id == pedido.get("monitor") and not t.principal), None) if n else None
                 if t:
-                    self._telao = abrir_telao(n, lugar_do_telao(t, str(pedido.get("tipo")), self._dpi_app), self.telao_fim)
+                    self._telao_lugar = lugar
+                    self._telao = abrir_telao(n, lugar, self.telao_fim)
             except Exception:  # noqa: BLE001 - sem a janela, o backend desiste em segundos e tudo segue na central
                 log.exception("não consegui mostrar os cartões na segunda tela")
 
@@ -920,6 +930,8 @@ class Bridge:
             log.info("monitores: %d; ilha no %s (%dx%d, escala %d%%)", len(agora), "principal" if t.principal else "secundário", t.w, t.h, t.dpi * 100 // 96)
             self._acertos = 4
             self._ajustar(mostrar=antes is not None and antes.id != t.id)
+            if self._telao:  # os cartões também: o monitor deles mudou de lugar, de escala ou virou o principal
+                self.telao(self._telao_pedido)
         elif self._acertos:  # o Windows reorganiza as janelas depois da troca e podia deixar a ilha fora de vista
             self._acertos -= 1
             self._assentar()
@@ -1284,15 +1296,19 @@ def chase_speed(elapsed: float, scale: float = 1.0) -> float:
 TELAO_TITLE = "Cartões do JARVIS"
 
 
-def lugar_do_telao(t: Tela, tipo: str, dpi: int) -> tuple[int, int, int, int]:
-    """V9.6.8: (x, y, largura, altura) em pixels de verdade: o briefing no meio da tela, a novidade no alto, à direita.
+def lugar_do_telao(t: Tela, tipo: str, dpi: int, forma: str = "canto", texto: int = 100) -> tuple[int, int, int, int]:
+    """V9.6.8: (x, y, largura, altura) em pixels de verdade. "cheia": a área livre inteira; "canto": no alto, à direita, abaixo dos
+    botões de uma janela maximizada e sem passar do meio da tela. texto (100, 115, 130) = o tamanho da letra: a janela cresce junto.
     dpi é a do app: é nela que a página é desenhada, em qualquer monitor."""
-    if tipo == "novidade":
-        folga = round(24 * dpi / 96)
-        w, h = min(t.aw, round(460 * dpi / 96)), min(t.ah, round(150 * dpi / 96))
-        return t.ax + max(0, t.aw - w - folga), t.ay + min(folga, t.ah - h), w, h
-    w, h = round(t.aw * 0.72), round(t.ah * 0.82)
-    return t.ax + (t.aw - w) // 2, t.ay + (t.ah - h) // 2, w, h
+    if forma == "cheia" and tipo != "novidade":
+        return t.ax, t.ay, t.aw, t.ah
+    k = dpi / 96
+    folga, alto = round(24 * k), round(48 * k)
+    lw, lh = (460, 150) if tipo == "novidade" else (480, 500)
+    meia = t.aw // 2 - folga
+    w = min(round(lw * k * texto / 100), meia if meia >= 360 * k else t.aw)
+    h = min(round(lh * k * texto / 100), t.ah)
+    return t.ax + max(0, t.aw - w - folga), t.ay + max(0, min(alto, t.ah - h)), w, h
 
 
 def create_chaser_window():
@@ -1320,6 +1336,15 @@ class PonteDoTelao:
         self._fim(n)
 
 
+def mover_telao(lugar: tuple[int, int, int, int]) -> None:
+    hwnd = own_window(TELAO_TITLE)
+    if hwnd:
+        if use_dwm_corners():
+            round_corners(hwnd, redondo=lugar[2] < 1100)  # de ponta a ponta, sem cantos redondos
+        with pixels_reais():
+            por_janela(hwnd, *lugar)
+
+
 def abrir_telao(n: int, lugar: tuple[int, int, int, int], fim):
     """V9.6.8: a janela nasce fora da área visível, vira "sem teclado e sem botão na barra de tarefas" e só então vai para o lugar."""
     import webview
@@ -1338,8 +1363,7 @@ def abrir_telao(n: int, lugar: tuple[int, int, int, int], fim):
     if antes and u.GetForegroundWindow() == hwnd:
         u.SetForegroundWindow(antes)
     win.events.loaded.wait(6)
-    with pixels_reais():
-        por_janela(hwnd, x, y, w, h)
+    mover_telao(lugar)
     return win
 
 

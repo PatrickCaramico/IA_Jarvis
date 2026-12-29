@@ -18,6 +18,11 @@ from typing import Any, Optional
 log = logging.getLogger("jarvis.telao")
 
 ESCOLHAS = ("tudo", "briefing", "nunca")  # preferência `telao`; "tudo" = briefing e novidade importante
+LUGARES = ("auto", "canto", "cheia")  # preferência `telao_lugar`; "auto" = tela cheia se ela estiver livre, canto se houver algo aberto
+# em tela cheia, só estes são vídeo ou navegação; qualquer outro programa conta como jogo
+VIDEO = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "vlc.exe", "mpv.exe", "mpc-hc64.exe", "mpc-be64.exe",
+         "potplayermini64.exe", "kmplayer64.exe", "wmplayer.exe", "stremio.exe", "microsoft.media.player.exe", "video.ui.exe",
+         "applicationframehost.exe", "plex.exe", "spotify.exe", "disneyplus.exe", "netflix.exe"}
 MODOS = ("morning", "afternoon", "evening")  # tela por assunto ("agenda", "meus dados de saúde") não é o briefing do dia
 NOVIDADE_S = 12.0
 DESPEDIDA_S = 6.0  # quanto os cartões ficam depois da última fala
@@ -50,6 +55,32 @@ def animado() -> bool:
     from modules import prefs
 
     return prefs.get_all().get("telao_animacao") is not False
+
+
+def lugar() -> str:
+    from modules import prefs
+
+    v = prefs.get_all().get("telao_lugar")
+    return v if v in LUGARES else LUGARES[0]
+
+
+def _tela_toda(w: Any, mon: Any) -> bool:
+    """A janela cobre o monitor inteiro, com a barra de tarefas (jogo, vídeo em tela cheia)."""
+    x1, y1, x2, y2 = w.rect
+    return bool(mon.real[0]) and not w.maximized and x2 - x1 >= mon.real[0] and y2 - y1 >= mon.real[1]
+
+
+def _nele(mon: Any, janelas: list) -> list:
+    return [w for w in janelas if w.monitor == mon.index and not w.minimized and "J.A.R.V.I.S." not in w.title]
+
+
+def _forma(tipo: str, mon: Any, janelas: list) -> str:
+    """"cheia" = o papel de parede ocupa a tela toda; "canto" = discreto, no alto à direita, sem cobrir o meio."""
+    if tipo == "novidade":
+        return "canto"
+    if lugar() != "auto":
+        return lugar()
+    return "canto" if any(w.maximized or _tela_toda(w, mon) for w in _nele(mon, janelas)) else "cheia"
 
 
 def _compartilhando() -> bool:
@@ -104,6 +135,8 @@ def impede(tipo: str = "briefing", abrindo: bool = False) -> str:
     mon, _lado, janelas = _destino()
     if mon is None:
         return "monitor"
+    if any(_tela_toda(w, mon) and w.process.lower() not in VIDEO for w in _nele(mon, janelas)):
+        return "jogo"  # em tela cheia nesse monitor, sem estar na frente: o contexto só olha o principal
     if abrindo and any(w.monitor == mon.index and not w.minimized and "J.A.R.V.I.S." in w.title for w in janelas):
         return "central"
     return ""
@@ -121,10 +154,10 @@ async def _pode(tipo: str, abrindo: bool = False) -> bool:
 
 
 # ------------------------------------------------------------------ abrir, acompanhar, fechar
-async def _avisar(na_tela: bool, lado: str, motivo: str = "") -> None:
+async def _avisar(na_tela: bool, lado: str, motivo: str = "", tipo: str = "briefing") -> None:
     from core import runtime
 
-    await runtime.manager.broadcast({"type": "telao", "na_tela": na_tela, "motivo": motivo, "lado": lado,
+    await runtime.manager.broadcast({"type": "telao", "tipo": tipo, "na_tela": na_tela, "motivo": motivo, "lado": lado,
                                      "animado": animado(), "so_pc": True})
 
 
@@ -134,13 +167,29 @@ async def _abrir(tipo: str, conteudo: dict[str, Any], fecha_em: float = 0.0) -> 
 
     if not await _pode(tipo, abrindo=True):
         return False
-    mon, lado, _j = await asyncio.to_thread(_destino)
+    mon, lado, janelas = await asyncio.to_thread(_destino)
     if mon is None or (tipo == "briefing") != (_passando is not None):  # acabou, ou outro começou, enquanto eu conferia
         return False
     _n += 1
-    _s = {"id": _n, "tipo": tipo, "monitor": mon.id, "lado": lado, "nasceu": time.monotonic(), "visto": 0.0, "fecha_em": fecha_em, **conteudo}
+    _s = {"id": _n, "tipo": tipo, "monitor": mon.id, "lado": lado, "nasceu": time.monotonic(), "visto": 0.0, "fecha_em": fecha_em,
+          "forma": _forma(tipo, mon, janelas), **conteudo}
     runtime.track(_vigiar(_n))
     return True
+
+
+async def _acompanhar_a_tela() -> None:
+    """Com os cartões à vista: abriram algo em cima deles (vão para o canto) ou o Windows trocou a tela principal (mudam de monitor)."""
+    global _n
+    n = _s["id"]
+    mon, lado, janelas = await asyncio.wait_for(asyncio.to_thread(_destino), timeout=8)
+    if mon is None or not _s or _s["id"] != n:
+        return
+    if mon.id != _s["monitor"]:
+        _n += 1  # outra janela, no monitor certo
+        _s.update(id=_n, monitor=mon.id, lado=lado, nasceu=time.monotonic(), visto=0.0)
+    forma = _forma(_s["tipo"], mon, janelas)
+    if forma == "canto" or lugar() == "cheia":  # no automático não cresce de volta no meio
+        _s["forma"] = forma
 
 
 async def _vigiar(n: int) -> None:
@@ -153,11 +202,21 @@ async def _vigiar(n: int) -> None:
             if _s["tipo"] == "briefing":
                 await _avisar(True, _s["lado"])
             elif _s["tipo"] == "novidade":
+                await _avisar(True, _s["lado"], tipo="novidade")  # na central, só o voo do cartão
+                if not _s or _s["id"] != n:
+                    return
                 _s["fecha_em"] = agora + NOVIDADE_S  # conta de quando apareceu
         if agora >= confere:
             confere = agora + CONFERE_S
             if not await _pode(_s["tipo"]) and _s and _s["id"] == n:
                 return await fechar("impedido")
+            if _s and _s["id"] == n:
+                try:
+                    await _acompanhar_a_tela()
+                except Exception:  # noqa: BLE001 - segue onde está e tenta de novo na próxima
+                    log.exception("Segunda tela: não consegui conferir o monitor")
+                if _s and _s["id"] == _n != n:
+                    n, avisou = _n, _s["tipo"] == "novidade"
         if not _s or _s["id"] != n:
             return
         if _s["fecha_em"] and agora >= _s["fecha_em"]:
@@ -247,7 +306,10 @@ async def novidade(kind: str, texto: str) -> None:
 # ------------------------------------------------------------------ o que as páginas leem
 def pedido() -> Optional[dict[str, Any]]:
     """Para o app do Windows: que janela deve existir agora."""
-    return {"id": _s["id"], "monitor": _s["monitor"], "tipo": _s["tipo"]} if _s else None
+    from modules import prefs
+
+    return {"id": _s["id"], "monitor": _s["monitor"], "tipo": _s["tipo"], "forma": _s["forma"],
+            "texto": prefs.get_all().get("a11y_text_scale") or 100} if _s else None  # letra maior, janela maior
 
 
 _APARENCIA = ("background_style", "theme_colors", "fan_mode_enabled", "fan_team", "modo_fa", "modo_gamer", "festas",
@@ -271,7 +333,7 @@ def para_tela(olhando: int = 0) -> dict[str, Any]:
         return {"aberto": False}
     if olhando:
         _s["visto"] = time.monotonic()
-    out = {"aberto": True, "id": _s["id"], "tipo": _s["tipo"], "lado": _s["lado"], "animado": animado(), "tema": _tema()}
+    out = {"aberto": True, "id": _s["id"], "tipo": _s["tipo"], "lado": _s["lado"], "forma": _s["forma"], "animado": animado(), "tema": _tema()}
     if _s["tipo"] == "briefing":
         return {**out, "briefing": _passando["briefing"] if _passando else _s.get("briefing")}
     return {**out, "titulo": _s["titulo"], "texto": _s["texto"], "critica": _s["critica"]}
@@ -280,8 +342,9 @@ def para_tela(olhando: int = 0) -> dict[str, Any]:
 def situacao() -> dict[str, Any]:
     """Para as Configurações: o que aconteceria agora, com o motivo."""
     motivo = impede("briefing", abrindo=True)
-    mon, lado, _j = _destino()
-    return {"pode": not motivo, "motivo": MOTIVOS.get(motivo, ""), "monitor": mon.index if mon else 0, "lado": lado}
+    mon, lado, janelas = _destino()
+    return {"pode": not motivo, "motivo": MOTIVOS.get(motivo, ""), "monitor": mon.index if mon else 0, "lado": lado,
+            "forma": _forma("briefing", mon, janelas) if mon else "cheia"}
 
 
 def reset_for_tests() -> None:

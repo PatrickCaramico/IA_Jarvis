@@ -15,7 +15,7 @@ from skills.workspace.layouts import Monitor
 
 
 def _mon(i, left, principal):
-    return Monitor(index=i, left=left, top=0, right=left + 1920, bottom=1032, primary=principal, id=f"M{i}")
+    return Monitor(index=i, left=left, top=0, right=left + 1920, bottom=1032, primary=principal, id=f"M{i}", real=(1920, 1080))
 
 
 class Mesa:
@@ -30,8 +30,8 @@ class Mesa:
         return self.janelas
 
 
-def _janela(titulo, monitor=1, processo="x.exe"):
-    return SimpleNamespace(title=titulo, process=processo, monitor=monitor, minimized=False)
+def _janela(titulo, monitor=1, processo="x.exe", rect=(0, 0, 800, 600), maximized=False, minimized=False):
+    return SimpleNamespace(title=titulo, process=processo, monitor=monitor, minimized=minimized, maximized=maximized, rect=rect)
 
 
 @pytest.fixture
@@ -77,7 +77,7 @@ PASSO = {"type": "briefing_step", "index": 0, "total": 1, "tab": "clima", "progr
 # ------------------------------------------------------------------ quando pode
 def test_padrao_joga_para_o_monitor_que_nao_e_o_principal(mesa):
     assert telao.escolha() == "tudo" and telao.animado() and telao.impede() == "" and telao.impede("novidade") == ""
-    assert telao.situacao() == {"pode": True, "motivo": "", "monitor": 2, "lado": "esquerda"}
+    assert telao.situacao() == {"pode": True, "motivo": "", "monitor": 2, "lado": "esquerda", "forma": "cheia"}
 
 
 @pytest.mark.parametrize("ctx,briefing,novidade", [("gamer", "gamer", "gamer"), ("estudio", "gravacao", "gravacao"), ("jogo", "jogo", "jogo"),
@@ -135,6 +135,68 @@ def test_escolha_do_senhor(mesa):
     assert telao.impede() == "nunca"
 
 
+CHEIA = (-1920, 0, 0, 1080)
+
+
+# ------------------------------------------------------------------ canto ou tela cheia
+@pytest.mark.parametrize("janela,forma", [
+    (_janela("Planilha", 2, maximized=True, rect=(-1928, -8, 8, 1040)), "canto"),
+    (_janela("Um filme - YouTube", 2, "chrome.exe", CHEIA), "canto"),
+    (_janela("Filme - VLC", 2, "vlc.exe", CHEIA), "canto"),
+    (_janela("Bloco de notas", 2), "cheia"),
+    (_janela("Planilha", 1, maximized=True), "cheia"),  # na principal não atrapalha
+    (_janela("Planilha", 2, maximized=True, minimized=True), "cheia")])
+def test_tela_ocupada_vai_para_o_canto(mesa, janela, forma):
+    mesa.janelas = [janela]
+    assert telao.situacao()["forma"] == forma and telao.situacao()["pode"]
+
+
+def test_o_senhor_escolhe_o_tamanho(mesa):
+    prefs.update(telao_lugar="canto")
+    assert telao.situacao()["forma"] == "canto"
+    prefs.update(telao_lugar="cheia")
+    mesa.janelas = [_janela("Planilha", 2, maximized=True)]
+    assert telao.situacao()["forma"] == "cheia"
+
+
+def test_jogo_em_tela_cheia_na_segunda_tela_segura_tudo(mesa):
+    """O contexto só olha o monitor principal: um jogo na segunda tela passava despercebido."""
+    mesa.janelas = [_janela("Meu jogo", 2, "jogo.exe", CHEIA)]
+    assert (telao.impede(), telao.impede("novidade")) == ("jogo", "jogo")
+
+
+def test_abriram_um_video_no_meio_e_os_cartoes_saem_da_frente(mesa, avisos):
+    async def roda():
+        n = await _no_telao()
+        assert telao.pedido()["forma"] == "cheia"
+        mesa.janelas = [_janela("Filme", 2, "vlc.exe", CHEIA)]
+        await _ate(lambda: telao.pedido()["forma"] == "canto")
+        mesa.janelas = []
+        await asyncio.sleep(0.1)
+        assert telao.pedido()["forma"] == "canto" and telao.pedido()["id"] == n  # não fica crescendo e encolhendo; é a mesma janela
+        assert telao.para_tela(n)["forma"] == "canto"
+        await telao.fechar("fim")
+
+    asyncio.run(roda())
+
+
+def test_trocaram_a_tela_principal_no_meio_e_os_cartoes_mudam_de_monitor(mesa, avisos):
+    async def roda():
+        n = await _no_telao()
+        await _ate(lambda: _telao(avisos) == [(True, "")])
+        telao.acompanhar(INICIO)
+        mesa.mons = [_mon(1, 0, True), _mon(2, 1920, False)]
+        mesa.mons[0].id, mesa.mons[1].id = "M2", "M1"  # a que era a segunda virou a principal
+        await _ate(lambda: telao.pedido()["monitor"] == "M1")
+        novo = telao.pedido()["id"]
+        assert novo != n and telao.para_tela(n) == {"aberto": False}
+        assert telao.para_tela(novo)["briefing"]["title"] == "Bom dia" and telao.para_tela(novo)["lado"] == "direita"
+        await _ate(lambda: _telao(avisos) == [(True, ""), (True, "")])
+        await telao.fechar("fim")
+
+    asyncio.run(roda())
+
+
 # ------------------------------------------------------------------ o briefing
 async def _ate(cond, prazo=4.0):
     fim = time.monotonic() + prazo  # pelo relógio: contar as voltas de 10 ms acabava antes da hora
@@ -156,7 +218,7 @@ async def _no_telao():
 def test_briefing_inteiro_um_a_um_e_some_sozinho(mesa, avisos):
     async def roda():
         n = await _no_telao()
-        assert telao.pedido() == {"id": n, "monitor": "M2", "tipo": "briefing"} and telao.para_tela(n)["briefing"] is None
+        assert telao.pedido() == {"id": n, "monitor": "M2", "tipo": "briefing", "forma": "cheia", "texto": 100} and telao.para_tela(n)["briefing"] is None
         await _ate(lambda: _telao(avisos) == [(True, "")])
         telao.acompanhar(INICIO)
         assert telao.para_tela(n)["briefing"]["cards"] == []
@@ -288,6 +350,19 @@ def test_so_o_importante_vai(mesa, avisos):
     assert _novidade(comum) == {"aberto": False}
 
 
+def test_novidade_vai_no_canto_e_voa_como_o_briefing(mesa, avisos):
+    async def roda():
+        await telao.novidade("vigia", "Porta aberta")
+        assert telao.pedido()["forma"] == "canto"
+        telao.para_tela(telao.pedido()["id"])
+        await _ate(lambda: any(a.get("type") == "telao" for a in avisos))
+        await telao.fechar("fim")
+
+    asyncio.run(roda())
+    saiu = [a for a in avisos if a.get("type") == "telao"]
+    assert [(a["tipo"], a["na_tela"]) for a in saiu] == [("novidade", True)] and "Porta" not in str(saiu)
+
+
 def test_novidade_pessoal_nao_diz_qual(mesa, avisos):
     d = _novidade("remedio", "Hora do remédio da pressão")
     assert d["titulo"] == "aviso pessoal" and "pressão" not in str(d)
@@ -329,12 +404,13 @@ def test_rotas_so_neste_pc_e_com_a_central_liberada():
     from modules import so_no_pc
 
     assert so_no_pc.recusa_rota("GET", "/api/telao") and so_no_pc.recusa_rota("POST", "/api/telao/trazer")
-    assert {"telao", "telao_animacao"} <= so_no_pc.PREFS_SO_PC
+    assert {"telao", "telao_animacao", "telao_lugar"} <= so_no_pc.PREFS_SO_PC
 
 
 def test_preferencia_invalida():
     assert prefs.validate_patch({"telao": "sempre"}) and prefs.validate_patch({"telao_animacao": "sim"})
-    assert prefs.validate_patch({"telao": "nunca", "telao_animacao": False}) is None
+    assert prefs.validate_patch({"telao_lugar": "meio"})
+    assert prefs.validate_patch({"telao": "nunca", "telao_animacao": False, "telao_lugar": "canto"}) is None
 
 
 @pytest.mark.parametrize("frase,acao", [
@@ -366,6 +442,40 @@ def test_habilidade_diz_a_verdade(real_skills, mesa, avisos):
 
     r = asyncio.run(roda())
     assert not r.ok and "desligado nas configurações" in r.speech
+
+
+@pytest.mark.parametrize("frase", ["traz tudo de volta", "jarvis, traz tudo pra tela principal", "volta tudo para a central", "traga tudo de volta para ca",
+                                   "traz tudo da outra tela"])
+def test_frases_de_trazer_tudo(real_skills, frase):
+    achou = registry.match(frase, frase)
+    assert achou and achou[0].name == "tudo_de_volta"
+
+
+@pytest.mark.parametrize("frase", ["traz tudo", "volta tudo", "me conta tudo de volta ao mundo", "quero tudo de volta", "traz tudo sobre o palmeiras"])
+def test_frases_que_nao_sao_trazer_tudo(real_skills, frase):
+    achou = registry.match(frase, frase)
+    assert not achou or achou[0].name != "tudo_de_volta"
+
+
+def test_trazer_tudo_diz_so_o_que_veio(real_skills, mesa, avisos, monkeypatch):
+    from modules import desk
+
+    monkeypatch.setattr(ilha_telas, "monitores", lambda: mesa.mons)
+
+    async def roda():
+        async def pede():
+            return (await executor.execute("tudo_de_volta", {}, SkillContext())).speech
+
+        assert await pede() == "Já está tudo na tela principal, senhor."
+        desk.update_config({"ilha": {"tela": "M2"}})
+        await _no_telao()
+        assert await pede() == "De volta na tela principal, senhor: os cartões e a ilha."
+        assert telao.pedido() is None and desk.config()["ilha"]["tela"] == "M1"
+        desk.update_config({"ilha": {"tela": "M2"}})
+        assert await pede() == "De volta na tela principal, senhor: a ilha."
+        await telao.terminou(True)
+
+    asyncio.run(roda())
 
 
 def test_a_janela_recebe_o_tema_da_central_e_nada_alem_dele(mesa, avisos, monkeypatch):

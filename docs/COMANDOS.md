@@ -1130,6 +1130,10 @@ tamanho dela. Se a tela escolhida for desligada, a ilha vai para a principal e v
 | "Traz o briefing de volta" / "volta os cartões para a central" | Os cartões saem da segunda tela e continuam na central. |
 | "Fecha os cartões da outra tela" / "limpa a segunda tela" | Fecha. A voz do briefing não depende deles. |
 | "Joga o briefing para a segunda tela" | Leva o briefing que está passando. Se não puder, diz o motivo. |
+| "Traz tudo de volta" / "traz tudo para a tela principal" (skill `tudo_de_volta`) | Os cartões voltam para a central e a ilha para a tela principal. Diz só o que veio. |
+
+O tamanho fica em Configurações › Mídia & Foco › **Tamanho do briefing**: automático (tela cheia, ou canto se houver um vídeo ou janela maximizada lá), tela cheia ou
+sempre no canto. A novidade importante vai sempre no canto.
 
 Falar com o JARVIS no meio do briefing interrompe a leitura, como sempre. Para mudar os cartões de tela sem parar a voz, use os botões.
 

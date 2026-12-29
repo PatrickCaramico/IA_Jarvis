@@ -8,14 +8,16 @@ import "../telao.css";
 export default function TelaoCena({ st, festa = "", onPedir, onSkip }) {
   const dispensar = (e) => { if (!e.target.closest("a, button")) onPedir("fechar"); }; // clicar fora de botão ou link dispensa
   return (
-    <main className={`tl is-${st.tipo} is-${st.lado}${st.animado ? " is-animado" : ""}${st.critica ? " is-critica" : ""}`} onClick={dispensar}>
+    <main className={`tl is-${st.tipo} is-${st.lado} is-${st.forma || "cheia"}${st.animado ? " is-animado" : ""}${st.critica ? " is-critica" : ""}`} onClick={dispensar}>
       <div className="tl-papel" aria-hidden="true">
         <img className="tl-escudo" src={publicUrl("/fan/palmeiras/palmeiras_shield.png")} alt="" loading="lazy" />
         <Cenario festa={festa} />
       </div>
       {st.tipo === "novidade" ? (
         <article className="tl-novidade" role="status">
-          <span className="bf-label">{st.titulo}</span>
+          <span className="bf-label">
+            <b className="tl-grau">{st.critica ? <><i aria-hidden="true">⚠</i> URGENTE</> : <><i aria-hidden="true">●</i> IMPORTANTE</>}</b> {st.titulo}
+          </span>
           <p>{st.texto}</p>
           <button type="button" className="tl-x" onClick={() => onPedir("fechar")} aria-label="Fechar">✕</button>
         </article>

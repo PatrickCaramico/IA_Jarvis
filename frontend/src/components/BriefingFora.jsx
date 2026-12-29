@@ -4,6 +4,15 @@ import "../telao.css";
 
 const ICONES = ["▦", "☁", "◔", "◉"];
 
+/** O voo dos cartões da central para a outra tela: quatro no briefing, um na novidade importante. */
+export function Voo({ lado, n = ICONES.length }) {
+  return (
+    <div className={`tl-voo is-${lado}`} aria-hidden="true">
+      {ICONES.slice(-n).map((i, k) => <span key={i} style={{ "--i": k }}>{i}</span>)}
+    </div>
+  );
+}
+
 /** V9.6.8: o briefing está na segunda tela. A central fica livre: só o voo dos cartões (uma vez) e uma faixa para trazê-los de volta. */
 export default function BriefingFora({ telao, briefing, jarvisState, onTrazer, onSkip, onClose }) {
   const closeRef = useRef(onClose);
@@ -18,11 +27,7 @@ export default function BriefingFora({ telao, briefing, jarvisState, onTrazer, o
   const onde = telao.lado === "esquerda" ? "da esquerda" : "da direita";
   return (
     <>
-      {telao.na_tela && telao.animado && (
-        <div className={`tl-voo is-${telao.lado}`} aria-hidden="true">
-          {ICONES.map((i, n) => <span key={i} style={{ "--i": n }}>{i}</span>)}
-        </div>
-      )}
+      {telao.na_tela && telao.animado && <Voo lado={telao.lado} />}
       <aside className="tl-faixa" role="status">
         <span>{telao.na_tela ? `Briefing na tela ${onde}` : "Cartões fechados"}</span>
         {briefing.phase === "running" && <button type="button" className="bf-pill" onClick={onSkip}>Próximo</button>}

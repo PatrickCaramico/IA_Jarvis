@@ -48,6 +48,33 @@ A bateria de foco foi repetida com o fundo novo, com o PC parado: nenhuma troca 
 - **Igual à central:** comparado num Edge de verdade em 11 temas, junto com o contraste de cada texto sobre o que está pintado atrás dele. O menor foi 4,8 (o texto comum pede 4,5) e 3,8 num ícone (pede 3).
 - No monitor de verdade só foi fotografada a planta à noite. Os outros temas foram vistos no Edge.
 
+## Canto, tela cheia e vídeo aberto (28/12, das 21h20 às 21h35)
+
+Mesma cópia isolada, sem voz, com cartões inventados e o PC parado.
+
+| Passo | Resultado |
+|---|---|
+| Vídeo tocando em tela cheia na segunda tela (Edge) | Cartões no canto, 600 x 625 pixels, no alto, à direita; o meio ficou livre |
+| Novidade importante sobre o vídeo | No canto, com "⚠ URGENTE"; sumiu em 11,7 s |
+| Visita no meio (**simulada**) | Sumiu em 1,1 s |
+| Visita antes (**simulada**) | Nenhuma janela |
+| Segunda tela livre | Papel de parede na área livre inteira (1920 x 1032), em 2,2 s |
+| Janela maximizada aberta no meio | Os cartões foram para o canto em 2,8 s |
+| Fim | A tela voltou como estava (0,2% dos pixels diferentes) |
+| Digitação na outra tela | 628 de 628 teclas com vídeo e 206 de 206 sem; nenhuma troca de foco |
+
+O Chrome do Patrick estava maximizado na segunda tela. Para ver a tela cheia, o teste ignorou essa janela; no uso normal ela levaria os cartões para o canto.
+
+| Processador (% de um núcleo) | Programa | Página |
+|---|---|---|
+| Em espera, antes dos cartões na segunda tela (2 medidas) | 0,9 e 2,3 | 1,6 e 2,0 |
+| Em espera, versão final (2 medidas) | 1,4 e 2,7 | 1,0 e 3,9 |
+| Durante o briefing em tela cheia | 1,2 | 33,9 |
+
+Em espera, as faixas se sobrepõem e variam de uma medida para outra. Durante o briefing, o mesmo de antes (29 a 36).
+
+Só nos testes automáticos: troca da tela principal com os cartões à vista, letra maior, movimento reduzido e "traz tudo de volta".
+
 ## Limite conhecido
 
 O Windows não informa se alguém está vendo a sua tela. O JARVIS reconhece Teams, Zoom, Webex, Skype e Slack abertos na tela, o Meet no título do navegador, a barra "compartilhando sua tela" e o modo de apresentação. Discord e outros jeitos de compartilhar podem passar.
@@ -59,6 +86,8 @@ O Windows não informa se alguém está vendo a sua tela. O JARVIS reconhece Tea
 | "Jarvis, bom dia" com a central no principal | Os cartões voam para a esquerda e aparecem lá com a voz | |
 | Botão **Trazer para cá** no meio | Voltam para a central sem parar a voz | |
 | Olhar o fundo da segunda tela de manhã e à noite | Igual ao da central, com os cartões legíveis | |
+| "Jarvis, traz tudo de volta", com a ilha na segunda tela | Ilha e cartões voltam para a principal, com a confirmação na central | |
+| Trocar a tela principal no Windows durante o briefing | Os cartões passam para o outro monitor | |
 | Um jogo de verdade aberto, sem o Modo Gamer | O briefing fica na central | |
 | Modo Família ligado | Nada vai para a segunda tela | |
 | Desligar o segundo monitor no meio | O briefing segue na central | |

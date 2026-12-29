@@ -9,9 +9,13 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Somem sozinhos** no fim, com um clique ou com "fecha os cartões da outra tela". **Trazer para a central** (lá, na faixa da central ou por voz) devolve tudo no ponto em que estava.
 - **Novidade importante** (segurança, lembrete, remédio...) aparece lá por 12 segundos, além de continuar na central. Assunto pessoal sai só como "aviso pessoal".
 - **O mesmo papel de parede da central** fica atrás dos cartões, com o tema que estiver valendo: Blueprint, Universo ou Clássico, a cor da hora, torcedor, Modo Fã e festas. Trocou no meio, ele troca junto. Os cartões são de vidro, e o fundo aparece por trás.
+- **Tela cheia ou canto:** com a segunda tela livre, o papel de parede ocupa ela toda. Com um vídeo ou uma janela maximizada lá, os cartões entram pequenos no alto, à direita, sem cobrir o meio; se o senhor abrir algo durante o briefing, eles saem da frente. Dá para fixar um dos dois em Configurações › Tamanho do briefing.
+- **"Traz tudo de volta"** devolve os cartões para a central e a ilha para a tela principal.
+- **Mais fácil de ler:** com a letra maior, a janela cresce junto. A novidade diz por escrito se é **urgente** ou **importante**, além da cor, e entra com a mesma animação do briefing.
+- **Tela principal trocada no Windows** com os cartões à vista: eles passam para o monitor que ficou livre.
 - **Prévia nas Configurações**, com o fundo de agora e cartões de exemplo.
 - **Você escolhe** em Configurações › Cartões na segunda tela: briefing e novidade importante (padrão), só o briefing ou nunca. A animação desliga ali também.
-- **Nunca vai para lá** com Modo Gamer, jogo ou programa em tela cheia, gravação, reunião ou tela compartilhada, visita ou central bloqueada. Se um deles começar no meio, os cartões voltam para a central.
+- **Nunca vai para lá** com Modo Gamer, jogo ou programa em tela cheia (em qualquer uma das telas; vídeo na segunda pode), gravação, reunião ou tela compartilhada, visita ou central bloqueada. Se um deles começar no meio, os cartões voltam para a central.
 
 **▭ Ilha em qualquer tela**
 - **Arraste para qualquer monitor**, escolha em Modo Desk › Configurações › Ilha ou diga "joga a ilha para a outra tela".

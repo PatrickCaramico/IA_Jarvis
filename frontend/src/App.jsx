@@ -15,6 +15,7 @@ import DigitalClockWidget from "./components/DigitalClockWidget.jsx";
 import SpotifyWindow from "./components/SpotifyWindow.jsx"; // V9.6.2: janela própria, configurável, com a playlist
 import MotivationWidget, { getMotivationMessage } from "./components/MotivationWidget.jsx";
 import HudLayout from "./components/HudLayout.jsx";
+import { Voo } from "./components/BriefingFora.jsx";
 import SideNav from "./components/SideNav.jsx";
 import AlarmOverlay from "./components/AlarmOverlay.jsx";
 import ProfileWelcome from "./components/ProfileWelcome.jsx";
@@ -224,6 +225,7 @@ export default function App() {
   // V4.3: briefing "bom dia" em etapas (null | {phase: "running" | "done", tabs, current, cards...})
   const [briefing, setBriefing] = useState(null);
   const [telao, setTelao] = useState(null); // V9.6.8: o briefing está na segunda tela
+  const [voo, setVoo] = useState(null); // V9.6.8: a novidade importante também voa para lá
   // V9.6.2: palco do mercado (skill panorama_mercado): item falado, gráfico atrás do orbe e coluna de cotações
   const [marketStage, setMarketStage] = useState(null);
   const clearMarket = useCallback((id) => setMarketStage((s) => (s && (!id || s.id === id) ? null : s)), []);
@@ -856,6 +858,10 @@ export default function App() {
         setMarketStage((s) => reduceMarket(s, msg));
         break;
       case "telao": // V9.6.8: os cartões do briefing foram para a segunda tela, ou voltaram dela
+        if (msg.tipo === "novidade") {
+          setVoo((v) => (msg.animado ? { lado: msg.lado, id: (v?.id || 0) + 1 } : v));
+          break;
+        }
         if (msg.motivo === "fim") setBriefing(null);
         setTelao(msg.na_tela ? msg : msg.motivo === "fechado" ? { ...msg, na_tela: false } : null);
         break;
@@ -4123,6 +4129,7 @@ export default function App() {
         />
       )}
 
+      {voo && <Voo key={voo.id} lado={voo.lado} n={1} />}
       <HudLayout
         userName={name}
         updateInfo={updateInfo?.available ? updateInfo : null}

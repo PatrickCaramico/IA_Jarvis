@@ -38,12 +38,38 @@ def ponte(app, monkeypatch):
     return b
 
 
-@pytest.mark.parametrize("tipo", ["briefing", "novidade"])
-def test_cabe_na_area_livre_de_qualquer_tela(app, tipo):
+@pytest.mark.parametrize("texto", [100, 130])
+@pytest.mark.parametrize("tipo,forma", [("briefing", "cheia"), ("briefing", "canto"), ("novidade", "canto")])
+def test_cabe_na_area_livre_de_qualquer_tela(app, tipo, forma, texto):
     for aw, ah in [(1920, 1032), (1280, 680), (400, 300)]:
         t = app.Tela("S", -aw, 0, aw, ah + 48, -aw, 0, aw, ah, 96)
-        x, y, w, h = app.lugar_do_telao(t, tipo, 120)
+        x, y, w, h = app.lugar_do_telao(t, tipo, 120, forma, texto)
         assert w > 0 and h > 0 and t.ax <= x and x + w <= t.ax + aw and t.ay <= y and y + h <= t.ay + ah
+
+
+def test_no_canto_nao_cobre_o_meio_nem_os_botoes_da_janela(app):
+    t = app.Tela("S", -1920, 0, 1920, 1080, -1920, 0, 1920, 1032, 96)
+    assert app.lugar_do_telao(t, "briefing", 120, "cheia") == (-1920, 0, 1920, 1032)
+    for texto in (100, 115, 130):
+        x, y, w, h = app.lugar_do_telao(t, "briefing", 120, "canto", texto)
+        assert x > -960 and y >= 48
+    assert w > app.lugar_do_telao(t, "briefing", 120, "canto")[2]  # letra maior, janela maior
+
+
+def test_mesma_janela_muda_de_lugar_sem_nascer_de_novo(app, ponte, monkeypatch):
+    moveu = []
+    monkeypatch.setattr(app, "mover_telao", moveu.append)
+    p = {"id": 1, "monitor": "S", "tipo": "briefing", "forma": "cheia", "texto": 100}
+    ponte._por_telao(p)
+    ponte._por_telao({**p, "forma": "canto"})
+    ponte._por_telao({**p, "forma": "canto"})
+    assert len(ponte.abertas) == 1 and len(moveu) == 1 and moveu[0][2] < 1920
+    ponte._telas[1] = ponte._telas[1]._replace(x=1920, ax=1920)  # o Windows mudou o monitor de lugar
+    ponte._por_telao({**p, "forma": "canto"})
+    assert moveu[-1][0] > 1920 + 960
+    ponte._telas[1] = ponte._telas[1]._replace(principal=True)  # virou a principal: a tela de trabalho fica livre
+    ponte._por_telao({**p, "forma": "canto"})
+    assert ponte.abertas[0][2].fechada and ponte._telao is None
 
 
 def test_abre_uma_vez_troca_e_fecha(ponte):
