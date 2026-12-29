@@ -26,7 +26,10 @@ MAX_SESSOES = 60
 GRAVA_S = 60
 _PASTAS = re.compile(r"\\(?:steamapps\\common|epic games|riot games|xboxgames|gog games|gog galaxy\\games|ea games|"
                      r"ubisoft game launcher\\games|rockstar games|battle\.net games|roblox)\\", re.I)
-_LANCADORES = {"steam.exe", "epicgameslauncher.exe", "riotclientservices.exe"}
+# V9.6.8: "Minecraft.exe" é o iniciador, não o jogo: aberto na segunda tela, sem ninguém jogando, ele segurava os cartões do briefing.
+_LANCADORES = {"steam.exe", "epicgameslauncher.exe", "riotclientservices.exe", "minecraft.exe", "minecraftlauncher.exe"}
+# O Minecraft Java roda num javaw.exe comum: o que o denuncia é a pasta do Java que o iniciador baixou (4297127D64EC6 é a da loja).
+_MINECRAFT_JAVA = re.compile(r"(?:minecraft|4297127d64ec6).*\\javaw?\.exe$", re.I)
 
 _lock = threading.RLock()
 _agora: dict[str, Any] = {}  # {jogo, inicio, visto, segundos, manual}
@@ -55,7 +58,7 @@ def e_jogo(processo: str, caminho: str) -> bool:
     from skills import foco
 
     exe = (processo or "").lower()
-    return exe not in _LANCADORES and (exe in foco.JOGOS_EXE or bool(_PASTAS.search(caminho or "")))
+    return exe not in _LANCADORES and (exe in foco.JOGOS_EXE or bool(_PASTAS.search(caminho or "") or _MINECRAFT_JAVA.search(caminho or "")))
 
 
 def jogo_da_frente() -> str:
@@ -68,7 +71,7 @@ def jogo_da_frente() -> str:
         exe, titulo = foco.janela_frente()
         if not exe or exe in palavra_jarvis.NOT_GAMES or exe in _LANCADORES:
             return ""
-        de_jogo = exe in foco.JOGOS_EXE or bool(_PASTAS.search(_caminho_frente()))
+        de_jogo = e_jogo(exe, _caminho_frente())
         if not de_jogo and not palavra_jarvis._in_game():  # noqa: SLF001
             return ""
         nome = " ".join(re.sub(r"[^\w\s:'’&.+-]", " ", titulo).split())[:50] if de_jogo else ""
