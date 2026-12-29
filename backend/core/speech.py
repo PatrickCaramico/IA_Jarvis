@@ -478,7 +478,7 @@ focus.set_focus_announcer(announce_focus)
 
 focus.set_ws_broadcaster(runtime.manager.broadcast)
 # frases fixas tocam do cache de voz, sem esperar nova síntese (otimização 4.2)
-tts_module.register_phrases([*phrases.POOLS["espera"], LOCKED_ALERT, *sentinel.AWAKE_REPLIES])
+tts_module.register_phrases([*phrases.POOLS["espera"], *phrases.POOLS["unlock_hello"], LOCKED_ALERT, *sentinel.AWAKE_REPLIES])
 # V9.6.2: a resposta ao "Jarvis" sai na hora (cache), sem esperar a síntese
 from modules import palavra_jarvis as _palavra  # noqa: E402
 

@@ -1813,29 +1813,20 @@ export default function App() {
 
     // Resumo do dia (seção 17.3): "off" | "first_login" (padrão, como antes) | "always"
     if (!shouldSpeakSummary(prefsNow.lock_daily_summary || "first_login", isFirstAccessOfDay)) {
-      const quickWelcomes = [
-        "Sistemas restabelecidos, senhor. Ao seu dispor.",
-        "Bem-vindo de volta, senhor. Todos os subsistemas operacionais e prontos.",
-        "Reconectado com sucesso, senhor. Aguardando seus comandos.",
-        "Painel tático ativo, senhor. Como posso ajudar agora?",
-      ];
-      const quickReply = quickWelcomes[Math.floor(Math.random() * quickWelcomes.length)];
-      // V7.2: a saudação vem só de vez em quando (1ª do dia ou depois de 3 h), não a cada entrada
-      const greetMode = prefsNow.lock_unlock_greeting || "sometimes";
+      // V9.6.8: quem cumprimenta é o desbloqueio, no PC. Aqui vinha uma segunda saudação por cima dela; ficou só a música de entrada.
       let lastGreet = 0;
       try {
         lastGreet = Number(localStorage.getItem("jarvis_last_quick_greet")) || 0;
       } catch {
         /* sem armazenamento */
       }
-      const due = greetMode === "always" || (greetMode === "sometimes" && (isFirstAccessOfDay || Date.now() - lastGreet > 3 * 3600_000));
+      const due = prefsNow.lock_unlock_greeting !== "off" && (isFirstAccessOfDay || Date.now() - lastGreet > 3 * 3600_000);
       if (due) {
         try {
           localStorage.setItem("jarvis_last_quick_greet", String(Date.now()));
         } catch {
           /* sem armazenamento */
         }
-        speak(quickReply).catch(() => {});
         startIntroMusic();
       }
       return;

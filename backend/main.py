@@ -121,8 +121,9 @@ async def lifespan(app: FastAPI):
 
     runtime.track(back_to_normal_priority())
     runtime.track(tts.preload())  # V4.4: voz carrega depois que o servidor já está no ar
-    from modules import tools
+    from modules import phrases, tools
 
+    runtime.track(tts.adiantar(phrases.POOLS["unlock_hello"]))  # V9.6.8: a saudação do desbloqueio sai na hora
     runtime.track(tools.restore_timers())  # V6.7.1: timers que estavam correndo antes do reinício
     from core.skills import registry as skills_registry
 

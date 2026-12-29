@@ -127,7 +127,7 @@ def _split_chunks(text: str, max_chunks: int = 4) -> list[str]:
 # em memória quando se repetem na mesma sessão, e nunca vão para o disco (podem ser pessoais).
 CACHE_DIR = Path(tempfile.gettempdir()) / "jarvis_tts_cache"
 CACHE_MAX_CHARS = 160
-CACHE_MAX_FILES = 40
+CACHE_MAX_FILES = 60  # V9.6.8: cabem também as frases do desbloqueio
 MEMORY_CACHE_MAX = 20
 _preset_phrases: set[str] = set()
 _seen_counts: dict[str, int] = {}
@@ -404,6 +404,28 @@ def _current_volume() -> str:
         return volume_provider() if volume_provider else "+0%"
     except Exception:  # noqa: BLE001
         return "+0%"
+
+
+async def adiantar(frases, espera: float = 20.0) -> int:
+    """V9.6.8: grava já, uma por vez, as frases fixas que ainda não estão no disco. A primeira vez de cada saudação levava
+    1 a 2 segundos: a central já estava aberta e a voz chegava atrasada. Devolve quantas gravou."""
+    await asyncio.sleep(espera)  # a subida do JARVIS vem primeiro
+    feitas = 0
+    for frase in frases:
+        fala = _clean_for_speech(frase)
+        if not speakable(fala) or (CACHE_DIR / f"{_cache_key(fala, _current_volume())}.mp3").exists():
+            continue
+        fd, tmp = tempfile.mkstemp(suffix=".mp3", prefix="jarvis_")
+        os.close(fd)
+        try:
+            await asyncio.wait_for(_synthesize(fala, tmp), timeout=30)
+            feitas += 1
+        except Exception:  # noqa: BLE001 - sem internet: fica para a hora de falar, como antes
+            log.warning("Não adiantei as saudações do desbloqueio.", exc_info=True)
+            break
+        finally:
+            Path(tmp).unlink(missing_ok=True)
+    return feitas
 
 
 async def _synthesize(text: str, path: str) -> None:

@@ -4,6 +4,11 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
 ## 9.6.7 — 27 de dezembro de 2026
 
+**👋 Saudação ao desbloquear**
+- **Toda entrada tem um cumprimento curto**, pelo rosto, pelo PIN ou pela digital: "Olá, senhor. Central desbloqueada." e variações, sem repetir as duas últimas. Antes ele só cumprimentava uma vez a cada 3 horas.
+- **Sem nome e sem espera:** a central abre primeiro e a voz vem junto. As frases já ficam gravadas, então saem na hora.
+- **Desliga em** Configurações › Bloqueio › Saudação ao desbloquear. Desligada, nem a primeira entrada do dia fala; só o aviso de tentativa de acesso continua.
+
 **🛡 Guardião mais calmo**
 - **Lento não é caído:** com o PC sobrecarregado, o guardião religava o JARVIS que ainda estava aberto, e isso pesava mais ainda. Agora ele espera até 3 minutos; se caiu mesmo, religa em 45 segundos, como antes.
 - **A volta da suspensão** não conta mais como tempo sem resposta.
