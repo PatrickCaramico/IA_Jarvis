@@ -9,6 +9,16 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Sem nome e sem espera:** a central abre primeiro e a voz vem junto. As frases já ficam gravadas, então saem na hora.
 - **Desliga em** Configurações › Bloqueio › Saudação ao desbloquear. Desligada, nem a primeira entrada do dia fala; só o aviso de tentativa de acesso continua.
 
+**☰ Briefing na hora, e que não se perde**
+- **Responde no ato:** pediu, a segunda tela abre e ele cumprimenta enquanto reúne o resto. Com o Spotify lento, a primeira fala útil caiu de 12,9 s para 0,9 s e o primeiro assunto, de 14,8 s para 4,3 s (medidas em `docs/TESTE-BRIEFING-SESSAO.md`).
+- **A música nunca segura a leitura:** ela abre à parte e entra baixinho quando estiver pronta. Se não vier, o aviso é um só, no fim. Substitui a espera de 10 segundos.
+- **Interrompeu, pausou:** falar com ele no meio pausa e, depois da resposta, ele retoma do mesmo assunto. No botão Cancelar, ele diz que pausou e espera: **Continuar** ou "continua o briefing". A música dele para junto: nunca fica tocando sozinha.
+- **Clicar na central, trocar de janela ou digitar não fecha os cartões.** Eles saem no fim, no **Fechar**, no **Trazer para cá** ou por voz. Uma falha curta de resposta também não os derruba mais (até 8 segundos).
+- **Mais vivo:** traços de progresso, destaque suave no cartão da vez e saída suave no fim. Desliga junto com as outras animações.
+- **Jogo, gravação ou tela compartilhada que começa enquanto a janela abre** já impede os cartões; antes eles podiam ficar à vista por até 3 segundos.
+- **Uma coisa por vez na segunda tela**, e "apareceu" só é dito quando a janela está mesmo à vista.
+- **Consertado:** com a barra de tarefas escondida, os cartões se tomavam por um jogo e se fechavam; e o briefing seguinte a um **Fechar** podia ficar escondido na central.
+
 **🛡 Guardião mais calmo**
 - **Lento não é caído:** com o PC sobrecarregado, o guardião religava o JARVIS que ainda estava aberto, e isso pesava mais ainda. Agora ele espera até 3 minutos; se caiu mesmo, religa em 45 segundos, como antes.
 - **A volta da suspensão** não conta mais como tempo sem resposta.
@@ -17,7 +27,6 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 **🗂 Briefing na segunda tela**
 - **Começa e lê sozinho:** na abertura, os assuntos apareciam como botões e parecia preciso escolher um. Agora é só uma frase com a ordem ("Começo por Clima. Depois, Agenda e Notícias.") e ele lê um cartão por vez até o fim. **Próximo** e **Trazer para cá** continuam opcionais.
 - **Clicar num cartão não fecha mais nada.** Para dispensar, clique no fundo ou em **Fechar**.
-- **Música que não vem não segura a leitura:** se o Spotify não abrir em 10 segundos (eram 30), ele começa sem ela.
 - **Troca suave de cartões:** um se desfaz enquanto o outro chega, com um deslize curto, junto com a voz. Antes a janelinha ficava vazia por um instante e o cartão pulava.
 - **Os cartões vão para o outro monitor** quando o briefing do dia começa e aparecem lá, um a um, enquanto a voz conta. A tela principal fica livre: a janela não pega o foco nem o teclado.
 - **Somem sozinhos** no fim, com um clique ou com "fecha os cartões da outra tela". **Trazer para a central** (lá, na faixa da central ou por voz) devolve tudo no ponto em que estava.
