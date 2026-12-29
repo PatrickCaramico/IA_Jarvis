@@ -1177,8 +1177,8 @@ A sessão mostra a data em que vence.
 - **Cartões em vidro:** tinta azul-noite de 76% a 82%, sem desfoque: a grade e o brilho aparecem por trás. Texto com contraste de pelo menos 4,5 até na planta da manhã, a mais clara. As abas têm a própria tinta.
 - **Prévia:** em Configurações › Mídia & Foco › Cartões na segunda tela, a cena de verdade em miniatura, com cartões de exemplo.
 - **Central:** segue como se não houvesse briefing. Só uma faixa no canto direito, "Briefing na tela da esquerda", com **Próximo** e **Trazer para cá**.
-- **Novidade importante:** cartão pequeno no alto, à direita, por 12 segundos. Mesmo fundo, mesmo vidro e mesma entrada do briefing, com um cartão voando da central. O grau vai escrito e com símbolo: **● IMPORTANTE** com barra ciano, **⚠ URGENTE** com barra âmbar; a cor só reforça. Assunto pessoal aparece como "aviso pessoal", sem dizer qual.
-- **Fala:** "De volta na tela principal, senhor: os cartões e a ilha." "Cartões de volta na central, senhor." Quando não pode, diz o porquê: "Não joguei para a outra tela, senhor: há uma gravação."
+- **Novidade importante:** cartão pequeno no alto, à direita, por 12 segundos. Mesmo fundo, mesmo vidro e mesma entrada do briefing, com um cartão voando da central. O grau vai escrito e com símbolo: **● IMPORTANTE** com barra ciano, **⚠ URGENTE** com barra âmbar; a cor só reforça. Remédio, contas, finanças e e-mail aparecem como "aviso pessoal", sem dizer qual; lembrete ou compromisso que fale de saúde, senha ou documento também.
+- **Fala:** "De volta na tela principal, senhor: os cartões e a ilha." "Cartões de volta na central, senhor." Quando não pode, diz o porquê: "Não joguei para a outra tela, senhor: há uma gravação." Só diz que foi depois de a janela aparecer; se ela não vier: "A janela da outra tela não apareceu, senhor. Os cartões seguem na central."
 
 ### Peso do JARVIS e aviso de processador (V9.6.3, 24/12)
 

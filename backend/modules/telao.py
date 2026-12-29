@@ -34,9 +34,19 @@ MOTIVOS = {
     "nunca": "está desligado nas configurações", "so_briefing": "está ligado só para o briefing", "acesso": "a central está bloqueada ou com visita",
     "remoto": "o pedido veio de outro aparelho", "gamer": "o Modo Gamer está ligado", "jogo": "há um jogo ou programa em tela cheia",
     "gravacao": "há uma gravação", "compartilhando": "há uma reunião ou a tela pode estar sendo compartilhada", "calado": "não é hora de mostrar novidade",
-    "app": "a ilha do JARVIS não está aberta", "monitor": "há só um monitor ligado", "central": "a central já está nessa tela",
+    "app": "a ilha do JARVIS não está aberta", "um_monitor": "há só um monitor ligado", "principal": "a tela escolhida para o JARVIS é a principal",
+    "sem_monitor": "não consegui identificar a segunda tela", "central": "a central já está nessa tela", "demorou": "a janela não apareceu a tempo",
 }
-_COMPARTILHA = re.compile(r"compartilhando (?:sua|a) tela|sharing (?:your screen|a window)|\bis sharing\b|^meet\b.*[-–:]|google meet", re.I)
+_COMPARTILHA = re.compile(r"compartilhando (?:sua|a) tela|sharing (?:your screen|a window)|\bis sharing\b|^meet\b.*[-–:]|google meet|zoom meeting|reunião (?:do|no) zoom|"
+                          r"(?:reunião|meeting|chamada|call)\b.*microsoft teams|jitsi meet|whereby|webex meeting", re.I)
+# quem o Windows anota usando microfone, câmera ou captura de tela sem ser conversa nem reunião: o próprio JARVIS e o sistema
+_NAO_E_REUNIAO = {"python.exe", "pythonw.exe", "jarvis.exe", "msedgewebview2.exe", "svchost.exe", "windows.immersivecontrolpanel", "microsoft.screensketch"}
+_USOS = ("microphone", "webcam", "graphicsCaptureProgrammatic", "graphicsCaptureWithoutBorder")
+_CONSENTIMENTO = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore"
+# novidade alta ou crítica que pode ir por extenso. As outras (remédio, contas, finanças, e-mail e a que ninguém classificou) chegam
+# como "aviso pessoal"; e nestas, texto que fale de saúde, senha ou documento também (há teste que obriga a classificar)
+TEXTO_ABERTO = {"lembrete", "timer", "vigia", "cpu_high", "foco", "compromisso", "mundo", "missao", "microfone", "guardiao", "falha"}
+VER_S = 8.0  # quanto o pedido por voz espera a janela aparecer antes de dizer que não foi
 
 _s: Optional[dict[str, Any]] = None  # o que está na segunda tela (ou a caminho dela)
 _passando: Optional[dict[str, Any]] = None  # o briefing em andamento, esteja onde estiver
@@ -83,34 +93,75 @@ def _forma(tipo: str, mon: Any, janelas: list) -> str:
     return "canto" if any(w.maximized or _tela_toda(w, mon) for w in _nele(mon, janelas)) else "cheia"
 
 
+def _em_uso() -> set[str]:
+    """Programas que o Windows anota usando microfone, câmera ou captura de tela AGORA (hora de parar = 0). É assim que se vê o
+    Discord e a reunião no navegador, que não dão sinal no título."""
+    try:
+        import winreg
+    except ImportError:  # fora do Windows
+        return set()
+    import psutil
+
+    ligou = (psutil.boot_time() + 11644473600) * 1e7  # anotação de antes de ligar o PC: o programa caiu sem avisar que parou
+    achou: set[str] = set()
+    for uso in _USOS:
+        for ramo in (uso, uso + r"\NonPackaged"):
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _CONSENTIMENTO + "\\" + ramo) as pai:
+                    for i in range(winreg.QueryInfoKey(pai)[0]):
+                        nome = winreg.EnumKey(pai, i)
+                        try:
+                            with winreg.OpenKey(pai, nome) as k:
+                                if winreg.QueryValueEx(k, "LastUsedTimeStop")[0] == 0 and winreg.QueryValueEx(k, "LastUsedTimeStart")[0] >= ligou:
+                                    achou.add(nome.rsplit("#", 1)[-1].lower())
+                        except OSError:  # nunca usou
+                            continue
+            except OSError:  # este Windows não tem esse registro
+                continue
+    return achou
+
+
+def _numa_conversa() -> bool:
+    from modules import palavra_jarvis
+
+    usando = {n for n in _em_uso() if n not in _NAO_E_REUNIAO and n.rsplit("_", 1)[0] not in _NAO_E_REUNIAO}
+    exes = {n for n in usando if n.endswith(".exe")}
+    return bool(usando - exes) or bool(exes) and palavra_jarvis._running(exes)  # noqa: SLF001 - o que caiu no meio fica anotado para sempre
+
+
 def _compartilhando() -> bool:
-    """O Windows não conta quem está vendo a tela. Reunião, apresentação e a barra "compartilhando sua tela" são os sinais."""
+    """O Windows não conta quem está vendo a tela: isto é palpite. Sinais: reunião, apresentação, a barra "compartilhando sua tela" e
+    alguém usando o microfone, a câmera ou a captura de tela."""
     from modules import palavra_jarvis
     from skills.workspace.desktop import get_desktop
 
     if palavra_jarvis._in_meeting() or palavra_jarvis._notification_state() == 4:  # noqa: SLF001 - 4 = modo de apresentação
+        return True
+    if _numa_conversa():
         return True
     dk = get_desktop()
     return dk is not None and any(not w.minimized and (_COMPARTILHA.search(w.title) or w.process.lower() in palavra_jarvis.MEETING_EXES)
                                   for w in dk.windows())
 
 
-def _destino() -> tuple[Any, str, list]:
-    """(monitor, lado dele, janelas) ou (None, "", [])."""
+def _destino() -> tuple[Any, str, list, str]:
+    """(monitor, lado dele, janelas, "") ou (None, "", [], por que não há)."""
     from skills.tela_jarvis import load_prefs, tela
 
     dk = tela.get_desktop()
     mons = dk.monitors() if dk else []
     mon, proprio = tela.pick_monitor(mons, load_prefs()["monitor"])
-    if mon is None or not proprio or mon.primary or not mon.id:  # a tela principal fica livre
-        return None, "", []
+    if mon is None or not mon.id or not proprio:
+        return None, "", [], "um_monitor" if len(mons) == 1 else "sem_monitor"
+    if mon.primary:  # a tela principal fica livre
+        return None, "", [], "principal"
     principal = next((m for m in mons if m.primary), mon)
-    return mon, "esquerda" if mon.left < principal.left else "direita", dk.windows()
+    return mon, "esquerda" if mon.left < principal.left else "direita", dk.windows(), ""
 
 
 def impede(tipo: str = "briefing", abrindo: bool = False) -> str:
     """Por que NÃO jogar agora (chave de MOTIVOS), ou "". Bloqueante: chame por thread."""
-    from modules import access, atencao, ilha_telas, palavra_jarvis
+    from modules import access, atencao, ilha_telas, palavra_jarvis, partida
 
     quer = escolha()
     if quer == "nunca":
@@ -132,11 +183,11 @@ def impede(tipo: str = "briefing", abrindo: bool = False) -> str:
         return "calado"
     if _compartilhando():
         return "compartilhando"
-    mon, _lado, janelas = _destino()
+    mon, _lado, janelas, falta = _destino()
     if mon is None:
-        return "monitor"
-    if any(_tela_toda(w, mon) and w.process.lower() not in VIDEO for w in _nele(mon, janelas)):
-        return "jogo"  # em tela cheia nesse monitor, sem estar na frente: o contexto só olha o principal
+        return falta
+    if any((_tela_toda(w, mon) and w.process.lower() not in VIDEO) or partida.e_jogo(w.process, w.exe) for w in _nele(mon, janelas)):
+        return "jogo"  # nesse monitor, sem estar na frente (o contexto só olha a da frente). Jogo conhecido segura até em janela
     if abrindo and any(w.monitor == mon.index and not w.minimized and "J.A.R.V.I.S." in w.title for w in janelas):
         return "central"
     return ""
@@ -167,8 +218,8 @@ async def _abrir(tipo: str, conteudo: dict[str, Any], fecha_em: float = 0.0) -> 
 
     if not await _pode(tipo, abrindo=True):
         return False
-    mon, lado, janelas = await asyncio.to_thread(_destino)
-    if mon is None or (tipo == "briefing") != (_passando is not None):  # acabou, ou outro começou, enquanto eu conferia
+    mon, lado, janelas, _falta = await asyncio.to_thread(_destino)
+    if mon is None or _passando is not conteudo.get("dono"):  # acabou, ou outro começou, enquanto eu conferia
         return False
     _n += 1
     _s = {"id": _n, "tipo": tipo, "monitor": mon.id, "lado": lado, "nasceu": time.monotonic(), "visto": 0.0, "fecha_em": fecha_em,
@@ -181,7 +232,7 @@ async def _acompanhar_a_tela() -> None:
     """Com os cartões à vista: abriram algo em cima deles (vão para o canto) ou o Windows trocou a tela principal (mudam de monitor)."""
     global _n
     n = _s["id"]
-    mon, lado, janelas = await asyncio.wait_for(asyncio.to_thread(_destino), timeout=8)
+    mon, lado, janelas, _falta = await asyncio.wait_for(asyncio.to_thread(_destino), timeout=8)
     if mon is None or not _s or _s["id"] != n:
         return
     if mon.id != _s["monitor"]:
@@ -234,25 +285,29 @@ async def fechar(motivo: str) -> bool:
         return False
     era, _s = _s, None
     if era["tipo"] == "briefing" and era["visto"]:
+        if motivo == "fim" and _passando is not None and _passando is not era["dono"]:
+            motivo = "impedido"  # já começou outro briefing: "fim" tiraria da central o que está passando
         await _avisar(False, era["lado"], motivo)
     return True
 
 
 # ------------------------------------------------------------------ briefing
-def preparar(mode: str) -> None:
-    """O briefing do dia vai começar: a janela já nasce enquanto ele é montado, sem ele esperar por ela."""
+def preparar(mode: str) -> dict[str, Any]:
+    """O briefing do dia vai começar: a janela já nasce enquanto ele é montado, sem ele esperar por ela. Devolve o dono: é com ele
+    que esse briefing conta o que passa e diz que terminou, sem mexer no de outro."""
     global _passando
     from core import runtime, voice_route
 
-    if mode not in MODOS or voice_route.is_remote():
-        return
-    _passando = {"briefing": None}
-    runtime.track(_abrir("briefing", {}))
+    dono: dict[str, Any] = {"briefing": None}
+    if mode in MODOS and not voice_route.is_remote():
+        _passando = dono
+        runtime.track(_abrir("briefing", {"dono": dono}))
+    return dono
 
 
-def acompanhar(ev: dict[str, Any]) -> None:
+def acompanhar(ev: dict[str, Any], dono: Optional[dict[str, Any]] = None) -> None:
     """Os mesmos eventos que a central recebe, na mesma forma do estado dela (App.jsx)."""
-    if _passando is None:
+    if _passando is None or (dono is not None and dono is not _passando):
         return
     b = _passando["briefing"]
     if ev["type"] == "briefing_start":
@@ -265,11 +320,13 @@ def acompanhar(ev: dict[str, Any]) -> None:
         _passando["briefing"] = {**b, "speech": ev["closing"] or b["speech"]}
 
 
-async def terminou(cancelado: bool) -> None:
+async def terminou(cancelado: bool, dono: Optional[dict[str, Any]] = None) -> None:
+    """Só o briefing que terminou sai: o cancelado que acaba depois de outro começar não derruba o novo."""
     global _passando
-    ultimo, _passando = _passando and _passando["briefing"], None
-    if _s and _s["tipo"] == "briefing":
-        _s["briefing"] = ultimo  # acabou: os cartões ficam até a despedida
+    dono = dono or _passando
+    if _passando is dono:
+        _passando = None
+    if _s and _s["tipo"] == "briefing" and _s["dono"] is dono:  # os cartões ficam até a despedida
         if cancelado or not _s["visto"]:
             await fechar("fim")
         else:
@@ -280,25 +337,31 @@ async def jogar() -> str:
     """Pedido: o briefing que está passando vai (ou volta) para a segunda tela. "" ou o motivo de não ir."""
     if _passando is None:
         return "sem_briefing"
-    if _s and _s["tipo"] == "briefing":
-        return ""
-    if await _abrir("briefing", {}):
-        return ""
-    return await asyncio.to_thread(impede, "briefing", True) or "app"
+    dono = _passando
+    if not (_s and _s.get("dono") is dono) and not await _abrir("briefing", {"dono": dono}):
+        return await asyncio.to_thread(impede, "briefing", True) or "demorou"
+    limite = time.monotonic() + VER_S
+    while _s and _s.get("dono") is dono:  # só diz que foi depois de a janela aparecer
+        if _s["visto"]:
+            return ""
+        if time.monotonic() > limite:
+            return "demorou"
+        await asyncio.sleep(PASSO_S / 2)
+    return await asyncio.to_thread(impede, "briefing", True) or "demorou"
 
 
 # ------------------------------------------------------------------ novidade
 async def novidade(kind: str, texto: str) -> None:
     """Aviso que a central acabou de mostrar, com ela liberada. Só o importante, e nunca por cima do briefing."""
     from core import voice_route
-    from modules import atencao, hud
+    from modules import atencao, celular
 
     c = atencao.info(kind)
     if c.urgencia not in {"critica", "alta"} or _passando is not None or voice_route.is_remote():
         return
     if _s:  # outra novidade à vista: esta fica só na central
         return
-    pessoal = kind in hud.PESSOAIS  # a mesma regra do HUD, que mora no mesmo monitor
+    pessoal = kind not in TEXTO_ABERTO or celular.texto_sensivel(texto)
     await _abrir("novidade", {"titulo": "aviso pessoal" if pessoal else c.rotulo, "critica": c.urgencia == "critica",
                               "texto": "Os detalhes estão na central." if pessoal else texto})
 
@@ -328,21 +391,23 @@ def _tema() -> dict[str, Any]:
 
 
 def para_tela(olhando: int = 0) -> dict[str, Any]:
-    """olhando = o número da janela que pergunta: é assim que se sabe que ela apareceu. A de um pedido antigo ouve que acabou."""
-    if not _s or (olhando and olhando != _s["id"]):
+    """olhando = o número da janela que pergunta: é assim que se sabe que ela apareceu. Sem ele, ou com o de um pedido antigo, nada
+    sai. Com visita ou bloqueio também não, sem esperar a próxima conferida."""
+    from modules import access
+
+    if not _s or olhando != _s["id"] or access.is_restricted() or access.familia():
         return {"aberto": False}
-    if olhando:
-        _s["visto"] = time.monotonic()
+    _s["visto"] = time.monotonic()
     out = {"aberto": True, "id": _s["id"], "tipo": _s["tipo"], "lado": _s["lado"], "forma": _s["forma"], "animado": animado(), "tema": _tema()}
     if _s["tipo"] == "briefing":
-        return {**out, "briefing": _passando["briefing"] if _passando else _s.get("briefing")}
+        return {**out, "briefing": _s["dono"]["briefing"]}
     return {**out, "titulo": _s["titulo"], "texto": _s["texto"], "critica": _s["critica"]}
 
 
 def situacao() -> dict[str, Any]:
     """Para as Configurações: o que aconteceria agora, com o motivo."""
     motivo = impede("briefing", abrindo=True)
-    mon, lado, janelas = _destino()
+    mon, lado, janelas, _falta = _destino()
     return {"pode": not motivo, "motivo": MOTIVOS.get(motivo, ""), "monitor": mon.index if mon else 0, "lado": lado,
             "forma": _forma("briefing", mon, janelas) if mon else "cheia"}
 

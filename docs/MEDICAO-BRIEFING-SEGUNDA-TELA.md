@@ -77,7 +77,7 @@ Só nos testes automáticos: troca da tela principal com os cartões à vista, l
 
 ## Limite conhecido
 
-O Windows não informa se alguém está vendo a sua tela. O JARVIS reconhece Teams, Zoom, Webex, Skype e Slack abertos na tela, o Meet no título do navegador, a barra "compartilhando sua tela" e o modo de apresentação. Discord e outros jeitos de compartilhar podem passar.
+O Windows não informa se alguém está vendo a sua tela. O JARVIS segura os cartões quando algum programa (Discord, navegador, WhatsApp...) está usando o microfone, a câmera ou a captura de tela, o que o próprio Windows registra, e também com Teams, Zoom, Webex, Skype e Slack abertos na tela, reunião no título do navegador, a barra "compartilhando sua tela" e o modo de apresentação. Quem compartilha a tela com microfone e câmera desligados, por um programa que não usa a captura do Windows, ainda pode passar.
 
 ## Falta o Patrick conferir
 

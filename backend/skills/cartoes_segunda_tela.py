@@ -46,9 +46,11 @@ async def cartoes_segunda_tela(ctx: SkillContext, acao: str) -> SkillResult:
     if acao == "jogar":
         motivo = await telao.jogar()
         if not motivo:
-            return SkillResult(speech="Jogando os cartões para a outra tela, senhor.")
+            return SkillResult(speech="Cartões na outra tela, senhor.")
         if motivo == "sem_briefing":
             return SkillResult(ok=False, speech="Não há briefing passando agora, senhor.")
+        if motivo == "demorou":
+            return SkillResult(ok=False, speech="A janela da outra tela não apareceu, senhor. Os cartões seguem na central.")
         return SkillResult(ok=False, speech=f"Não joguei para a outra tela, senhor: {telao.MOTIVOS[motivo]}.")
     if not await telao.fechar("trazido" if acao == "trazer" else "fechado"):
         return SkillResult(ok=False, speech="Não há cartões na outra tela agora, senhor.")

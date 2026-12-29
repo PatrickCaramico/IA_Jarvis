@@ -1,11 +1,19 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { autoCloseIn } from "../utils/briefingClose.js";
 import "../telao.css";
 
 const ICONES = ["▦", "☁", "◔", "◉"];
 
-/** O voo dos cartões da central para a outra tela: quatro no briefing, um na novidade importante. */
+const VOO_MS = 1300; // tl-voa em telao.css: o último cartão sai aos 330 ms e voa 760
+
+/** O voo dos cartões da central para a outra tela: quatro no briefing, um na novidade importante. Pousou, sai da página. */
 export function Voo({ lado, n = ICONES.length }) {
+  const [voando, setVoando] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setVoando(false), VOO_MS);
+    return () => clearTimeout(t);
+  }, []);
+  if (!voando) return null;
   return (
     <div className={`tl-voo is-${lado}`} aria-hidden="true">
       {ICONES.slice(-n).map((i, k) => <span key={i} style={{ "--i": k }}>{i}</span>)}

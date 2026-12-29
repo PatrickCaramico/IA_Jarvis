@@ -67,7 +67,7 @@ MODULOS = ("skills.diario_saude", "skills.memoria_controle", "skills.memoria_bus
 # as rotinas: criar e mudar já era só daqui (PREFS_SO_PC), e a prévia e "o que tem na rotina" leem os passos em voz alta
 HABILIDADES = {"vigia_da_camera", "pendencias_esquecidas", "criar_rotina", "ver_rotina", "agendar_rotina", "gatilho_rotina",
                "autorizar_rotina", "apagar_rotina", "rotina_salvar", "rotina_agendar_previa",
-               "cartoes_segunda_tela"}
+               "cartoes_segunda_tela", "tudo_de_volta"}  # V9.6.8: as duas mexem na tela de quem está no PC
 # "nao_guardar_mais" saiu daqui: ela apaga e diz em voz alta o que estava anotado
 LIBERADAS = {"anotar_sobre_mim", "cerebro_anotar", "parar_de_ouvir", "estado_microfone"}
 

@@ -16,6 +16,11 @@ test("grupos na ordem e grupo desconhecido com nome legível", () => {
   assert.equal(groupKey("tests.algo"), "algo");
 });
 
+test("V9.6.8: trazer os cartões e trazer tudo moram no mesmo grupo, com nome", () => {
+  const g = groupSkills(["cartoes_segunda_tela", "tudo_de_volta"].map((name) => ({ name, title: name, module: "skills.cartoes_segunda_tela", enabled: true })));
+  assert.deepEqual(g.map((x) => [x.label, x.items.length]), [["Segunda tela", 2]]);
+});
+
 test("busca sem acento e por exemplo", () => {
   assert.deepEqual(groupSkills(items, "discord").map((g) => g.key), ["system_guard"]);
   assert.deepEqual(groupSkills(items, "JANELAS organiza").map((g) => g.key), ["workspace"]);

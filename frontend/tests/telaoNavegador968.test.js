@@ -188,6 +188,21 @@ caso("central: a novidade voa para a outra tela sem mexer no que está aberto", 
   pc.avisar({ ...FORA, tipo: "novidade" });
   await p.ate(`document.querySelectorAll(".tl-voo span").length === 1`);
   assert.equal(await p.ver(`Boolean(${FAIXA})`), false);
+  await p.ate(`!document.querySelector(".tl-voo")`); // pousou: sai da página
+  pc.avisar({ ...FORA, tipo: "novidade" });
+  await p.ate(`document.querySelectorAll(".tl-voo span").length === 1`); // e a próxima voa de novo
+});
+
+caso("ilha: sem resposta ela fecha os cartões, e na volta pede a mesma janela de novo", async () => {
+  const pedido = { id: 3, monitor: "S", tipo: "briefing", forma: "cheia", texto: 100 };
+  pc.zerar({ extra: { "/api/desk/island": { estado: "idle", ilha: {}, telao: pedido } } });
+  p = await nav.pagina(`${pc.url}/?ilha=1`);
+  await p.ate(`document.querySelector("#root")?.children.length`);
+  await p.ver(`window.__p = []; window.pywebview = { api: { telao: (x) => window.__p.push(x && x.id) } }`);
+  delete pc.extra["/api/desk/island"];
+  await p.ate(`window.__p.at(-1) === null`);
+  pc.extra["/api/desk/island"] = { estado: "idle", ilha: {}, telao: pedido };
+  await p.ate(`window.__p.at(-1) === 3`);
 });
 
 caso("janela: acabou ou o PC sumiu, ela pede para fechar a si mesma", async () => {
@@ -298,6 +313,11 @@ caso("prévia nas Configurações: a mesma cena e o mesmo fundo da central, muda
   await p.ver(`document.querySelector(".tl-previa").scrollIntoView({ block: "center" })`);
   await espera(300);
   await foto("previa");
+  const nota = `document.querySelector(".tl-previa").closest("section, fieldset, div").parentElement.textContent`;
+  await p.ate(`${nota}.includes("Agora iriam para o monitor 2")`);
+  pc.extra["/api/telao/situacao"] = { pode: false, monitor: 2, lado: "esquerda", motivo: "o Modo Gamer está ligado" }; // ligaram com a página aberta
+  for (let i = 0; i < 130 && !(await p.ver(`${nota}.includes("o Modo Gamer está ligado")`)); i += 1) await espera(100);
+  assert.equal(await p.ver(`${nota}.includes("o Modo Gamer está ligado")`), true);
   await p.ver(`document.documentElement.dataset.sky = "space"`);
   assert.notEqual(await iguais(), antes);
   // é só uma figura: clicar nela não fecha nem traz nada

@@ -13,9 +13,11 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **"Traz tudo de volta"** devolve os cartões para a central e a ilha para a tela principal.
 - **Mais fácil de ler:** com a letra maior, a janela cresce junto. A novidade diz por escrito se é **urgente** ou **importante**, além da cor, e entra com a mesma animação do briefing.
 - **Tela principal trocada no Windows** com os cartões à vista: eles passam para o monitor que ficou livre.
+- **Reunião e tela compartilhada seguram quando o JARVIS percebe.** O Windows não avisa que a tela está sendo vista; o JARVIS olha quem está usando o microfone, a câmera ou a captura de tela (Discord, reunião no navegador, WhatsApp) e os títulos das janelas. Pode escapar algum caso.
+- **E-mail, contas, finanças e remédio** aparecem lá só como "aviso pessoal", e também o lembrete ou compromisso que fale de saúde, senha ou documento.
 - **Prévia nas Configurações**, com o fundo de agora e cartões de exemplo.
 - **Você escolhe** em Configurações › Cartões na segunda tela: briefing e novidade importante (padrão), só o briefing ou nunca. A animação desliga ali também.
-- **Nunca vai para lá** com Modo Gamer, jogo ou programa em tela cheia (em qualquer uma das telas; vídeo na segunda pode), gravação, reunião ou tela compartilhada, visita ou central bloqueada. Se um deles começar no meio, os cartões voltam para a central.
+- **Nunca vai para lá** com Modo Gamer, jogo ou programa em tela cheia (em qualquer uma das telas; vídeo na segunda pode), gravação, visita ou central bloqueada. Jogo conhecido em janela na segunda tela também segura. Se um deles começar no meio, os cartões voltam para a central.
 
 **▭ Ilha em qualquer tela**
 - **Arraste para qualquer monitor**, escolha em Modo Desk › Configurações › Ilha ou diga "joga a ilha para a outra tela".

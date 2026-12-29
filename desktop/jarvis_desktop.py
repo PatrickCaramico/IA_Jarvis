@@ -671,29 +671,31 @@ class Bridge:
         self._mostrar_ate = 0.0
         self._telao = None  # V9.6.8: a janela dos cartões na segunda tela; só existe enquanto há o que mostrar
         self._telao_id = 0
-        self._telao_pedido: dict = {}
+        self._telao_quer: dict = {}  # o último pedido que chegou; as threads leem daqui, não do que receberam
         self._telao_lugar = (0, 0, 0, 0)
         self._telao_trava = threading.Lock()
 
     def telao(self, pedido: dict | None) -> None:
         """V9.6.8: a página da ilha diz que cartões devem estar na segunda tela agora (None = nenhum)."""
-        threading.Thread(target=self._por_telao, args=(pedido if isinstance(pedido, dict) else {},), daemon=True).start()
+        self._telao_quer = pedido if isinstance(pedido, dict) else {}
+        threading.Thread(target=self._por_telao, daemon=True).start()
 
     def telao_fim(self, n: int) -> None:
         """A própria janela viu que acabou: some já, sem esperar a página da ilha."""
         if n == self._telao_id:
             self.telao(None)
 
-    def _por_telao(self, pedido: dict) -> None:
+    def _por_telao(self) -> None:
+        """Deixa a janela como o último pedido manda. O mesmo pedido pode abrir de novo: a página da ilha recarregou ou voltou."""
         with self._telao_trava:
-            n = int(pedido.get("id") or 0)
-            if self._quitting or (n == self._telao_id and not self._telao):
+            pedido = self._telao_quer
+            n = inteiro(pedido.get("id"), 0)
+            if self._quitting or not (n or self._telao):
                 return
             t = next((t for t in self._telas if t.id == pedido.get("monitor") and not t.principal), None) if n else None
-            lugar = lugar_do_telao(t, str(pedido.get("tipo")), self._dpi_app, str(pedido.get("forma")), int(pedido.get("texto") or 100)) if t else None
-            self._telao_pedido = pedido
+            lugar = lugar_do_telao(t, str(pedido.get("tipo")), self._dpi_app, str(pedido.get("forma")), inteiro(pedido.get("texto"), 100)) if t else None
             try:
-                if n == self._telao_id and t:  # a mesma janela: no máximo muda de lugar
+                if n == self._telao_id and t and self._telao:  # a mesma janela: no máximo muda de lugar
                     if lugar != self._telao_lugar:
                         self._telao_lugar = lugar
                         mover_telao(lugar)
@@ -703,7 +705,7 @@ class Bridge:
                     velha.destroy()
                 if t:
                     self._telao_lugar = lugar
-                    self._telao = abrir_telao(n, lugar, self.telao_fim)
+                    self._telao = abrir_telao(n, lugar, self.telao_fim, lambda: not self._quitting and inteiro(self._telao_quer.get("id"), 0) == n)
             except Exception:  # noqa: BLE001 - sem a janela, o backend desiste em segundos e tudo segue na central
                 log.exception("não consegui mostrar os cartões na segunda tela")
 
@@ -931,7 +933,7 @@ class Bridge:
             self._acertos = 4
             self._ajustar(mostrar=antes is not None and antes.id != t.id)
             if self._telao:  # os cartões também: o monitor deles mudou de lugar, de escala ou virou o principal
-                self.telao(self._telao_pedido)
+                self.telao(self._telao_quer)
         elif self._acertos:  # o Windows reorganiza as janelas depois da troca e podia deixar a ilha fora de vista
             self._acertos -= 1
             self._assentar()
@@ -1296,10 +1298,19 @@ def chase_speed(elapsed: float, scale: float = 1.0) -> float:
 TELAO_TITLE = "Cartões do JARVIS"
 
 
+def inteiro(valor, padrao: int) -> int:
+    """Número que veio da página: estranho vale o padrão, em vez de derrubar a janela."""
+    try:
+        return int(valor or padrao)
+    except (TypeError, ValueError, OverflowError):
+        return padrao
+
+
 def lugar_do_telao(t: Tela, tipo: str, dpi: int, forma: str = "canto", texto: int = 100) -> tuple[int, int, int, int]:
     """V9.6.8: (x, y, largura, altura) em pixels de verdade. "cheia": a área livre inteira; "canto": no alto, à direita, abaixo dos
     botões de uma janela maximizada e sem passar do meio da tela. texto (100, 115, 130) = o tamanho da letra: a janela cresce junto.
     dpi é a do app: é nela que a página é desenhada, em qualquer monitor."""
+    texto = min(200, max(100, texto))
     if forma == "cheia" and tipo != "novidade":
         return t.ax, t.ay, t.aw, t.ah
     k = dpi / 96
@@ -1345,8 +1356,9 @@ def mover_telao(lugar: tuple[int, int, int, int]) -> None:
             por_janela(hwnd, *lugar)
 
 
-def abrir_telao(n: int, lugar: tuple[int, int, int, int], fim):
-    """V9.6.8: a janela nasce fora da área visível, vira "sem teclado e sem botão na barra de tarefas" e só então vai para o lugar."""
+def abrir_telao(n: int, lugar: tuple[int, int, int, int], fim, ainda=lambda: True):
+    """V9.6.8: a janela nasce fora da área visível, vira "sem teclado e sem botão na barra de tarefas" e só então vai para o lugar.
+    ainda() diz se o pedido continua valendo: carregar leva segundos, e uma visita nesse meio tempo não pode ver os cartões piscarem."""
     import webview
 
     x, y, w, h = lugar
@@ -1363,6 +1375,9 @@ def abrir_telao(n: int, lugar: tuple[int, int, int, int], fim):
     if antes and u.GetForegroundWindow() == hwnd:
         u.SetForegroundWindow(antes)
     win.events.loaded.wait(6)
+    if not ainda():
+        win.destroy()
+        return None
     mover_telao(lugar)
     return win
 

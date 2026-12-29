@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -29,11 +31,16 @@ def ponte(app, monkeypatch):
     b._dpi_app = 120
     b.abertas = []
 
-    def abrir(n, lugar, _fim):
+    def abrir(n, lugar, _fim, _ainda):
         j = Janela()
         b.abertas.append((n, lugar, j))
         return j
 
+    def pede(p):
+        b._telao_quer = p
+        b._por_telao()
+
+    b.pede = pede
     monkeypatch.setattr(app, "abrir_telao", abrir)
     return b
 
@@ -60,31 +67,31 @@ def test_mesma_janela_muda_de_lugar_sem_nascer_de_novo(app, ponte, monkeypatch):
     moveu = []
     monkeypatch.setattr(app, "mover_telao", moveu.append)
     p = {"id": 1, "monitor": "S", "tipo": "briefing", "forma": "cheia", "texto": 100}
-    ponte._por_telao(p)
-    ponte._por_telao({**p, "forma": "canto"})
-    ponte._por_telao({**p, "forma": "canto"})
+    ponte.pede(p)
+    ponte.pede({**p, "forma": "canto"})
+    ponte.pede({**p, "forma": "canto"})
     assert len(ponte.abertas) == 1 and len(moveu) == 1 and moveu[0][2] < 1920
     ponte._telas[1] = ponte._telas[1]._replace(x=1920, ax=1920)  # o Windows mudou o monitor de lugar
-    ponte._por_telao({**p, "forma": "canto"})
+    ponte.pede({**p, "forma": "canto"})
     assert moveu[-1][0] > 1920 + 960
     ponte._telas[1] = ponte._telas[1]._replace(principal=True)  # virou a principal: a tela de trabalho fica livre
-    ponte._por_telao({**p, "forma": "canto"})
+    ponte.pede({**p, "forma": "canto"})
     assert ponte.abertas[0][2].fechada and ponte._telao is None
 
 
 def test_abre_uma_vez_troca_e_fecha(ponte):
-    ponte._por_telao({"id": 1, "monitor": "S", "tipo": "briefing"})
-    ponte._por_telao({"id": 1, "monitor": "S", "tipo": "briefing"})
+    ponte.pede({"id": 1, "monitor": "S", "tipo": "briefing"})
+    ponte.pede({"id": 1, "monitor": "S", "tipo": "briefing"})
     assert len(ponte.abertas) == 1 and ponte.abertas[0][1][0] < 0
-    ponte._por_telao({"id": 2, "monitor": "S", "tipo": "novidade"})
+    ponte.pede({"id": 2, "monitor": "S", "tipo": "novidade"})
     assert ponte.abertas[0][2].fechada and not ponte.abertas[1][2].fechada
-    ponte._por_telao({})
+    ponte.pede({})
     assert ponte.abertas[1][2].fechada and ponte._telao is None
 
 
 @pytest.mark.parametrize("monitor", ["P", "sumiu"])
 def test_nunca_no_principal_nem_em_monitor_que_nao_existe(ponte, monitor):
-    ponte._por_telao({"id": 1, "monitor": monitor, "tipo": "briefing"})
+    ponte.pede({"id": 1, "monitor": monitor, "tipo": "briefing"})
     assert ponte.abertas == []
 
 
@@ -103,5 +110,60 @@ def test_falha_ao_abrir_nao_derruba_o_app(app, ponte, monkeypatch):
         raise RuntimeError("a janela não nasceu")
 
     monkeypatch.setattr(app, "abrir_telao", quebra)
-    ponte._por_telao({"id": 1, "monitor": "S", "tipo": "briefing"})
+    ponte.pede({"id": 1, "monitor": "S", "tipo": "briefing"})
     assert ponte._telao is None
+
+
+def test_o_mesmo_pedido_reabre_depois_de_a_ilha_recarregar_ou_de_uma_falha(app, ponte, monkeypatch):
+    p = {"id": 1, "monitor": "S", "tipo": "briefing"}
+    ponte.pede(p)
+    ponte.pede({})  # a ilha ficou sem resposta
+    ponte.pede(p)
+    assert len(ponte.abertas) == 2 and ponte._telao is ponte.abertas[1][2]
+    ponte.pede({})
+    abrir, falhas = app.abrir_telao, [1]
+
+    def uma_falha(*a):
+        if falhas.pop() if falhas else 0:
+            raise RuntimeError("a janela não nasceu")
+        return abrir(*a)
+
+    monkeypatch.setattr(app, "abrir_telao", uma_falha)
+    ponte.pede(p)
+    assert ponte._telao is None
+    ponte.pede(p)
+    assert ponte._telao is ponte.abertas[2][2]
+
+
+@pytest.mark.parametrize("no_meio,aparece", [(None, True), ({}, False), ({"id": 2, "monitor": "S"}, False)])
+def test_impedimento_enquanto_carrega_nao_deixa_os_cartoes_piscarem(app, monkeypatch, no_meio, aparece):
+    """A janela leva segundos para carregar: chegou visita nesse meio tempo, ela morre sem sair de fora da tela."""
+    b = app.Bridge()
+    b._telas = [app.Tela("S", -1920, 0, 1920, 1080, -1920, 0, 1920, 1032, 96)]
+    moveu, janelas = [], []
+
+    class Carregou:
+        def wait(self, _s):
+            if no_meio is not None:
+                b._telao_quer = no_meio
+
+    class Win(Janela):
+        def __init__(self):
+            super().__init__()
+            self.events = types.SimpleNamespace(loaded=Carregou())
+            janelas.append(self)
+
+    monkeypatch.setitem(sys.modules, "webview", types.SimpleNamespace(create_window=lambda *_a, **_k: Win()))
+    monkeypatch.setattr(app, "own_window", lambda _t: 7)
+    monkeypatch.setattr(app, "mostrar_janela", lambda *_a: None)
+    monkeypatch.setattr(app, "_user32", lambda: types.SimpleNamespace(GetForegroundWindow=lambda: 0, GetWindowLongW=lambda *_a: 0, SetWindowLongW=lambda *_a: 0))
+    monkeypatch.setattr(app, "mover_telao", moveu.append)
+    b._telao_quer = {"id": 1, "monitor": "S", "tipo": "novidade"}
+    b._por_telao()
+    assert bool(moveu) is aparece and janelas[0].fechada is not aparece and (b._telao is not None) is aparece
+
+
+@pytest.mark.parametrize("texto", ["grande", None, [], float("inf"), -5, 10**9])
+def test_tamanho_de_letra_estranho_nao_impede_a_janela(ponte, texto):
+    ponte.pede({"id": 1, "monitor": "S", "tipo": "novidade", "texto": texto})
+    assert len(ponte.abertas) == 1 and 0 < ponte.abertas[0][1][2] <= 1920

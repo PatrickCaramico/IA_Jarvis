@@ -30,8 +30,8 @@ class Mesa:
         return self.janelas
 
 
-def _janela(titulo, monitor=1, processo="x.exe", rect=(0, 0, 800, 600), maximized=False, minimized=False):
-    return SimpleNamespace(title=titulo, process=processo, monitor=monitor, minimized=minimized, maximized=maximized, rect=rect)
+def _janela(titulo, monitor=1, processo="x.exe", rect=(0, 0, 800, 600), maximized=False, minimized=False, exe=""):
+    return SimpleNamespace(title=titulo, process=processo, exe=exe, monitor=monitor, minimized=minimized, maximized=maximized, rect=rect)
 
 
 @pytest.fixture
@@ -45,6 +45,7 @@ def mesa(monkeypatch):
     monkeypatch.setattr(palavra_jarvis, "_recording", lambda: False)
     monkeypatch.setattr(palavra_jarvis, "_in_meeting", lambda: False)
     monkeypatch.setattr(palavra_jarvis, "_notification_state", lambda: 5)
+    monkeypatch.setattr(telao, "_em_uso", set)
     monkeypatch.setattr(telao, "PASSO_S", 0.01)
     monkeypatch.setattr(telao, "CONFERE_S", 0.02)
     monkeypatch.setattr(telao, "DESPEDIDA_S", 0.05)
@@ -116,7 +117,7 @@ def test_um_monitor_so_ou_a_central_ja_la(mesa, monkeypatch):
     mesa.janelas = [_janela("J.A.R.V.I.S. - Pessoal - Edge", monitor=2)]
     assert telao.impede(abrindo=True) == "central" and telao.impede() == ""  # abrir a central lá no meio não derruba os cartões
     mesa.mons = mesa.mons[:1]
-    assert telao.impede() == "monitor"
+    assert telao.impede() == "um_monitor"
     monkeypatch.setattr(ilha_telas, "aberta", lambda: False)
     assert telao.impede() == "app"
 
@@ -125,7 +126,7 @@ def test_a_tela_principal_fica_livre_mesmo_se_for_a_tela_do_jarvis(mesa):
     from skills.tela_jarvis import save_prefs
 
     save_prefs(monitor=1)
-    assert telao.impede() == "monitor"
+    assert telao.impede() == "principal"
 
 
 def test_escolha_do_senhor(mesa):
@@ -207,6 +208,15 @@ async def _ate(cond, prazo=4.0):
     raise AssertionError("não aconteceu no prazo")
 
 
+async def _jogar():
+    """O pedido de jogar, com a página da janela aparecendo como no app."""
+    t = asyncio.create_task(telao.jogar())
+    await _ate(lambda: telao.pedido() or t.done())
+    if telao.pedido():
+        telao.para_tela(telao.pedido()["id"])
+    return await t
+
+
 async def _no_telao():
     telao.preparar("morning")
     await _ate(lambda: telao.pedido())
@@ -243,7 +253,7 @@ def test_trazer_e_fechar_e_jogar_de_novo(mesa, avisos, motivo):
         telao.acompanhar(INICIO)
         assert await telao.fechar(motivo) and not await telao.fechar(motivo)
         assert telao.para_tela(n) == {"aberto": False}
-        assert await telao.jogar() == ""
+        assert await _jogar() == ""
         assert telao.para_tela(telao.pedido()["id"])["briefing"]["title"] == "Bom dia"  # volta de onde estava
         await telao.terminou(True)
 
@@ -306,7 +316,7 @@ def test_tela_por_assunto_e_pedido_do_celular_ficam_onde_estao(mesa, avisos, mod
 def test_janela_de_um_pedido_antigo_ouve_que_acabou(mesa, avisos):
     async def roda():
         n = await _no_telao()
-        assert telao.para_tela(n - 1) == {"aberto": False} and telao.para_tela()["aberto"]
+        assert telao.para_tela(n - 1) == telao.para_tela() == {"aberto": False} and telao.para_tela(n)["aberto"]
         await telao.fechar("fim")
 
     asyncio.run(roda())
@@ -317,7 +327,7 @@ def test_o_fluxo_do_briefing_passa_pelo_telao(mesa, avisos, monkeypatch):
     from core import briefing_flow
 
     vistos = []
-    monkeypatch.setattr(telao, "acompanhar", lambda ev: vistos.append(ev["type"]))
+    monkeypatch.setattr(telao, "acompanhar", lambda ev, _dono: vistos.append(ev["type"]))
     prefs.update(silent_mode=True)
     monkeypatch.setattr(briefing_flow, "SILENT_STEP_SECONDS", 0.01)
 
@@ -336,7 +346,7 @@ def test_o_fluxo_do_briefing_passa_pelo_telao(mesa, avisos, monkeypatch):
 def _novidade(kind, texto="Texto do aviso"):
     async def roda():
         await telao.novidade(kind, texto)
-        return telao.para_tela()
+        return telao.para_tela((telao.pedido() or {}).get("id", 0))
 
     return asyncio.run(roda())
 
@@ -498,3 +508,177 @@ def test_a_janela_recebe_o_tema_da_central_e_nada_alem_dele(mesa, avisos, monkey
         assert "tema" not in telao.para_tela(n - 1)  # janela antiga não recebe nada
 
     asyncio.run(roda())
+
+
+# ------------------------------------------------------------------ V9.6.8 (revisão do #282)
+def _cliente():
+    from fastapi.testclient import TestClient
+
+    import main
+
+    return TestClient(main.app)
+
+
+def test_tamanho_do_briefing_fica_guardado_pela_rota():
+    """A rota descartava "telao_lugar": a escolha voltava para o automático."""
+    c = _cliente()
+    access.reset_for_tests(access.UNLOCKED)
+    for v in ("canto", "cheia", "auto"):
+        assert c.patch("/api/prefs", json={"telao_lugar": v}).status_code == 200
+        assert c.get("/api/prefs").json()["telao_lugar"] == v == telao.lugar()
+    assert c.patch("/api/prefs", json={"telao_lugar": "meio"}).status_code == 400 and telao.lugar() == "auto"
+    access.reset_for_tests(access.LOCKED)
+
+
+@pytest.mark.parametrize("estado", ["travada", "visita", "familia"])
+def test_rota_nao_entrega_cartao_sem_numero_nem_com_visita_ou_bloqueio(mesa, avisos, monkeypatch, estado):
+    c = _cliente()
+    monkeypatch.setattr(access, "enforcement_active", lambda: True)
+
+    async def poe():
+        await telao.novidade("vigia", "Porta aberta")
+        return telao.pedido()["id"]
+
+    n = asyncio.run(poe())
+    assert c.get("/api/telao").json() == {"aberto": False}  # liberada, mas quem pergunta não é a janela
+    assert "Porta aberta" in c.get(f"/api/telao?olhando={n}").text
+    if estado == "familia":  # a família usa a central: a rota do cartão, não
+        monkeypatch.setattr(access, "familia", lambda: "ligada")
+        assert telao.para_tela(n) == {"aberto": False}
+    else:
+        access.reset_for_tests(access.LOCKED if estado == "travada" else access.GUEST)
+        assert c.get(f"/api/telao?olhando={n}").status_code == 403 and telao.para_tela(n) == {"aberto": False}
+    assert "Porta aberta" not in c.get(f"/api/telao?olhando={n}").text
+
+
+def test_celular_nao_mexe_nos_cartoes_nem_traz_tudo(real_skills):
+    from modules import so_no_pc
+
+    for nome in ("cartoes_segunda_tela", "tudo_de_volta"):
+        assert so_no_pc.habilidade(registry.get(nome)), nome
+
+
+def test_toda_novidade_importante_diz_se_o_texto_pode_aparecer():
+    """Categoria alta ou crítica nova precisa entrar em TEXTO_ABERTO ou nesta lista de assunto pessoal."""
+    from modules import hud
+
+    fechadas = {"remedio", "conta", "financas", "email"}
+    importantes = {k for k, c in atencao.CATEGORIAS.items() if c.urgencia in {"critica", "alta"}}
+    assert importantes == telao.TEXTO_ABERTO | fechadas and not telao.TEXTO_ABERTO & fechadas
+    assert not telao.TEXTO_ABERTO & hud.PESSOAIS
+
+
+@pytest.mark.parametrize("kind", sorted(k for k, c in atencao.CATEGORIAS.items() if c.urgencia in {"critica", "alta"}))
+def test_o_que_cada_novidade_importante_mostra(mesa, avisos, kind):
+    d = _novidade(kind, "Assunto XPTO")
+    assert ("XPTO" in str(d)) is (kind in telao.TEXTO_ABERTO)
+    telao.reset_for_tests()
+    d = _novidade(kind, "Consulta com o cardiologista às 15h")  # lembrete e compromisso também falam de saúde
+    assert d["titulo"] == "aviso pessoal" and "cardiologista" not in str(d)
+
+
+@pytest.mark.parametrize("usando,rodando,segura", [
+    ({"discord.exe"}, True, True), ({"chrome.exe"}, True, True), ({"5319275a.whatsappdesktop_cv1g1gvanyjgm"}, False, True),
+    ({"discord.exe"}, False, False),  # caiu no meio da chamada: a anotação do Windows ficou para trás
+    ({"python.exe", "svchost.exe", "msedgewebview2.exe", "microsoft.screensketch_8wekyb3d8bbwe"}, True, False), (set(), True, False)])
+def test_microfone_camera_ou_captura_em_uso_segura(mesa, monkeypatch, usando, rodando, segura):
+    monkeypatch.setattr(telao, "_em_uso", lambda: usando)
+    monkeypatch.setattr(palavra_jarvis, "_running", lambda _n: rodando)
+    assert telao.impede() == ("compartilhando" if segura else "")
+
+
+@pytest.mark.parametrize("titulo,segura", [("Zoom Meeting", True), ("Reunião semanal | Microsoft Teams", True), ("Jitsi Meet", True),
+                                           ("Meet - abc-defg-hij", True), ("Receitas - Google Chrome", False), ("Como usar o Microsoft Teams", False)])
+def test_titulo_de_reuniao_no_navegador(mesa, titulo, segura):
+    mesa.janelas = [_janela(titulo, processo="chrome.exe")]
+    assert telao.impede() == ("compartilhando" if segura else "")
+
+
+def test_cada_falta_de_monitor_diz_o_seu_motivo(mesa, monkeypatch):
+    from skills import tela_jarvis
+
+    monkeypatch.setattr(tela_jarvis, "load_prefs", lambda: {"monitor": 1})
+    assert telao.impede() == "principal" and "principal" in telao.situacao()["motivo"]
+    monkeypatch.setattr(tela_jarvis, "load_prefs", lambda: {"monitor": 0})
+    mesa.mons = mesa.mons[:1]
+    assert telao.impede() == "um_monitor"
+    mesa.mons = []
+    assert telao.impede() == "sem_monitor"
+
+
+@pytest.mark.parametrize("processo,exe,monitor,segura", [
+    ("cs2.exe", "", 2, True), ("Hades2.exe", r"D:\SteamLibrary\steamapps\common\Hades II\Hades2.exe", 2, True),
+    ("cs2.exe", "", 1, False),  # em janela na principal e sem estar na frente
+    ("steam.exe", r"C:\Program Files (x86)\Steam\steam.exe", 2, False), ("notepad.exe", r"C:\Windows\notepad.exe", 2, False)])
+def test_jogo_em_janela_na_segunda_tela(mesa, processo, exe, monitor, segura):
+    mesa.janelas = [_janela("Jogo", monitor=monitor, processo=processo, exe=exe)]
+    assert telao.impede() == ("jogo" if segura else "")
+
+
+def test_briefing_cancelado_que_acaba_depois_nao_derruba_o_novo(mesa, avisos):
+    async def roda():
+        velho = telao.preparar("morning")
+        await _ate(lambda: telao.pedido())
+        novo = telao.preparar("afternoon")
+        await _ate(lambda: telao.pedido() and telao.pedido()["id"] and telao._s["dono"] is novo)  # noqa: SLF001
+        n = telao.pedido()["id"]
+        telao.acompanhar(INICIO, novo)
+        telao.acompanhar({**INICIO, "title": "do velho"}, velho)
+        await telao.terminou(True, velho)
+        assert telao.para_tela(n)["briefing"]["title"] == "Bom dia"
+        await telao.terminou(False, novo)
+        await _ate(lambda: telao.pedido() is None)
+
+    asyncio.run(roda())
+
+
+def test_despedida_do_velho_nao_tira_o_novo_da_central(mesa, avisos, monkeypatch):
+    async def roda():
+        velho = telao.preparar("morning")
+        await _ate(lambda: telao.pedido())
+        telao.para_tela(telao.pedido()["id"])
+        await _ate(lambda: _telao(avisos))
+        monkeypatch.setattr(telao, "_abrir", _nao_abre)
+        telao.preparar("afternoon")
+        await telao.terminou(False, velho)
+        await _ate(lambda: telao.pedido() is None)
+
+    async def _nao_abre(*_a):
+        return False
+
+    asyncio.run(roda())
+    assert _telao(avisos)[-1] == (False, "impedido")  # "fim" limparia o briefing novo da central
+
+
+def test_falha_no_espelho_nao_derruba_a_central(avisos, monkeypatch):
+    from core import briefing_flow
+
+    def quebra(*_a):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(telao, "acompanhar", quebra)
+    asyncio.run(briefing_flow._emitir(PASSO))  # noqa: SLF001
+    assert avisos == [PASSO]
+
+
+def test_so_diz_que_foi_quando_a_janela_apareceu(real_skills, mesa, avisos, monkeypatch):
+    async def pede(aparece):
+        dono = telao.preparar("morning")
+        await _ate(lambda: telao.pedido())
+        await telao.fechar("fechado")
+        t = asyncio.create_task(executor.execute("cartoes_segunda_tela", {"acao": "jogar"}, SkillContext()))
+        await _ate(lambda: telao.pedido())
+        await asyncio.sleep(0.05)
+        assert not t.done()
+        if aparece:
+            telao.para_tela(telao.pedido()["id"])
+        r = await t
+        await telao.terminou(True, dono)
+        return r
+
+    r = asyncio.run(pede(True))
+    assert r.ok and r.speech == "Cartões na outra tela, senhor."
+    telao.reset_for_tests()
+    monkeypatch.setattr(telao, "VER_S", 0.1)
+    r = asyncio.run(pede(False))
+    assert not r.ok and "não apareceu" in r.speech and "na central" in r.speech
