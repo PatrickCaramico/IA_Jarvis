@@ -1163,6 +1163,8 @@ A sessão mostra a data em que vence.
 - **Tela desligada:** vai para a principal e fica à vista por 4 segundos, para o senhor ver onde ela foi parar. No Modo Gamer, muda sem aparecer.
 - **Com outro monitor em cima**, ela some em vez de subir: subindo, apareceria no pé da tela de cima.
 - **Nas Configurações:** um chip por tela ("2 · à esquerda · 1920 × 1080"); o tamanho e o centralizar valem para a tela em que ela está.
+- **Arraste:** na mão ela não muda de tamanho nem de desenho. Ao soltar, já pousa no tamanho da tela de destino, com o mouse no mesmo ponto dela, e fica 3 segundos à vista.
+- **Tela principal trocada no Windows:** ela acompanha, sempre inteira e fora da barra de tarefas.
 - **Fala:** "Levando a ilha para o monitor 2, da esquerda, senhor." Com a ilha fechada, diz que guardou e que ela vai para lá quando abrir.
 
 ### Peso do JARVIS e aviso de processador (V9.6.3, 24/12)

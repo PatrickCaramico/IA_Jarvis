@@ -189,6 +189,12 @@ def lugar_arrastando(tela: Tela, cursor_x: int, fracao: float, w: int) -> int:
     return max(tela.ax, min(round(cursor_x - fracao * w), tela.ax + tela.aw - w))
 
 
+def lugar_solto(tela: Tela, dpi_app: int, size: str, mode: str, panel: str, cursor_x: int, fracao: float) -> tuple[int, int, int, int]:
+    """Onde ela pousa ao ser largada: já no tamanho deste monitor, com o mouse no mesmo ponto dela."""
+    _x, y, w, h = lugar_na_tela(tela, dpi_app, size, mode, 0.5, panel)
+    return lugar_arrastando(tela, cursor_x, fracao, w), y, w, h
+
+
 def y_escondida(tela: Tela, h: int) -> int:
     """Logo acima do monitor (com a barra de tarefas no alto, também acima dela)."""
     return tela.y + hidden_y(h)
@@ -269,14 +275,17 @@ def ler_telas() -> list[Tela]:
 
 
 def sinal_das_telas() -> tuple:
-    """Muda quando um monitor liga, desliga ou troca de resolução. Custa quase nada; a `ler_telas` a cada segundo dobrava o que
+    """Muda quando um monitor liga, desliga, troca de resolução ou vira o principal, e quando a barra de tarefas do principal anda. Custa quase nada; a `ler_telas` a cada segundo dobrava o que
     a ilha gasta parada."""
     if sys.platform != "win32":
         return ()
     import ctypes
+    from ctypes import wintypes
 
-    u = ctypes.WinDLL("user32")
-    return tuple(u.GetSystemMetrics(i) for i in (0, 1, 76, 77, 78, 79, 80))  # principal, área de todos e quantos são
+    u, area = ctypes.WinDLL("user32"), wintypes.RECT()
+    u.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0)  # SPI_GETWORKAREA: a tela principal sem a barra de tarefas
+    return (*(u.GetSystemMetrics(i) for i in (0, 1, 76, 77, 78, 79, 80)),  # principal, área de todos e quantos são
+            area.left, area.top, area.right, area.bottom)
 
 
 def center_fraction(win_x: int, win_w: int, screen_w: int) -> float:
@@ -901,6 +910,15 @@ class Bridge:
         if not self._arrastando and (trocou or self._guardado(t) != tinha):
             self._ajustar(mostrar=trocou)
 
+    def _zoom(self, k: float) -> None:
+        """O desenho acompanha a janela, que não muda de tamanho enquanto é arrastada. Em thread: o arraste não espera a página."""
+        def faz() -> None:
+            try:
+                self._island.evaluate_js(f"document.documentElement.style.zoom = '{k:.4g}'")
+            except Exception as exc:  # noqa: BLE001
+                log.info("ilha: zoom do arraste falhou: %s", exc)
+        threading.Thread(target=faz, daemon=True).start()
+
     def _soltou(self, tela: Tela, pos: float) -> None:
         """Largou a ilha: lembra o lugar neste monitor e, se mudou de monitor, que agora ela mora nele."""
         antes = self._tela()
@@ -908,6 +926,8 @@ class Bridge:
         if mudou:
             self._tela_id = tela.id
         self._arrastando = False
+        if not self._gamer:
+            self._mostrar_ate = time.time() + MOSTRA_AO_TROCAR_S  # antes ela subia no mesmo instante, sem mostrar onde ficou
         self._set_pos(pos, mudou)
         if mudou:
             self._ajustar()
@@ -1149,7 +1169,7 @@ def _vigiar_ilha(bridge: Bridge) -> None:
                     on_bar = bridge._mode != "painel" or hit[1] < BAR_H
                     if on_bar:
                         press = {"hit": hit, "cursor_x": pt.x, "fracao": (pt.x - r.left) / max(1, r.right - r.left), "tela": tela,
-                                 "dragging": False, "mode": bridge._mode, "hwnd": hwnd}
+                                 "dragging": False, "mode": bridge._mode, "hwnd": hwnd, "wh": (r.right - r.left, r.bottom - r.top)}
                         if bridge._mode != "painel":
                             js("window.__jarvisIslandDown && window.__jarvisIslandDown()")
                 elif hit:
@@ -1162,13 +1182,19 @@ def _vigiar_ilha(bridge: Bridge) -> None:
                 tela = tela_do_ponto(bridge._telas, pt.x, pt.y)
                 if tela and (press["dragging"] or abs(pt.x - press["cursor_x"]) > DRAG_PX or tela != press["tela"]):
                     press["dragging"] = bridge._arrastando = True
-                    _x, y, w, h = lugar_na_tela(tela, bridge._dpi_app, bridge._guardado(tela)[1], bridge._mode, 0.5, bridge._panel)
-                    x = lugar_arrastando(tela, pt.x, press["fracao"], w)
-                    por_janela(press["hwnd"], x, y, w, h)
-                    press.update(solta=(tela, center_fraction(x - tela.ax, w, tela.aw)))
+                    # V9.6.8: na mão ela não muda de tamanho; antes pulava ao cruzar para uma tela de outra escala ou tamanho
+                    solta = lugar_solto(tela, bridge._dpi_app, bridge._guardado(tela)[1], bridge._mode, bridge._panel, pt.x, press["fracao"])
+                    por_janela(press["hwnd"], lugar_arrastando(tela, pt.x, press["fracao"], press["wh"][0]), solta[1], *press["wh"])
+                    if tela.dpi != press.get("dpi", press["tela"].dpi if press["tela"] else tela.dpi):  # o Windows redesenha a página na outra escala
+                        bridge._zoom(press["tela"].dpi / tela.dpi)
+                    press.update(dpi=tela.dpi, solta=(tela, solta))
             elif not down and was_down and press:  # SOLTOU
                 if press["dragging"]:
-                    bridge._soltou(*press["solta"])
+                    tela, (x, y, w, h) = press["solta"]
+                    por_janela(press["hwnd"], x, y, w, h)
+                    if "dpi" in press and press["tela"] and press["dpi"] != press["tela"].dpi:
+                        bridge._zoom(1)
+                    bridge._soltou(tela, center_fraction(x - tela.ax, w, tela.aw))
                     log.info("ilha arrastada para %.2f da tela (%d ligadas)", bridge._pos, len(bridge._telas))
                     js("window.__jarvisIslandDragged && window.__jarvisIslandDragged()")
                 else:
