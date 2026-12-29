@@ -1127,7 +1127,7 @@ tamanho dela. Se a tela escolhida for desligada, a ilha vai para a principal e v
 
 | Diga | O que acontece |
 |---|---|
-| "Traz o briefing de volta" / "volta os cartões para a central" | Os cartões saem da segunda tela e continuam na central. |
+| "Traz o briefing de volta" / "volta os cartões para a central" | Os cartões saem da segunda tela e continuam na central, com o detalhe do que lá era "aviso pessoal". |
 | "Fecha os cartões da outra tela" / "limpa a segunda tela" | Fecha. A voz do briefing não depende deles. |
 | "Joga o briefing para a segunda tela" | Leva o briefing que está passando e só confirma quando a janela aparece. Se não puder, diz o motivo. |
 | "Traz tudo de volta" / "traz tudo para a tela principal" (skill `tudo_de_volta`) | Os cartões voltam para a central e a ilha para a tela principal. Diz só o que veio. |

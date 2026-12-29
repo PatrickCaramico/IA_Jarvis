@@ -237,7 +237,7 @@ def test_briefing_inteiro_um_a_um_e_some_sozinho(mesa, avisos):
         assert b["cards"] == [CARTAO] and b["current"] == CARTAO and b["index"] == 0 and b["speech"] == "Sol."
         telao.acompanhar({"type": "briefing_end", "closing": "Bom trabalho."})
         await telao.terminou(False)
-        assert telao.para_tela(n)["briefing"]["speech"] == "Bom trabalho."  # ainda à vista na despedida
+        assert telao.para_tela(n)["briefing"]["speech"] == "Fim do briefing."  # ainda à vista na despedida
         await _ate(lambda: telao.pedido() is None)
 
     asyncio.run(roda())
@@ -562,7 +562,7 @@ def test_toda_novidade_importante_diz_se_o_texto_pode_aparecer():
     """Categoria alta ou crítica nova precisa entrar em TEXTO_ABERTO ou nesta lista de assunto pessoal."""
     from modules import hud
 
-    fechadas = {"remedio", "conta", "financas", "email"}
+    fechadas = {"remedio", "conta", "financas", "email", "lembrete", "timer", "foco", "compromisso", "missao"}
     importantes = {k for k, c in atencao.CATEGORIAS.items() if c.urgencia in {"critica", "alta"}}
     assert importantes == telao.TEXTO_ABERTO | fechadas and not telao.TEXTO_ABERTO & fechadas
     assert not telao.TEXTO_ABERTO & hud.PESSOAIS
@@ -682,3 +682,101 @@ def test_so_diz_que_foi_quando_a_janela_apareceu(real_skills, mesa, avisos, monk
     monkeypatch.setattr(telao, "VER_S", 0.1)
     r = asyncio.run(pede(False))
     assert not r.ok and "não apareceu" in r.speech and "na central" in r.speech
+
+
+# ------------------------------------------------------------------ decisão de 28/12: assunto pessoal nunca vai por extenso
+PESSOAIS_DO_BRIEFING = {"agenda", "proximos", "tarefas", "ideias", "email", "contas", "saude", "leitura", "agua", "notas"}
+
+
+def _todas_as_abas():
+    from modules import briefing
+
+    return {t["id"] for t in (*briefing.TABS, *briefing.EVENING_TABS, *briefing.AFTERNOON_TABS)}
+
+
+def test_toda_aba_do_briefing_foi_classificada():
+    """Aba nova do briefing é pessoal até alguém dizer o contrário, aqui e em ABAS_ABERTAS."""
+    assert _todas_as_abas() == telao.ABAS_ABERTAS | PESSOAIS_DO_BRIEFING and not telao.ABAS_ABERTAS & PESSOAIS_DO_BRIEFING
+
+
+def _segredo(aba, kind="tasks"):
+    return {"tab": aba, "progress": f"Lendo XPTO {aba}", "speech": f"Fala XPTO {aba}.",
+            "card": {"kind": kind, "label": f"XPTO {aba}", "title": f"XPTO {aba}", "items": [{"text": "XPTO", "time": "XPTO"}], "footer": "XPTO"}}
+
+
+def _passa(monkeypatch, segmentos, modo="morning"):
+    """O briefing pelo caminho de verdade (run_sequence); devolve tudo o que a janela leu, passo a passo, pela rota."""
+    from core import briefing_flow
+    from tests.test_desktop_80 import _client
+
+    prefs.update(silent_mode=True)
+    leituras, cliente = [], _client()
+    acompanhar = telao.acompanhar
+
+    def espia(ev, dono):
+        acompanhar(ev, dono)
+        leituras.append(cliente.get(f"/api/telao?olhando={telao.pedido()['id']}").json())
+
+    monkeypatch.setattr(telao, "acompanhar", espia)
+    monkeypatch.setattr(briefing_flow, "SILENT_STEP_SECONDS", 0.01)
+
+    class Musica:
+        async def wait_pause(self): ...
+        async def wait_ready(self, say=None): ...
+        async def finish(self, cancelado): ...
+
+    abas = list(dict.fromkeys(s["tab"] for s in segmentos))
+    dados = {"mode": modo, "title": "BRIEFING", "tabs": [{"id": a, "label": f"Aba {a}"} for a in abas], "greeting": "Bom dia, XPTO.", "opening": "XPTO",
+             "opening_sub": "3 XPTO", "opening_speech": "Aviso XPTO.", "readiness": {"recovery": "XPTO"}, "closing": "Antes do XPTO às 15h.",
+             "speech": "XPTO", "segments": segmentos}
+
+    async def roda():
+        dono = telao.preparar(modo)
+        await _ate(lambda: telao.pedido())
+        await briefing_flow.run_sequence("bom dia", session.turn_id, dados, 10, Musica(), dono)
+
+    asyncio.run(roda())
+    assert all(x["aberto"] for x in leituras) and len(leituras) == len(segmentos) + 2
+    return leituras
+
+
+@pytest.mark.parametrize("aba", sorted(PESSOAIS_DO_BRIEFING))
+def test_cada_assunto_pessoal_do_briefing_vira_aviso_pessoal(mesa, avisos, monkeypatch, aba):
+    leituras = _passa(monkeypatch, [{"tab": "clima", "progress": "Clima", "speech": "Sol.", "card": CARTAO}, _segredo(aba)])
+    assert "XPTO" not in str(leituras) and f"Aba {aba}" not in str(leituras)  # nem cartão, pauta, legenda, abertura, fim ou nome da aba
+    b = leituras[2]["briefing"]
+    assert b["current"]["title"] == "Aviso pessoal" and b["speech"] == "Assunto pessoal: o detalhe está na central."
+    assert b["activeTab"] == b["tabs"][1]["id"] and b["tabs"][1]["label"] == "Pessoal"
+    central = next(a for a in avisos if a["type"] == "briefing_step" and a["tab"] == aba)
+    assert central["card"]["title"] == f"XPTO {aba}" and central["text"] == f"Fala XPTO {aba}."  # a central continua com tudo
+
+
+@pytest.mark.parametrize("aba", sorted(telao.ABAS_ABERTAS))
+def test_o_que_nao_e_pessoal_continua_por_extenso(mesa, avisos, monkeypatch, aba):
+    b = _passa(monkeypatch, [_segredo(aba)])[1]["briefing"]
+    assert b["current"]["title"] == f"XPTO {aba}" and b["speech"] == f"Fala XPTO {aba}." and b["tabs"] == [{"id": aba, "label": f"Aba {aba}"}]
+    assert b["plan"][0]["title"] == f"XPTO {aba}" and b["opening"] == "BRIEFING" and b["greeting"] == "Bom dia, senhor."
+
+
+def test_abas_pessoais_vizinhas_viram_uma_so(mesa, avisos, monkeypatch):
+    ordem = ["clima", "agenda", "tarefas", "jogo", "email", "contas", "noticias"]
+    leituras = _passa(monkeypatch, [_segredo(a) for a in ordem])
+    assert [t["label"] for t in leituras[0]["briefing"]["tabs"]] == ["Aba clima", "Pessoal", "Aba jogo", "Pessoal", "Aba noticias"]
+    ids = [t["id"] for t in leituras[0]["briefing"]["tabs"]]
+    assert len(set(ids)) == 5 and [x["briefing"]["activeTab"] for x in leituras[1:-1]] == [ids[i] for i in (0, 1, 1, 2, 3, 3, 4)]
+
+
+def test_o_mesmo_tipo_de_cartao_nao_engana(mesa, avisos, monkeypatch):
+    """O despertador usa o cartão de números do jogo, e as anotações, o da agenda: quem decide é o assunto, não o desenho."""
+    assert "XPTO" not in str(_passa(monkeypatch, [_segredo("agenda", "metrics"), _segredo("nova", "weather")]))
+
+
+def test_pauta_sem_dizer_o_assunto_e_pessoal(mesa, avisos):
+    async def roda():
+        n = await _no_telao()
+        telao.acompanhar({**INICIO, "plan": [{"kind": "tasks", "title": "XPTO"}]})
+        b = telao.para_tela(n)["briefing"]
+        assert "XPTO" not in str(b) and b["plan"][0]["title"] == "Aviso pessoal"
+        await telao.terminou(True)
+
+    asyncio.run(roda())

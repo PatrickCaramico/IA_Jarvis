@@ -7,6 +7,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 **🗂 Briefing na segunda tela**
 - **Os cartões vão para o outro monitor** quando o briefing do dia começa e aparecem lá, um a um, enquanto a voz conta. A tela principal fica livre: a janela não pega o foco nem o teclado.
 - **Somem sozinhos** no fim, com um clique ou com "fecha os cartões da outra tela". **Trazer para a central** (lá, na faixa da central ou por voz) devolve tudo no ponto em que estava.
+- **Assunto pessoal não aparece lá:** agenda, próximos dias, tarefas, ideias, e-mails, contas, saúde, água, anotações e a Leitura JARVIS viram "aviso pessoal", na etiqueta, no cartão e na legenda. Clima, notícias e o jogo do time seguem por extenso. O detalhe fica na central: **Trazer para a central** ou "traz o briefing de volta".
 - **Novidade importante** (segurança, lembrete, remédio...) aparece lá por 12 segundos, além de continuar na central. Assunto pessoal sai só como "aviso pessoal".
 - **O mesmo papel de parede da central** fica atrás dos cartões, com o tema que estiver valendo: Blueprint, Universo ou Clássico, a cor da hora, torcedor, Modo Fã e festas. Trocou no meio, ele troca junto. Os cartões são de vidro, e o fundo aparece por trás.
 - **Tela cheia ou canto:** com a segunda tela livre, o papel de parede ocupa ela toda. Com um vídeo ou uma janela maximizada lá, os cartões entram pequenos no alto, à direita, sem cobrir o meio; se o senhor abrir algo durante o briefing, eles saem da frente. Dá para fixar um dos dois em Configurações › Tamanho do briefing.
@@ -14,7 +15,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Mais fácil de ler:** com a letra maior, a janela cresce junto. A novidade diz por escrito se é **urgente** ou **importante**, além da cor, e entra com a mesma animação do briefing.
 - **Tela principal trocada no Windows** com os cartões à vista: eles passam para o monitor que ficou livre.
 - **Reunião e tela compartilhada seguram quando o JARVIS percebe.** O Windows não avisa que a tela está sendo vista; o JARVIS olha quem está usando o microfone, a câmera ou a captura de tela (Discord, reunião no navegador, WhatsApp) e os títulos das janelas. Pode escapar algum caso.
-- **E-mail, contas, finanças e remédio** aparecem lá só como "aviso pessoal", e também o lembrete ou compromisso que fale de saúde, senha ou documento.
+- **Na novidade importante**, lembrete, timer, compromisso, foco, missão, e-mail, contas, finanças e remédio aparecem lá só como "aviso pessoal". Segurança, falhas, backup, microfone e alertas da região vão por extenso.
 - **Prévia nas Configurações**, com o fundo de agora e cartões de exemplo.
 - **Você escolhe** em Configurações › Cartões na segunda tela: briefing e novidade importante (padrão), só o briefing ou nunca. A animação desliga ali também.
 - **Nunca vai para lá** com Modo Gamer, jogo ou programa em tela cheia (em qualquer uma das telas; vídeo na segunda pode), gravação, visita ou central bloqueada. Jogo conhecido em janela na segunda tela também segura. Se um deles começar no meio, os cartões voltam para a central.

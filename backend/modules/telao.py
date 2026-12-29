@@ -43,9 +43,14 @@ _COMPARTILHA = re.compile(r"compartilhando (?:sua|a) tela|sharing (?:your screen
 _NAO_E_REUNIAO = {"python.exe", "pythonw.exe", "jarvis.exe", "msedgewebview2.exe", "svchost.exe", "windows.immersivecontrolpanel", "microsoft.screensketch"}
 _USOS = ("microphone", "webcam", "graphicsCaptureProgrammatic", "graphicsCaptureWithoutBorder")
 _CONSENTIMENTO = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore"
-# novidade alta ou crítica que pode ir por extenso. As outras (remédio, contas, finanças, e-mail e a que ninguém classificou) chegam
-# como "aviso pessoal"; e nestas, texto que fale de saúde, senha ou documento também (há teste que obriga a classificar)
-TEXTO_ABERTO = {"lembrete", "timer", "vigia", "cpu_high", "foco", "compromisso", "mundo", "missao", "microfone", "guardiao", "falha"}
+# Decisão do senhor (28/12): assunto pessoal nunca vai por extenso para a segunda tela; o detalhe fica na central. Só passa o que
+# está nestas duas listas: o que ninguém classificou é pessoal (há teste que obriga a classificar).
+# novidade: a segurança do PC, o próprio JARVIS e o mundo; nestas, texto que fale de saúde, senha ou documento também não vai
+TEXTO_ABERTO = {"vigia", "cpu_high", "mundo", "microfone", "guardiao", "falha"}
+ABAS_ABERTAS = {"clima", "noticias", "jogo"}  # briefing
+_PESSOAL = {"kind": "metrics", "badge": "◈", "label": "AVISO PESSOAL", "title": "Aviso pessoal", "items": [], "footer": "O detalhe está na central"}
+_FALA_PESSOAL = "Assunto pessoal: o detalhe está na central."
+_OLA = {"morning": "Bom dia, senhor.", "afternoon": "Boa tarde, senhor.", "evening": "Boa noite, senhor."}
 VER_S = 8.0  # quanto o pedido por voz espera a janela aparecer antes de dizer que não foi
 
 _s: Optional[dict[str, Any]] = None  # o que está na segunda tela (ou a caminho dela)
@@ -305,11 +310,39 @@ def preparar(mode: str) -> dict[str, Any]:
     return dono
 
 
+def _abas(tabs: list[dict]) -> tuple[list[dict], dict[str, str]]:
+    """As abas de lá, e qual delas vale para cada aba da central. Pessoais vizinhas viram uma "Pessoal" só: "Contas" já diria demais."""
+    out, onde = [], {}
+    for t in tabs:
+        aberta = t["id"] in ABAS_ABERTAS
+        if aberta or not out or not out[-1]["id"].startswith("pessoal"):
+            out.append(dict(t) if aberta else {"id": f"pessoal{len(out)}", "label": "Pessoal"})
+        onde[t["id"]] = out[-1]["id"]
+    return out, onde
+
+
+def _sem_pessoal(ev: dict[str, Any], onde: dict[str, str]) -> dict[str, Any]:
+    """O evento como a segunda tela pode mostrar. A abertura e o fim também contam o dia ("3 pendentes", "antes da consulta às 15h")
+    e trazem o nome: lá, só o cumprimento. A legenda é o que a voz diz, e segue o cartão."""
+    if ev["type"] == "briefing_start":
+        abas = ev.get("abas") or []  # a aba de cada cartão da pauta; sem ela, não dá para saber: pessoal
+        plan = [c if i < len(abas) and abas[i] in ABAS_ABERTAS else _PESSOAL for i, c in enumerate(ev["plan"])]
+        ola = _OLA.get(ev["mode"], "Senhor.")
+        return {**ev, "plan": plan, "greeting": ola, "text": ola, "opening": ev["title"], "opening_sub": ""}
+    if ev["type"] == "briefing_step" and ev["tab"] not in ABAS_ABERTAS:
+        return {**ev, "tab": onde.get(ev["tab"], ""), "card": _PESSOAL, "progress": "Assunto pessoal", "text": _FALA_PESSOAL}
+    return {**ev, "closing": "Fim do briefing."} if ev["type"] == "briefing_end" else ev
+
+
 def acompanhar(ev: dict[str, Any], dono: Optional[dict[str, Any]] = None) -> None:
-    """Os mesmos eventos que a central recebe, na mesma forma do estado dela (App.jsx)."""
+    """Os eventos que a central recebe, na forma do estado dela (App.jsx) e já sem o que é pessoal: o detalhe nem fica guardado aqui."""
     if _passando is None or (dono is not None and dono is not _passando):
         return
     b = _passando["briefing"]
+    if ev["type"] == "briefing_start":
+        tabs, _passando["abas"] = _abas(ev["tabs"])
+        ev = {**ev, "tabs": tabs}
+    ev = _sem_pessoal(ev, _passando.get("abas") or {})
     if ev["type"] == "briefing_start":
         _passando["briefing"] = {"phase": "running", "index": -1, "cards": [], "current": None, "speech": ev["text"],
                                  **{k: ev[k] for k in ("mode", "title", "tabs", "greeting", "opening", "opening_sub", "total", "plan")}}
