@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import faulthandler
 import logging
 import os
 import sys
@@ -73,6 +74,25 @@ def record_crash(text: str, path: Path = CRASH_LOG) -> None:
         pass
 
 
+# V9.6.8: quando o próprio Python cai (em 27/12 o Windows registrou erro de memória no processo), nada acima roda e o motivo se
+# perdia. O faulthandler anota em que função cada tarefa estava: só nomes de arquivo e linha, nunca o conteúdo. O Windows também
+# usa esses avisos em erros que o programa trata sozinho; por isso cada subida tem a sua linha de hora.
+QUEDA_LOG = CRASH_LOG.with_name("backend-queda.log")
+QUEDA_MAX = 300_000
+
+
+def anotar_queda(path: Path = QUEDA_LOG) -> None:
+    try:
+        path.parent.mkdir(exist_ok=True)
+        grande = path.exists() and path.stat().st_size > QUEDA_MAX
+        saida = open(path, "w" if grande else "a", encoding="utf-8")  # noqa: SIM115 - vive o processo inteiro
+        saida.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} o JARVIS ligou (processo {os.getpid()}) =====\n")
+        saida.flush()
+        faulthandler.enable(file=saida, all_threads=True)
+    except OSError:
+        log.warning("Não consegui preparar o registro de quedas", exc_info=True)
+
+
 def ensure_streams() -> None:
     """V9.5.8: o Iniciar-JARVIS.bat agora liga o backend com o pythonw (sem console), direto, sem abrir o PowerShell
     (que levava segundos com o disco frio, logo depois de entrar no Windows). No pythonw, sys.stdout e sys.stderr são
@@ -85,6 +105,7 @@ def ensure_streams() -> None:
 
 def run() -> int:
     ensure_streams()
+    anotar_queda()
     try:
         main()
     except KeyboardInterrupt:

@@ -116,7 +116,8 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   `scripts/socorro_subida.py` lê o motivo e resolve (biblioteca faltando: instala e religa). V9.6.1 (avalanche de
   26/11): só um Iniciar por vez (`logs\iniciar.lock`, um `mkdir` no começo do `.bat`), só um guardião
   (`logs/guardiao.lock`) e religadas contadas para todos em `logs/guardiao.religadas` (3 em 10 min; depois desiste e
-  o backend avisa ao voltar). Quem liga processo de subida respeita essas travas. Além do atalho, há o gatilho reserva
+  o backend avisa ao voltar). V9.6.8: sem resposta mas ainda aberto (`ligar_jarvis.backend_aberto`) é lentidão: espera `SLOW_FOR_S`; a queda do próprio Python fica em `logs/backend-queda.log`.
+  Quem liga processo de subida respeita essas travas. Além do atalho, há o gatilho reserva
   "JARVIS (reserva)" em `HKCU\...\Run` (`ligar_jarvis.py --logon --via run`: só liga se o atalho não ligou e não
   estiver desativado), e o `ligar_jarvis.py` anota tudo também em `%LOCALAPPDATA%\JARVIS\ligar.log`, fora do OneDrive.
   V9.6.2: os gatilhos abrem o `pythonw.exe` do Python instalado (fora do OneDrive; em 02/12 o Windows não abriu os que
