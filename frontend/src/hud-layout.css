@@ -22,13 +22,7 @@
   overflow: hidden;
   color: #c9f6ff;
   font-family: "Rajdhani", system-ui, sans-serif;
-  letter-spacing: 0.06em;
-  background:
-    radial-gradient(ellipse 70% 60% at 50% 50%, rgba(5, 25, 50, 0.95) 0%, rgba(2, 8, 19, 1) 70%),
-    linear-gradient(var(--hl-faint) 1px, transparent 1px) 0 0 / 52px 52px,
-    linear-gradient(90deg, var(--hl-faint) 1px, transparent 1px) 0 0 / 52px 52px,
-    #020813;
-  box-shadow: inset 0 0 80px rgba(31, 194, 245, 0.06), inset 0 0 200px rgba(2, 15, 40, 0.5);
+  letter-spacing: 0.06em; /* o fundo está no blueprint.css, junto com o da segunda tela */
 }
 
 .hl-muted { opacity: 0.6; }

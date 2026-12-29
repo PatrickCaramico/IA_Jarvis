@@ -12,7 +12,7 @@ import { PIN, abrirServidor } from "./navegador/servidor.mjs";
 
 const RAIZ = fileURLToPath(new URL("..", import.meta.url));
 const opcoes = programa() || process.env.CI ? {} : { skip: "sem Edge nem Chrome neste computador" };
-const caso = (nome, fn) => test(nome, { timeout: 60_000, ...opcoes }, fn);
+const caso = (nome, fn, timeout = 60_000) => test(nome, { timeout, ...opcoes }, fn);
 const foto = async (nome) => process.env.FOTOS && writeFileSync(path.join(process.env.FOTOS, `${nome}.png`), await p.foto());
 
 let pasta, pc, nav, p;
@@ -149,4 +149,105 @@ caso("janela: a novidade cabe na janelinha", async () => {
   await p.ate(`document.querySelector(".tl-novidade")`);
   await foto("novidade");
   assert.equal(await p.ver(`(() => { const r = document.querySelector(".tl-novidade p").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`), true);
+});
+
+// ---- o papel de parede ----
+const LISO = { background_style: "blueprint", fan_mode_enabled: false, modo_fa: { ativo: false }, modo_gamer: { ativo: false }, festas: null, modo: "" };
+const TEMAS = [
+  ["planta de manhã", {}, "manha"], ["planta à tarde", {}, "tarde"], ["planta à noite", {}, "noite"], ["planta de madrugada", {}, "madrugada"],
+  ["universo", { background_style: "space" }, "noite"], ["clássico", { background_style: "classic" }, "tarde"],
+  ["torcedor", { fan_mode_enabled: true, fan_team: "palmeiras" }, "tarde"], ["torcedor no clássico", { background_style: "classic", fan_mode_enabled: true, fan_team: "palmeiras" }, "tarde"],
+  ["Modo Fã", { modo_fa: { ativo: true } }, "tarde"], ["alto contraste", { a11y_high_contrast: true }, "tarde"],
+  ["Natal", { festas: { ativo: true, natal: ["01-01", "12-30"], ano_novo: ["12-31", "12-31"], desligado: "" } }, "noite"],
+];
+/** O pior contraste de cada texto à vista contra o que está de fato pintado atrás dele (foto sem as letras). */
+const contraste = async () => {
+  await p.ver(`(() => { const lum = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    window.__lum = lum; window.__txt = [];
+    for (const e of document.querySelectorAll(".tl *")) {
+      const nos = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+      if (!nos.length) continue;
+      let op = 1; for (let x = e; x; x = x.parentElement) op *= Number(getComputedStyle(x).opacity);
+      const faixa = document.createRange(); faixa.selectNodeContents(nos[0]); const r = faixa.getBoundingClientRect();
+      const cor = getComputedStyle(e).color.match(/[\\d.]+/g).map(Number);
+      if (op > 0.95 && r.width > 2 && r.height > 2) window.__txt.push({ t: nos[0].textContent.trim().slice(0, 24), x: r.x, y: r.y, w: r.width, h: r.height, l: lum(...cor), a: cor[3] ?? 1 });
+    }
+    const s = document.createElement("style"); s.id = "semletra"; s.textContent = "* { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; }"; document.head.append(s); })()`);
+  await espera(120);
+  const png = (await p.foto()).toString("base64");
+  return p.ver(`(async () => { document.getElementById("semletra").remove();
+    const img = new Image(); img.src = "data:image/png;base64,${png}"; await img.decode();
+    const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+    return window.__txt.filter((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= c.width && r.y + r.h <= c.height).map((r) => { const d = g.getImageData(r.x, r.y, r.w, r.h).data; const ls = [];
+      for (let i = 0; i < d.length; i += 4) ls.push(window.__lum(d[i], d[i + 1], d[i + 2])); ls.sort((a, b) => a - b);
+      const f = ls[Math.floor(ls.length * 0.95)]; const [m, n] = r.l > f ? [r.l, f] : [f, r.l]; return [r.t, Number(((m + 0.05) / (n + 0.05)).toFixed(2))]; }); })()`);
+};
+
+caso("fundo: igual ao da central em todos os temas, trocando com a janela aberta, e o texto se lê", async () => {
+  await janela({ ...BRIEFING, animado: false, tema: LISO });
+  await p.ate(`document.querySelector(".tl .bf-focus-slot")?.textContent.includes("Dentista")`);
+  const vistos = new Set();
+  for (const [nome, mais, hora] of TEMAS) {
+    pc.extra["/api/telao"] = { ...BRIEFING, animado: false, tema: { ...LISO, ...mais } };
+    await p.ver(`document.documentElement.dataset.mood = "${hora}"`);
+    await espera(nome === "Natal" ? 4400 : 800); // saindo de outro modo, a festa espera 3 s
+    const [papel, central, tapado] = await p.ver(`(() => { const c = document.createElement("div"); c.className = "hl-root"; c.style.transition = "none"; c.innerHTML = '<i class="hj-root"></i>'; document.body.append(c);
+      const de = (e) => { const s = getComputedStyle(e); return s.backgroundImage + s.backgroundColor + s.backgroundSize + s.boxShadow; };
+      const r = [de(document.querySelector(".tl-papel")), de(c)]; c.remove();
+      const f = getComputedStyle(document.querySelector(".tl .bf-focus-slot > .bf-card")).backgroundImage.match(/rgba?\\([^)]+\\)/g).map((x) => Number(x.match(/[\\d.]+/g)[3] ?? 1));
+      return [...r, Math.min(...f.filter((a) => a > 0.3))]; })()`);
+    assert.equal(papel, central, nome);
+    vistos.add(papel);
+    assert.ok(tapado < 0.85, `${nome}: o cartão tapa o fundo (${tapado})`);
+    await foto(`papel_${nome.replaceAll(" ", "_")}`);
+    const c = await contraste();
+    if (process.env.FOTOS) console.log("CONTRASTE", nome, JSON.stringify(c));
+    assert.ok(c.length >= 5, nome);
+    for (const [texto, valor] of c) assert.ok(valor >= (/[\p{L}\d]/u.test(texto) ? 4.5 : 3), // ícone pede 3
+      `${nome}: "${texto}" com contraste ${valor}`);
+  }
+  assert.equal(vistos.size, TEMAS.length - 1); // o torcedor mantém a planta azul, só com o escudo por cima
+}, 150_000);
+
+caso("fundo: a novidade se lê sobre o papel de parede mais claro", async () => {
+  await janela({ aberto: true, id: 7, tipo: "novidade", lado: "esquerda", animado: false, critica: true, titulo: "segurança", texto: "Movimento percebido na câmera da sala.", tema: LISO });
+  await p.tamanho(460, 150);
+  await p.ate(`document.querySelector(".tl-novidade")`);
+  await p.ver(`document.documentElement.dataset.mood = "manha"`);
+  await espera(300);
+  await foto("novidade_papel");
+  for (const [texto, valor] of await contraste()) assert.ok(valor >= 4.5, `"${texto}" com contraste ${valor}`);
+});
+
+caso("prévia nas Configurações: a mesma cena e o mesmo fundo da central, mudando junto com o tema", async () => {
+  await central();
+  pc.extra["/api/telao/situacao"] = { pode: true, monitor: 2, lado: "esquerda", motivo: "" };
+  await p.clica("☰");
+  await p.ate(`[...document.querySelectorAll("button")].some((b) => b.textContent.includes("Configurações"))`);
+  await espera(400); // o menu termina de deslizar
+  await p.clica("Configurações");
+  await p.ate(`[...document.querySelectorAll("button")].some((b) => b.textContent.includes("Voz, IA"))`);
+  await espera(400);
+  await p.clica("Voz, IA");
+  await p.ate(`[...document.querySelectorAll("button")].some((b) => b.textContent.includes("Mídia & Foco"))`);
+  await p.clica("Mídia & Foco");
+  await p.ate(`document.querySelector(".tl-previa .bf-focus-slot")?.textContent.includes("exemplo")`);
+  const fundos = () => p.ver(`[".tl-previa .tl-papel", ".hl-root"].map((s) => { const c = getComputedStyle(document.querySelector(s)); return c.backgroundImage + c.backgroundColor; })`);
+  const iguais = async () => { // a central troca de cor em 3 s, conforme a hora
+    let f = await fundos();
+    for (let i = 0; i < 60 && f[0] !== f[1]; i += 1) { await espera(100); f = await fundos(); }
+    assert.equal(f[0], f[1]);
+    return f[0];
+  };
+  const antes = await iguais();
+  assert.equal(await p.ver(`(() => { const f = document.querySelector(".tl-previa"), t = f.querySelector(".tl").getBoundingClientRect(), r = f.getBoundingClientRect(); return Math.abs(t.width - r.width) < 4 && Math.abs(t.height - r.height) < 4; })()`), true);
+  await p.ver(`document.querySelector(".tl-previa").scrollIntoView({ block: "center" })`);
+  await espera(300);
+  await foto("previa");
+  await p.ver(`document.documentElement.dataset.sky = "space"`);
+  assert.notEqual(await iguais(), antes);
+  // é só uma figura: clicar nela não fecha nem traz nada
+  await p.ver(`document.querySelector(".tl-previa .tl").click()`);
+  await espera(200);
+  assert.ok(!pc.pedidos.some((x) => x.startsWith("POST /api/telao")));
 });

@@ -366,3 +366,25 @@ def test_habilidade_diz_a_verdade(real_skills, mesa, avisos):
 
     r = asyncio.run(roda())
     assert not r.ok and "desligado nas configurações" in r.speech
+
+
+def test_a_janela_recebe_o_tema_da_central_e_nada_alem_dele(mesa, avisos, monkeypatch):
+    from modules import focus
+
+    base = prefs.get_all()
+    agora = {**base, "background_style": "space", "fan_mode_enabled": True, "fan_team": "palmeiras",
+             "modo_fa": {"ativo": True, "assistido": False, "cinema": "CINEMA PRIVADO", "assento": "F7"}}
+    monkeypatch.setattr(prefs, "get_all", lambda: agora)
+
+    async def roda():
+        n = await _no_telao()
+        tema = telao.para_tela(n)["tema"]
+        assert tema["background_style"] == "space" and tema["fan_team"] == "palmeiras" and tema["modo"] == ""
+        assert tema["modo_fa"] == {"ativo": True, "assistido": False}  # do Modo Fã, só se está ligado
+        assert set(tema) == {*telao._APARENCIA, "modo"} and "PRIVADO" not in str(tema)
+        agora["background_style"] = "classic"  # trocou no meio do briefing
+        monkeypatch.setattr(focus, "holding", lambda: True)
+        assert telao.para_tela(n)["tema"]["background_style"] == "classic" and telao.para_tela(n)["tema"]["modo"] == "foco"
+        assert "tema" not in telao.para_tela(n - 1)  # janela antiga não recebe nada
+
+    asyncio.run(roda())

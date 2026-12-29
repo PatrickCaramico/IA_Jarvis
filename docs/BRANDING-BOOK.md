@@ -1168,7 +1168,10 @@ A sessão mostra a data em que vence.
 ### Briefing na segunda tela (V9.6.8, 28/12)
 
 - **Animação:** quatro cartões saem do centro da central para o lado em que está a outra tela, em pouco mais de 1 segundo. Lá, cada cartão entra vindo do lado da central. Só movimento e transparência; desliga nas Configurações, no modo leve e com movimento reduzido.
-- **Janela:** no meio do segundo monitor (72% x 82% da área livre), fundo azul-noite, o mesmo palco do briefing. Nasce quando há o que mostrar e deixa de existir no fim. Não recebe o teclado, por isso não mostra a dica da seta.
+- **Janela:** no meio do segundo monitor (72% x 82% da área livre), o papel de parede da central e o mesmo palco do briefing. Nasce quando há o que mostrar e deixa de existir no fim. Não recebe o teclado, por isso não mostra a dica da seta.
+- **Papel de parede:** é o da central, regra por regra, nos 11 temas conferidos: a planta nas quatro horas do dia, Universo, Clássico, torcedor (com o escudo), Modo Fã, festas e alto contraste. À noite só o fundo escurece; cartões e textos ficam iguais. Nenhuma imagem nova. No Natal, a colina de neve aparece parada, sem flocos.
+- **Cartões em vidro:** tinta azul-noite de 70% a 78%, sem desfoque: a grade e o brilho aparecem por trás. Texto com contraste de pelo menos 4,5 até na planta da manhã, a mais clara. As abas têm a própria tinta.
+- **Prévia:** em Configurações › Mídia & Foco › Cartões na segunda tela, a cena de verdade em miniatura, com cartões de exemplo.
 - **Central:** segue como se não houvesse briefing. Só uma faixa no canto direito, "Briefing na tela da esquerda", com **Próximo** e **Trazer para cá**.
 - **Novidade importante:** cartão pequeno no alto, à direita, por 12 segundos. Barra ciano; âmbar quando é crítica. Assunto pessoal aparece como "aviso pessoal", sem dizer qual.
 - **Fala:** "Cartões de volta na central, senhor." Quando não pode, diz o porquê: "Não joguei para a outra tela, senhor: há uma gravação."

@@ -250,13 +250,28 @@ def pedido() -> Optional[dict[str, Any]]:
     return {"id": _s["id"], "monitor": _s["monitor"], "tipo": _s["tipo"]} if _s else None
 
 
+_APARENCIA = ("background_style", "theme_colors", "fan_mode_enabled", "fan_team", "modo_fa", "modo_gamer", "festas",
+              "a11y_text_scale", "a11y_high_contrast", "a11y_reduce_motion")
+
+
+def _tema() -> dict[str, Any]:
+    """O que a janela precisa para ter o mesmo papel de parede da central. Vai junto com os cartões: mudou o tema, ela muda."""
+    from modules import focus, prefs
+
+    p = prefs.get_all()
+    out = {k: p.get(k) for k in _APARENCIA}
+    for k in ("modo_fa", "modo_gamer"):  # do modo, só se está ligado
+        out[k] = {c: bool((p.get(k) or {}).get(c)) for c in ("ativo", "assistido")}
+    return {**out, "modo": "foco" if focus.holding() else ""}  # no foco, o tema de festas espera, como na central
+
+
 def para_tela(olhando: int = 0) -> dict[str, Any]:
     """olhando = o número da janela que pergunta: é assim que se sabe que ela apareceu. A de um pedido antigo ouve que acabou."""
     if not _s or (olhando and olhando != _s["id"]):
         return {"aberto": False}
     if olhando:
         _s["visto"] = time.monotonic()
-    out = {"aberto": True, "id": _s["id"], "tipo": _s["tipo"], "lado": _s["lado"], "animado": animado()}
+    out = {"aberto": True, "id": _s["id"], "tipo": _s["tipo"], "lado": _s["lado"], "animado": animado(), "tema": _tema()}
     if _s["tipo"] == "briefing":
         return {**out, "briefing": _passando["briefing"] if _passando else _s.get("briefing")}
     return {**out, "titulo": _s["titulo"], "texto": _s["texto"], "critica": _s["critica"]}

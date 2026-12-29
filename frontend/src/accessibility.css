@@ -41,7 +41,7 @@
 [data-contrast="high"] .ls-title { text-shadow: none; color: #ffffff; }
 [data-contrast="high"] :where(button, a, input, select):focus-visible { outline: 3px solid #fde047; outline-offset: 3px; }
 [data-contrast="high"][data-bg="blueprint"] body,
-[data-contrast="high"][data-bg="blueprint"] .hl-root,
+[data-contrast="high"][data-bg="blueprint"] :is(.hl-root, .tl-papel),
 [data-contrast="high"][data-bg="blueprint"] .ls-container {
   /* planta mais escura (o papel continua azul, só com menos brilho) */
   background: var(--bp-grid), radial-gradient(ellipse 80% 70% at 50% 45%, #123a78 0%, #0b2a5c 60%, #061a3d 100%) !important;

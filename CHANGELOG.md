@@ -8,6 +8,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Os cartões vão para o outro monitor** quando o briefing do dia começa e aparecem lá, um a um, enquanto a voz conta. A tela principal fica livre: a janela não pega o foco nem o teclado.
 - **Somem sozinhos** no fim, com um clique ou com "fecha os cartões da outra tela". **Trazer para a central** (lá, na faixa da central ou por voz) devolve tudo no ponto em que estava.
 - **Novidade importante** (segurança, lembrete, remédio...) aparece lá por 12 segundos, além de continuar na central. Assunto pessoal sai só como "aviso pessoal".
+- **O mesmo papel de parede da central** fica atrás dos cartões, com o tema que estiver valendo: Blueprint, Universo ou Clássico, a cor da hora, torcedor, Modo Fã e festas. Trocou no meio, ele troca junto. Os cartões são de vidro, e o fundo aparece por trás.
+- **Prévia nas Configurações**, com o fundo de agora e cartões de exemplo.
 - **Você escolhe** em Configurações › Cartões na segunda tela: briefing e novidade importante (padrão), só o briefing ou nunca. A animação desliga ali também.
 - **Nunca vai para lá** com Modo Gamer, jogo ou programa em tela cheia, gravação, reunião ou tela compartilhada, visita ou central bloqueada. Se um deles começar no meio, os cartões voltam para a central.
 
