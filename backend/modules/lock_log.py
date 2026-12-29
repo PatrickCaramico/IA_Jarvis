@@ -26,8 +26,11 @@ MAX_ENTRIES = 200
 MAX_INTRUDER_FILES = 20
 INTRUDER_MAX_AGE_S = 30 * 24 * 3600
 
-METHODS = {"face", "pin", "clap", "wake", "guest", "auto", "voice", "key"}  # V9.4: key = teclas erradas
-RESULTS = {"ok", "fail", "locked_out", "enter", "exit", "lock", "pin_reset"}  # pin_reset: V5.1
+METHODS = {"face", "pin", "clap", "wake", "guest", "auto", "voice", "key",  # V9.4: key = teclas erradas
+           # V9.6.8: estes eram gravados como "face": a digital, o perfil novo e os bloqueios da câmera apareciam como "rosto"
+           "device", "profile", "camera", "away",
+           "face_auto", "session", "update"}  # rosto lido sozinho; sessão ainda válida; volta da atualização
+RESULTS = {"ok", "fail", "locked_out", "enter", "exit", "lock", "pin_reset", "resume"}  # pin_reset: V5.1; resume (V9.6.8): abriu sem nova leitura
 
 _io_lock = threading.Lock()
 

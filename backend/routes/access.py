@@ -151,7 +151,7 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
         name = face.get_name()
         method = "clap" if trigger == "clap" else "wake" if trigger == "wake" else "face"
         lock_log.add(
-            method,
+            "face_auto" if method == "face" and trigger == "auto" else method,
             "ok" if result["verified"] else "fail",
             result.get("score"),
             mode=mode,
@@ -160,7 +160,7 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
         if result["verified"]:
             session.face_ok_at = time.monotonic()  # V5.1: libera "Esqueci o PIN" por alguns minutos
             if mode == "login":
-                access.unlock(method)
+                access.unlock(method, sozinho=trigger == "auto")
                 espera_rosto.reset()
                 failures_note = await asyncio.to_thread(_resumo_da_volta)
                 who = f", {name}" if name else ""
@@ -260,6 +260,15 @@ PIN_RESET_WINDOW_S = 180  # o rosto confirmado vale por 3 minutos para criar o P
 @router.get("/api/access")
 async def get_access() -> dict:
     return access.snapshot()
+
+
+@router.post("/api/access/retomar")
+async def retomar_acesso(request: Request) -> dict:
+    """V9.6.8: F5 ou janela nova com o PC ainda liberado. Quem decide é o PC, e a volta fica no histórico."""
+    volta = access.retomar(float(prefs.get_all().get("lock_auto_relock_minutes") or 0), local=runtime.is_local_conn(request))
+    if volta["pode"]:
+        lock_log.add("session", "resume")
+    return volta
 
 
 @router.post("/api/access/lock")

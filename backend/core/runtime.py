@@ -115,9 +115,18 @@ class ConnectionManager:
         except Exception:  # noqa: BLE001
             ua = ""
         self.meta[id(ws)] = describe_device(host, ua, is_local_conn(ws))
+        if is_local_conn(ws):
+            from modules import access
+
+            access.central_abriu()  # V9.6.8: por quanto tempo a central ficou fechada
 
     def disconnect(self, ws: WebSocket) -> None:
+        era_daqui = ws in self.connections and self.is_local(ws)
         self.connections.discard(ws)
+        if era_daqui and not any(self.is_local(c) for c in self.connections):
+            from modules import access
+
+            access.central_fechou()
         self.meta.pop(id(ws), None)
         self.chaves.pop(id(ws), None)
 

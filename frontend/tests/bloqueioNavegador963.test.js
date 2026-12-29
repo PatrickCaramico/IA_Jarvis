@@ -887,6 +887,53 @@ caso("calendário: bloqueado, o aviso não abre a janela nem pede a agenda", asy
 const FASE = `document.querySelector(".db-root")?.className || ""`;
 const GUARDA = `window.__fases = []; new MutationObserver(() => { const f = ${FASE}; if (f && __fases.at(-1) !== f) __fases.push(f); }).observe(document.body, { childList: true, subtree: true, attributes: true })`;
 const COMPLETO = { lock_motion: "forte" };
+// ------------------------------------------------------------------ por que abriu (V9.6.8)
+const AVISO = `document.querySelector(".notice-toast")?.textContent || ""`;
+caso("motivo: entrar pelo PIN diz que foi pelo PIN; F5 com a sessão valendo abre sem câmera e diz isso", async () => {
+  await abre();
+  await entra();
+  await p.ate(`(${AVISO}).startsWith("Aberta pelo PIN às ")`);
+  pc.pedidos.length = 0;
+  await p.ver(`location.reload()`);
+  await espera(300);
+  await p.ate(`(${AVISO}).startsWith("Aberta sem nova leitura: a entrada pelo PIN, às ")`);
+  assert.equal(pediu("POST /api/access/retomar"), 1);
+  assert.equal(pediu("POST /api/auth/verify"), 0);
+});
+
+caso("motivo: sessão vencida ou central fechada tempo demais: F5 para no bloqueio, e só o PIN ou o rosto abrem", async () => {
+  await abre();
+  await entra();
+  pc.venceu = true; // o PC diz que não dá para reabrir, mesmo com o navegador achando que dá
+  await p.ver(`window.__viu = 0; location.reload()`);
+  await espera(300);
+  await p.ate(PALAVRA("BLOQUEADO"));
+  await espera(400);
+  assert.equal(await p.ver(`Boolean(document.querySelector(".hl-root, .dk-root"))`), false);
+  assert.equal(pc.aberta, false); // e trancou o PC também
+  pc.venceu = false;
+  await p.ate(`[...document.querySelectorAll(".bl-btn")].some((b) => b.textContent === "Digitar o PIN")`);
+  await entra();
+});
+
+caso("motivo: o rosto lido sozinho ao abrir diz que foi sozinho, e a visita não vê motivo nenhum", async () => {
+  await abre({ prefs: { lock_guest_enabled: true }, extra: { "/api/guest/enter": { state: "guest", effective: "guest", enforced: true } } });
+  pc.face = "ok";
+  await p.ver(`location.reload()`);
+  await espera(200);
+  await p.ate(`(${AVISO}).startsWith("Aberta pelo rosto, lido sozinho, às ")`);
+  pc.face = "vazio";
+  pc.bloquear();
+  await p.ate(PALAVRA("BLOQUEADO"));
+  await p.ate(`(${AVISO}) === ""`, 9000);
+  await p.clica("Mais");
+  await p.ate(`document.querySelector(".bl-menu")`);
+  await p.clica("Modo visitante");
+  await p.ate(`!document.querySelector(".bl-root")`);
+  await espera(300);
+  assert.equal(await p.ver(AVISO), "");
+});
+
 caso("desbloqueio: rosto converge, abre na hora com os bytes ainda andando, e a central já recebe clique", async () => {
   await abre({ prefs: COMPLETO });
   await p.ate(`!document.querySelector(".db-root")`); // a leitura de antes já recuou: parada, não há nada na página

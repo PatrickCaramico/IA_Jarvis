@@ -36,6 +36,14 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Só neste PC:** o celular não vê os monitores nem muda a ilha de tela.
 - **Corrigido:** centralizada, a ilha ficava um pouco à esquerda do meio em telas com escala diferente de 100%.
 
+**🔎 Por que a central abriu**
+- **Ela diz o motivo ao abrir:** "Aberta pelo rosto às 22:25.", "pelo PIN", "pela digital" ou "Aberta sem nova leitura: a entrada pelo rosto, às 22:25, vale até 10:25." Antes, recarregar a página entrava em silêncio e parecia que a segurança tinha sido pulada.
+- **Fica no histórico** (Configurações › Bloqueio), só com a hora e o jeito. A digital, o perfil novo e os bloqueios da câmera apareciam como "rosto"; agora cada um tem o próprio nome.
+- **A sessão vence de verdade:** 12 horas depois do rosto, do PIN ou da digital, o PC bloqueia. Antes só o navegador contava, e cada recarga ou atualização começava a contagem de novo.
+- **Fechar a janela não pula mais o bloqueio automático:** se a central ficou fechada mais tempo do que ele permite, reabrir pede o rosto ou o PIN.
+- **Atualização:** o JARVIS volta para quem estava usando. Antes, a sessão de outro perfil voltava como a do dono.
+- **Animação:** Configurações › Bloqueio diz qual vale agora e por que está desligada (modo leve, Modo Gamer ou movimento reduzido).
+
 **🔓 Desbloqueio animado**
 - **Bytes vão das bordas ao núcleo** enquanto ele reconhece; confirmado, os anéis giram, o núcleo acende e a luz termina no reator da central.
 - **A central abre na hora.** Saiu a espera de meio segundo em RECONHECIDO: a animação toca por cima da central já aberta, que recebe cliques.

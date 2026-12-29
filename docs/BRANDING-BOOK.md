@@ -588,8 +588,8 @@ na tela dele. Falhou: "Não consegui baixar a atualização. Abrindo o download.
 trocou o IP do PC, escanear o QR corrige sozinho, com o aviso curto "Endereço do PC atualizado para 192.168.15.5.".
 
 **Entrada direta e reconexão (V5.2).** O navegador lembra que a pessoa já entrou (só a hora da última entrada).
-Reabrir a central (F5, nova aba, site) até 12 h depois, com o JARVIS do PC ainda liberado, vai **direto para a
-central**, sem bloqueio, sem verificação e sem "Em que posso ajudar?" de novo; bloqueado ou visitante, segue o
+Reabrir a central (F5, nova aba, site) até 12 h depois do rosto ou do PIN, com o JARVIS do PC ainda liberado, vai **direto para a
+central** (V9.6.8: e diz por quê; o PC conta o prazo, e janela fechada mais tempo que o bloqueio automático pede o rosto), sem bloqueio, sem verificação e sem "Em que posso ajudar?" de novo; bloqueado ou visitante, segue o
 caminho normal. Com o PC desligado, quem já usa o JARVIS não vê mais o manual: título em **ciano** (não âmbar)
 "RECONECTANDO AO SEU JARVIS", a linha piscando "Assim que o JARVIS do PC responder, eu entro sozinho.", os botões
 "LIGAR O JARVIS" (principal) e "TENTAR AGORA" (chip) lado a lado e a ajuda recolhida num link pontilhado "Não está
@@ -1170,7 +1170,8 @@ A sessão mostra a data em que vence.
 
 ### Briefing na segunda tela (V9.6.8, 28/12)
 
-- **Animação:** quatro cartões saem do centro da central para o lado em que está a outra tela, em pouco mais de 1 segundo. Lá, cada cartão entra vindo do lado da central. Só movimento e transparência; desliga nas Configurações, no modo leve e com movimento reduzido.
+- **Lê sozinho:** a abertura mostra uma frase com a ordem ("Começo por Clima. Depois, Agenda e Notícias."), nunca uma fileira de botões, e os cartões passam um a um com a voz. **Próximo**, **Trazer para a central** e **Fechar** são opcionais. Clicar num cartão não faz nada; clicar no fundo dispensa.
+- **Animação:** quatro cartões saem do centro da central para o lado em que está a outra tela, em pouco mais de 1 segundo. Lá, cada cartão entra vindo do lado da central: desliza 28 px e aparece em 0,48 s, sem mudar de tamanho. No canto, o anterior se desfaz por baixo dele, para a janelinha nunca ficar vazia. Só movimento e transparência; desliga nas Configurações, no modo leve e com movimento reduzido.
 - **Duas formas:** *tela cheia*, com o papel de parede na área livre inteira, quando a segunda tela está desocupada; *canto*, com 480 x 500, no alto, à direita, abaixo dos botões da janela que estiver aberta e sem passar do meio, quando há vídeo ou janela maximizada. No canto ficam só o assunto da vez, a fala e os botões. Ela encolhe se algo for aberto no meio, mas não volta a crescer.
 - **Letra maior (115% e 130%):** a janela cresce na mesma medida e nada é cortado. Com movimento reduzido, nada se mexe.
 - **Janela:** o papel de parede da central e o mesmo palco do briefing. Nasce quando há o que mostrar e deixa de existir no fim. Não recebe o teclado, por isso não mostra a dica da seta.
@@ -1224,6 +1225,7 @@ Substitui as quatro telas anteriores (Clássica, Orbe, Sentinela e Robô); o que
 - **Movimento:** o núcleo gira devagar e para depois de 10 s (30 s na Completa; Desligada ou no modo leve, nunca se move, nem reconhecendo, nem o tremor da tecla de acesso errada).
   Medido em janela WebView2 de 1280 x 720: parada, de cerca de 200% para 0% de um núcleo do processador; recém-aberta, 56%.
 - **Entrada:** confirmado, a central abre na hora (V9.6.8; antes, meio segundo parado em RECONHECIDO).
+- **Motivo da abertura (V9.6.8):** na central já aberta, um aviso de 8 segundos: "Aberta pelo rosto às 22:25." ou, sem leitura, "Aberta sem nova leitura: a entrada pelo rosto, às 22:25, vale até 10:25." Só o jeito e as horas, nunca nome, nota do rosto ou perfil. Nada disso aparece bloqueado nem para visita.
 
 ### Desbloqueio animado (V9.6.8, 27/12)
 
@@ -1237,7 +1239,7 @@ Bytes (0 e 1) saem das bordas da tela e vão para o núcleo. A animação acompa
 | Não reconhecido, cancelado ou visita | volta ao bloqueado, com o desenho e a palavra | recuam em círculo e somem |
 
 - **Intensidade** (Configurações › Bloqueio › Aparência › Animação): **Completo**, 48 bytes e 1,3 s; **Discreto**, 18 bytes, 0,9 s, um anel e sem onda; **Desligado**.
-  Modo leve, jogo, Modo Gamer, janela escondida e movimento reduzido desligam sozinhos. Com o PC sem acompanhar, Completo vira Discreto.
+  Modo leve, jogo, Modo Gamer, janela escondida e movimento reduzido desligam sozinhos. Com o PC sem acompanhar, Completo vira Discreto. Abaixo da escolha, uma linha diz o que vale agora e o motivo.
 - **Não conta nada:** digitar o PIN não anima; o recuo é igual para qualquer PIN errado, de 4 ou de 8 números, e para qualquer rosto.
 - **Sem nome** na tela, nem ao reconhecer: "Abrindo a central."
 - **HUD do segundo monitor:** não anima. Lá a regra é nada piscando.

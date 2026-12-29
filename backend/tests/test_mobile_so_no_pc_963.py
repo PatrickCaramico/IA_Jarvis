@@ -58,7 +58,7 @@ LIBERADAS = {
     "/api/protocols/run": "cada passo segue a regra do aparelho que pediu", "/api/shortcuts": "GET: só os nomes; gravar é recusado",
     "/api/lock/avatar": "desenho do dono, que ele escolheu mostrar no bloqueio", "/api/lock/public-info": "o que o bloqueio mostra a qualquer um",
     "/api/lock/status": "sem nomes", "/api/lock/summary-data": "jogo e água", "/api/lock/intro-music": "música de entrada",
-    "/api/access/lock": "travar é sempre permitido", "/api/auth/device/unlock": "a entrada deste aparelho",
+    "/api/access/lock": "travar é sempre permitido", "/api/access/retomar": "só o jeito e a hora da entrada", "/api/auth/device/unlock": "a entrada deste aparelho",
     **{f"/api/security/{r}": "aparelhos e entradas: o dono cuida deles também do celular" for r in (
         "claim", "devices", "devices/{dev_id}", "disconnect-all", "end-migration", "events/{event_id}/era-eu", "https", "opened", "pending",
         "pending/{req_id}", "report", "seen")},

@@ -26,15 +26,15 @@ const depois = (ms, r) => new Promise((ok) => setTimeout(() => ok(r), ms));
 export async function abrirServidor(pasta) {
   const pc = { ...NOVO(), zerar(mais = {}) { Object.assign(pc, NOVO(), mais); } };
   const telas = new Set();
-  const acesso = () => ({ state: pc.aberta ? "unlocked" : "locked", effective: pc.aberta ? "unlocked" : "locked", enforced: true });
-  const abrir = () => { pc.aberta = true; pc.avisar({ type: "access_state", ...acesso() }); };
+  const acesso = () => ({ state: pc.aberta ? "unlocked" : "locked", effective: pc.aberta ? "unlocked" : "locked", enforced: true, abertura: pc.aberta ? pc.abertura : null });
+  const abrir = (como = "face", sozinho = false) => { pc.aberta = true; pc.abertura = { como, sozinho, em: Date.now() / 1000, ate: Date.now() / 1000 + 43200, atualizou: false }; pc.avisar({ type: "access_state", ...acesso() }); };
   pc.bloquear = () => { pc.aberta = false; pc.avisar({ type: "access_state", ...acesso() }); };
   const rotas = {
-    "/api/auth/verify": async () => {
+    "/api/auth/verify": async (corpo) => {
       const face = pc.face;
       await new Promise((r) => setTimeout(r, pc.demoraRosto));
       if (face === "erro") return [500, { detail: "Não consegui usar a câmera agora." }];
-      if (face === "ok") abrir();
+      if (face === "ok") abrir("face", corpo?.trigger === "auto");
       return [200, { verified: face === "ok", saw_face: face !== "vazio", name: face === "ok" ? "Teste" : "", message: "", retry_in: 600, access: acesso() }];
     },
     "/api/auth/pin/status": () => [200, { has_pin: pc.temPin, locked_until: pc.travado }],
@@ -43,7 +43,7 @@ export async function abrirServidor(pasta) {
       if (pc.portaoFora) return [502, "<html>Bad Gateway: upstream error</html>"];
       await new Promise((r) => setTimeout(r, pc.demoraPin));
       pc.tentativas += 1;
-      if (corpo.pin === PIN && !pc.travado) { abrir(); return [200, { verified: true, name: "Teste", message: "" }]; }
+      if (corpo.pin === PIN && !pc.travado) { abrir("pin"); return [200, { verified: true, name: "Teste", message: "" }]; }
       if (pc.tentativas >= 5) pc.travado = Date.now() / 1000 + 300;
       return [200, { verified: false, message: "PIN incorreto.", locked_until: pc.travado }];
     },
@@ -53,6 +53,7 @@ export async function abrirServidor(pasta) {
     },
     "/api/profile": () => [200, { has_photo: true, name: pc.aberta ? "Teste" : "", access: acesso() }],
     "/api/access": () => [200, acesso()],
+    "/api/access/retomar": () => pc.aberta ? [200, { pode: !pc.venceu, access: acesso() }] : [403, { code: "locked" }],
     "/api/access/lock": () => {
       if (pc.naoBloqueia > 0) { pc.naoBloqueia -= 1; return null; }
       pc.aberta = false;

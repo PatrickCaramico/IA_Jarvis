@@ -9,7 +9,7 @@ globalThis.localStorage = {
   removeItem: (k) => store.delete(k),
 };
 
-const { RESUME_WINDOW_MS, canResumeSession, hasLoggedBefore, isRecentLogin, launcherWorks, markLauncherWorks, rememberLogin } =
+const { RESUME_WINDOW_MS, canResumeSession, hasLoggedBefore, isRecentLogin, launcherWorks, markLauncherWorks, porQueAbriu, rememberLogin } =
   await import("../src/utils/session.js");
 const { reconnectDelay, MAX_WAIT_MS } = await import("../src/utils/reconnect.js");
 
@@ -43,6 +43,18 @@ test("entrada antiga (fora da janela): passa pela verificação, mas continua se
   rememberLogin(now - RESUME_WINDOW_MS - 1);
   assert.equal(canResumeSession({ state: "unlocked" }, now), false);
   assert.equal(hasLoggedBefore(), true);
+});
+
+test("V9.6.8: o motivo da abertura é curto, honesto e só tem o jeito e as horas", () => {
+  const agora = new Date(2026, 11, 28, 22, 40).getTime();
+  const as = (h, m, dia = 28) => new Date(2026, 11, dia, h, m).getTime() / 1000;
+  const ab = { como: "face", sozinho: true, em: as(22, 25), ate: as(10, 25, 29), atualizou: false };
+  assert.equal(porQueAbriu(ab, { agora }), "Aberta pelo rosto, lido sozinho, às 22:25.");
+  assert.equal(porQueAbriu({ ...ab, sozinho: false, como: "pin" }, { agora }), "Aberta pelo PIN às 22:25.");
+  assert.equal(porQueAbriu({ ...ab, sozinho: false, como: "device" }, { agora }), "Aberta pela digital às 22:25.");
+  assert.equal(porQueAbriu(ab, { agora, semLeitura: true }), "Aberta sem nova leitura: a entrada pelo rosto, às 22:25, vale até 10:25 de 29/12.");
+  assert.equal(porQueAbriu({ ...ab, atualizou: true }, { agora }), "Aberta sem nova leitura depois da atualização: a entrada pelo rosto, às 22:25, vale até 10:25 de 29/12.");
+  assert.equal(porQueAbriu(null), "");
 });
 
 test("lembra que o botão LIGAR já funcionou neste navegador", () => {

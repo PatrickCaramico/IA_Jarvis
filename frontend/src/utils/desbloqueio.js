@@ -16,6 +16,20 @@ export function intensidadeDe({ motion = "normal", leve = false, gamer = false, 
   return motion === "forte" && !eco ? "completo" : "discreto"; // eco: o PC não está acompanhando as animações
 }
 
+/** V9.6.8: o que vale agora e por quê, para as Configurações. Antes a escolha dizia "Completo" e nada se mexia, sem explicação. */
+export function explicaAnimacao({ motion = "normal", leve = false, gamer = false, reduzir = false, eco = false } = {}) {
+  const vale = intensidadeDe({ motion, leve, gamer, reduzir, eco });
+  if (vale !== "desligado") return vale === "completo" ? "Agora: Completo." : motion === "forte" ? "Agora: Discreto, porque o PC não está acompanhando as animações." : "Agora: Discreto.";
+  if (motion === "leve") return "Agora: desligada, pela sua escolha.";
+  return `Agora: desligada, porque ${gamer ? "o Modo Gamer está ligado" : leve ? "o JARVIS está no modo leve (jogo, gravação, bateria ou PC ocupado)" : "o movimento reduzido está ligado"}.`;
+}
+
+export function animacaoAgora(motion, gamer) {
+  const raiz = document.documentElement;
+  return explicaAnimacao({ motion, gamer, eco: raiz.classList.contains("is-eco"), leve: raiz.classList.contains("is-leve"),
+    reduzir: raiz.dataset.motion === "reduce" || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) });
+}
+
 /** O que está ligado agora nesta tela. */
 export function intensidadeAgora(motion, gamer) {
   const raiz = document.documentElement;

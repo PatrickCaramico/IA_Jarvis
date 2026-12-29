@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DURA_MS, QUANTOS, bytes, faseDaMudanca, intensidadeDe } from "../src/utils/desbloqueio.js";
+import { DURA_MS, QUANTOS, bytes, explicaAnimacao, faseDaMudanca, intensidadeDe } from "../src/utils/desbloqueio.js";
 
 const css = readFileSync(new URL("../src/desbloqueio.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -9,6 +9,16 @@ test("intensidade: a escolha vale, e modo leve, jogo e movimento reduzido deslig
   assert.deepEqual(["forte", "normal", "leve"].map((motion) => intensidadeDe({ motion })), ["completo", "discreto", "desligado"]);
   for (const k of ["leve", "gamer", "reduzir"]) assert.equal(intensidadeDe({ motion: "forte", [k]: true }), "desligado", k);
   assert.equal(intensidadeDe({ motion: "forte", eco: true }), "discreto"); // o PC não está acompanhando
+});
+
+test("explicação nas Configurações: diz o que vale agora e por que está desligada", () => {
+  assert.equal(explicaAnimacao({ motion: "forte" }), "Agora: Completo.");
+  assert.equal(explicaAnimacao({ motion: "normal" }), "Agora: Discreto.");
+  assert.match(explicaAnimacao({ motion: "forte", eco: true }), /Discreto, porque o PC/);
+  assert.match(explicaAnimacao({ motion: "leve", gamer: true }), /pela sua escolha/);
+  assert.match(explicaAnimacao({ motion: "forte", gamer: true, leve: true }), /desligada, porque o Modo Gamer/);
+  assert.match(explicaAnimacao({ motion: "forte", leve: true }), /modo leve/);
+  assert.match(explicaAnimacao({ motion: "forte", reduzir: true }), /movimento reduzido/);
 });
 
 test("fases: só o estado do núcleo decide; 'Esqueci o PIN' não acende o núcleo", () => {

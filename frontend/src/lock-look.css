@@ -47,3 +47,6 @@
 .lk-preset b { display: block; font-size: 13px; }
 .lk-preset small { font-size: 11px; opacity: 0.7; }
 .lk-preset.is-on { border-color: rgba(var(--sw), 0.9); background: rgba(var(--sw), 0.18); }
+
+/* V9.6.8: o que vale agora (animação) e por que a central está aberta */
+.lk-agora { margin: 4px 0 0; color: var(--j-text); font-size: 0.8rem; line-height: 1.45; }
