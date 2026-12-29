@@ -373,8 +373,10 @@ async def cancel_operation(request: Request = None) -> dict:
 
     if request is not None and request.headers.get("X-Jarvis-Client") == "ouvido" and alarms.is_ringing():
         await alarms.handle_ringing_voice("parar")  # V9.6.3: "Jarvis, para" com o alarme tocando é para o alarme
+    from core import briefing_flow, turn_queue
+
+    briefing_flow.cancelar()  # V9.6.8: o briefing pausa no ponto em que está, e diz isso; antes sumia sem explicação
     session.turn_id += 1  # invalida qualquer resposta que ainda esteja sendo gerada
-    from core import turn_queue
 
     turn_queue.cancel_all()  # V9.0: quem esperava na fila também desiste
     if session.current_stop is not None:

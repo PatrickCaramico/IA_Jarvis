@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import time
 from datetime import date
-from typing import Optional
+from typing import Callable, Optional
 
 from modules import prefs, spotify
 
@@ -23,6 +23,7 @@ BACKGROUND_VOLUME = 25
 # V9.5.4: logo depois de ligar o PC, o Spotify leva mais que os 12 s de sempre para aparecer depois de aberto.
 # Na música da manhã o JARVIS espera mais: o briefing só começa a falar depois que ela entra (o senhor pediu).
 DEVICE_WAIT_S = 25
+LATE_WAIT_S = 6  # no fim do briefing, só se o Spotify já está quase pronto
 NORMAL_VOLUME = 60  # padrão; V8.15.1: no fim sobe até o volume que você escolheu no painel VOZ (music_volume)
 
 
@@ -50,8 +51,8 @@ DEFAULT_SONG = "Back in Black AC/DC"
 class Plan:
     """O que ficou combinado no começo do briefing (para o fim saber o que fazer)."""
 
-    def __init__(self, song: str, device_id: str = "", uri: str = "", playing: bool = False, deferred: bool = False):
-        self.song, self.device_id, self.uri, self.playing, self.deferred = song, device_id, uri, playing, deferred
+    def __init__(self, song: str, device_id: str = "", uri: str = "", playing: bool = False, deferred: bool = False, title: str = ""):
+        self.song, self.device_id, self.uri, self.playing, self.deferred, self.title = song, device_id, uri, playing, deferred, title
 
 
 def skip_reason() -> Optional[str]:
@@ -91,8 +92,10 @@ def wanted(today: Optional[date] = None) -> Optional[str]:
     return (data.get("intro_song") or DEFAULT_SONG).strip() or None
 
 
-def start(today: Optional[date] = None) -> Optional[Plan]:
-    """Começo do briefing da manhã (roda numa thread). Devolve o plano, ou None se não for tocar."""
+def start(today: Optional[date] = None, desistiu: Callable[[], bool] = lambda: False) -> Optional[Plan]:
+    """Começo do briefing da manhã (roda numa thread). Devolve o plano, ou None se não for tocar.
+
+    V9.6.8: `desistiu` é conferido antes do play: abrir o Spotify leva até 25 s, e o briefing pode ter parado nesse meio tempo."""
     song = wanted(today)
     if not song:
         return None
@@ -111,10 +114,13 @@ def start(today: Optional[date] = None) -> Optional[Plan]:
             log.info("Música da manhã: o aparelho não deixa baixar o volume; toco no fim do briefing.")
             _mark_played(today)
             return Plan(song, device_id, track["uri"], deferred=True)
+        if desistiu():
+            log.info("Música da manhã: o briefing parou antes; não toquei.")
+            return None
         spotify._play({"uris": [track["uri"]]}, device_id=device_id)
         # V9.5.4: o dia só fica marcado depois de tocar (antes marcava antes, e uma falha no meio cancelava o dia)
         _mark_played(today)
-        return Plan(song, device_id, track["uri"], playing=True)
+        return Plan(song, device_id, track["uri"], playing=True, title=track.get("name") or "")
     except spotify.SpotifyError as exc:
         log.info("Música da manhã não tocou: %s", exc.code)
     except Exception:  # noqa: BLE001 - a música nunca atrapalha o briefing
@@ -124,6 +130,27 @@ def start(today: Optional[date] = None) -> Optional[Plan]:
 
 def _mark_played(today: Optional[date] = None) -> None:
     prefs.update(intro_song_morning_ok_day=(today or date.today()).isoformat())
+
+
+def calar(plan: Plan) -> bool:
+    """V9.6.8: o briefing parou no meio: a música que o JARVIS pôs para. A que o senhor escolheu depois, não."""
+    now = spotify.now_playing()
+    if now.get("state") != "playing" or (plan.title and (now.get("title") or "").lower() != plan.title.lower()):
+        return False
+    spotify.pause()
+    log.info("Música da manhã: pausada, porque o briefing parou.")
+    return True
+
+
+def voltar(plan: Plan) -> Optional[Plan]:
+    """V9.6.8: o briefing continuou: a mesma música, de onde parou e baixinho."""
+    try:
+        spotify.set_volume(BACKGROUND_VOLUME, plan.device_id)
+        spotify.play()
+        return plan
+    except Exception:  # noqa: BLE001 - a música nunca atrapalha o briefing
+        log.exception("Música da manhã: não consegui continuar")
+        return None
 
 
 def start_late(today: Optional[date] = None, volume: Optional[int] = None) -> bool:
@@ -146,7 +173,8 @@ def start_late(today: Optional[date] = None, volume: Optional[int] = None) -> bo
                 return True
             log.info("Música da manhã: já tem outra música tocando; não interrompo.")
             return False
-        device_id = spotify.ensure_device(wait_s=DEVICE_WAIT_S, prefer_computer=True)
+        # V9.6.8: eram 25 s: a música começava sozinha muito depois do fim, sem ninguém entender por quê
+        device_id = spotify.ensure_device(wait_s=LATE_WAIT_S, prefer_computer=True)
         try:
             spotify.set_volume(volume or target_volume(), device_id)
         except Exception:  # noqa: BLE001 - aparelho sem controle de volume: toca no volume dele
@@ -163,13 +191,17 @@ def start_late(today: Optional[date] = None, volume: Optional[int] = None) -> bo
 
 
 def finish(plan: Optional[Plan], canceled: bool = False, sleep=time.sleep, target: Optional[int] = None) -> None:
-    """Fim do briefing (thread): sobe o volume aos poucos, ou toca agora a que esperou."""
+    """Fim do briefing (thread): sobe o volume aos poucos, ou toca agora a que esperou. V9.6.8: cancelado, a música dele para
+    junto (antes o volume SUBIA até 80: ficava a música sem o briefing)."""
     if plan is None:
         return
     try:
+        if canceled:
+            if plan.playing:
+                calar(plan)
+            return
         if plan.deferred:
-            if not canceled:
-                spotify._play({"uris": [plan.uri]}, device_id=plan.device_id)
+            spotify._play({"uris": [plan.uri]}, device_id=plan.device_id)
             return
         if plan.playing:
             target = target if target is not None else target_volume()  # V9.5.7: "boa noite" termina mais baixo

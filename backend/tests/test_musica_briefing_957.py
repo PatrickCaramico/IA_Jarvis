@@ -2,68 +2,67 @@
 quando não dá ele diz por quê. Antes, clicando em "bom dia" de novo no mesmo dia, ele não falava nada do Spotify."""
 import asyncio
 
-from core import briefing_flow
+from core import briefing_flow, session
 from modules import morning_music as mm
 from modules import prefs, spotify
 
 
-def _music(monkeypatch, *, trying, skip=None, plan=None):
-    async def fake_start():
+def _run(monkeypatch, mode="morning", *, trying, skip=None, plan=None, no_fim=False, cancelado=False):
+    """O que ele diz da música: (junto do conselho final, depois da última tentativa)."""
+    falas = []
+
+    async def fake_start(desistiu):
         return plan
 
     async def no_pause():
         return None
 
+    async def fala(texto, **_k):
+        falas.append(texto)
+
     monkeypatch.setattr(briefing_flow, "_morning_music_start", fake_start)
     monkeypatch.setattr(briefing_flow, "_pause_music", no_pause)
     monkeypatch.setattr(briefing_flow, "_morning_music_wanted", lambda: trying)
     monkeypatch.setattr(briefing_flow, "_morning_music_skip", lambda: skip)
-
-
-def _run(mode="morning"):
-    falas = []
-
-    async def say(text):
-        falas.append(text)
+    monkeypatch.setattr(mm, "start_late", lambda *a: no_fim)
+    monkeypatch.setattr(mm, "finish", lambda *a, **k: None)
+    monkeypatch.setattr(briefing_flow.speech, "speak", fala)
 
     async def go():
-        m = briefing_flow.Music(mode)
-        m.task = asyncio.ensure_future(m._run())
-        await m.wait_pause()
-        await m.wait_ready(say=say)
+        m = briefing_flow.start_music(mode)
         await m.task
+        junto = m.por_que_nao()
+        await m.finish(cancelado)
+        await asyncio.sleep(0)
+        return junto
 
-    asyncio.run(go())
-    return falas
-
-
-def test_spotify_desconectado_avisa(monkeypatch):
-    _music(monkeypatch, trying=False, skip="not_connected")
-    assert _run() == [briefing_flow.NOT_CONNECTED_SPEECH]
-
-
-def test_tentou_e_nao_tocou_avisa(monkeypatch):
-    _music(monkeypatch, trying=True, plan=None)
-    assert _run() == [briefing_flow.FAILED_SPEECH]
+    session.busy = False
+    return asyncio.run(go()), falas
 
 
-def test_tocou_nao_precisa_de_aviso(monkeypatch):
-    _music(monkeypatch, trying=True, plan=mm.Plan("Back in Black", "pc1", "uri", playing=True))
-    assert _run() == []
+def test_spotify_desconectado_avisa_junto_do_fim(monkeypatch):
+    assert _run(monkeypatch, trying=False, skip="not_connected")[0] == briefing_flow.NOT_CONNECTED_SPEECH
+
+
+def test_tentou_ate_o_fim_e_nao_tocou_avisa_uma_vez(monkeypatch):
+    assert _run(monkeypatch, trying=True) == ("", [briefing_flow.FAILED_SPEECH])
+
+
+def test_entrou_no_fim_tocou_no_meio_ou_foi_cancelado_nao_avisa(monkeypatch):
+    assert _run(monkeypatch, trying=True, no_fim=True) == ("", [])
+    assert _run(monkeypatch, trying=True, plan=mm.Plan("Back in Black", "pc1", "uri", playing=True)) == ("", [])
+    assert _run(monkeypatch, trying=True, cancelado=True) == ("", [])
 
 
 def test_quem_nunca_configurou_ou_desligou_nao_ouve_aviso(monkeypatch):
     for skip in ("not_configured", "off", "silent"):
-        _music(monkeypatch, trying=False, skip=skip)
-        assert _run() == []
+        assert _run(monkeypatch, trying=False, skip=skip) == ("", [])
 
 
 def test_boa_tarde_e_boa_noite_tambem_tem_musica(monkeypatch):
     for mode in ("afternoon", "evening"):
-        _music(monkeypatch, trying=True, plan=None)
-        assert _run(mode) == [briefing_flow.FAILED_SPEECH]  # tentou tocar
-    _music(monkeypatch, trying=True, plan=None)
-    assert _run("topic") == []  # telas por assunto: sem música
+        assert _run(monkeypatch, mode, trying=True)[1] == [briefing_flow.FAILED_SPEECH]  # tentou tocar
+    assert _run(monkeypatch, "topic", trying=True) == ("", [])  # telas por assunto: sem música
 
 
 def test_motivo_de_nao_tocar(monkeypatch):

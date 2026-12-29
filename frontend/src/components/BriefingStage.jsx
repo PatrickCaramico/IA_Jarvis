@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import BriefingCard, { ReadinessPanel } from "./BriefingCard.jsx";
 import { autoCloseIn, closeFocus, closeTile, daySummary, ordemDosAssuntos, speechMs } from "../utils/briefingClose.js";
+import { textoDaPausa } from "../utils/briefingEstado.js";
 import { dayColumns, newsGroups, splitCards } from "../utils/newsRadar.js";
 import { ROW_GAP, focusModel, rowItemWidth, rowOffset } from "../utils/briefingFocus.js";
 
@@ -400,8 +401,18 @@ function FocusRow({ row, final }) {
   );
 }
 
-function RunningStage({ briefing, onSkip, atalho }) {
-  const { tabs = [], activeTab, index = -1, total = 0, progress, speech } = briefing;
+/** V9.6.8: quanto já foi e quanto falta, num traço por assunto. */
+function Passos({ index, total }) {
+  if (total < 2) return null;
+  return (
+    <div className="bf-passos" aria-hidden="true">
+      {Array.from({ length: total }, (_, i) => <i key={i} className={i < index ? "is-lido" : i === index ? "is-agora" : ""} />)}
+    </div>
+  );
+}
+
+function RunningStage({ briefing, onSkip, onContinuar, onEncerrar, atalho }) {
+  const { tabs = [], activeTab, index = -1, total = 0, progress, speech, preparando, pausado } = briefing;
   const tabIdx = tabs.findIndex((t) => t.id === activeTab);
   // V9.6.2: modelo do vídeo (focusModel): o assunto falado é o cartão em foco no centro e os já falados descem
   // para a fileira embaixo dele. V9.6.8: na abertura, a ordem é uma frase. Antes eram botõezinhos com os assuntos, e parecia que
@@ -410,7 +421,7 @@ function RunningStage({ briefing, onSkip, atalho }) {
   const ordem = model.opening ? ordemDosAssuntos(tabs) : "";
   const saiu = !atalho && index > 0 ? (briefing.cards || [])[index - 1] : null; // V9.6.8: na janelinha da segunda tela, um cartão se desfaz enquanto o outro chega
   return (
-    <div className={`bf-stage is-running${model.opening ? " is-opening" : ""}${model.final ? " is-final" : ""}`} aria-live="polite">
+    <div className={`bf-stage is-running${model.opening ? " is-opening" : ""}${model.final ? " is-final" : ""}${pausado ? " is-pausado" : ""}`} aria-live="polite">
       <div className="bf-head">
         <div className="bf-opening">
           <strong>{briefing.opening}</strong>
@@ -440,19 +451,28 @@ function RunningStage({ briefing, onSkip, atalho }) {
         )}
         {!model.opening && model.row.length > 0 && <FocusRow row={model.row} final={model.final} />}
         {ordem && <p className="bf-ordem">{ordem}</p>}
+        {preparando && (
+          <>
+            <p className="bf-ordem">Reunindo as informações do dia…</p>
+            <div className="bf-vazios" aria-hidden="true"><i /><i /><i /></div>
+          </>
+        )}
       </div>
 
       <div className="bf-bottom">
         <div className="bf-controls">
-          {speech && <p className="bf-caption" key={index}>{speech}</p>}
+          {pausado ? <p className="bf-caption" role="status">{textoDaPausa(pausado)}</p> : speech && <p className="bf-caption" key={index}>{speech}</p>}
+          <Passos index={index} total={total} />
           <div className="bf-controls-row">
+            {pausado && onContinuar && <button type="button" className="bf-pill is-on" onClick={onContinuar}>Continuar</button>}
+            {pausado && onEncerrar && <button type="button" className="bf-pill" onClick={onEncerrar}>Encerrar</button>}
             <span className="bf-count">{model.opening ? "ABERTURA" : `${index + 1} / ${total}`}</span>
-            {onSkip && total > 1 && (
+            {onSkip && !pausado && total > 1 && (
               <button type="button" className="bf-skip" onClick={onSkip} title="Pular para o próximo assunto (→)">
                 PRÓXIMO ▸
               </button>
             )}
-            {onSkip && atalho && total > 1 && <span className="bf-count">ou aperte →</span>}
+            {onSkip && atalho && !pausado && total > 1 && <span className="bf-count">ou aperte →</span>}
           </div>
         </div>
       </div>
@@ -460,8 +480,8 @@ function RunningStage({ briefing, onSkip, atalho }) {
   );
 }
 
-export default function BriefingStage({ briefing, onClose, onSkip, onSay, jarvisState, atalho = true }) {
+export default function BriefingStage({ briefing, onClose, onSkip, onContinuar, onEncerrar, onSay, jarvisState, atalho = true }) {
   if (!briefing) return null;
   if (briefing.phase === "done") return <DoneRow briefing={briefing} onClose={onClose} onSay={onSay} jarvisState={jarvisState} />;
-  return <RunningStage briefing={briefing} onSkip={onSkip} atalho={atalho} />;
+  return <RunningStage briefing={briefing} onSkip={onSkip} onContinuar={onContinuar} onEncerrar={onEncerrar} atalho={atalho} />;
 }

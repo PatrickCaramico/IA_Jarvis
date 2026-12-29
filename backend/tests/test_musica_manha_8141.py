@@ -91,7 +91,7 @@ def test_briefing_flow_plays_in_the_day_briefings(monkeypatch):
     from core import briefing_flow, runtime, session
 
     calls = []
-    monkeypatch.setattr(mm, "start", lambda: calls.append("start") or "plano")
+    monkeypatch.setattr(mm, "start", lambda today=None, desistiu=None: calls.append("start") or "plano")
     monkeypatch.setattr(mm, "wanted", lambda today=None: "Back in Black")  # V9.5.5: Spotify conectado
     monkeypatch.setattr(mm, "finish", lambda plan, canceled=False, **kw: calls.append(("finish", plan, canceled)))
 
@@ -110,7 +110,7 @@ def test_briefing_flow_plays_in_the_day_briefings(monkeypatch):
         await briefing_flow.run_sequence("bom dia", session.turn_id, {**data, "mode": mode}, 10)
         # espera de verdade as tarefas de fundo (pausar/retomar/música rodam em threads), sem tempo fixo
         for _ in range(100):
-            pending = [t for t in runtime.background_tasks if not t.done()]
+            pending = [t for t in (*runtime.background_tasks, *runtime._mantidas) if not t.done()]
             if not pending:
                 break
             await asyncio.wait(pending, timeout=1)

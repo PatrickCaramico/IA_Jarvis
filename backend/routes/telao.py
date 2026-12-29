@@ -15,6 +15,12 @@ async def ver(olhando: int = 0) -> dict:
     return telao.para_tela(olhando)
 
 
+@router.get("/api/telao/esperar")
+async def esperar(tenho: int = 0) -> dict:
+    """A página da ilha espera aqui: o pedido de janela chega na hora em que nasce (ou acaba), sem consulta repetida."""
+    return {"pedido": await telao.esperar_mudar(tenho)}
+
+
 @router.get("/api/telao/situacao")
 async def situacao() -> dict:
     return await asyncio.wait_for(asyncio.to_thread(telao.situacao), timeout=8)

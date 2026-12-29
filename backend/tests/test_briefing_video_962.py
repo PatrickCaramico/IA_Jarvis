@@ -204,11 +204,10 @@ def test_briefing_flow_attaches_previews_in_background(monkeypatch):
         async def wait_pause(self):
             return None
 
-        async def wait_ready(self, say=None):
-            return None
+        def por_que_nao(self):
+            return ""
 
-        async def finish(self, canceled):
-            return None
+        def encerrar(self, canceled): ...
 
     news = {"kind": "news", "title": "Tecnologia", "headline": HEADLINE, "link": GOOGLE_LINK, "domain": "a.com"}
     insight = leitura.segment([{"icon": "✉", "title": "5 e-mails para agir", "text": "5 e-mails pedem uma ação sua."}])

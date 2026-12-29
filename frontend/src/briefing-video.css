@@ -181,3 +181,15 @@ html[data-motion="reduce"] .bf-dock-track { transition: none; }
     100% { opacity: 1; transform: none; }
   }
 }
+
+/* V9.6.8: o assunto que ele está lendo tem um brilho parado em volta (o movimento é só o da chegada), e um traço por assunto diz
+   quanto falta. Nada aqui anima. */
+.bf-stage.is-running .bf-focus-slot > .bf-card { outline: 1px solid var(--g-edge-hi, rgba(125, 211, 252, 0.45)); outline-offset: 3px; }
+.bf-stage.is-pausado .bf-focus-slot > .bf-card { outline-style: dashed; opacity: 0.72; }
+.bf-passos { display: flex; justify-content: center; gap: 5px; }
+.bf-passos i { width: 22px; height: 3px; border-radius: 2px; background: rgba(148, 163, 184, 0.35); }
+.bf-passos .is-lido { background: rgba(125, 211, 252, 0.6); }
+.bf-passos .is-agora { background: var(--j-core); }
+/* enquanto clima, agenda e notícias chegam: o lugar dos cartões já está ali */
+.bf-vazios { display: flex; justify-content: center; gap: 12px; width: min(560px, 92%); }
+.bf-vazios i { flex: 1; height: 92px; border: 1px solid var(--g-edge, rgba(125, 211, 252, 0.3)); border-radius: 12px; background: rgba(9, 28, 56, 0.5); }

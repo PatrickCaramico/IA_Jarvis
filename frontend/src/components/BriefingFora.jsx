@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { autoCloseIn } from "../utils/briefingClose.js";
+import { textoDaPausa } from "../utils/briefingEstado.js";
 import "../telao.css";
 
 const ICONES = ["▦", "☁", "◔", "◉"];
@@ -22,7 +23,7 @@ export function Voo({ lado, n = ICONES.length }) {
 }
 
 /** V9.6.8: o briefing está na segunda tela. A central fica livre: só o voo dos cartões (uma vez) e uma faixa para trazê-los de volta. */
-export default function BriefingFora({ telao, briefing, jarvisState, onTrazer, onSkip, onClose }) {
+export default function BriefingFora({ telao, briefing, jarvisState, onTrazer, onSkip, onContinuar, onEncerrar, onClose }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   // os cartões foram fechados lá: a faixa some junto com o briefing, no mesmo prazo da fileira
@@ -37,8 +38,13 @@ export default function BriefingFora({ telao, briefing, jarvisState, onTrazer, o
     <>
       {telao.na_tela && telao.animado && <Voo lado={telao.lado} />}
       <aside className="tl-faixa" role="status">
-        <span>{telao.na_tela ? `Briefing na tela ${onde}` : "Cartões fechados"}</span>
-        {briefing.phase === "running" && <button type="button" className="bf-pill" onClick={onSkip}>Próximo</button>}
+        <span>{briefing.pausado ? textoDaPausa(briefing.pausado) : telao.na_tela ? `Briefing na tela ${onde}` : "Cartões fechados"}</span>
+        {briefing.pausado ? (
+          <>
+            <button type="button" className="bf-pill is-on" onClick={onContinuar}>Continuar</button>
+            <button type="button" className="bf-pill" onClick={onEncerrar}>Encerrar</button>
+          </>
+        ) : briefing.phase === "running" && briefing.total > 1 && <button type="button" className="bf-pill" onClick={onSkip}>Próximo</button>}
         <button type="button" className="bf-pill" onClick={onTrazer}>{telao.na_tela ? "Trazer para cá" : "Ver aqui"}</button>
       </aside>
     </>

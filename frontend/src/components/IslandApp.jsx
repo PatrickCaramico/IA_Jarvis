@@ -169,6 +169,20 @@ export default function IslandApp() {
   // V9.6.8: os cartões da segunda tela: quem abre e fecha a janela é o app
   const telao = st ? JSON.stringify((!st.offline && st.telao) || null) : ""; // "" = ainda não sei: recarregar a ilha não fecha os cartões
   useEffect(() => { if (telao) pyApi().telao?.(JSON.parse(telao)); }, [telao]);
+  useEffect(() => { // V9.6.8: o "bom dia" abre a janela na hora: esperar a próxima consulta custava de 1 a 3,5 s de tela vazia
+    let vivo = true;
+    let tenho = 0;
+    let t;
+    const esperar = async () => {
+      const r = await api(`/api/telao/esperar?tenho=${tenho}`, { timeout: 9000 }).catch(() => null);
+      if (!vivo) return;
+      const n = r?.pedido?.id || 0;
+      if (r && n !== tenho) { tenho = n; pyApi().telao?.(r.pedido); }
+      t = setTimeout(esperar, r ? 50 : 5000);
+    };
+    esperar();
+    return () => { vivo = false; clearTimeout(t); };
+  }, []);
   const posRef = useRef(null);
   const pos = st?.ilha?.posicao;
   useEffect(() => {
