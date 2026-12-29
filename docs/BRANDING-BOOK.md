@@ -1165,7 +1165,8 @@ A sessão mostra a data em que vence.
 - **Nas Configurações:** um chip por tela ("2 · à esquerda · 1920 × 1080"); o tamanho e o centralizar valem para a tela em que ela está.
 - **Arraste:** na mão ela não muda de tamanho nem de desenho. Ao soltar, já pousa no tamanho da tela de destino, com o mouse no mesmo ponto dela, e fica 3 segundos à vista.
 - **Tela principal trocada no Windows:** ela acompanha, sempre inteira e fora da barra de tarefas.
-- **Fala:** "Levando a ilha para o monitor 2, da esquerda, senhor." Com a ilha fechada, diz que guardou e que ela vai para lá quando abrir.
+- **Fala:** "Levando a ilha para o monitor 2, da esquerda, senhor." Com a ilha fechada, diz que guardou e que ela vai para lá quando abrir. Já está lá: "A ilha já está no monitor 2, da esquerda, senhor."
+- **Tela escolhida desligada:** as Configurações dizem isso por escrito, com o botão **Ficar na principal**, mesmo com um monitor só.
 
 ### Briefing na segunda tela (V9.6.8, 28/12)
 

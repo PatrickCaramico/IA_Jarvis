@@ -41,6 +41,7 @@ def ilha(monkeypatch):
     monkeypatch.setattr(d, "own_window", lambda t: 0)  # nunca a ilha de verdade deste PC
     monkeypatch.setattr(d, "mostrar_janela", lambda hwnd, mostra: d.salvo.append(("visivel", mostra)))
     monkeypatch.setattr(d, "patch_json", lambda url, corpo, **k: d.salvo.append(corpo))
+    monkeypatch.setattr(d, "get_json", lambda *a, **k: None)
     b = d.Bridge()
     b._island, b._telas, b._mod = Falsa(), list(d.ligadas), d
     return b
@@ -270,3 +271,143 @@ def test_fala_so_o_que_fez(monitores, monkeypatch):
     monitores.pop()
     ilha_telas._cache["ts"] = 0
     assert "Só há um monitor" in ilha_tela(None, lado="outra").speech
+
+
+# ------------------------------------------------------------------ V9.6.8 (ressalvas do #281)
+def _espera(cond):
+    import threading
+    import time as relogio
+
+    fim = relogio.monotonic() + 5
+    while not cond() and relogio.monotonic() < fim:
+        threading.Event().wait(0.005)
+    assert cond()
+
+
+def test_config_de_antes_do_arraste_nao_desfaz_ele(ilha, monkeypatch):
+    d = ilha._mod
+    ilha._autohide = False
+    velha = {"tela": P, "telas": {P: {"posicao": 0.5}}, "padrao": {"posicao": 0.5, "tamanho": "media"}}
+    ilha.island_config(velha)
+    guardado = {"ilha": {"tela": E, "telas": {E: {"posicao": 0.8}}, "padrao": velha["padrao"]}}
+    monkeypatch.setattr(d, "get_json", lambda *a, **k: guardado)
+    ilha._soltou(d.ligadas[1], 0.8)
+    _espera(lambda: not ilha._gravando)
+    ilha.island_config(velha)  # a página perguntou antes de a gravação chegar
+    _espera(lambda: ilha._por_tela == guardado["ilha"]["telas"])
+    assert ilha._tela().id == E and ilha._pos == 0.8
+    # e o pedido novo de verdade, feito logo depois do arraste, continua valendo
+    guardado["ilha"] = {**velha, "telas": {P: {"posicao": 0.2}}}
+    ilha.island_config(guardado["ilha"])
+    _espera(lambda: ilha._tela().id == P and ilha._pos == 0.2)
+    ilha._duvida_ate = 0
+    ilha.island_config({**velha, "tela": E})  # passou a dúvida: aplica na hora, sem perguntar
+    assert ilha._tela().id == E
+
+
+def test_dois_arrastes_seguidos_sao_gravados_em_ordem(ilha, monkeypatch):
+    import threading
+
+    d, solta, gravou = ilha._mod, threading.Event(), []
+
+    def patch(_url, corpo, **_k):
+        if not gravou:
+            solta.wait(5)  # a primeira gravação demora
+        gravou.append(corpo["ilha"]["telas"][P]["posicao"])
+
+    monkeypatch.setattr(d, "patch_json", patch)
+    monkeypatch.setattr(d, "get_json", lambda *a, **k: {"ilha": {"tela": P, "telas": {P: {"posicao": gravou[-1]}}}})
+    for pos in (0.1, 0.2, 0.3):
+        ilha._set_pos(pos)
+    ilha.island_config({"tela": P, "telas": {P: {"posicao": 0.1}}})  # chega no meio das gravações
+    assert ilha._pos == 0.3
+    solta.set()
+    _espera(lambda: gravou == [0.1, 0.2, 0.3] and not ilha._gravando)
+    assert ilha._pos == 0.3
+
+
+@pytest.mark.parametrize("agora,mudou,arraste", [
+    ((-1, 5), True, False),  # clique na borda que escorregou 1 ponto para o outro monitor
+    ((7, 5), False, True), ((-7, 5), True, True), ((0, 40), False, False), ((0, 12), True, True)])
+def test_clique_cruzando_a_fronteira_nao_e_arraste(agora, mudou, arraste):
+    assert _desktop().virou_arraste((0, 5), agora, mudou) is arraste
+
+
+def test_monitor_sem_identidade_nao_e_escolhido_nem_guardado(ilha):
+    d = ilha._mod
+    ilha._autohide = False
+    sem = ilha._telas[1]._replace(id="")
+    ilha._telas[1] = d.ligadas[1] = sem
+    assert d.tela_escolhida(ilha._telas, "").id == P  # "" é "a principal", e não o monitor sem nome
+    d.salvo.clear()
+    ilha._soltou(sem, 0.8)
+    assert ilha._tela().id == P and ilha._tela_id == "" and "" not in ilha._por_tela and not ilha._arrastando
+    assert not [s for s in d.salvo if isinstance(s, dict)]
+    gemeas = [ilha._telas[0], ilha._telas[0]._replace(x=1920)]
+    assert not d.id_serve(gemeas, gemeas[1]) and d.id_serve(gemeas[:1], gemeas[0]) and not d.id_serve(gemeas, None)
+
+
+def test_unico_monitor_sem_identidade_ainda_guarda_a_posicao(ilha):
+    d = ilha._mod
+    ilha._telas[:] = [ilha._telas[0]._replace(id="")]
+    d.salvo.clear()
+    ilha._soltou(ilha._telas[0], 0.7)
+    _espera(lambda: {"ilha": {"posicao": 0.7}} in d.salvo)
+    assert ilha._guardado(ilha._tela())[0] == 0.7
+
+
+def test_painel_ja_aberto_nao_toma_o_teclado_ao_mudar_de_monitor(ilha, monkeypatch):
+    focos = []
+    monkeypatch.setattr(ilha._mod, "focus_window", lambda _h: focos.append(1))
+    monkeypatch.setattr(ilha._mod, "island_hwnd", lambda _w: 7)
+    ilha.island_mode("painel")
+    assert focos == [1]
+    ilha._tela_id = E
+    ilha._ajustar(mostrar=True)
+    ilha.island_layout("grande")
+    assert focos == [1]
+    ilha.island_mode("mini")
+    ilha.island_mode("painel")
+    assert focos == [1, 1]
+
+
+def test_um_monitor_so_com_a_escolhida_desligada_avisa_e_deixa_voltar(monitores):
+    c = _client()
+    c.patch("/api/desk", json={"ilha": {"tela": E}})
+    monitores.pop()
+    ilha_telas._cache["ts"] = 0
+    r = c.get("/api/desk/telas").json()
+    assert r["desligada"] and len(r["telas"]) == 1
+    c.patch("/api/desk", json={"ilha": {"tela": ""}})  # "Ficar na principal"
+    r = c.get("/api/desk/telas").json()
+    assert not r["desligada"] and r["atual"] == P
+
+
+def test_outro_aparelho_nao_ve_nem_muda_os_monitores(monitores, monkeypatch, real_skills):
+    from core import voice_route
+    from modules import so_no_pc
+
+    c = _client()
+    c.patch("/api/desk", json={"ilha": {"tela": E, "telas": {E: {"tamanho": "grande"}}}})
+    monkeypatch.setattr(voice_route, "is_remote", lambda: True)
+    for r in (c.get("/api/desk"), c.get("/api/desk/island"), c.patch("/api/desk", json={"ilha": {"tela": P, "telas": {P: {"posicao": 0.1}}, "zoom": 1.1}})):
+        assert r.status_code == 200 and P not in r.text and E not in r.text
+        assert not {"tela", "telas", "tela_atual", "padrao"} & set(r.json()["ilha"])
+    ilha = desk.config()["ilha"]
+    assert ilha["tela"] == E and P not in ilha["telas"] and ilha["zoom"] == 1.1
+    assert so_no_pc.recusa_rota("GET", "/api/desk/telas") and so_no_pc.habilidade(registry.get("ilha_tela"))
+
+
+def test_voz_diz_que_ja_esta_la_e_nao_finge_que_levou(monitores, monkeypatch):
+    from skills.ilha_tela import ilha_tela
+
+    ilha_telas.anotar_vista()
+    r = ilha_tela(None, lado="principal")
+    assert r.ok and r.speech == "A ilha já está no monitor 1, da direita (o principal), senhor."
+    desk.update_config({"ilha": {"tela": "OUTRO#desligado"}})
+    assert "já está" in ilha_tela(None, monitor=1).speech and desk.config()["ilha"]["tela"] == P  # a escolha passa a ser esta
+    for ruim in ("", "id com espaço"):
+        monitores[1] = Monitor(2, -1920, 0, 0, 1032, False, ruim, (1920, 1080))
+        ilha_telas._cache["ts"] = 0
+        r = ilha_tela(None, monitor=2)
+        assert not r.ok and "Não consegui guardar" in r.speech and desk.config()["ilha"]["tela"] == P

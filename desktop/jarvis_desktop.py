@@ -51,6 +51,7 @@ ISLAND_MODES = {"mini": (0, 0), "resposta": (80, ISLAND_OPEN_H), "cartao": (180,
 ISLAND_PANEL = (980, 600)  # V8.4.1: o app inteiro (Modo Desk) dentro da ilha, como no vídeo
 # V8.5.0: tamanhos do painel aberto (Configurações › Ilha)
 PANEL_SIZES = {"compacto": (860, 540), "medio": ISLAND_PANEL, "grande": (1200, 740)}
+DUVIDA_S = 3.0  # V9.6.8: a página pergunta a cada 1,2 s: logo depois de gravar, o que ela traz pode ser de antes
 DRAG_PX = 6  # arrastar: depois de mover o mouse isso com o botão apertado (senão é um clique)
 BAR_H = 40  # altura (px da página) da barra de cima do painel aberto, por onde se arrasta
 # teclas para o RegisterHotKey (códigos virtuais do Windows)
@@ -165,7 +166,18 @@ class Tela(NamedTuple):
 
 def tela_escolhida(telas: list[Tela], escolhida: str) -> Tela | None:
     """O monitor escolhido; desligado ou desconectado, o principal (a escolha continua guardada para quando ele voltar)."""
-    return next((t for t in telas if t.id == escolhida), None) or next((t for t in telas if t.principal), telas[0] if telas else None)
+    return next((t for t in telas if escolhida and t.id == escolhida), None) or next((t for t in telas if t.principal), telas[0] if telas else None)
+
+
+def id_serve(telas: list[Tela], tela: Tela | None) -> bool:
+    """Dá para guardar a escolha deste monitor? Sem identidade, ou com a mesma de outro, ela apontaria para o lugar errado."""
+    return bool(tela and tela.id) and sum(t.id == tela.id for t in telas) == 1
+
+
+def virou_arraste(desceu: tuple[int, int], agora: tuple[int, int], mudou_de_tela: bool) -> bool:
+    """Botão apertado: já é arraste ou ainda é um clique? Rente à fronteira, 1 pixel troca de monitor: só isso não é arraste.
+    Entre monitores um em cima do outro, vale o quanto andou para cima ou para baixo."""
+    return abs(agora[0] - desceu[0]) > DRAG_PX or (mudou_de_tela and abs(agora[1] - desceu[1]) > DRAG_PX)
 
 
 def tela_do_ponto(telas: list[Tela], x: int, y: int) -> Tela | None:
@@ -669,6 +681,10 @@ class Bridge:
         self._acertos = 0  # um monitor mudou: o Windows ainda pode mexer na janela por alguns segundos
         self._sinal, self._reler_em = (), 0.0
         self._mostrar_ate = 0.0
+        self._fila: list[dict] = []  # V9.6.8: o que falta gravar da ilha, em ordem
+        self._fila_trava = threading.Lock()
+        self._gravando, self._duvida_ate = False, 0.0
+        self._reler: dict | None = None
         self._telao = None  # V9.6.8: a janela dos cartões na segunda tela; só existe enquanto há o que mostrar
         self._telao_id = 0
         self._telao_quer: dict = {}  # o último pedido que chegou; as threads leem daqui, não do que receberam
@@ -838,7 +854,7 @@ class Bridge:
         """mini | resposta | cartao: muda o tamanho mantendo a ilha centralizada e recorta o formato."""
         if not self._island or mode not in ISLAND_MODES:
             return
-        self._mode = mode
+        abriu, self._mode = mode == "painel" and self._mode != "painel", mode
         log.info("ilha: modo %s", mode)
         if mode != "mini" or not self._autohide:
             if self._hidden:
@@ -849,7 +865,7 @@ class Bridge:
         # V8.5.0: o Windows muda o tamanho um instante DEPOIS; o recorte feito antes ficava com o tamanho antigo
         # (a pílula voltava com cantos "quadrados"). Refaz o recorte quando o tamanho novo já valeu.
         threading.Thread(target=self._reshape_later, args=(mode, h), daemon=True).start()
-        if mode == "painel":  # os menus abertos: a ilha pega o foco do teclado (para digitar)
+        if abriu:  # V9.6.8: só ao abrir (trocar de monitor com o painel aberto tirava o teclado de quem digitava). Os menus abertos: a ilha pega o foco do teclado (para digitar)
             focus_window(island_hwnd(self._island))
 
     # -------------------------------------------------------------- V9.6.8: monitores
@@ -942,6 +958,47 @@ class Bridge:
         """A página avisa: o monitor, a posição ou o tamanho mudaram (Configurações › Ilha ou por voz)."""
         if not isinstance(ilha, dict):
             return
+        with self._fila_trava:
+            duvida = bool(self._gravando) or time.monotonic() < self._duvida_ate
+            if self._gravando:
+                self._reler = ilha  # confere quando a fila acabar
+        if not duvida:
+            self._aplicar_config(ilha)
+        elif not self._gravando:
+            threading.Thread(target=self._conferir_config, args=(ilha,), daemon=True).start()
+
+    def _conferir_config(self, veio: dict) -> None:
+        """O que a página trouxe pode ser de antes do último arraste, e desfaria ele: vale o que o JARVIS tem guardado agora."""
+        d = get_json(f"{API}/api/desk/island")
+        with self._fila_trava:
+            if self._gravando:  # arrastou de novo: confere depois desta gravação
+                self._reler = veio
+                return
+        guardado = (d or {}).get("ilha")
+        self._aplicar_config(guardado if isinstance(guardado, dict) and "telas" in guardado else veio)
+
+    def _gravar(self, ilha: dict) -> None:
+        """Uma gravação por vez, na ordem dos arrastes: em paralelo, a primeira podia chegar por último e valer."""
+        with self._fila_trava:
+            self._fila.append(ilha)
+            if self._gravando:
+                return
+            self._gravando = True
+        threading.Thread(target=self._escoar, daemon=True).start()
+
+    def _escoar(self) -> None:
+        while True:
+            with self._fila_trava:
+                if not self._fila:
+                    self._gravando, self._duvida_ate = False, time.monotonic() + DUVIDA_S
+                    veio, self._reler = self._reler, None
+                    break
+                ilha = self._fila.pop(0)
+            patch_json(f"{API}/api/desk", {"ilha": ilha})
+        if veio is not None:
+            self._conferir_config(veio)
+
+    def _aplicar_config(self, ilha: dict) -> None:
         antes, tinha = self._tela(), (self._pos, self._size)
         self._tela_id = str(ilha.get("tela") or "")
         self._por_tela = {str(k): dict(v) for k, v in (ilha.get("telas") or {}).items() if isinstance(v, dict)}
@@ -963,7 +1020,11 @@ class Bridge:
     def _soltou(self, tela: Tela, pos: float) -> None:
         """Largou a ilha: lembra o lugar neste monitor e, se mudou de monitor, que agora ela mora nele."""
         antes = self._tela()
-        mudou = antes is None or antes.id != tela.id
+        mudou = antes is None or (antes.id, antes.x, antes.y) != (tela.id, tela.x, tela.y)
+        if mudou and not id_serve(self._telas, tela):  # não há como lembrar esta tela: volta, em vez de guardar uma escolha errada
+            log.warning("ilha: o monitor %dx%d não tem identidade própria; não dá para guardar a escolha", tela.w, tela.h)
+            self._arrastando = False
+            return self._ajustar(mostrar=True)
         if mudou:
             self._tela_id = tela.id
         self._arrastando = False
@@ -1076,10 +1137,12 @@ class Bridge:
         """Guarda a posição (aqui e no JARVIS, para lembrar na próxima vez). V9.6.8: uma por monitor."""
         self._pos = min(1.0, max(0.0, float(pos)))
         t, ilha = self._tela(), {"posicao": self._pos}
-        if t:
+        if t and not id_serve(self._telas, t):  # a posição vale para qualquer tela sem lugar próprio
+            self._padrao["posicao"] = self._pos
+        elif t:
             self._por_tela[t.id] = {**(self._por_tela.get(t.id) or {}), "posicao": self._pos}
             ilha = {"telas": {t.id: {"posicao": self._pos}}, **({"tela": t.id} if mudou_de_tela else {})}
-        threading.Thread(target=patch_json, args=(f"{API}/api/desk", {"ilha": ilha}), daemon=True).start()
+        self._gravar(ilha)
 
     def copy_text(self, text: str) -> bool:
         """⧉ Copiados na ilha: copia de novo pelo Windows."""
@@ -1170,7 +1233,7 @@ def _vigiar_ilha(bridge: Bridge) -> None:
     user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
     was_down, last_click, shaped = False, 0.0, False
     last_mode = "mini"  # V8.3.2: o modo da ilha no PRIMEIRO clique (o 1º clique já abre o painel)
-    press = None  # {"hit", "cursor_x", "fracao", "tela", "hwnd", "dragging", "mode"} enquanto o botão está apertado
+    press = None  # {"hit", "desceu", "fracao", "tela", "hwnd", "dragging", "mode"} enquanto o botão está apertado
     conferir_em = 0.0
     hide_at = time.time() + 4  # V8.7.0: esconde logo depois de abrir (dá tempo de ver que ela está lá)
     started = time.time()
@@ -1209,7 +1272,7 @@ def _vigiar_ilha(bridge: Bridge) -> None:
                 if hit and (int(under) == hwnd or not under):
                     on_bar = bridge._mode != "painel" or hit[1] < BAR_H
                     if on_bar:
-                        press = {"hit": hit, "cursor_x": pt.x, "fracao": (pt.x - r.left) / max(1, r.right - r.left), "tela": tela,
+                        press = {"hit": hit, "desceu": (pt.x, pt.y), "fracao": (pt.x - r.left) / max(1, r.right - r.left), "tela": tela,
                                  "dragging": False, "mode": bridge._mode, "hwnd": hwnd, "wh": (r.right - r.left, r.bottom - r.top)}
                         if bridge._mode != "painel":
                             js("window.__jarvisIslandDown && window.__jarvisIslandDown()")
@@ -1221,7 +1284,7 @@ def _vigiar_ilha(bridge: Bridge) -> None:
                 pt = wintypes.POINT()
                 user32.GetCursorPos(ctypes.byref(pt))
                 tela = tela_do_ponto(bridge._telas, pt.x, pt.y)
-                if tela and (press["dragging"] or abs(pt.x - press["cursor_x"]) > DRAG_PX or tela != press["tela"]):
+                if tela and (press["dragging"] or virou_arraste(press["desceu"], (pt.x, pt.y), tela != press["tela"])):
                     press["dragging"] = bridge._arrastando = True
                     # V9.6.8: na mão ela não muda de tamanho; antes pulava ao cruzar para uma tela de outra escala ou tamanho
                     solta = lugar_solto(tela, bridge._dpi_app, bridge._guardado(tela)[1], bridge._mode, bridge._panel, pt.x, press["fracao"])

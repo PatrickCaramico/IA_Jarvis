@@ -73,10 +73,12 @@ async def tudo_de_volta(ctx: SkillContext) -> SkillResult:
     cartoes = await telao.fechar("trazido")
     mons, ilha = await asyncio.to_thread(ilha_telas.monitores), desk.config()["ilha"]
     onde, principal = ilha_telas.atual(ilha), next((m for m in mons if m.primary and m.id), None)
-    fora = principal is not None and onde is not principal
-    if fora:
-        await asyncio.to_thread(desk.update_config, {"ilha": {"tela": principal.id}})
+    fora = principal is not None and onde != principal
+    presa = fora and not await asyncio.to_thread(ilha_telas.escolher, principal, mons)
+    fora = fora and not presa
     vieram = " e ".join([*(["os cartões"] if cartoes else []), *(["a ilha"] if fora else [])])
+    if presa:
+        return SkillResult(ok=False, speech=("Os cartões voltaram, senhor, mas não" if cartoes else "Não") + " consegui trazer a ilha.")
     if not vieram:
         return SkillResult(speech="Já está tudo na tela principal, senhor.")
     return SkillResult(speech=f"De volta na tela principal, senhor: {vieram}.")

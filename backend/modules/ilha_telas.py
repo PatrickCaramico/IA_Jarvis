@@ -36,6 +36,21 @@ def atual(ilha: dict) -> Optional[Any]:
     return next((m for m in mons if m.id and m.id == ilha.get("tela")), None) or next((m for m in mons if m.primary), None)
 
 
+def escolher(alvo: Any, mons: list) -> bool:
+    """Guarda a ilha neste monitor. False = não guardou: ele não tem identidade, ou é a mesma de outro."""
+    from modules import desk
+
+    if not alvo.id or sum(m.id == alvo.id for m in mons) != 1:
+        log.warning("Ilha: o monitor %s não tem identidade própria (%r)", alvo.index, alvo.id)
+        return False
+    return desk.update_config({"ilha": {"tela": alvo.id}})["ilha"]["tela"] == alvo.id
+
+
+def para_fora(ilha: dict) -> dict:
+    """A ilha como outro aparelho a vê: sem a identidade dos monitores deste PC."""
+    return {k: v for k, v in ilha.items() if k not in {"tela", "telas", "tela_atual", "padrao"}}
+
+
 def resolver(ilha: dict) -> dict:
     """A ilha como ela está neste monitor. `padrao` é o que vale num monitor em que ela nunca esteve."""
     m = atual(ilha)

@@ -25,6 +25,7 @@ SO_DONO = "Isso é só seu, senhor. Fica para quando o Modo Família estiver des
 ROTAS: tuple[tuple[str, str], ...] = (
     ("/api/diario-saude", "O diário de saúde"),
     ("/api/telao", "Os cartões da segunda tela"),  # V9.6.8
+    ("/api/desk/telas", "A lista de monitores"),
     ("/api/health/biometrics", "Os dados do relógio"),
     ("/api/health/ble-scan", "Os dados do relógio"),
     ("/api/health/connect-ble", "Os dados do relógio"),
@@ -67,7 +68,7 @@ MODULOS = ("skills.diario_saude", "skills.memoria_controle", "skills.memoria_bus
 # as rotinas: criar e mudar já era só daqui (PREFS_SO_PC), e a prévia e "o que tem na rotina" leem os passos em voz alta
 HABILIDADES = {"vigia_da_camera", "pendencias_esquecidas", "criar_rotina", "ver_rotina", "agendar_rotina", "gatilho_rotina",
                "autorizar_rotina", "apagar_rotina", "rotina_salvar", "rotina_agendar_previa",
-               "cartoes_segunda_tela", "tudo_de_volta"}  # V9.6.8: as duas mexem na tela de quem está no PC
+               "cartoes_segunda_tela", "tudo_de_volta", "ilha_tela"}  # V9.6.8: elas mexem na tela de quem está no PC
 # "nao_guardar_mais" saiu daqui: ela apaga e diz em voz alta o que estava anotado
 LIBERADAS = {"anotar_sobre_mim", "cerebro_anotar", "parar_de_ouvir", "estado_microfone"}
 

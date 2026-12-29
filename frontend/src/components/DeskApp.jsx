@@ -12,6 +12,7 @@ import { APP_VERSION } from "../utils/version.js";
 import { watchNewBuild } from "../utils/newBuild.js";
 import { copyText } from "../utils/copyText.js";
 import { useLiteMode } from "../utils/lite.js";
+import { startPolling } from "../utils/polling.js";
 import MicStatus from "./MicStatus.jsx";
 import { startPacman, usePoke } from "../utils/poke.js";
 import { AgendaPanel, PcBars, PcLive, ToolsPanel, WindowsPanel } from "./DeskTools.jsx";
@@ -1020,6 +1021,7 @@ export function islandScreenLabel(t) {
 function Island({ api, cfg, setCfg }) {
   const ilha = cfg?.ilha || {};
   const [telas, recarregar] = useLoad(api, "/api/desk/telas"); // V9.6.8
+  useEffect(() => startPolling(recarregar, 5000, { immediate: false }), [recarregar]); // voltou para cá, ou ligou um monitor: relê
   const save = async (patch) => {
     setCfg(await api("/api/desk", { method: "PATCH", body: JSON.stringify({ ilha: patch }) }).catch(() => cfg));
     recarregar();
@@ -1039,7 +1041,13 @@ function Island({ api, cfg, setCfg }) {
           {telas.telas.map((t) => (
             <button type="button" key={t.id} className={`dk-chip${t.atual ? " is-on" : ""}`} aria-pressed={t.atual} onClick={() => save({ tela: t.id })}>{islandScreenLabel(t)}</button>
           ))}
-          <small className="dk-muted">{telas.desligada ? "A tela escolhida está desligada: a ilha está na principal e volta sozinha quando ela ligar." : "Ou arraste a ilha até a outra tela. Cada tela lembra o lugar e o tamanho dela."}</small>
+          {!telas.desligada && <small className="dk-muted">Ou arraste a ilha até a outra tela. Cada tela lembra o lugar e o tamanho dela.</small>}
+        </div></div>
+      )}
+      {telas?.desligada && (
+        <div className="dk-field" role="status"><span>Tela escolhida</span><div className="dk-row">
+          <small className="dk-muted">Está desligada: a ilha está na principal e volta sozinha quando ela ligar.</small>
+          <button type="button" className="dk-btn" onClick={() => save({ tela: "" })}>Ficar na principal</button>
         </div></div>
       )}
       <div className="dk-field"><span>Tamanho</span><div className="dk-row">{[["pequena", "Pequena"], ["media", "Média"], ["grande", "Grande"]].map(([k, l]) => <button type="button" key={k} className={`dk-chip${tamanho === k ? " is-on" : ""}`} onClick={() => saveAqui({ tamanho: k })}>{l}</button>)}</div></div>

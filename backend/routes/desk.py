@@ -14,17 +14,30 @@ router = APIRouter()
 log = logging.getLogger("jarvis.desk")
 
 
+def _config(cfg: dict) -> dict:
+    """V9.6.8: a identidade dos monitores não sai deste PC."""
+    from core import voice_route
+    from modules import ilha_telas
+
+    return {**cfg, "ilha": ilha_telas.para_fora(cfg["ilha"])} if voice_route.is_remote() else cfg
+
+
 @router.get("/api/desk")
 async def desk_get() -> dict:
     from modules import modo_leve
 
-    return {**desk.config(), "leve_agora": await asyncio.to_thread(modo_leve.estado)}
+    return {**_config(desk.config()), "leve_agora": await asyncio.to_thread(modo_leve.estado)}
 
 
 @router.patch("/api/desk")
 async def desk_patch(body: dict) -> dict:
+    from core import voice_route
+    from modules import ilha_telas
+
+    if voice_route.is_remote() and isinstance(body, dict) and isinstance(body.get("ilha"), dict):
+        body = {**body, "ilha": ilha_telas.para_fora(body["ilha"])}  # V9.6.8: em que tela ela fica, só daqui
     try:
-        out = desk.update_config(body if isinstance(body, dict) else {})
+        out = _config(desk.update_config(body if isinstance(body, dict) else {}))
         if isinstance(body, dict) and "desempenho" in body:  # V9.6.3: as outras telas mudam na hora
             from modules import modo_leve
 
@@ -254,6 +267,8 @@ async def island() -> dict:
     if not fora:  # V9.6.8
         ilha_telas.anotar_vista()
     ilha = await asyncio.to_thread(ilha_telas.resolver, cfg["ilha"])
+    if fora:
+        ilha = ilha_telas.para_fora(ilha)
     return {"estado": runtime.island_state(), "resposta": st.get("resposta", "") if fresh else "",
             "hora": datetime.now().strftime("%H:%M"), "avatar": cfg["avatar"], "cor": cfg["cor"], "gamer": gamer,
             "ilha": {**ilha, "ocultar": True} if gamer else ilha, "tema": cfg.get("tema"),
