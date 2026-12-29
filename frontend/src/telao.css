@@ -1,6 +1,6 @@
 /* V9.6.8: os cartões na segunda tela (TelaoApp) e a faixa deles na central (BriefingFora). Só transform e opacity. */
 html.is-telao, html.is-telao body { background: #071021; overflow: hidden; transition: none; }
-.tl { position: fixed; inset: 0; overflow: hidden; color: var(--j-text); cursor: pointer; background: #071021; }
+.tl { position: fixed; inset: 0; overflow: hidden; color: var(--j-text); background: #071021; }
 /* o papel de parede: as cores estão nas regras de .hl-root (blueprint, fan-mode, modo-fa, festas, accessibility) */
 .tl-papel { position: absolute; inset: 0; pointer-events: none; }
 .tl-papel .fs-cenario { position: absolute; z-index: auto; }
@@ -9,7 +9,7 @@ html.is-telao, html.is-telao body { background: #071021; overflow: hidden; trans
 [data-mode="fan"] .tl-escudo { display: block; }
 /* cartões em vidro: a grade e o brilho aparecem por trás, e o texto continua firme até na manhã, o fundo mais claro (há teste) */
 .tl .bf-stage.bf-stage :is(.bf-card, .bf-opening), .tl-novidade { background: linear-gradient(160deg, rgba(9, 28, 56, 0.76), rgba(4, 12, 28, 0.82)); }
-.tl :is(.bf-tab, .bf-pauta-item) { background-color: rgba(5, 16, 34, 0.78); }
+.tl :is(.bf-tab, .bf-ordem) { background-color: rgba(5, 16, 34, 0.78); }
 .tl .bf-tab.is-active { background: linear-gradient(rgba(34, 211, 238, 0.18), rgba(34, 211, 238, 0.18)), rgba(5, 16, 34, 0.78); }
 .tl .bf-stage { inset: 14px 16px 52px; }
 .tl-espera { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-size: 1.1rem; }
@@ -35,20 +35,27 @@ html.is-telao, html.is-telao body { background: #071021; overflow: hidden; trans
 .tl.is-briefing.is-canto :is(.bf-tabs, .bf-dock) { display: none; }
 .tl.is-briefing.is-canto .bf-opening { flex-direction: row; gap: 10px; align-items: baseline; padding: 6px 14px; }
 .tl.is-briefing.is-canto .bf-weather-body { grid-template-columns: minmax(0, 1fr) auto; }
-.tl.is-briefing.is-canto .bf-focus-area { justify-content: center; }
+.tl.is-briefing.is-canto .bf-stage.is-running .bf-focus-area { justify-content: center; } /* também na largura de celular, que manda para o topo */
 .tl.is-briefing.is-canto .bf-caption { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 /* letra maior: as letrinhas do palco sobem até um tamanho que se lê de longe */
 [data-text="115"] .tl :is(.bf-label, .bf-tab, .bf-opening small, .bf-count, .bf-pill, .bf-skip),
 [data-text="130"] .tl :is(.bf-label, .bf-tab, .bf-opening small, .bf-count, .bf-pill, .bf-skip) { font-size: 0.78rem; }
 
-/* o fundo acende e os cartões chegam do lado da central */
+/* o fundo acende e os cartões chegam do lado da central, um movimento curto e um só por cartão (eram dois somados, e ele pulava) */
 .tl.is-animado .tl-papel { animation: tl-acende 420ms ease-out both; }
 @keyframes tl-acende { from { opacity: 0; } }
-.tl.is-animado { --de: 70px; }
-.tl.is-animado.is-direita { --de: -70px; }
-.tl.is-animado :is(.bf-focus-slot > .bf-card, .tl-novidade) { animation: tl-chega 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.tl.is-animado { --de: 28px; }
+.tl.is-animado.is-direita { --de: -28px; }
+.tl.is-animado :is(.bf-focus-slot, .tl-novidade) { animation: tl-chega 480ms cubic-bezier(0.22, 0.8, 0.3, 1) both; }
+.tl.is-animado .bf-focus-slot > .bf-card.is-entering::after { display: none; }
+/* na janelinha não há fileira: o cartão que acabou se desfaz por baixo do novo, senão ela piscava vazia a cada assunto */
+.bf-focus-sai { display: none; }
+.tl.is-canto.is-animado .bf-focus-area { position: relative; }
+.tl.is-canto.is-animado .bf-focus-sai { position: absolute; inset: 0; display: grid; align-items: center; justify-items: center; opacity: 0; pointer-events: none; animation: tl-sai 260ms ease-in both; }
+.tl.is-canto .bf-focus-sai > .bf-card.is-wide { width: 100%; max-height: 100%; overflow: hidden; padding-block: 8px; gap: 6px; }
 .tl:not(.is-animado) * { animation: none !important; }
-@keyframes tl-chega { from { opacity: 0; transform: translateX(var(--de)) scale(0.94); } }
+@keyframes tl-chega { from { opacity: 0; transform: translateX(var(--de)); } }
+@keyframes tl-sai { from { opacity: 1; } to { opacity: 0; } }
 
 /* na central: a faixa e o voo */
 .tl-faixa { position: fixed; z-index: 40; right: 18px; bottom: 76px; display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 16px;
@@ -61,6 +68,7 @@ html.is-telao, html.is-telao body { background: #071021; overflow: hidden; trans
 @keyframes tl-voa { 0% { opacity: 0; transform: scale(0.7); } 25% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(var(--para)) scale(0.8); } }
 html.is-leve .tl-voo, html[data-motion="reduce"] .tl-voo { display: none; }
 html[data-motion="reduce"] .tl * { animation: none !important; }
+html[data-motion="reduce"] .bf-focus-sai { display: none !important; }
 @media (max-width: 760px) { .tl-faixa { right: 12px; left: 12px; bottom: 132px; justify-content: center; } }
 
 /* a prévia das Configurações: a cena inteira, reduzida */

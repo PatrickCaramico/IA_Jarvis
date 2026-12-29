@@ -26,7 +26,7 @@ SILENT_STEP_SECONDS = 2.5  # no modo silencioso, tempo de cada card na tela
 # estiver fechado). Antes os dois começavam juntos e a música chegava atrasada ou nem chegava. Limite para nunca
 # ficar preso: sem Spotify, ele fala na hora (e a música tenta de novo no fim).
 MUSIC_START_TIMEOUT_S = 35
-MUSIC_WAIT_S = 30
+MUSIC_WAIT_S = 10  # V9.6.8: eram 30: em 28/12 o Spotify não abriu e o senhor olhou para uma tela parada. Se ele chega depois, entra baixinho no meio
 # V9.5.5: a música ainda não entrou depois desse tempo (o Spotify está abrindo): ele avisa antes de esperar
 CONNECT_NOTICE_AFTER_S = 1.5
 CONNECT_SPEECH = "Conectando ao Spotify, senhor."

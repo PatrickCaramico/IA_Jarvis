@@ -1,7 +1,7 @@
-// V9.6.2: chips da pauta (fora do rosto, um a um, barra no ritmo da voz) e o "Balanço do dia" da tela final.
+// V9.6.8: a ordem do briefing numa frase; V9.6.2: o "Balanço do dia" da tela final.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { daySummary, pautaChips, speechMs, summaryRow } from "../src/utils/briefingClose.js";
+import { daySummary, ordemDosAssuntos, speechMs, summaryRow } from "../src/utils/briefingClose.js";
 
 // O "boa noite" do print do usuário: dia limpo, chuva amanhã e nada de água
 const TASKS_OK = { kind: "tasks", label: "TAREFAS · PENDENTES", title: "Tudo concluído", items: [], more: 0 };
@@ -16,37 +16,13 @@ test("speechMs: ritmo da voz com mínimo de 1,5 s", () => {
   assert.equal(speechMs("x".repeat(100)), 6000);
 });
 
-test("pautaChips: rótulos, ícones e estados (feito, agora, próximo)", () => {
-  const chips = pautaChips(EVENING, 1, "Sua agenda está livre amanhã.");
-  assert.deepEqual(chips.map((c) => c.label), ["Pendentes", "Agenda", "Clima amanhã", "Hidratação"]);
-  assert.deepEqual(chips.map((c) => c.state), ["is-done", "is-now", "is-next", "is-next"]);
-  assert.deepEqual(chips.map((c) => c.icon), ["☑", "▦", "☀", "◍"]);
-  // só o chip da vez tem barra, com a duração da fala; fora da abertura ninguém espera para entrar
-  assert.deepEqual(chips.map((c) => c.dur), [0, speechMs("Sua agenda está livre amanhã."), 0, 0]);
-  assert.ok(chips.every((c) => c.delay === 0));
-  // chaves estáveis entre os passos (o React não recria o chip, e a entrada não repete)
-  assert.deepEqual(pautaChips(EVENING, 2, "").map((c) => c.key), chips.map((c) => c.key));
-});
-
-test("pautaChips: na abertura os chips chegam um a um ao longo da fala", () => {
-  const opening = "Boa noite, Patrick. Hora do balanço de quarta-feira, 2 de dezembro. O dia está limpo.";
-  const chips = pautaChips(EVENING, -1, opening);
-  assert.ok(chips.every((c) => c.state === "is-next" && c.dur === 0));
-  const delays = chips.map((c) => c.delay);
-  assert.equal(delays[0], 300);
-  for (let i = 1; i < delays.length; i += 1) assert.ok(delays[i] > delays[i - 1], "cada chip chega depois do anterior");
-  // todos chegam antes de a abertura terminar
-  assert.ok(delays[delays.length - 1] < speechMs(opening));
-  // fala curta: intervalo mínimo de 160 ms; pauta longa com fala longa: no máximo 900 ms entre um e outro
-  assert.equal(pautaChips([...EVENING, ...EVENING], -1, "")[1].delay - 300, 160);
-  assert.equal(pautaChips([TASKS_OK, RAIN], -1, "x".repeat(400))[1].delay - 300, 900);
-});
-
-test("pautaChips: badge do cartão vence o ícone do tipo; entrada ruim vira lista vazia", () => {
-  const chips = pautaChips([{ kind: "metrics", badge: "◷", label: "DESPERTADOR · AMANHÃ" }, null], 0, "");
-  assert.equal(chips.length, 1);
-  assert.equal(chips[0].icon, "◷");
-  assert.deepEqual(pautaChips(undefined, 0, ""), []);
+test("ordemDosAssuntos: conta a ordem numa frase, sem oferecer escolha", () => {
+  const abas = (...nomes) => nomes.map((label, i) => ({ id: String(i), label }));
+  assert.equal(ordemDosAssuntos(abas("Clima", "Agenda", "Notícias")), "Começo por Clima. Depois, Agenda e Notícias.");
+  assert.equal(ordemDosAssuntos(abas("Clima", "Pessoal", "Notícias", "Pessoal")), "Começo por Clima. Depois, Pessoal e Notícias.");
+  assert.equal(ordemDosAssuntos(abas("Clima", "Agenda")), "Começo por Clima. Depois, Agenda.");
+  assert.equal(ordemDosAssuntos(abas("Clima")), ""); // um assunto só não tem ordem
+  assert.equal(ordemDosAssuntos(undefined), "");
 });
 
 test("summaryRow: cada assunto em dia ou pedindo atenção", () => {

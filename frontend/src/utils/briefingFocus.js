@@ -5,7 +5,7 @@
 // - o assunto falado é o cartão em FOCO, grande, no centro do orbe;
 // - quando entra o próximo, o anterior encolhe e desce para a FILEIRA embaixo do foco; a fileira guarda todos os
 //   assuntos já falados e desliza para o lado quando não cabe (o mais novo fica sempre à vista, à direita);
-// - a pauta em chips aparece só na abertura (antes do primeiro assunto);
+// - na abertura, antes do primeiro assunto, só uma frase com a ordem (V9.6.8);
 // - no fim, a "Leitura JARVIS" (cartão "insight") fica sozinha com o orbe: a fileira some.
 
 export const ROW_GAP = 10;

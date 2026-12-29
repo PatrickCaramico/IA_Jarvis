@@ -1,13 +1,10 @@
 // V9.6.2: duas partes do briefing, em lógica pura (testada em tests/briefingClose.test.js).
 //
-// 1) Pauta em chips. Antes, na abertura, a fileira "Pendentes · Agenda · Clima amanhã · Hidratação" ficava
-//    no meio do orbe, por cima do rosto, com chips pequenos que entravam todos quase juntos. Agora a pauta
-//    desce para baixo do orbe, os chips chegam um a um ao longo da fala de abertura e, quando chega a vez de
-//    cada assunto, o chip acende com uma barra que enche no ritmo da voz (`pautaChips`).
+// 1) A ordem dos assuntos, na abertura (V9.6.8: uma frase; os chips pareciam pedir uma escolha).
 // 2) Fechamento do dia. Antes a tela final do "boa noite" eram 4 cartões no meio, com as laterais vazias e
 //    nada dizendo se o dia estava em ordem. Agora há um "Balanço do dia" ao lado dos cartões: cada assunto
 //    numa linha (em dia / pede atenção), quantos estão em dia e atalhos de voz para o que falta (`daySummary`).
-import { PAUTA_ICON, pautaLabel } from "./lockExtras.js";
+import { PAUTA_ICON } from "./lockExtras.js";
 
 /** Duração aproximada da fala (~ritmo da voz pt-BR), a mesma que enche a barra da aba ativa. */
 export const speechMs = (text) => Math.max(1500, String(text || "").length * 60);
@@ -22,25 +19,12 @@ export function autoCloseIn({ phase, jarvisState, holding }) {
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-/**
- * Chips da pauta: [{ key, icon, label, state, delay, dur }].
- * - state: "is-done" (já falado), "is-now" (falando agora) ou "is-next".
- * - delay (ms): na abertura (index < 0) os chips chegam espalhados por ~70% da fala (um a um, entre 160 ms e
- *   900 ms de intervalo); depois disso a pauta já está toda na tela e o atraso é 0.
- * - dur (ms): só no chip da vez, quanto tempo a barra leva para encher (a duração da fala).
- */
-export function pautaChips(plan, index = -1, speech = "") {
-  const list = Array.isArray(plan) ? plan.filter(Boolean) : [];
-  const opening = index < 0;
-  const step = opening ? clamp((speechMs(speech) * 0.7) / Math.max(1, list.length), 160, 900) : 0;
-  return list.map((card, i) => ({
-    key: `${card.kind || "x"}-${i}`,
-    icon: card.badge || PAUTA_ICON[card.kind] || "•",
-    label: pautaLabel(card),
-    state: i < index ? "is-done" : i === index ? "is-now" : "is-next",
-    delay: opening ? Math.round(300 + i * step) : 0,
-    dur: i === index ? speechMs(speech) : 0,
-  }));
+/** V9.6.8: a ordem em que ele vai ler, numa frase (na segunda tela as abas já vêm sem o que é pessoal). */
+export function ordemDosAssuntos(tabs) {
+  const nomes = [...new Set((Array.isArray(tabs) ? tabs : []).map((t) => t?.label).filter(Boolean))];
+  if (nomes.length < 2) return "";
+  const resto = nomes.slice(1);
+  return `Começo por ${nomes[0]}. Depois, ${resto.length > 1 ? `${resto.slice(0, -1).join(", ")} e ${resto.at(-1)}` : resto[0]}.`;
 }
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);

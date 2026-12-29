@@ -5,6 +5,10 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 ## 9.6.7 — 27 de dezembro de 2026
 
 **🗂 Briefing na segunda tela**
+- **Começa e lê sozinho:** na abertura, os assuntos apareciam como botões e parecia preciso escolher um. Agora é só uma frase com a ordem ("Começo por Clima. Depois, Agenda e Notícias.") e ele lê um cartão por vez até o fim. **Próximo** e **Trazer para cá** continuam opcionais.
+- **Clicar num cartão não fecha mais nada.** Para dispensar, clique no fundo ou em **Fechar**.
+- **Música que não vem não segura a leitura:** se o Spotify não abrir em 10 segundos (eram 30), ele começa sem ela.
+- **Troca suave de cartões:** um se desfaz enquanto o outro chega, com um deslize curto, junto com a voz. Antes a janelinha ficava vazia por um instante e o cartão pulava.
 - **Os cartões vão para o outro monitor** quando o briefing do dia começa e aparecem lá, um a um, enquanto a voz conta. A tela principal fica livre: a janela não pega o foco nem o teclado.
 - **Somem sozinhos** no fim, com um clique ou com "fecha os cartões da outra tela". **Trazer para a central** (lá, na faixa da central ou por voz) devolve tudo no ponto em que estava.
 - **Assunto pessoal não aparece lá:** agenda, próximos dias, tarefas, ideias, e-mails, contas, saúde, água, anotações e a Leitura JARVIS viram "aviso pessoal", na etiqueta, no cartão e na legenda. Clima, notícias e o jogo do time seguem por extenso. O detalhe fica na central: **Trazer para a central** ou "traz o briefing de volta".
