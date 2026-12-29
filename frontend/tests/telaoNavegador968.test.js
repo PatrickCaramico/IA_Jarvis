@@ -325,3 +325,21 @@ caso("prévia nas Configurações: a mesma cena e o mesmo fundo da central, muda
   await espera(200);
   assert.ok(!pc.pedidos.some((x) => x.startsWith("POST /api/telao")));
 });
+
+caso("Configurações da Ilha: com um monitor só, avisa da tela desligada e deixa ficar na principal; ligou outro, os chips aparecem", async () => {
+  const mon = (numero, atual) => ({ id: `M${numero}`, numero, largura: 1920, altura: 1080, principal: numero === 1, lado: numero === 1 ? "direita" : "esquerda", atual });
+  await central();
+  pc.extra["/api/desk"] = { avatar: {}, cor: "#22d3ee", ilha: { tela: "M2" }, desempenho: { leve: "auto" } };
+  pc.extra["/api/desk/telas"] = { escolhida: "M2", atual: "M1", tamanho: "media", posicao: 0.5, desligada: true, telas: [mon(1, true)] };
+  await p.ver(`localStorage.setItem("jarvis.desk.section", "ilha"); window.dispatchEvent(new CustomEvent("jarvis-desk-toggle", { detail: true }))`);
+  const tem = (t) => `[...document.querySelectorAll("button")].some((b) => b.textContent.includes(${JSON.stringify(t)}))`;
+  await p.ate(tem("Ficar na principal"));
+  await foto("ilha_desligada");
+  assert.equal(await p.ver(tem("1 · principal")), false);
+  pc.extra["/api/desk/telas"] = { ...pc.extra["/api/desk/telas"], escolhida: "", desligada: false };
+  await p.clica("Ficar na principal");
+  await p.ate(`!${tem("Ficar na principal")}`);
+  assert.ok(pc.pedidos.includes("PATCH /api/desk"));
+  pc.extra["/api/desk/telas"] = { ...pc.extra["/api/desk/telas"], telas: [mon(1, true), mon(2, false)] }; // ligaram o outro com a página aberta
+  await p.ate(tem("2 · à esquerda"));
+});

@@ -69,10 +69,13 @@ def ilha_tela(ctx: SkillContext, monitor: Optional[int] = None, lado: str = "") 
     if not monitor and not lado:
         lado = "outra"
     alvo = _achar(mons, ilha_telas.atual(ilha), monitor, lado)
-    if alvo is None or not alvo.id:
+    if alvo is None:
         return SkillResult(ok=False, speech=f"Não achei esse monitor, senhor. Há {len(mons)} ligados.")
-    desk.update_config({"ilha": {"tela": alvo.id}})
-    onde = tela.spoken_monitor(alvo, mons)
+    onde, estava = tela.spoken_monitor(alvo, mons), alvo == ilha_telas.atual(ilha)
+    if not ilha_telas.escolher(alvo, mons):
+        return SkillResult(ok=False, speech=f"Não consegui guardar {onde}, senhor. A ilha continua onde estava.")
+    if estava:  # a escolha fica guardada do mesmo jeito: podia ser a de um monitor desligado
+        return SkillResult(speech=f"A ilha já está n{onde}, senhor.")
     if ilha["ligada"] is False:
         return SkillResult(speech=f"Guardei {onde}, senhor, mas a ilha está desligada nas configurações.")
     if not ilha_telas.aberta():

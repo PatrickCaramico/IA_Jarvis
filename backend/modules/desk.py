@@ -10,6 +10,7 @@ Aqui fica o que é novo no Modo Desk (o resto reaproveita o JARVIS de sempre):
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import time
@@ -19,6 +20,7 @@ from datetime import date, datetime, timedelta
 
 from config import settings
 
+log = logging.getLogger("jarvis.desk")
 _PATH = settings.DATA_DIR / "desk.json"
 _CLIP_PATH = settings.DATA_DIR / "copiados.json"
 _lock = threading.RLock()
@@ -241,6 +243,8 @@ def update_config(patch: dict) -> dict:
             d["ilha"]["posicao"] = round(min(1.0, max(0.0, float(pos))), 4)
         if isinstance(ilha.get("tela"), str) and (not ilha["tela"] or MONITOR_ID.fullmatch(ilha["tela"])):  # V9.6.8
             d["ilha"]["tela"] = ilha["tela"]
+        elif "tela" in ilha:
+            log.warning("Ilha: monitor recusado, a escolha não mudou: %.80r", ilha["tela"])
         for ref, g in list((ilha.get("telas") if isinstance(ilha.get("telas"), dict) else {}).items())[:MAX_TELAS]:
             if not isinstance(g, dict) or not MONITOR_ID.fullmatch(str(ref)):
                 continue

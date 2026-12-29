@@ -1113,7 +1113,7 @@ Ao entrar na central: na primeira vez do dia o JARVIS já começa o **briefing**
 
 Habilidades plug-and-play (pasta `backend/skills/`). Funcionam pela frase exata **e** pela IA: dá para pedir do seu jeito ("joga o Chrome lá na tela da direita") que a IA chama a skill certa. Ações marcadas com ⚠️ sempre pedem um "sim" antes e só valem no próprio PC.
 
-**Ilha em outra tela (V9.6.8, skill `ilha_tela`, só no Windows)**
+**Ilha em outra tela (V9.6.8, skill `ilha_tela`, só no próprio PC)**
 
 | Diga | O que acontece |
 |---|---|
@@ -1121,7 +1121,8 @@ Habilidades plug-and-play (pasta `backend/skills/`). Funcionam pela frase exata 
 | "Volta a ilha para a tela principal" / "traz a ilha de volta" | Volta para o monitor 1 (o principal). |
 
 Também dá para **arrastar** a ilha até a outra tela ou escolher em Modo Desk › Configurações › **Ilha** › **Tela**. Cada tela lembra o lugar e o
-tamanho dela. Se a tela escolhida for desligada, a ilha vai para a principal e volta sozinha quando ela ligar.
+tamanho dela. Se a tela escolhida for desligada, a ilha vai para a principal e volta sozinha quando ela ligar; **Ficar na principal**, na mesma página, troca a escolha. Se ela já está na tela pedida, o
+JARVIS diz isso.
 
 **Cartões na segunda tela (V9.6.8, skill `cartoes_segunda_tela`, só no próprio PC)**
 

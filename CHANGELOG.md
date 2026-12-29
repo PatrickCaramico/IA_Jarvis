@@ -25,7 +25,11 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Na mão ela não muda de tamanho:** ao cruzar para uma tela de outra escala, a ilha segue igual e, ao soltar, já pousa no tamanho certo dessa tela.
 - **Tela principal trocada no Windows:** a ilha acompanha em até 1 segundo, com o lugar que tinha em cada monitor. Se a barra de tarefas da principal for para o alto, ela fica abaixo.
 - **Cada monitor lembra** o lugar e o tamanho da ilha nele. Ela mantém o mesmo tamanho aparente quando a escala do Windows muda e nunca passa das bordas nem da barra de tarefas.
-- **Monitor desligado:** a ilha vai sozinha para a tela principal, aparece por alguns segundos e volta quando ele liga de novo.
+- **Monitor desligado:** a ilha vai sozinha para a tela principal, aparece por alguns segundos e volta quando ele liga de novo. As Configurações avisam que a escolhida está desligada, mesmo com um monitor só, e o botão **Ficar na principal** troca a escolha.
+- **Clique perto da divisa entre as telas** continua sendo clique, e dois arrastes seguidos não se desfazem.
+- **Painel aberto** não toma mais o teclado quando a ilha muda de tela.
+- **Por voz, ele diz a verdade:** "A ilha já está no monitor 1", ou que não conseguiu guardar.
+- **Só neste PC:** o celular não vê os monitores nem muda a ilha de tela.
 - **Corrigido:** centralizada, a ilha ficava um pouco à esquerda do meio em telas com escala diferente de 100%.
 
 **🔓 Desbloqueio animado**
