@@ -86,6 +86,9 @@ _DEFAULTS: dict[str, Any] = {
     # V9.6.2: Modo Fã (modules/modo_fa.py): filme, sessão, cinema, checklist e marcos já avisados
     "modo_fa": {},
     "festas": {},  # V9.6.4: tema de Natal e Ano Novo: datas e se foi desligado (modules/festas.py)
+    "telao": "tudo",  # V9.6.8: o que vai para a segunda tela: "tudo" (briefing e novidade importante) | "briefing" | "nunca"
+    "telao_animacao": True,
+    "telao_lugar": "auto",  # "auto" (tela cheia; canto se houver algo aberto lá) | "canto" | "cheia"
     "modo_gamer": {},  # V9.6.3: silêncio no jogo e preset de janelas (modules/modo_gamer.py)
     "lock_intro_sound": "default",        # "default" | "custom" | "off"
     "lock_intro_playlist_uri": "",        # playlist do Spotify após a saudação
@@ -272,6 +275,12 @@ def validate_patch(patch: dict[str, Any]) -> Optional[str]:
                          ("lock_clock_style", LOCK_CLOCK_STYLES), ("lock_motion", LOCK_MOTIONS)):  # V9.6.2
         if key in patch and patch[key] not in allowed:
             return f"{key} inválido. Use {list(allowed)}."
+    if "telao" in patch and patch["telao"] not in {"tudo", "briefing", "nunca"}:  # V9.6.8
+        return "telao inválido. Use 'tudo', 'briefing' ou 'nunca'."
+    if "telao_lugar" in patch and patch["telao_lugar"] not in {"auto", "canto", "cheia"}:
+        return "telao_lugar inválido. Use 'auto', 'canto' ou 'cheia'."
+    if "telao_animacao" in patch and not isinstance(patch["telao_animacao"], bool):
+        return "telao_animacao deve ser um booleano."
     if "modo_fa" in patch:  # V9.6.2
         from modules import modo_fa
 

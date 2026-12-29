@@ -15,7 +15,7 @@ import asyncio
 import logging
 from typing import Optional
 
-from modules import briefing, memory, prefs
+from modules import briefing, memory, prefs, telao
 from modules import tts as tts_module
 from core import runtime, session, speech
 
@@ -288,7 +288,16 @@ async def _attach_previews(cards: list[dict]) -> None:
         log.exception("Prévia das notícias do briefing falhou")
 
 
-async def run_sequence(message: str, turn: int, data: dict, max_history: int, music: Optional[Music] = None) -> None:
+async def _emitir(evento: dict, dono: Optional[dict] = None) -> None:
+    try:
+        telao.acompanhar(evento, dono)  # V9.6.8: os cartões também podem estar na segunda tela
+    except Exception:  # noqa: BLE001 - o espelho não derruba a central
+        log.exception("Segunda tela: não consegui acompanhar o briefing")
+    await runtime.manager.broadcast(evento)
+
+
+async def run_sequence(message: str, turn: int, data: dict, max_history: int, music: Optional[Music] = None,
+                       dono: Optional[dict] = None) -> None:
     """Fala o briefing parte a parte. Libera o JARVIS (busy) ao terminar ou cancelar."""
     global _skip
     _skip = asyncio.Event()
@@ -321,7 +330,7 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
             tts_module.prefetch([opening_text, *(s["speech"] for s in segments), data.get("closing") or ""],
                                 whole=voice_route.current() is not None)
         so_pc = data["mode"] == "topic:saude" and not voice_route.is_remote()  # V9.6.3 (mobile): pedido no PC, fica no PC
-        await runtime.manager.broadcast({
+        await _emitir({
             "type": "briefing_start",
             "mode": data["mode"],
             "title": data["title"],
@@ -332,15 +341,16 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
             "text": opening_text,
             "total": len(segments),
             "plan": [seg["card"] for seg in segments],
+            "abas": [seg["tab"] for seg in segments],  # V9.6.8: é por ela que a segunda tela sabe o que é pessoal
             "so_pc": so_pc,
-        })
+        }, dono)
         recebeu = False
         if opening_text:
             recebeu = await _say_or_skip(opening_text)
         for index, seg in enumerate(segments):
             if speech.canceled(turn):
                 return
-            await runtime.manager.broadcast({
+            await _emitir({
                 "type": "briefing_step",
                 "index": index,
                 "total": len(segments),
@@ -349,7 +359,7 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
                 "card": seg["card"],
                 "text": seg["speech"],
                 "so_pc": so_pc,
-            })
+            }, dono)
             recebeu = await _say_or_skip(seg["speech"]) or recebeu
         if speech.canceled(turn):
             return
@@ -362,13 +372,13 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
             await asyncio.to_thread(festas.marcar_vista)
 
         cards = [seg["card"] for seg in segments]
-        await runtime.manager.broadcast({
+        await _emitir({
             "type": "briefing_end",
             "cards": cards,
             "readiness": data["readiness"],
             "closing": data["closing"],
             "so_pc": so_pc,
-        })
+        }, dono)
         text = data["speech"]
         summary_card = {"type": "briefing", "data": {"cards": cards, "closing": data["closing"], "mode": data["mode"]}}
         if data["mode"] != "topic:saude":  # V9.6.3: os números do relógio não entram na conversa, que vai para a IA e a busca
@@ -393,6 +403,7 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
         await runtime.manager.broadcast({"type": "error", "message": "O briefing foi interrompido por uma falha."})
     finally:
         _skip = None
+        runtime.track(telao.terminou(speech.canceled(turn), dono))
         tts_module.clear_prefetch()  # V6.5.1: sobras de um briefing cancelado não ficam gerando voz
         # V8.14.1: sobe o volume da música da manhã (ou toca agora a que esperou); V8.15.1: a sua volta
         runtime.track(music.finish(speech.canceled(turn)))
@@ -407,6 +418,7 @@ async def start(message: str, turn: int, max_history: int, mode: str = "morning"
     A resposta HTTP volta na hora; o conteúdo chega pelo WebSocket.
     """
     music = start_music("topic" if mode.startswith("topic:") else mode)  # V9.4: a música não espera a montagem
+    dono = telao.preparar(mode)
     try:
         if mode.startswith("topic:"):
             from modules import briefing_topics
@@ -416,10 +428,12 @@ async def start(message: str, turn: int, max_history: int, mode: str = "morning"
             data = await briefing.build_for(mode)()
     except BaseException:
         runtime.track(music.finish(True))
+        runtime.track(telao.terminou(True, dono))
         raise
     if speech.canceled(turn):
         runtime.track(music.finish(True))
+        runtime.track(telao.terminou(True, dono))
         session.busy = False
         return {"status": "canceled"}
-    runtime.track(run_sequence(message, turn, data, max_history, music))
+    runtime.track(run_sequence(message, turn, data, max_history, music, dono))
     return {"status": "ok", "response": "", "cards": [], "source": "briefing", "briefing": data}

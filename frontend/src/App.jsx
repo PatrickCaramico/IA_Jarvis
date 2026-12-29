@@ -15,6 +15,7 @@ import DigitalClockWidget from "./components/DigitalClockWidget.jsx";
 import SpotifyWindow from "./components/SpotifyWindow.jsx"; // V9.6.2: janela própria, configurável, com a playlist
 import MotivationWidget, { getMotivationMessage } from "./components/MotivationWidget.jsx";
 import HudLayout from "./components/HudLayout.jsx";
+import { Voo } from "./components/BriefingFora.jsx";
 import SideNav from "./components/SideNav.jsx";
 import AlarmOverlay from "./components/AlarmOverlay.jsx";
 import ProfileWelcome from "./components/ProfileWelcome.jsx";
@@ -33,7 +34,7 @@ import { desempenhoDoPc, esquecerPc, useLiteMode } from "./utils/lite.js";
 import { API_URL, BACKEND_ON_THIS_PC, TELA_REMOTA, api, clientId, getJarvisToken, hasMemoryToken, publicUrl, setJarvisToken, voiceHere } from "./utils/api.js";
 import { REFAZER_EVENTO, shouldShowWelcome } from "./utils/primeiroUso.js";
 import { enqueueHere, stopSpeech } from "./utils/speakHere.js";
-import { applyAccessibility, applyBackground, applyFanMode, applyTheme } from "./utils/theme.js";
+import { applyAccessibility, applyBackground, applyFanMode, applyModoFa, applyTheme, modoFaLigado } from "./utils/theme.js";
 import { IS_JARVIS_APP } from "./utils/device.js";
 import { useEconomia } from "./utils/economia.js";
 import AvisosDoCelular from "./components/AvisosDoCelular.jsx";
@@ -223,6 +224,8 @@ export default function App() {
   const [responseCards, setResponseCards] = useState([]);
   // V4.3: briefing "bom dia" em etapas (null | {phase: "running" | "done", tabs, current, cards...})
   const [briefing, setBriefing] = useState(null);
+  const [telao, setTelao] = useState(null); // V9.6.8: o briefing está na segunda tela
+  const [voo, setVoo] = useState(null); // V9.6.8: a novidade importante também voa para lá
   // V9.6.2: palco do mercado (skill panorama_mercado): item falado, gráfico atrás do orbe e coluna de cotações
   const [marketStage, setMarketStage] = useState(null);
   const clearMarket = useCallback((id) => setMarketStage((s) => (s && (!id || s.id === id) ? null : s)), []);
@@ -853,6 +856,14 @@ export default function App() {
         break;
       case "market_stage": // V9.6.2
         setMarketStage((s) => reduceMarket(s, msg));
+        break;
+      case "telao": // V9.6.8: os cartões do briefing foram para a segunda tela, ou voltaram dela
+        if (msg.tipo === "novidade") {
+          setVoo((v) => (msg.animado ? { lado: msg.lado, id: (v?.id || 0) + 1 } : v));
+          break;
+        }
+        if (msg.motivo === "fim") setBriefing(null);
+        setTelao(msg.na_tela ? msg : msg.motivo === "fechado" ? { ...msg, na_tela: false } : null);
         break;
       case "briefing_start":
         setBriefing({
@@ -2966,18 +2977,12 @@ export default function App() {
     soundManager.configure({ volume: appPrefs.sfx_volume, mode: appPrefs.sfx_mode, silent: appPrefs.silent_mode });
   }, [appPrefs.sfx_volume, appPrefs.sfx_mode, appPrefs.silent_mode]);
   // V9.6.2: Modo Fã ligado = brilho verde de "central de comando" em volta da central (modo-fa.css)
-  const modoFaOn = Boolean(appPrefs.modo_fa?.ativo) && !appPrefs.modo_fa?.assistido;
+  const modoFaOn = modoFaLigado(appPrefs);
   const [modoDeAgora, setModoDeAgora] = useState(""); // V9.6.4: Foco, Estúdio, partida...: com eles, o tema de festas espera
   const festa = useFesta(appPrefs, modoDeAgora);
   useEffect(() => {
-    document.body.classList.toggle("modo-fa", modoFaOn);
-    // V9.6.2: e a central inteira entra no tema do filme (modo-fa.css, html[data-missao="doomsday"])
-    if (modoFaOn) document.documentElement.dataset.missao = "doomsday";
-    else delete document.documentElement.dataset.missao;
-    return () => {
-      document.body.classList.remove("modo-fa");
-      delete document.documentElement.dataset.missao;
-    };
+    applyModoFa(modoFaOn);
+    return () => applyModoFa(false);
   }, [modoFaOn]);
   useEffect(() => {
     const onReady = () => soundManager.playListening();
@@ -4124,6 +4129,7 @@ export default function App() {
         />
       )}
 
+      {voo && <Voo key={voo.id} lado={voo.lado} n={1} />}
       <HudLayout
         userName={name}
         updateInfo={updateInfo?.available ? updateInfo : null}
@@ -4179,7 +4185,9 @@ export default function App() {
         streamText={stream.text}
         onStop={stopTurn}
         briefing={briefing}
-        onCloseBriefing={() => setBriefing(null)}
+        onCloseBriefing={() => { setBriefing(null); setTelao(null); }}
+        telao={telao}
+        onTrazerBriefing={() => { setTelao(null); api("/api/telao/trazer", { method: "POST" }).catch(() => {}); }}
         onSkipBriefing={() => api("/api/briefing/skip", { method: "POST" }).catch(() => {})}
         marketStage={marketStage}
         onClearMarket={clearMarket}

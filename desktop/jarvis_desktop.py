@@ -551,13 +551,13 @@ def use_dwm_corners(build: int | None = None) -> bool:
     return (windows_build() if build is None else build) >= WIN11_BUILD
 
 
-def round_corners(hwnd) -> bool:
+def round_corners(hwnd, redondo: bool = True) -> bool:
     """V9.6.2: cantos arredondados do Windows 11 e sem a borda fina; tira o recorte antigo, se houver."""
     import ctypes
 
     try:
         dwm = ctypes.WinDLL("dwmapi")
-        pref = ctypes.c_int(DWMWCP_ROUND)
+        pref = ctypes.c_int(DWMWCP_ROUND if redondo else 1)  # 1 = DWMWCP_DONOTROUND
         ok = dwm.DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(pref), ctypes.sizeof(pref)) == 0
         color = ctypes.c_uint(DWMWA_COLOR_NONE)
         dwm.DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ctypes.byref(color), ctypes.sizeof(color))
@@ -669,6 +669,45 @@ class Bridge:
         self._acertos = 0  # um monitor mudou: o Windows ainda pode mexer na janela por alguns segundos
         self._sinal, self._reler_em = (), 0.0
         self._mostrar_ate = 0.0
+        self._telao = None  # V9.6.8: a janela dos cartões na segunda tela; só existe enquanto há o que mostrar
+        self._telao_id = 0
+        self._telao_quer: dict = {}  # o último pedido que chegou; as threads leem daqui, não do que receberam
+        self._telao_lugar = (0, 0, 0, 0)
+        self._telao_trava = threading.Lock()
+
+    def telao(self, pedido: dict | None) -> None:
+        """V9.6.8: a página da ilha diz que cartões devem estar na segunda tela agora (None = nenhum)."""
+        self._telao_quer = pedido if isinstance(pedido, dict) else {}
+        threading.Thread(target=self._por_telao, daemon=True).start()
+
+    def telao_fim(self, n: int) -> None:
+        """A própria janela viu que acabou: some já, sem esperar a página da ilha."""
+        if n == self._telao_id:
+            self.telao(None)
+
+    def _por_telao(self) -> None:
+        """Deixa a janela como o último pedido manda. O mesmo pedido pode abrir de novo: a página da ilha recarregou ou voltou."""
+        with self._telao_trava:
+            pedido = self._telao_quer
+            n = inteiro(pedido.get("id"), 0)
+            if self._quitting or not (n or self._telao):
+                return
+            t = next((t for t in self._telas if t.id == pedido.get("monitor") and not t.principal), None) if n else None
+            lugar = lugar_do_telao(t, str(pedido.get("tipo")), self._dpi_app, str(pedido.get("forma")), inteiro(pedido.get("texto"), 100)) if t else None
+            try:
+                if n == self._telao_id and t and self._telao:  # a mesma janela: no máximo muda de lugar
+                    if lugar != self._telao_lugar:
+                        self._telao_lugar = lugar
+                        mover_telao(lugar)
+                    return
+                velha, self._telao, self._telao_id = self._telao, None, n
+                if velha:
+                    velha.destroy()
+                if t:
+                    self._telao_lugar = lugar
+                    self._telao = abrir_telao(n, lugar, self.telao_fim, lambda: not self._quitting and inteiro(self._telao_quer.get("id"), 0) == n)
+            except Exception:  # noqa: BLE001 - sem a janela, o backend desiste em segundos e tudo segue na central
+                log.exception("não consegui mostrar os cartões na segunda tela")
 
     def show_main(self) -> None:
         log.info("mostrando a janela do JARVIS")
@@ -763,7 +802,7 @@ class Bridge:
         no atalho caíam em "o app já estava aberto" e nada aparecia (08/12, 08:11 e 11:21)."""
         log.info("saindo do app (⏻)")
         self._quitting = True
-        for w in (self._chaser, self._island, self._main):
+        for w in (self._telao, self._chaser, self._island, self._main):
             try:
                 if w:
                     w.destroy()
@@ -893,6 +932,8 @@ class Bridge:
             log.info("monitores: %d; ilha no %s (%dx%d, escala %d%%)", len(agora), "principal" if t.principal else "secundário", t.w, t.h, t.dpi * 100 // 96)
             self._acertos = 4
             self._ajustar(mostrar=antes is not None and antes.id != t.id)
+            if self._telao:  # os cartões também: o monitor deles mudou de lugar, de escala ou virou o principal
+                self.telao(self._telao_quer)
         elif self._acertos:  # o Windows reorganiza as janelas depois da troca e podia deixar a ilha fora de vista
             self._acertos -= 1
             self._assentar()
@@ -1254,6 +1295,33 @@ def chase_speed(elapsed: float, scale: float = 1.0) -> float:
     return scale * min(26.0, 7.0 + elapsed * 2.2)
 
 
+TELAO_TITLE = "Cartões do JARVIS"
+
+
+def inteiro(valor, padrao: int) -> int:
+    """Número que veio da página: estranho vale o padrão, em vez de derrubar a janela."""
+    try:
+        return int(valor or padrao)
+    except (TypeError, ValueError, OverflowError):
+        return padrao
+
+
+def lugar_do_telao(t: Tela, tipo: str, dpi: int, forma: str = "canto", texto: int = 100) -> tuple[int, int, int, int]:
+    """V9.6.8: (x, y, largura, altura) em pixels de verdade. "cheia": a área livre inteira; "canto": no alto, à direita, abaixo dos
+    botões de uma janela maximizada e sem passar do meio da tela. texto (100, 115, 130) = o tamanho da letra: a janela cresce junto.
+    dpi é a do app: é nela que a página é desenhada, em qualquer monitor."""
+    texto = min(200, max(100, texto))
+    if forma == "cheia" and tipo != "novidade":
+        return t.ax, t.ay, t.aw, t.ah
+    k = dpi / 96
+    folga, alto = round(24 * k), round(48 * k)
+    lw, lh = (460, 150) if tipo == "novidade" else (480, 500)
+    meia = t.aw // 2 - folga
+    w = min(round(lw * k * texto / 100), meia if meia >= 360 * k else t.aw)
+    h = min(round(lh * k * texto / 100), t.ah)
+    return t.ax + max(0, t.aw - w - folga), t.ay + max(0, min(alto, t.ah - h)), w, h
+
+
 def create_chaser_window():
     """A janelinha transparente do modo Pac-Man (começa escondida). None se o Windows/pywebview não deixar."""
     try:
@@ -1267,6 +1335,51 @@ def create_chaser_window():
     except Exception as exc:  # noqa: BLE001 - sem o Pac-Man o resto continua
         log.info("pac-man indisponível: %s", exc)
         return None
+
+
+class PonteDoTelao:
+    """O que a página dos cartões pode pedir ao app: só fechar a si mesma."""
+
+    def __init__(self, fim) -> None:
+        self._fim = fim
+
+    def telao_fim(self, n: int) -> None:
+        self._fim(n)
+
+
+def mover_telao(lugar: tuple[int, int, int, int]) -> None:
+    hwnd = own_window(TELAO_TITLE)
+    if hwnd:
+        if use_dwm_corners():
+            round_corners(hwnd, redondo=lugar[2] < 1100)  # de ponta a ponta, sem cantos redondos
+        with pixels_reais():
+            por_janela(hwnd, *lugar)
+
+
+def abrir_telao(n: int, lugar: tuple[int, int, int, int], fim, ainda=lambda: True):
+    """V9.6.8: a janela nasce fora da área visível, vira "sem teclado e sem botão na barra de tarefas" e só então vai para o lugar.
+    ainda() diz se o pedido continua valendo: carregar leva segundos, e uma visita nesse meio tempo não pode ver os cartões piscarem."""
+    import webview
+
+    x, y, w, h = lugar
+    u = _user32()
+    antes = u.GetForegroundWindow()
+    win = webview.create_window(TELAO_TITLE, f"{FRONT}/?telao={n}", x=-32000, y=-32000, width=w, height=h, frameless=True, on_top=True,
+                                background_color="#071021", js_api=PonteDoTelao(fim), resizable=False, easy_drag=False, focus=False, min_size=(200, 80))
+    hwnd = own_window(TELAO_TITLE)
+    if not hwnd:
+        raise RuntimeError("a janela não nasceu")
+    mostrar_janela(hwnd, False)  # o botão na barra de tarefas só some se ela mudar escondida
+    u.SetWindowLongW(hwnd, -20, u.GetWindowLongW(hwnd, -20) | 0x08000000 | 0x80)  # WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+    mostrar_janela(hwnd, True)
+    if antes and u.GetForegroundWindow() == hwnd:
+        u.SetForegroundWindow(antes)
+    win.events.loaded.wait(6)
+    if not ainda():
+        win.destroy()
+        return None
+    mover_telao(lugar)
+    return win
 
 
 # V8.6.3: a cabeça do robô dentro da janelinha do Pac-Man (px da página, janela de PACMAN_SIZE): o rosto arredondado

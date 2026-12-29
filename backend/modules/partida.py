@@ -50,6 +50,14 @@ def _caminho_frente() -> str:
         return ""  # jogo com proteção não deixa ver a pasta
 
 
+def e_jogo(processo: str, caminho: str) -> bool:
+    """V9.6.8: programa conhecido como jogo, pelo nome ou pela pasta, esteja em tela cheia ou em janela."""
+    from skills import foco
+
+    exe = (processo or "").lower()
+    return exe not in _LANCADORES and (exe in foco.JOGOS_EXE or bool(_PASTAS.search(caminho or "")))
+
+
 def jogo_da_frente() -> str:
     """O nome do jogo na frente, ou "". Vídeo, navegador e a própria central não contam."""
     from modules import palavra_jarvis

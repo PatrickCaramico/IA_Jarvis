@@ -18,6 +18,7 @@ import ScreenHead from "./ui/ScreenHead.jsx";
 import useEscape from "../hooks/useEscape.js";
 import { TELA_REMOTA } from "../utils/api.js";
 import { ABAS_SO_NO_PC } from "../utils/menu.js";
+import TelaoSettings from "./settings/TelaoSettings.jsx"; // V9.6.8: briefing na segunda tela
 import JarvisScreenSettings from "./settings/JarvisScreenSettings.jsx"; // V9.6.2: tela do JARVIS
 import PerfilSettings from "./settings/PerfilSettings.jsx"; // V9.6.2: "O que eu sei de você" (perfil vivo)
 import ModoFaSettings from "./settings/ModoFaSettings.jsx"; // V9.6.2: Modo Fã
@@ -551,6 +552,7 @@ export default function SettingsPanel({ api, onClose, onPrefsChange, onOpenMicro
             {prefs && <VoiceSettings prefs={prefs} onPatch={patchPrefs} api={api} />}
             <BrowserSettings api={api} />
             <JarvisScreenSettings api={api} />
+            {prefs && <TelaoSettings prefs={prefs} onPatch={patchPrefs} api={api} />}
             {prefs && <SoundSettings prefs={prefs} onPatch={patchPrefs} />}
             <div>
               <label className="mb-1 block font-['Orbitron'] text-xs tracking-wider text-cyan-300">

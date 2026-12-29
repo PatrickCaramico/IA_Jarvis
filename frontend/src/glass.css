@@ -343,7 +343,7 @@ html:root .ww-glass .rounded-lg, html:root .ww-glass .rounded-xl { border-radius
    3) Rede de segurança: se o PC não acompanhar, a central entra sozinha no MODO ECONÔMICO (html.is-eco): as
       animações CSS param e o relógio de utils/slowSpin.js gira tudo a 10 quadros/s (utils/frameWatch.js decide).
    ========================================================================== */
-html:root :is(.hl-root, .hl-root *, .dk-root, .dk-root *, .jarvis-floating-window, .jarvis-floating-window *, .turn-queue) {
+html:root :is(.hl-root, .hl-root *, .tl *, .dk-root, .dk-root *, .jarvis-floating-window, .jarvis-floating-window *, .turn-queue) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }

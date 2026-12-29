@@ -186,6 +186,9 @@ class PrefsRequest(BaseModel):
     modo_fa: dict | None = None  # V9.6.2: Modo Fã (validado em modules/modo_fa.validate)
     modo_gamer: dict | None = None  # V9.6.3 (validado em modules/modo_gamer.validate)
     festas: dict | None = None  # V9.6.4 (validado em modules/festas.validate)
+    telao: str | None = None  # V9.6.8
+    telao_animacao: bool | None = None
+    telao_lugar: str | None = None
 
 
 @router.get("/api/prefs")

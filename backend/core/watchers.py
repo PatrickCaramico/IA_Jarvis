@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable
 from datetime import datetime
 
-from modules import access, atencao, event_log, fan_mode, notifications, prefs, profiles, routine, sports_provider, triggers, tts, water
+from modules import access, atencao, event_log, fan_mode, notifications, prefs, profiles, routine, sports_provider, telao, triggers, tts, water
 from core import confirm, runtime, session, speech
 
 log = logging.getLogger("jarvis.watchers")
@@ -429,6 +429,8 @@ async def _mostrar_e_falar(kind, text, d, locked, vai_falar, fala, travado, extr
     perguntar = bool(pergunta) and vai_falar and not locked
     shown = (travado or TRIGGER_LOCKED_TEXT) if locked else (fala or text) if perguntar else text
     await runtime.manager.broadcast({"type": "alert", "text": shown, "trigger": kind, **(extra or {})})
+    if not locked:
+        runtime.track(telao.novidade(kind, shown))  # V9.6.8: a importante aparece também na segunda tela
     if perguntar:
         confirm.offer(*pergunta)
         confirm.registrar(fala or text)

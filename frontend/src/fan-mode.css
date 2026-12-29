@@ -28,7 +28,7 @@
 }
 
 /* Fundo da tela principal no modo torcedor */
-[data-mode="fan"] .hl-root {
+[data-mode="fan"] :is(.hl-root, .tl-papel) {
   background:
     radial-gradient(ellipse 70% 60% at 50% 50%, rgba(4, 101, 56, 0.4) 0%, rgba(2, 22, 12, 0.98) 75%),
     linear-gradient(var(--hl-faint) 1px, transparent 1px) 0 0 / 48px 48px,

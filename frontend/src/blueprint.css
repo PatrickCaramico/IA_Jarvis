@@ -7,6 +7,18 @@
    O fundo antigo continua disponível: Configurações > Geral > Fundo > Clássico.
    ========================================================================== */
 
+/* V9.6.8: o papel de parede da central (.hl-root) e o da segunda tela (.tl-papel) são o mesmo: toda regra de fundo daqui, do
+   fan-mode, modo-fa, festas e accessibility vale para os dois (há teste que compara). Este é o Clássico, a base de todos. */
+.hl-root, .tl-papel {
+  --hl-faint: rgba(31, 194, 245, 0.1);
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 50%, rgba(5, 25, 50, 0.95) 0%, rgba(2, 8, 19, 1) 70%),
+    linear-gradient(var(--hl-faint) 1px, transparent 1px) 0 0 / 52px 52px,
+    linear-gradient(90deg, var(--hl-faint) 1px, transparent 1px) 0 0 / 52px 52px,
+    #020813;
+  box-shadow: inset 0 0 80px rgba(31, 194, 245, 0.06), inset 0 0 200px rgba(2, 15, 40, 0.5);
+}
+
 [data-bg="blueprint"] {
   --bp-base-1: #2362b8;
   --bp-base-2: #174a95;
@@ -39,14 +51,15 @@
 [data-bg="blueprint"] .hl-root,
 [data-bg="blueprint"] .ls-container,
 [data-bg="blueprint"] .gs-root,
-[data-bg="blueprint"][data-mode="fan"] .hl-root {
+[data-bg="blueprint"] .tl-papel,
+[data-bg="blueprint"][data-mode="fan"] :is(.hl-root, .tl-papel) {
   background: var(--bp-grid), var(--bp-paper), var(--bp-base-2);
 }
 [data-bg="blueprint"] body { background-attachment: fixed; }
 
 /* Vinheta leve nas bordas, como papel sob luz */
-[data-bg="blueprint"] .hl-root,
-[data-bg="blueprint"][data-mode="fan"] .hl-root {
+[data-bg="blueprint"] :is(.hl-root, .tl-papel),
+[data-bg="blueprint"][data-mode="fan"] :is(.hl-root, .tl-papel) {
   box-shadow: inset 0 0 140px rgba(2, 12, 40, 0.55);
 }
 
@@ -351,7 +364,8 @@
 [data-sky="space"] .hl-root,
 [data-sky="space"] .ls-container,
 [data-sky="space"] .gs-root,
-[data-sky="space"][data-mode="fan"] .hl-root {
+[data-sky="space"] .tl-papel,
+[data-sky="space"][data-mode="fan"] :is(.hl-root, .tl-papel) {
   background: var(--sky-stars-1), var(--sky-stars-2), var(--sky-stars-3), var(--sky-stars-4), var(--sky-nebula), #02040e;
 }
 [data-sky="space"] body { background-attachment: fixed; }

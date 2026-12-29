@@ -244,7 +244,7 @@ async def island() -> dict:
     from datetime import datetime
 
     from core import runtime, voice_route
-    from modules import ilha_telas, microfone, modo_gamer, modo_leve
+    from modules import ilha_telas, microfone, modo_gamer, modo_leve, telao
 
     st = runtime.ISLAND
     gamer = modo_gamer.ligado()  # V9.6.3: a ilha fica recolhida e não mostra resposta por cima do jogo
@@ -258,7 +258,7 @@ async def island() -> dict:
             "hora": datetime.now().strftime("%H:%M"), "avatar": cfg["avatar"], "cor": cfg["cor"], "gamer": gamer,
             "ilha": {**ilha, "ocultar": True} if gamer else ilha, "tema": cfg.get("tema"),
             "desempenho": cfg["desempenho"], "leve_agora": await asyncio.to_thread(modo_leve.estado),
-            **({} if fora else {"microfone": microfone.situacao()})}
+            **({} if fora else {"microfone": microfone.situacao(), "telao": telao.pedido()})}
 
 
 # --------------------------------------------------------------------------- V8.1: missões e ofensiva

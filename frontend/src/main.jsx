@@ -51,8 +51,11 @@ const IslandApp = lazyComponent(() => import("./components/IslandApp.jsx"));
 // V8.6.0: o avatar que corre atrás do mouse (modo Pac-Man do app do Windows)
 const isPacman = new URLSearchParams(window.location.search).get("pacman") === "1";
 const PacmanApp = lazyComponent(() => import("./components/PacmanApp.jsx"));
+// V9.6.8: os cartões na segunda tela (janela do app do Windows, sem teclado)
+const isTelao = new URLSearchParams(window.location.search).has("telao");
+const TelaoApp = lazyComponent(() => import("./components/TelaoApp.jsx"));
 
-ReactDOM.createRoot(document.getElementById("root")).render(isPacman ? <PacmanApp /> : isIsland ? <IslandApp /> : (
+ReactDOM.createRoot(document.getElementById("root")).render(isTelao ? <TelaoApp /> : isPacman ? <PacmanApp /> : isIsland ? <IslandApp /> : (
   <React.StrictMode>
     {/* V6.7.6: um erro na tela vira um aviso com RECARREGAR, nunca mais a tela preta */}
     <PieceBoundary fullscreen>{isPopout ? <ScreensPopout /> : <App />}</PieceBoundary>

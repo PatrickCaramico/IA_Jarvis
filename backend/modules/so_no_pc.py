@@ -24,6 +24,7 @@ SO_DONO = "Isso é só seu, senhor. Fica para quando o Modo Família estiver des
 # (começo do caminho, assunto). Vale para o caminho e tudo abaixo dele, em qualquer método
 ROTAS: tuple[tuple[str, str], ...] = (
     ("/api/diario-saude", "O diário de saúde"),
+    ("/api/telao", "Os cartões da segunda tela"),  # V9.6.8
     ("/api/health/biometrics", "Os dados do relógio"),
     ("/api/health/ble-scan", "Os dados do relógio"),
     ("/api/health/connect-ble", "Os dados do relógio"),
@@ -65,7 +66,8 @@ MODULOS = ("skills.diario_saude", "skills.memoria_controle", "skills.memoria_bus
            "skills.copiados", "skills.microfone")
 # as rotinas: criar e mudar já era só daqui (PREFS_SO_PC), e a prévia e "o que tem na rotina" leem os passos em voz alta
 HABILIDADES = {"vigia_da_camera", "pendencias_esquecidas", "criar_rotina", "ver_rotina", "agendar_rotina", "gatilho_rotina",
-               "autorizar_rotina", "apagar_rotina", "rotina_salvar", "rotina_agendar_previa"}
+               "autorizar_rotina", "apagar_rotina", "rotina_salvar", "rotina_agendar_previa",
+               "cartoes_segunda_tela", "tudo_de_volta"}  # V9.6.8: as duas mexem na tela de quem está no PC
 # "nao_guardar_mais" saiu daqui: ela apaga e diz em voz alta o que estava anotado
 LIBERADAS = {"anotar_sobre_mim", "cerebro_anotar", "parar_de_ouvir", "estado_microfone"}
 
@@ -88,6 +90,7 @@ PREFS_SO_PC = frozenset({
     "lock_daily_summary", "lock_unlock_greeting", "lock_cards", "lock_auto_relock_minutes", "lock_presence_check", "lock_save_failed_photo",
     "lock_avatar_enabled", "lock_accent", "lock_background", "lock_background_v", "lock_clock_style", "lock_phrase", "lock_motion",
     "lock_intro_sound", "lock_intro_playlist_uri", "lock_backend_enforce", "lock_guest_enabled",
+    "telao", "telao_animacao", "telao_lugar",  # V9.6.8: o que aparece na segunda tela deste PC
     # saúde, memória e fontes
     "checkin_saude", "checkin_saude_hora", "checkin_saude_bom_dia", "checkin_saude_dia", "saude_resumo_semanal", "saude_cartao_hoje",
     "memory_auto_learn", "calendar_ics_url", "skills_disabled",

@@ -1,0 +1,71 @@
+/* V9.6.8: os cartões na segunda tela (TelaoApp) e a faixa deles na central (BriefingFora). Só transform e opacity. */
+html.is-telao, html.is-telao body { background: #071021; overflow: hidden; transition: none; }
+.tl { position: fixed; inset: 0; overflow: hidden; color: var(--j-text); cursor: pointer; background: #071021; }
+/* o papel de parede: as cores estão nas regras de .hl-root (blueprint, fan-mode, modo-fa, festas, accessibility) */
+.tl-papel { position: absolute; inset: 0; pointer-events: none; }
+.tl-papel .fs-cenario { position: absolute; z-index: auto; }
+.tl-escudo { display: none; position: absolute; inset: 0; margin: auto; width: min(580px, 85%); height: min(580px, 85%); object-fit: contain; opacity: 0.09;
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 45%, transparent 62%); mask-image: radial-gradient(circle closest-side, #000 45%, transparent 62%); } /* a imagem tem fundo: sem a máscara, aparecia o retângulo */
+[data-mode="fan"] .tl-escudo { display: block; }
+/* cartões em vidro: a grade e o brilho aparecem por trás, e o texto continua firme até na manhã, o fundo mais claro (há teste) */
+.tl .bf-stage.bf-stage :is(.bf-card, .bf-opening), .tl-novidade { background: linear-gradient(160deg, rgba(9, 28, 56, 0.76), rgba(4, 12, 28, 0.82)); }
+.tl :is(.bf-tab, .bf-pauta-item) { background-color: rgba(5, 16, 34, 0.78); }
+.tl .bf-tab.is-active { background: linear-gradient(rgba(34, 211, 238, 0.18), rgba(34, 211, 238, 0.18)), rgba(5, 16, 34, 0.78); }
+.tl .bf-stage { inset: 14px 16px 52px; }
+.tl-espera { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-size: 1.1rem; }
+.tl .bf-count { color: var(--j-text); }
+.tl-acoes { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 10px; }
+.tl :is(.bf-pill, .bf-skip), .tl-faixa .bf-pill { min-height: 32px; cursor: pointer; }
+
+.tl-novidade { position: absolute; inset: 9px; box-sizing: border-box; padding: 10px 48px 10px 18px; border: 1px solid var(--g-edge-hi, rgba(125, 211, 252, 0.45)); border-radius: 12px; display: flex; flex-direction: column; justify-content: center; gap: 8px;
+  border-left: 4px solid var(--j-core); }
+.tl-novidade p { margin: 0; font-size: 1.15rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.is-critica .tl-novidade { border-left-color: #fbbf24; }
+/* o grau vai escrito e com símbolo: a cor só reforça */
+.tl-grau { margin-right: 8px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 6px; font-weight: 700; }
+.is-critica .tl-grau { color: #fde047; }
+.tl-novidade .bf-label { font-size: 0.75rem; color: var(--j-text); }
+.tl-x { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; border: 0; border-radius: 8px; background: none; color: var(--j-text); font-size: 1rem; cursor: pointer; }
+.tl-x:hover { background: rgba(255, 255, 255, 0.1); }
+
+/* no canto: o assunto da vez, a fala e os botões; as abas e a fileira dos já falados ficam para a tela cheia */
+.tl.is-briefing.is-canto .bf-stage { position: absolute; inset: 10px 10px 50px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: auto; height: auto; min-height: 0; margin: 0; padding: 0; overflow: hidden; } /* a janela é estreita, mas não é um celular */
+.tl.is-briefing.is-canto .bf-focus-slot { max-height: 100%; }
+.tl.is-briefing.is-canto .bf-focus-slot > .bf-card { overflow: hidden; padding-block: 8px; gap: 6px; }
+.tl.is-briefing.is-canto :is(.bf-tabs, .bf-dock) { display: none; }
+.tl.is-briefing.is-canto .bf-opening { flex-direction: row; gap: 10px; align-items: baseline; padding: 6px 14px; }
+.tl.is-briefing.is-canto .bf-weather-body { grid-template-columns: minmax(0, 1fr) auto; }
+.tl.is-briefing.is-canto .bf-focus-area { justify-content: center; }
+.tl.is-briefing.is-canto .bf-caption { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* letra maior: as letrinhas do palco sobem até um tamanho que se lê de longe */
+[data-text="115"] .tl :is(.bf-label, .bf-tab, .bf-opening small, .bf-count, .bf-pill, .bf-skip),
+[data-text="130"] .tl :is(.bf-label, .bf-tab, .bf-opening small, .bf-count, .bf-pill, .bf-skip) { font-size: 0.78rem; }
+
+/* o fundo acende e os cartões chegam do lado da central */
+.tl.is-animado .tl-papel { animation: tl-acende 420ms ease-out both; }
+@keyframes tl-acende { from { opacity: 0; } }
+.tl.is-animado { --de: 70px; }
+.tl.is-animado.is-direita { --de: -70px; }
+.tl.is-animado :is(.bf-focus-slot > .bf-card, .tl-novidade) { animation: tl-chega 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.tl:not(.is-animado) * { animation: none !important; }
+@keyframes tl-chega { from { opacity: 0; transform: translateX(var(--de)) scale(0.94); } }
+
+/* na central: a faixa e o voo */
+.tl-faixa { position: fixed; z-index: 40; right: 18px; bottom: 76px; display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 16px;
+  border: 1px solid var(--g-edge-hi, rgba(125, 211, 252, 0.45)); border-radius: 12px; background: #0b1b33; color: var(--j-text); font-size: 0.85rem; white-space: nowrap; }
+.tl-voo { position: fixed; z-index: 39; left: 50%; top: 45%; pointer-events: none; --para: 60vw; }
+.tl-voo.is-esquerda { --para: -60vw; }
+.tl-voo span { position: absolute; width: 120px; height: 76px; margin: -38px 0 0 -60px; display: grid; place-items: center; font-size: 1.5rem; color: var(--hl-cy, var(--j-core));
+  border: 1px solid var(--hl-cy, var(--j-core)); border-radius: 12px; background: rgba(5, 16, 34, 0.82); opacity: 0;
+  animation: tl-voa 760ms cubic-bezier(0.5, 0, 0.8, 0.4) calc(var(--i) * 110ms) both; }
+@keyframes tl-voa { 0% { opacity: 0; transform: scale(0.7); } 25% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(var(--para)) scale(0.8); } }
+html.is-leve .tl-voo, html[data-motion="reduce"] .tl-voo { display: none; }
+html[data-motion="reduce"] .tl * { animation: none !important; }
+@media (max-width: 760px) { .tl-faixa { right: 12px; left: 12px; bottom: 132px; justify-content: center; } }
+
+/* a prévia das Configurações: a cena inteira, reduzida */
+.tl-previa { position: relative; overflow: hidden; width: 100%; max-width: 560px; margin: 8px 0; aspect-ratio: 1536 / 826; background: #0d1420; border: 1px solid var(--g-edge, rgba(125, 211, 252, 0.3)); border-radius: 10px; }
+.tl-previa-tela { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+.tl-previa-tela { overflow: hidden; will-change: transform; } /* pintada no tamanho de verdade e só então reduzida: a grade de 1 px não some */
+.tl-previa .tl { position: absolute; }
+.tl-previa-janela { position: absolute; inset: 10px; display: grid; place-items: center; padding-right: 32%; border: 1px dashed rgba(148, 163, 184, 0.5); border-radius: 6px; color: #cbd5e1; font-size: 0.75rem; }

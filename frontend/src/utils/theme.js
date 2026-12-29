@@ -70,6 +70,14 @@ export function initialAccessibility() {
   }
 }
 
+/** V9.6.2: Modo Fã ligado: o tema do filme na tela inteira (modo-fa.css). Durante a sessão já assistida, não. */
+export const modoFaLigado = (prefs) => Boolean(prefs?.modo_fa?.ativo) && !prefs.modo_fa.assistido;
+export function applyModoFa(ligado) {
+  document.body.classList.toggle("modo-fa", ligado);
+  if (ligado) document.documentElement.dataset.missao = "doomsday";
+  else delete document.documentElement.dataset.missao;
+}
+
 // Aplica o Modo Torcedor (Glassmorphism) no nível do documento
 export function applyFanMode(enabled, team = "palmeiras") {
   const root = document.documentElement;

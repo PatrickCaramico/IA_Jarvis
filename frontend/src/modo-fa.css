@@ -120,7 +120,7 @@ html[data-missao="doomsday"] {
 
 /* Fundo: escuro esverdeado, a energia acesa atrás do orbe, grade esmeralda bem fraca e textura de placa de ferro */
 html[data-missao="doomsday"]:not(#_) body,
-html[data-missao="doomsday"]:not(#_) .hl-root,
+html[data-missao="doomsday"]:not(#_) :is(.hl-root, .tl-papel),
 html[data-missao="doomsday"]:not(#_) .ls-container {
   background:
     radial-gradient(ellipse 46% 38% at 50% 30%, rgba(var(--dm-emerald-rgb), 0.2), transparent 70%),
@@ -134,7 +134,7 @@ html[data-missao="doomsday"]:not(#_) .ls-container {
     linear-gradient(180deg, #05160f 0%, #030d08 55%, var(--dm-deep) 100%);
 }
 html[data-missao="doomsday"]:not(#_) body { background-attachment: fixed; }
-html[data-missao="doomsday"]:not(#_) .hl-root {
+html[data-missao="doomsday"]:not(#_) :is(.hl-root, .tl-papel) {
   --hl-cy: var(--dm-emerald);
   --hl-cy2: var(--dm-emerald-2);
   --hl-line: rgba(var(--dm-emerald-rgb), 0.3);

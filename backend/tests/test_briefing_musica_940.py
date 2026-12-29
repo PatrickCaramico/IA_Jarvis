@@ -37,7 +37,7 @@ def test_music_starts_while_the_briefing_is_being_built(monkeypatch):
     monkeypatch.setattr(briefing, "build_for", lambda mode: slow_build)
     seen = {}
 
-    async def fake_sequence(message, turn, data, max_history, music=None):
+    async def fake_sequence(message, turn, data, max_history, music=None, dono=None):
         seen["music"] = music
         await music.finish(False)
 

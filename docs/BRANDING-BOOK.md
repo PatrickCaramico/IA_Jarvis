@@ -1167,6 +1167,20 @@ A sessão mostra a data em que vence.
 - **Tela principal trocada no Windows:** ela acompanha, sempre inteira e fora da barra de tarefas.
 - **Fala:** "Levando a ilha para o monitor 2, da esquerda, senhor." Com a ilha fechada, diz que guardou e que ela vai para lá quando abrir.
 
+### Briefing na segunda tela (V9.6.8, 28/12)
+
+- **Animação:** quatro cartões saem do centro da central para o lado em que está a outra tela, em pouco mais de 1 segundo. Lá, cada cartão entra vindo do lado da central. Só movimento e transparência; desliga nas Configurações, no modo leve e com movimento reduzido.
+- **Duas formas:** *tela cheia*, com o papel de parede na área livre inteira, quando a segunda tela está desocupada; *canto*, com 480 x 500, no alto, à direita, abaixo dos botões da janela que estiver aberta e sem passar do meio, quando há vídeo ou janela maximizada. No canto ficam só o assunto da vez, a fala e os botões. Ela encolhe se algo for aberto no meio, mas não volta a crescer.
+- **Letra maior (115% e 130%):** a janela cresce na mesma medida e nada é cortado. Com movimento reduzido, nada se mexe.
+- **Janela:** o papel de parede da central e o mesmo palco do briefing. Nasce quando há o que mostrar e deixa de existir no fim. Não recebe o teclado, por isso não mostra a dica da seta.
+- **Papel de parede:** é o da central, regra por regra, nos 11 temas conferidos: a planta nas quatro horas do dia, Universo, Clássico, torcedor (com o escudo), Modo Fã, festas e alto contraste. À noite só o fundo escurece; cartões e textos ficam iguais. Nenhuma imagem nova. No Natal, a colina de neve aparece parada, sem flocos.
+- **Cartões em vidro:** tinta azul-noite de 76% a 82%, sem desfoque: a grade e o brilho aparecem por trás. Texto com contraste de pelo menos 4,5 até na planta da manhã, a mais clara. As abas têm a própria tinta.
+- **Prévia:** em Configurações › Mídia & Foco › Cartões na segunda tela, a cena de verdade em miniatura, com cartões de exemplo.
+- **Central:** segue como se não houvesse briefing. Só uma faixa no canto direito, "Briefing na tela da esquerda", com **Próximo** e **Trazer para cá**.
+- **Novidade importante:** cartão pequeno no alto, à direita, por 12 segundos. Mesmo fundo, mesmo vidro e mesma entrada do briefing, com um cartão voando da central. O grau vai escrito e com símbolo: **● IMPORTANTE** com barra ciano, **⚠ URGENTE** com barra âmbar; a cor só reforça. Lembrete, timer, compromisso, foco, missão, remédio, contas, finanças e e-mail aparecem como "aviso pessoal", sem dizer qual.
+- **Assunto pessoal no briefing:** agenda, próximos dias, tarefas, ideias, e-mails, contas, saúde, água, anotações e Leitura JARVIS viram o cartão "Aviso pessoal", com "O detalhe está na central". A legenda e a etiqueta também não dizem o assunto; pessoais seguidas viram uma etiqueta "Pessoal" só. A abertura fica no cumprimento e o fim em "Fim do briefing." Clima, notícias e jogo do time vão por extenso.
+- **Fala:** "De volta na tela principal, senhor: os cartões e a ilha." "Cartões de volta na central, senhor." Quando não pode, diz o porquê: "Não joguei para a outra tela, senhor: há uma gravação." Só diz que foi depois de a janela aparecer; se ela não vier: "A janela da outra tela não apareceu, senhor. Os cartões seguem na central."
+
 ### Peso do JARVIS e aviso de processador (V9.6.3, 24/12)
 
 O JARVIS sabe quanto pesa e assume quando o culpado é ele.
