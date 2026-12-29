@@ -2,12 +2,14 @@
 
 Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
-## 9.6.7 — 27 de dezembro de 2026
+## 9.6.8 — em preparo, ainda sem lançamento
 
 **🛡 Guardião mais calmo**
 - **Lento não é caído:** com o PC sobrecarregado, o guardião religava o JARVIS que ainda estava aberto, e isso pesava mais ainda. Agora ele espera até 3 minutos; se caiu mesmo, religa em 45 segundos, como antes.
 - **A volta da suspensão** não conta mais como tempo sem resposta.
-- **Queda sem explicação deixa rastro:** se o próprio Python cair, `logs/backend-queda.log` diz em que função ele estava (nunca o conteúdo).
+- **Queda sem explicação deixa rastro:** se o próprio Python cair, `logs/backend-queda.log` diz em que função ele estava (nunca o conteúdo). Guarda as últimas 5 subidas, sem apagar a queda anterior. **Ele tem caminhos com o nome do usuário do Windows: olhe antes de mandar para alguém.**
+- **Outro programa na porta do JARVIS** não passa mais por um JARVIS lento: ele religa em 45 segundos, e o registro diz qual programa estava lá.
+- **PC muito cheio ou que dorme várias vezes** não adia mais a religada para sempre.
 
 **🗂 Briefing na segunda tela**
 - **Começa e lê sozinho:** na abertura, os assuntos apareciam como botões e parecia preciso escolher um. Agora é só uma frase com a ordem ("Começo por Clima. Depois, Agenda e Notícias.") e ele lê um cartão por vez até o fim. **Próximo** e **Trazer para cá** continuam opcionais.
@@ -56,6 +58,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Não reconhecido, cancelado ou visita:** os bytes recuam e o núcleo volta ao bloqueado, sem vermelho. O recuo é sempre igual e não diz o que estava errado.
 - **Intensidade** em Configurações › Bloqueio › Aparência › Animação: **Completo**, **Discreto** ou **Desligado** (eram Forte, Normal e Leve; a sua escolha continua). No modo leve, no Modo Gamer e com movimento reduzido, ela se desliga sozinha.
 - **Sem o nome:** ao reconhecer, a tela diz "Abrindo a central.", e não mais "Olá" com o seu nome.
+
+## 9.6.7 — 27 de dezembro de 2026
 
 **📱 O celular só afirma o que mediu**
 - **"PC desligado" com o PC ligado, corrigido.** Desde que a conexão segura (https) da rede de casa foi ligada, em 14/11, o PC respondia "use https" ao celular pareado antes disso, e o aplicativo contava a recusa como PC fora do ar. Agora, recusar também prova que ele está ligado.

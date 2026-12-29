@@ -1,7 +1,6 @@
 """V9.6.8: o guardião não religa um JARVIS que só está lento, e a queda do próprio Python deixa rastro."""
 from __future__ import annotations
 
-import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -42,22 +41,48 @@ def test_lento_que_cai_no_meio_religa_logo():
     assert _quando_religa(lambda t: t < 90) == 90
 
 
-def test_aberto_e_dito_pelo_windows_mesmo_sem_responder(monkeypatch):
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        porta = s.getsockname()[1]
-        assert ligar_jarvis.backend_aberto(porta) is False
-        s.listen(1)  # escuta e nunca responde: é o JARVIS travado ou lento
+OUVE = ("import socket, sys, time\ns = socket.socket(); s.bind(('127.0.0.1', 0)); s.listen(1)\n"
+        "print(s.getsockname()[1], flush=True); time.sleep(60)\n")
+
+
+def _ouvinte(tmp_path, nome):
+    """Um processo de verdade escutando uma porta sem nunca responder: o JARVIS travado, ou outro programa."""
+    arq = tmp_path / nome
+    arq.write_text(OUVE, encoding="utf-8")
+    p = subprocess.Popen([sys.executable, str(arq)], stdout=subprocess.PIPE, text=True)  # noqa: S603
+    return p, int(p.stdout.readline())
+
+
+def test_aberto_e_dito_pelo_windows_mesmo_sem_responder(tmp_path, monkeypatch):
+    p, porta = _ouvinte(tmp_path, "run_server.py")
+    try:
         assert ligar_jarvis.backend_aberto(porta) is True
         monkeypatch.setitem(sys.modules, "psutil", None)  # sem o psutil, vale a conexão
         assert ligar_jarvis.backend_aberto(porta) is True
+    finally:
+        p.kill()
+        p.wait()
     assert ligar_jarvis.backend_aberto(porta) is False
 
 
-def test_laco_perdoa_a_suspensao_e_diz_que_esta_lento(tmp_path, monkeypatch, caplog):
-    """O laço de verdade, com relógio falso: 40 s sem resposta, 1 h dormindo e mais 40 s não religa."""
+def test_outro_programa_na_porta_nao_e_o_jarvis(tmp_path, caplog):
+    p, porta = _ouvinte(tmp_path, "outro_servidor.py")
+    try:
+        assert ligar_jarvis.backend_aberto(porta) is False
+        meu, quem = ligar_jarvis.dono_da_porta(porta)
+        assert not meu and "python" in quem.lower() and "processo" in quem and str(tmp_path) not in quem
+        with caplog.at_level("INFO"):
+            guardiao._anotar_ocupante(lambda: ligar_jarvis.dono_da_porta(porta))
+        assert quem in caplog.text
+    finally:
+        p.kill()
+        p.wait()
+
+
+def _laco(tmp_path, monkeypatch, passos, up=(True,), aberto=False, desligando=lambda: False):
+    """O laço de verdade, com relógio falso. Devolve as horas em que religou."""
     relogio, religou = [1000.0], []
-    passos = iter([10] * 4 + [3600] + [10] * 3)
+    passos = iter(passos)
 
     def dorme(_s):
         try:
@@ -68,18 +93,62 @@ def test_laco_perdoa_a_suspensao_e_diz_que_esta_lento(tmp_path, monkeypatch, cap
     for nome in ("LOGS", "PID_PATH", "BEAT_PATH", "HISTORY_PATH", "GAVE_UP_PATH", "STARTING_FLAG"):
         monkeypatch.setattr(guardiao, nome, tmp_path / nome if nome != "LOGS" else tmp_path)
     monkeypatch.setattr(guardiao, "hold_single", lambda: object())
+    monkeypatch.setattr(guardiao.logging, "basicConfig", lambda **_k: None)
     monkeypatch.setattr(guardiao.time, "time", lambda: relogio[0])
     monkeypatch.setattr(guardiao.time, "sleep", dorme)
-    respostas = iter([True])
+    respostas = iter(up)
     monkeypatch.setattr(ligar_jarvis, "backend_up", lambda: next(respostas, False))
-    monkeypatch.setattr(ligar_jarvis, "backend_aberto", lambda: False)
-    monkeypatch.setattr(ligar_jarvis, "pc_desligando", lambda _n=None: False)
-    monkeypatch.setattr(ligar_jarvis, "start_hidden", lambda: religou.append(relogio[0]))
+    monkeypatch.setattr(ligar_jarvis, "backend_aberto", lambda: aberto)
+    monkeypatch.setattr(ligar_jarvis, "dono_da_porta", lambda: (False, "outro.exe (processo 7)"))
+    monkeypatch.setattr(ligar_jarvis, "pc_desligando", lambda _n=None: desligando())
+    monkeypatch.setattr(ligar_jarvis, "start_hidden", lambda: religou.append(relogio[0] - 1000))
     try:
         guardiao.main()
     except SystemExit:
         pass
-    assert religou == []
+    return religou
+
+
+def test_laco_perdoa_a_suspensao(tmp_path, monkeypatch):
+    """40 s sem resposta, 1 h dormindo e mais 40 s não religa."""
+    assert _laco(tmp_path, monkeypatch, [10] * 4 + [3600] + [10] * 4) == []
+
+
+def test_lento_e_dito_uma_vez_e_a_religada_diz_o_tempo_de_verdade(tmp_path, monkeypatch, caplog):
+    with caplog.at_level("INFO"):
+        assert _laco(tmp_path, monkeypatch, [10] * 4 + [3600] + [10] * 19, aberto=True) == [3820]
+    assert caplog.text.count("mas lento para responder") == 1
+    assert "há 180 s; ligando de novo" in caplog.text and "outro.exe" not in caplog.text
+
+
+def test_voltas_sempre_longas_nao_adiam_a_religada_para_sempre(tmp_path, monkeypatch, caplog):
+    """PC tão cheio que cada volta do laço leva mais de 1 min: o perdão da pausa vale uma vez só."""
+    with caplog.at_level("INFO"):
+        religou = _laco(tmp_path, monkeypatch, [70] * 6, aberto=True)
+    assert religou == [350]  # caiu em 70 s, perdoado em 140 s, prazo de 180 s
+    assert "há 210 s; ligando de novo" in caplog.text
+
+
+def test_nunca_respondeu_e_o_pc_dormiu_ganha_o_prazo_de_novo():
+    g = guardiao.Guardian(started=1000)
+    assert g.should_revive(False, 1010, None) is False
+    g.pausou(4600)
+    assert g.should_revive(False, 4600, None) is False
+    assert g.should_revive(False, 4600 + guardiao.NEVER_UP_S, None) is True
+
+
+def test_fechado_diz_quem_esta_na_porta(tmp_path, monkeypatch, caplog):
+    with caplog.at_level("INFO"):
+        assert _laco(tmp_path, monkeypatch, [10] * 7) == [60]
+    assert "A porta 8000 está com outro programa: outro.exe (processo 7)" in caplog.text and "há 50 s" in caplog.text
+
+
+def test_desligamento_encerra_o_aviso_de_lento(tmp_path, monkeypatch, caplog):
+    """O desligamento foi cancelado: o episódio seguinte de lentidão é dito de novo."""
+    vez = iter([False] * 6 + [True] + [False] * 20)
+    with caplog.at_level("INFO"):
+        _laco(tmp_path, monkeypatch, [10] * 9, aberto=True, desligando=lambda: next(vez))
+    assert caplog.text.count("mas lento para responder") == 2
 
 
 def test_queda_do_python_deixa_o_lugar_no_registro(tmp_path):
@@ -96,16 +165,36 @@ def test_queda_do_python_deixa_o_lugar_no_registro(tmp_path):
     assert "o JARVIS ligou" in texto and "most recent call first" in texto
 
 
-def test_registro_de_queda_nao_cresce_sem_fim(tmp_path):
+def _anota(arq):
     import faulthandler
 
-    arq = tmp_path / "backend-queda.log"
-    arq.write_text("x" * (run_server.QUEDA_MAX + 1), encoding="utf-8")
     ligado = faulthandler.is_enabled()
     try:
-        run_server.anotar_queda(arq)
+        run_server.anotar_queda(arq, vigiar=False)
     finally:
         faulthandler.disable()
         if ligado:
             faulthandler.enable(file=sys.__stderr__)
-    assert arq.stat().st_size < 200
+
+
+def test_queda_de_ontem_sobrevive_a_poda(tmp_path):
+    arq = tmp_path / "backend-queda.log"
+    velhas = "".join(f"\n===== dia {n} o JARVIS ligou =====\n" + "ruído\n" * 15_000 + f"queda do dia {n}\n" for n in range(8))
+    arq.write_text(velhas, encoding="utf-8")
+    _anota(arq)
+    texto = arq.read_text(encoding="utf-8")
+    assert arq.stat().st_size < run_server.QUEDA_MAX
+    assert [n for n in range(8) if f"queda do dia {n}\n" in texto and f"dia {n} o JARVIS" in texto] == [3, 4, 5, 6, 7]
+    assert texto.startswith("Este arquivo tem caminhos com o nome do usuário") and texto.rstrip().endswith("=====")
+
+
+def test_registro_aberto_e_podado_no_meio_e_segue_anotando(tmp_path):
+    """Numa subida só, os avisos repetidos do Windows não passam do limite, e a queda que vem depois da poda ainda entra."""
+    arq = tmp_path / "backend-queda.log"
+    with open(arq, "a", encoding="utf-8") as aberto:  # como o faulthandler: o arquivo fica aberto o tempo todo
+        aberto.write("\n===== hoje o JARVIS ligou =====\n" + "aviso\n" * 80_000)
+        aberto.flush()
+        assert run_server.podar_queda(arq) is True and run_server.podar_queda(arq) is False
+        aberto.write("a queda de verdade\n")
+    texto = arq.read_text(encoding="utf-8")
+    assert len(texto) < 50_000 and "hoje o JARVIS ligou" in texto and texto.endswith("a queda de verdade\n") and "\0" not in texto

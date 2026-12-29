@@ -88,6 +88,7 @@ DRIVER = textwrap.dedent('''
     fake = types.ModuleType("ligar_jarvis")
     fake.backend_up = lambda: False  # o backend nunca responde (como em 26/11)
     fake.backend_aberto = lambda: False
+    fake.dono_da_porta = lambda: (False, "")
     def start_hidden():
         with open(tmp / "iniciar.txt", "a", encoding="ascii") as f:
             f.write("x\\n")

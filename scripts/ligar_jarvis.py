@@ -69,14 +69,38 @@ def backend_up(timeout: float = 2.0) -> bool:
         return False
 
 
+def dono_da_porta(porta: int = 8000) -> tuple[bool, str]:
+    """V9.6.8: (é o JARVIS?, "programa.exe (processo 123)" de quem escuta a porta, ou ""). Quem diz é o Windows, pela linha de
+    comando do processo: antes qualquer programa na porta 8000 passava por um JARVIS lento. Lança erro se não der para ver."""
+    import psutil
+
+    donos = {c.pid for c in psutil.net_connections(kind="tcp") if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == porta}
+    quem = ""
+    for pid in donos:
+        if not pid:
+            quem = quem or "um processo que o Windows não identifica"
+            continue
+        try:
+            p = psutil.Process(pid)
+            nome = p.name()
+            try:
+                linha = p.cmdline()
+            except (psutil.AccessDenied, OSError):
+                linha = []
+        except psutil.NoSuchProcess:
+            continue
+        # sem ver a linha de comando (outro usuário, administrador), um Python na porta ainda conta como o JARVIS
+        if any(Path(x).name == "run_server.py" or x == "main:app" for x in linha) or (not linha and nome.lower().startswith("python")):
+            return True, f"{nome} (processo {pid})"
+        quem = f"{nome} (processo {pid})"
+    return False, quem
+
+
 def backend_aberto(porta: int = 8000) -> bool:
     """V9.6.8: há um JARVIS aberto na porta, mesmo que demore a responder? Quem diz é o Windows (quem escuta a porta), não o
     próprio JARVIS: com o PC sobrecarregado ele não responde a tempo, mas continua vivo."""
     try:
-        import psutil
-
-        return any(c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == porta
-                   for c in psutil.net_connections(kind="tcp"))
+        return dono_da_porta(porta)[0]
     except Exception:  # noqa: BLE001 - sem o psutil (ou sem permissão): tenta só abrir a conexão, sem esperar resposta
         log.debug("Sem a lista de portas; tentando conectar", exc_info=True)
     try:

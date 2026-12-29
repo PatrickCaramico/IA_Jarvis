@@ -12,6 +12,7 @@ import faulthandler
 import logging
 import os
 import sys
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -78,19 +79,53 @@ def record_crash(text: str, path: Path = CRASH_LOG) -> None:
 # perdia. O faulthandler anota em que função cada tarefa estava: só nomes de arquivo e linha, nunca o conteúdo. O Windows também
 # usa esses avisos em erros que o programa trata sozinho; por isso cada subida tem a sua linha de hora.
 QUEDA_LOG = CRASH_LOG.with_name("backend-queda.log")
+# Tem caminhos com o nome do usuário do Windows: não é para mandar a ninguém sem olhar antes (o próprio arquivo avisa).
 QUEDA_MAX = 300_000
+QUEDA_SUBIDAS, QUEDA_POR_SUBIDA = 5, 40_000  # o que fica depois da poda: o fim de cada uma das últimas subidas
+QUEDA_OLHA_S = 60
+_SUBIDA = "\n===== "
+_AVISO = "Este arquivo tem caminhos com o nome do usuário do Windows: olhe antes de mandar para alguém.\n"
 
 
-def anotar_queda(path: Path = QUEDA_LOG) -> None:
+def podar_queda(path: Path) -> bool:
+    """Guarda as últimas subidas, cada uma com o começo (a hora) e o fim (onde a queda aparece). Antes o arquivo era apagado inteiro,
+    e a queda da véspera ia junto. True se podou."""
+    if not path.exists() or path.stat().st_size <= QUEDA_MAX:
+        return False
+    partes = path.read_text(encoding="utf-8", errors="replace").split(_SUBIDA)[1:][-QUEDA_SUBIDAS:]
+    fica = []
+    for p in partes:
+        hora, _, resto = p.partition("\n")
+        fica.append(_SUBIDA + hora[:200] + "\n" + ("[...]\n" + resto[-QUEDA_POR_SUBIDA:] if len(resto) > QUEDA_POR_SUBIDA else resto))
+    with open(path, "r+", encoding="utf-8") as fh:  # no mesmo arquivo: o registro aberto continua valendo
+        fh.truncate(0)
+        fh.write(_AVISO + "".join(fica))
+    return True
+
+
+def anotar_queda(path: Path = QUEDA_LOG, vigiar: bool = True) -> None:
     try:
         path.parent.mkdir(exist_ok=True)
-        grande = path.exists() and path.stat().st_size > QUEDA_MAX
-        saida = open(path, "w" if grande else "a", encoding="utf-8")  # noqa: SIM115 - vive o processo inteiro
-        saida.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} o JARVIS ligou (processo {os.getpid()}) =====\n")
+        podar_queda(path)
+        novo = not path.exists() or not path.stat().st_size
+        saida = open(path, "a", encoding="utf-8")  # noqa: SIM115 - vive o processo inteiro
+        saida.write((_AVISO if novo else "") + f"{_SUBIDA}{time.strftime('%Y-%m-%d %H:%M:%S')} o JARVIS ligou (processo {os.getpid()}) =====\n")
         saida.flush()
         faulthandler.enable(file=saida, all_threads=True)
+        if vigiar:
+            threading.Thread(target=_vigiar_queda, args=(path,), name="registro-de-quedas", daemon=True).start()
     except OSError:
         log.warning("Não consegui preparar o registro de quedas", exc_info=True)
+
+
+def _vigiar_queda(path: Path) -> None:
+    """Avisos que o Windows repete não podem encher o disco numa subida que dura dias."""
+    while True:
+        time.sleep(QUEDA_OLHA_S)
+        try:
+            podar_queda(path)
+        except OSError:
+            log.warning("Não consegui podar o registro de quedas", exc_info=True)
 
 
 def ensure_streams() -> None:
