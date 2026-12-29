@@ -17,7 +17,12 @@ _LUGAR = (r"(?:(?P<outra>outr[oa])\s+(?:tela|monitor)|(?:tela|monitor)\s+(?:d[ao
 _FRASE = re.compile(rf"^(?:jarvis[\s,]+)?(?:{_VERBO}\s+)?(?:a\s+)?ilha\s+(?:de\s+volta\s+)?(?:para|pra|pro|no|na|ao|a)\s+(?:a\s+|o\s+)?{_LUGAR}$")
 
 
+_VOLTA = re.compile(rf"^(?:jarvis[\s,]+)?{_VERBO}\s+a\s+ilha\s+(?:de\s+volta(?:\s+(?:para|pra)\s+ca)?|(?:para|pra)\s+ca)$")
+
+
 def _parse(norm: str, _original: str) -> Optional[dict]:
+    if _VOLTA.match(norm.strip(" .!?")):  # "traz a ilha de volta"
+        return {"lado": "principal"}
     m = _FRASE.match(norm.strip(" .!?"))
     if not m:
         return None
@@ -50,7 +55,7 @@ def _achar(mons: list, atual, monitor: Optional[int], lado: str):
     params={"type": "object",
             "properties": {"monitor": {"type": "integer", "minimum": 1, "maximum": 8, "description": "Número do monitor (1 é o principal)."},
                            "lado": {"type": "string", "enum": ["outra", "direita", "esquerda", "meio", "principal"]}}},
-    examples=["joga a ilha para a outra tela", "ilha no monitor 2", "volta a ilha para a tela principal"],
+    examples=["joga a ilha para a outra tela", "ilha no monitor 2", "volta a ilha para a tela principal", "traz a ilha de volta"],
 )
 def ilha_tela(ctx: SkillContext, monitor: Optional[int] = None, lado: str = "") -> SkillResult:
     from modules import desk, ilha_telas, modo_gamer

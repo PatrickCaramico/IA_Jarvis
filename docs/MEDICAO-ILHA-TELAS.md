@@ -28,11 +28,24 @@ não havia jogo aberto. O mouse foi movido pelo teste.
 | Monitor que some (**simulado**) | Em até 2 s estava na principal, à vista; religado, voltou ao lugar |
 | Monitor em cima do principal (**simulado**) | Some em vez de subir para a tela de cima |
 
+## Arraste sem pulo (28/12, 21h16)
+
+Arraste de verdade entre as duas telas, com o tamanho da janela lido a cada 30 ms.
+
+| Passo | Resultado |
+|---|---|
+| Da principal (125%) para a esquerda (100%), na mão | 420 x 60 o tempo todo, com o desenho igual |
+| Ao soltar | 336 x 48 em 0,01 s |
+| De volta para a principal, na mão | 336 x 48 o tempo todo |
+| Ao soltar | 420 x 60 em 0,01 s |
+| Principal trocada no Windows (**simulado**) | A ilha sem tela escolhida foi para a nova principal, à vista, e voltou quando desfiz |
+
 ## Falta o Patrick conferir
 
 | Passo | O que esperar | Resultado |
 |---|---|---|
 | Desligar o segundo monitor (ou tirar o cabo) com a ilha nele | Ela aparece na principal em até 2 segundos | |
+| Trocar a tela principal nas Configurações do Windows | A ilha segue inteira à vista, fora da barra de tarefas | |
 | Ligar de novo | Ela volta para onde estava | |
 | "Jarvis, joga a ilha para a outra tela", por voz | Vai em até 3 segundos | |
 | Entrar num jogo e ligar o Modo Gamer com a ilha na segunda tela | Ela fica recolhida | |

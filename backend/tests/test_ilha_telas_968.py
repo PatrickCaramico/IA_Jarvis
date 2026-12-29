@@ -69,6 +69,14 @@ def test_monitor_do_mouse_e_segurar_o_mesmo_ponto():
     assert d.lugar_arrastando(telas[1], -1919, 0.5, 336) == -1920 and d.lugar_arrastando(telas[1], -1, 0.5, 336) == -336
 
 
+def test_ao_soltar_ja_nasce_do_tamanho_da_tela_de_destino():
+    d = _desktop()
+    p, e = _telas(d)
+    x, y, w, h = d.lugar_solto(e, 120, "media", "mini", "medio", -1000, 0.5)
+    assert (w, h) == d.lugar_na_tela(e, 120, "media", "mini", 0.5, "medio")[2:] == (336, 48) and x + w / 2 == -1000 and y >= e.ay
+    assert d.lugar_solto(p, 120, "media", "mini", "medio", 3, 0.5)[0] == 0  # rente à borda, sem sair
+
+
 def test_id_do_monitor_igual_no_app_e_no_backend():
     d = _desktop()
     for caminho in (r"\\?\DISPLAY#GSM5A26#4&3b88f39d&0&UID4145#{e6f07b5f}", "", "torto"):
@@ -86,8 +94,10 @@ def test_app_e_backend_veem_os_mesmos_monitores():
 def test_soltar_em_outro_monitor_guarda_a_tela_e_o_lugar(ilha):
     ilha._soltou(ilha._telas[1], 0.25)
     assert ilha._tela().id == E and ilha._island.lugar[2:] == [336, 48] and ilha._island.lugar[0] == -1920 + 480 - 168
-    ilha._soltou(ilha._telas[1], 0.75)  # no mesmo monitor, só o lugar
     import time
+
+    assert ilha._mostrar_ate > time.time() + 2  # fica à vista onde pousou
+    ilha._soltou(ilha._telas[1], 0.75)  # no mesmo monitor, só o lugar
     time.sleep(0.05)
     corpos = [c["ilha"] for c in ilha._mod.salvo if isinstance(c, dict)]
     assert {"telas": {E: {"posicao": 0.25}}, "tela": E} in corpos and {"telas": {E: {"posicao": 0.75}}} in corpos
@@ -110,6 +120,20 @@ def test_monitor_que_some_leva_a_ilha_ao_principal_e_ela_volta(ilha):
     ilha._mod.ligadas = list(_telas(ilha._mod))
     ilha._conferir_telas()
     assert ilha._tela().id == E and ilha._island.lugar[0] == -1920 + 480 - 168
+
+
+@pytest.mark.parametrize("escolhida,depois", [("", E), (P, P), (E, E)])
+def test_principal_trocada_no_windows_a_ilha_segue_a_vista(ilha, escolhida, depois):
+    """O Windows refaz todas as posições: a principal passa a ser o ponto 0,0. Aqui ela ainda tem a barra de tarefas no alto."""
+    d = ilha._mod
+    ilha.island_config({"tela": escolhida, "telas": {E: {"posicao": 0.0}, P: {"posicao": 1.0}}})
+    p, e = _telas(d)
+    d.ligadas = [e._replace(x=0, ax=0, ay=48, ah=1032, principal=True), p._replace(x=1920, ax=1920, principal=False)]
+    d.sinal_das_telas = lambda: ("outro",)
+    ilha._conferir_telas()
+    t, (x, y, w, h) = ilha._tela(), ilha._island.lugar
+    assert t.id == depois and t.ax <= x and x + w <= t.ax + t.aw and t.ay <= y and y + h <= t.ay + t.ah
+    assert x == (0 if depois == E else 3840 - w)  # o lugar que ela tinha nesse monitor
 
 
 def test_parada_nao_rele_os_monitores_a_cada_segundo(ilha, monkeypatch):
@@ -217,7 +241,8 @@ def _match(frase):
 @pytest.mark.parametrize("frase,esperado", [
     ("joga a ilha para a outra tela", {"lado": "outra"}), ("Jarvis, leva a ilha pro monitor 2", {"monitor": 2}),
     ("ilha na tela da esquerda", {"lado": "esquerda"}), ("coloca a ilha no segundo monitor", {"monitor": 2}),
-    ("volta a ilha para a tela principal", {"lado": "principal"}), ("passa a ilha pra tela dois", {"monitor": 2}),
+    ("volta a ilha para a tela principal", {"lado": "principal"}), ("manda a ilha para a tela principal", {"lado": "principal"}),
+    ("traz a ilha de volta", {"lado": "principal"}), ("traz a ilha pra ca", {"lado": "principal"}), ("passa a ilha pra tela dois", {"monitor": 2}),
 ])
 def test_frases(real_skills, frase, esperado):
     achou = _match(frase)
