@@ -34,7 +34,7 @@ DISTRACOES = {
     "kwai": r"\bkwai\b", "prime video": r"\bprime video\b", "disney": r"\bdisney\b", "jogos": r"\bsteam\b|\bepic games\b",
 }
 JOGOS_EXE = {"steam.exe", "epicgameslauncher.exe", "riotclientservices.exe", "leagueclient.exe", "valorant.exe",
-             "fortniteclient-win64-shipping.exe", "robloxplayerbeta.exe", "minecraft.exe", "gta5.exe", "cs2.exe",
+             "fortniteclient-win64-shipping.exe", "robloxplayerbeta.exe", "minecraft.exe", "minecraft.windows.exe", "gta5.exe", "cs2.exe",
              "rocketleague.exe", "fc25.exe", "fc26.exe"}
 
 
