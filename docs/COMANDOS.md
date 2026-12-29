@@ -67,7 +67,7 @@ Se `curl` não responder, o JARVIS provavelmente está desligado: use o `Iniciar
 | **Animação do desbloqueio** (V9.6.8) | Configurações › Bloqueio › Aparência › **Animação**: Completo, Discreto ou Desligado. Não atrasa a entrada e se desliga sozinha no modo leve e no Modo Gamer. |
 | **Esc** | Cancela a fala e a resposta em andamento. Se as configurações estiverem abertas, fecha as configurações. |
 | **Setas esquerda e direita** | Trocam de tela quando o painel de telas está aberto. |
-| **Ctrl + F5** | Recarrega o painel sem cache (bom depois de uma atualização). |
+| **Ctrl + F5** | Recarrega o painel sem cache (bom depois de uma atualização). V9.6.8: se a sessão ainda vale, abre sem nova leitura e diz isso; ela vence 12 horas depois do rosto, do PIN ou da digital, ou se a central ficou fechada mais tempo que o bloqueio automático. |
 
 O Espaço e o P não agem enquanto você está digitando em um campo de texto.
 
@@ -1128,6 +1128,7 @@ JARVIS diz isso.
 
 | Diga | O que acontece |
 |---|---|
+| (sozinho, no briefing) | Os cartões passam um a um, na ordem, junto com a voz. Não é preciso escolher nem clicar: **Próximo**, **Trazer para cá** e **Fechar** são opcionais. |
 | "Traz o briefing de volta" / "volta os cartões para a central" | Os cartões saem da segunda tela e continuam na central, com o detalhe do que lá era "aviso pessoal". |
 | "Fecha os cartões da outra tela" / "limpa a segunda tela" | Fecha. A voz do briefing não depende deles. |
 | "Joga o briefing para a segunda tela" | Leva o briefing que está passando e só confirma quando a janela aparece. Se não puder, diz o motivo. |

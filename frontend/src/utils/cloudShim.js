@@ -263,6 +263,8 @@ async function route(method, path, query, body) {
       return ok({ name: status.nome || "", has_photo: true, cloud: true, access: { state: "unlocked", effective: "unlocked", enforced: false } });
     case "GET /api/profile/photo":
       return { status: 404, data: {} };
+    case "POST /api/access/retomar": // V9.6.8: na nuvem quem confere é a entrada dela
+      return ok({ pode: true, access: { state: "unlocked", effective: "unlocked", enforced: false } });
     case "GET /api/access":
     case "POST /api/access/lock":
       return ok({ state: "unlocked", effective: "unlocked", enforced: false });

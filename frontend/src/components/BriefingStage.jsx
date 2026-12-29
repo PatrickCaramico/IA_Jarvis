@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import BriefingCard, { ReadinessPanel } from "./BriefingCard.jsx";
-import { autoCloseIn, closeFocus, closeTile, daySummary, pautaChips, speechMs } from "../utils/briefingClose.js";
+import { autoCloseIn, closeFocus, closeTile, daySummary, ordemDosAssuntos, speechMs } from "../utils/briefingClose.js";
 import { dayColumns, newsGroups, splitCards } from "../utils/newsRadar.js";
 import { ROW_GAP, focusModel, rowItemWidth, rowOffset } from "../utils/briefingFocus.js";
 
@@ -401,12 +401,14 @@ function FocusRow({ row, final }) {
 }
 
 function RunningStage({ briefing, onSkip, atalho }) {
-  const { tabs = [], activeTab, index = -1, total = 0, progress, speech, plan = [] } = briefing;
+  const { tabs = [], activeTab, index = -1, total = 0, progress, speech } = briefing;
   const tabIdx = tabs.findIndex((t) => t.id === activeTab);
   // V9.6.2: modelo do vídeo (focusModel): o assunto falado é o cartão em foco no centro e os já falados descem
-  // para a fileira embaixo dele. A pauta em chips (V9.6.2) fica só na abertura, antes do primeiro assunto.
+  // para a fileira embaixo dele. V9.6.8: na abertura, a ordem é uma frase. Antes eram botõezinhos com os assuntos, e parecia que
+  // o senhor precisava escolher um: ele lê tudo sozinho, na ordem.
   const model = focusModel(briefing);
-  const pauta = model.opening ? pautaChips(plan, index, speech) : [];
+  const ordem = model.opening ? ordemDosAssuntos(tabs) : "";
+  const saiu = !atalho && index > 0 ? (briefing.cards || [])[index - 1] : null; // V9.6.8: na janelinha da segunda tela, um cartão se desfaz enquanto o outro chega
   return (
     <div className={`bf-stage is-running${model.opening ? " is-opening" : ""}${model.final ? " is-final" : ""}`} aria-live="polite">
       <div className="bf-head">
@@ -430,26 +432,14 @@ function RunningStage({ briefing, onSkip, atalho }) {
       </div>
 
       <div className="bf-focus-area">
+        {saiu && <div className="bf-focus-sai" key={`sai${index}`} aria-hidden="true"><BriefingCard card={saiu} wide /></div>}
         {model.focus && (
           <div className={`bf-focus-slot${model.final ? " is-final" : ""}`} key={index}>
             <BriefingCard card={model.focus} entering wide />
           </div>
         )}
         {!model.opening && model.row.length > 0 && <FocusRow row={model.row} final={model.final} />}
-        {pauta.length > 0 && (
-          <ol className="bf-pauta" aria-label="Pauta do briefing">
-            {pauta.map((t, i) => (
-              <li key={t.key} className={`bf-pauta-item ${t.state}`} style={{ "--i": i, animationDelay: `${t.delay}ms` }}
-                aria-current={t.state === "is-now" ? "step" : undefined}>
-                <span className="bf-pauta-icon" aria-hidden="true">{t.state === "is-done" ? "✓" : t.icon}</span>
-                <span className="bf-pauta-label">{t.label}</span>
-                {t.state === "is-now" && (
-                  <i className="bf-pauta-fill" aria-hidden="true"><b key={index} style={{ animationDuration: `${t.dur}ms` }} /></i>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
+        {ordem && <p className="bf-ordem">{ordem}</p>}
       </div>
 
       <div className="bf-bottom">

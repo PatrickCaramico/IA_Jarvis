@@ -52,6 +52,28 @@ export function canResumeSession(access, now = Date.now()) {
   return Boolean(access && access.state === "unlocked" && isRecentLogin(now));
 }
 
+// V9.6.8: por que a central abriu, numa frase. `abertura` vem do PC (access.snapshot): só o jeito e as horas. Antes, um F5 com a sessão
+// ainda válida entrava em silêncio e parecia que a segurança tinha sido pulada.
+const JEITO = {
+  face: "pelo rosto", clap: "pelo rosto, depois das palmas", wake: "pelo rosto, depois do pedido por voz", pin: "pelo PIN", device: "pela digital",
+  new_profile: "com o perfil novo",
+};
+
+function hora(ts, agora) {
+  const d = new Date(ts * 1000);
+  const h = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date(agora).toDateString() ? h : `${h} de ${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`;
+}
+
+export function porQueAbriu(abertura, { semLeitura = false, agora = Date.now() } = {}) {
+  if (!abertura?.em) return "";
+  const jeito = JEITO[abertura.como] || "neste PC";
+  if (semLeitura || abertura.atualizou) {
+    return `Aberta sem nova leitura${abertura.atualizou && !semLeitura ? " depois da atualização" : ""}: a entrada ${jeito}, às ${hora(abertura.em, agora)}, vale até ${hora(abertura.ate, agora)}.`;
+  }
+  return `Aberta ${jeito}${abertura.sozinho && abertura.como === "face" ? ", lido sozinho," : ""} às ${hora(abertura.em, agora)}.`;
+}
+
 export function markLauncherWorks() {
   write(KEY_LAUNCHER, "1");
 }

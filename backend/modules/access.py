@@ -29,6 +29,14 @@ _lock = threading.Lock()
 _state = LOCKED
 _since = time.time()
 _method: Optional[str] = None
+# V9.6.8: a sessão tem prazo aqui, no PC. Antes só o navegador contava 12 horas, a contagem recomeçava a cada F5 e a cada atualização, e
+# o PC ficava liberado para sempre. `_prova` é a hora em que alguém mostrou o rosto, o PIN ou a digital: reabrir não a renova.
+SESSAO_MAX_S = 12 * 3600
+_prova = 0.0
+_sozinho = False  # a leitura do rosto que abriu começou sozinha, sem ninguém pedir
+_atualizou = False  # a sessão atravessou uma atualização
+_sem_central_desde: Optional[float] = time.time()  # None = há uma central aberta neste PC
+_fechada_por = 0.0  # quanto tempo a central ficou fechada antes de abrir de novo
 _familia_pausada = False  # V9.6.3: o rosto liberou UM pedido; para qualquer outra voz ou tela, continua o modo família
 # V9.6.3: só o que roda dentro do pedido que mostrou o rosto enxerga a central liberada. Antes a liberação valia para o PC
 # inteiro por 8 segundos, e quem falasse nesse intervalo era atendido como a pessoa reconhecida.
@@ -57,12 +65,29 @@ def _de_fora() -> bool:
     return _familia_pausada and not _no_pedido.get()
 
 
+def _conferir_prazo() -> None:
+    """Sessão vencida bloqueia na hora em que alguém pergunta: nenhum caminho enxerga o PC liberado depois do prazo."""
+    global _state
+    if _state != UNLOCKED or time.time() - _prova <= SESSAO_MAX_S:
+        return
+    with _lock:
+        if _state != UNLOCKED:
+            return
+        _state = LOCKED
+    from modules import lock_log
+
+    lock_log.add("session", "lock")
+    lock("venceu")
+
+
 def get_state() -> str:
+    _conferir_prazo()
     return GUEST if _de_fora() else _state
 
 
 def effective_state() -> str:
     """Estado que vale para as regras: sem credenciais (ou sem bloqueio real), conta como liberado."""
+    _conferir_prazo()
     if _state == GUEST or _de_fora():
         return GUEST
     if _state == LOCKED and not enforcement_active():
@@ -76,6 +101,8 @@ def is_restricted() -> bool:
 
 def snapshot() -> dict:
     """O que as telas recebem. Durante o pedido com rosto, elas continuam no modo família."""
+    _conferir_prazo()
+    aberta = _state == UNLOCKED and not _familia_pausada
     return {
         "state": GUEST if _familia_pausada else _state,
         "effective": GUEST if _familia_pausada else effective_state(),
@@ -83,16 +110,20 @@ def snapshot() -> dict:
         "method": "familia" if _familia_pausada else _method,
         "enforced": enforcement_active(),
         "familia": "ligada" if _familia_pausada else familia(),
+        # V9.6.8: por que está aberta. Só o jeito e as horas; bloqueada não diz nada
+        "abertura": {"como": _method, "sozinho": _sozinho, "em": _prova, "ate": _prova + SESSAO_MAX_S, "atualizou": _atualizou} if aberta else None,
     }
 
 
-def _set(state: str, method: Optional[str] = None, so_o_pedido: bool = False) -> dict:
-    global _state, _since, _method, _familia_pausada
+def _set(state: str, method: Optional[str] = None, so_o_pedido: bool = False, sozinho: bool = False, prova: Optional[float] = None) -> dict:
+    global _state, _since, _method, _familia_pausada, _prova, _sozinho, _atualizou
     with _lock:
         _state = state
         _familia_pausada = so_o_pedido
         _since = time.time()
         _method = method
+        _prova = _since if prova is None else prova
+        _sozinho, _atualizou = sozinho, prova is not None
     log.info("Estado de acesso: %s (%s)", state, method or "-")
     if state != UNLOCKED:
         # V4.5: bloqueado (ou visitante), o PC volta para o perfil principal (o dono).
@@ -105,9 +136,33 @@ def _set(state: str, method: Optional[str] = None, so_o_pedido: bool = False) ->
     return snapshot()
 
 
-def unlock(method: str) -> dict:
+def unlock(method: str, sozinho: bool = False) -> dict:
     # V9.6.3: o rosto pedido para um pedido do modo família libera só aquele pedido
-    return _set(UNLOCKED, method, so_o_pedido=_no_pedido.get() and familia() == "ligada")
+    return _set(UNLOCKED, method, so_o_pedido=_no_pedido.get() and familia() == "ligada", sozinho=sozinho)
+
+
+# ------------------------------------------------------------------ V9.6.8: reabrir sem nova leitura (F5, outra janela)
+def central_abriu() -> None:
+    """A primeira central deste PC conectou."""
+    global _sem_central_desde, _fechada_por
+    if _sem_central_desde is not None:
+        _fechada_por = max(0.0, time.time() - _sem_central_desde)
+        _sem_central_desde = None
+
+
+def central_fechou() -> None:
+    """A última central deste PC saiu. Com ela fechada, ninguém conta o tempo do bloqueio automático: quem conta é `retomar`."""
+    global _sem_central_desde
+    _sem_central_desde = time.time()
+
+
+def retomar(minutos: float, local: bool = True) -> dict:
+    """Dá para abrir a central sem nova leitura? Só com a sessão no prazo e, neste PC, sem ela ter ficado fechada mais tempo do que o
+    bloqueio automático permitiria. Antes, fechar a janela pulava o bloqueio automático: reabrir horas depois entrava direto."""
+    if effective_state() != UNLOCKED or _state != UNLOCKED or _familia_pausada:
+        return {"pode": False, "access": snapshot()}
+    fechada = _fechada_por if _sem_central_desde is None else time.time() - _sem_central_desde
+    return {"pode": not (local and minutos and fechada > minutos * 60), "access": snapshot()}
 
 
 def lock(reason: str = "manual") -> dict:
@@ -132,13 +187,15 @@ def _resume_path():
 
 def remember_for_restart(now: Optional[float] = None) -> bool:
     """Chamado logo antes do reinício da atualização. True se a central estava liberada (e foi guardado)."""
-    if _state != UNLOCKED:
+    if get_state() != UNLOCKED:
         forget_restart()
         return False
     from core import safe_io
+    from modules import profiles
 
     try:
-        safe_io.write_json(_resume_path(), {"at": now if now is not None else time.time(), "method": _method or ""})
+        safe_io.write_json(_resume_path(), {"at": now if now is not None else time.time(), "method": _method or "", "prova": _prova,
+                                             "sozinho": _sozinho, "sem_central_desde": _sem_central_desde, "perfil": profiles.active_id()})
         return True
     except OSError:
         log.exception("Não consegui guardar o acesso para depois da atualização")
@@ -168,7 +225,22 @@ def resume_after_restart(now: Optional[float] = None) -> bool:
     age = (now if now is not None else time.time()) - at
     if not (0 <= age <= RESUME_TTL_S):
         return False
-    _set(UNLOCKED, "atualizacao")
+    from modules import lock_log, profiles
+
+    # V9.6.8: volta para a mesma pessoa, com a hora da entrada de verdade. Antes a sessão de outro perfil voltava como a do dono, e o
+    # prazo recomeçava. Marca antiga, sem o perfil: só vale se há uma pessoa só.
+    perfil = str(data.get("perfil") or (profiles.OWNER_ID if profiles.count() <= 1 else ""))
+    prova = float(data.get("prova") or at)
+    if time.time() - prova > SESSAO_MAX_S and data.get("prova"):
+        return False
+    if perfil != profiles.OWNER_ID and perfil not in {p["id"] for p in profiles.list_profiles()}:
+        return False
+    global _sem_central_desde
+    profiles.activate(perfil)
+    _set(UNLOCKED, str(data.get("method") or "atualizacao"), sozinho=bool(data.get("sozinho")), prova=prova if data.get("prova") else time.time())
+    if data.get("sem_central_desde"):
+        _sem_central_desde = float(data["sem_central_desde"])
+    lock_log.add("update", "resume")
     log.info("Atualização concluída: a central continua liberada (sem nova verificação).")
     return True
 
@@ -217,6 +289,8 @@ def exit_guest() -> dict:
 
 
 def reset_for_tests(state: str = LOCKED) -> None:
+    global _sem_central_desde, _fechada_por
+    _sem_central_desde, _fechada_por = time.time(), 0.0
     _set(state, "test")
 
 

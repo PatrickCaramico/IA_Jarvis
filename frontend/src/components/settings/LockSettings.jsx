@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
+import { porQueAbriu } from "../../utils/session.js";
 import { Note, SaveStatus, Section, SelectRow, Toggle } from "./SettingsControls.jsx";
 import LockKeySection from "./LockKeySection.jsx";
 import LockLookSection from "./LockLookSection.jsx";
 
-const RESULT_TEXT = { ok: "liberado", fail: "falhou", locked_out: "PIN bloqueado", enter: "entrou", exit: "saiu", lock: "bloqueou", pin_reset: "PIN redefinido" };
-const METHOD_TEXT = { face: "rosto", pin: "PIN", clap: "palmas", wake: "pedido por voz", guest: "visitante", auto: "bloqueio", voice: "voz", key: "teclas erradas" };
+const RESULT_TEXT = { ok: "liberado", fail: "falhou", locked_out: "PIN bloqueado", enter: "entrou", exit: "saiu", lock: "bloqueou", pin_reset: "PIN redefinido", resume: "abriu sem nova leitura" };
+const METHOD_TEXT = { face: "rosto", pin: "PIN", clap: "palmas", wake: "pedido por voz", guest: "visitante", auto: "bloqueio", voice: "voz", key: "teclas erradas",
+  device: "digital", profile: "perfil novo", camera: "outra pessoa na câmera", away: "ausência", face_auto: "rosto, lido sozinho", session: "sessão", update: "volta da atualização" };
 
 // Aba "Bloqueio" (seção 17 e Modo Sentinela).
 export default function LockSettings({ api, prefs, onPatch }) {
+  const [abertura, setAbertura] = useState(null); // V9.6.8: por que a central está aberta
+  useEffect(() => { api("/api/access").then((a) => setAbertura(a.abertura || null)).catch(() => {}); }, [api]);
   const [pinStatus, setPinStatus] = useState(null);
   const [currentPin, setCurrentPin] = useState("");
   const [newPin, setNewPin] = useState("");
@@ -264,6 +268,7 @@ export default function LockSettings({ api, prefs, onPatch }) {
             LIMPAR
           </button>
         </div>
+        {abertura && <p className="lk-agora">{porQueAbriu(abertura)} {abertura.atualizou ? "" : `Vence às ${new Date(abertura.ate * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}.`}</p>}
         {showLog && (
           <ul className="max-h-48 overflow-y-auto text-[11px] text-cyan-100/90 divide-y divide-cyan-500/10">
             {log.length === 0 && <li className="py-1 text-cyan-400/60">Sem registros.</li>}

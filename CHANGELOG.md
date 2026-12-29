@@ -10,6 +10,10 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Queda sem explicação deixa rastro:** se o próprio Python cair, `logs/backend-queda.log` diz em que função ele estava (nunca o conteúdo).
 
 **🗂 Briefing na segunda tela**
+- **Começa e lê sozinho:** na abertura, os assuntos apareciam como botões e parecia preciso escolher um. Agora é só uma frase com a ordem ("Começo por Clima. Depois, Agenda e Notícias.") e ele lê um cartão por vez até o fim. **Próximo** e **Trazer para cá** continuam opcionais.
+- **Clicar num cartão não fecha mais nada.** Para dispensar, clique no fundo ou em **Fechar**.
+- **Música que não vem não segura a leitura:** se o Spotify não abrir em 10 segundos (eram 30), ele começa sem ela.
+- **Troca suave de cartões:** um se desfaz enquanto o outro chega, com um deslize curto, junto com a voz. Antes a janelinha ficava vazia por um instante e o cartão pulava.
 - **Os cartões vão para o outro monitor** quando o briefing do dia começa e aparecem lá, um a um, enquanto a voz conta. A tela principal fica livre: a janela não pega o foco nem o teclado.
 - **Somem sozinhos** no fim, com um clique ou com "fecha os cartões da outra tela". **Trazer para a central** (lá, na faixa da central ou por voz) devolve tudo no ponto em que estava.
 - **Assunto pessoal não aparece lá:** agenda, próximos dias, tarefas, ideias, e-mails, contas, saúde, água, anotações e a Leitura JARVIS viram "aviso pessoal", na etiqueta, no cartão e na legenda. Clima, notícias e o jogo do time seguem por extenso. O detalhe fica na central: **Trazer para a central** ou "traz o briefing de volta".
@@ -36,6 +40,14 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Por voz, ele diz a verdade:** "A ilha já está no monitor 1", ou que não conseguiu guardar.
 - **Só neste PC:** o celular não vê os monitores nem muda a ilha de tela.
 - **Corrigido:** centralizada, a ilha ficava um pouco à esquerda do meio em telas com escala diferente de 100%.
+
+**🔎 Por que a central abriu**
+- **Ela diz o motivo ao abrir:** "Aberta pelo rosto às 22:25.", "pelo PIN", "pela digital" ou "Aberta sem nova leitura: a entrada pelo rosto, às 22:25, vale até 10:25." Antes, recarregar a página entrava em silêncio e parecia que a segurança tinha sido pulada.
+- **Fica no histórico** (Configurações › Bloqueio), só com a hora e o jeito. A digital, o perfil novo e os bloqueios da câmera apareciam como "rosto"; agora cada um tem o próprio nome.
+- **A sessão vence de verdade:** 12 horas depois do rosto, do PIN ou da digital, o PC bloqueia. Antes só o navegador contava, e cada recarga ou atualização começava a contagem de novo.
+- **Fechar a janela não pula mais o bloqueio automático:** se a central ficou fechada mais tempo do que ele permite, reabrir pede o rosto ou o PIN.
+- **Atualização:** o JARVIS volta para quem estava usando. Antes, a sessão de outro perfil voltava como a do dono.
+- **Animação:** Configurações › Bloqueio diz qual vale agora e por que está desligada (modo leve, Modo Gamer ou movimento reduzido).
 
 **🔓 Desbloqueio animado**
 - **Bytes vão das bordas ao núcleo** enquanto ele reconhece; confirmado, os anéis giram, o núcleo acende e a luz termina no reator da central.

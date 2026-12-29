@@ -96,20 +96,8 @@ export function recordingText(rec) {
   return `GRAVANDO${name} · ${steps}`;
 }
 
-// ---------------------------------------------------------------- briefing (pauta em etiquetas)
+// ---------------------------------------------------------------- briefing (ícone de cada assunto)
 export const PAUTA_ICON = { weather: "☀", agenda: "▦", email: "✉", news: "◉", health: "♥", tasks: "☑", water: "◍", notifications: "◔", metrics: "♥", commands: "◎" };
-
-/** Rótulo curto de cada assunto na pauta ("RADAR · NOTÍCIAS" -> "Notícias"; notícia -> o tema). */
-const GENERIC = new Set(["hoje", "agora", "amanha", "amanhã", "semana", "ontem"]);
-export function pautaLabel(card) {
-  if (card?.kind === "insight") return "Leitura JARVIS"; // V9.6.2: o nome fica como a marca (não "Leitura jarvis")
-  const parts = String(card?.label || card?.title || "").split("·").map((x) => x.trim()).filter(Boolean);
-  // "AGENDA · HOJE" -> "Agenda" (a última parte é genérica); "PANORAMA · CLIMA" -> "Clima"
-  const pick = parts.length > 1 && GENERIC.has(parts[parts.length - 1].toLowerCase()) ? parts[0] : parts[parts.length - 1];
-  const raw = card?.kind === "news" ? card.title : pick;
-  const t = String(raw || "").trim().toLowerCase();
-  return t ? t.charAt(0).toUpperCase() + t.slice(1) : "Assunto";
-}
 
 // V9.6.2: o aviso da tela de bloqueio ("Rosto não reconhecido", "Muitas teclas erradas"…) some sozinho depois de
 // 10 s e a tela volta ao normal. Antes ele ficava ali até a próxima tentativa.

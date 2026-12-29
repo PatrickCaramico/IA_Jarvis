@@ -6,7 +6,8 @@ import "../telao.css";
 /** V9.6.8: o que se vê na segunda tela. A mesma peça serve à janela de verdade (TelaoApp) e à prévia das Configurações.
  *  O fundo é o da central: as regras de .hl-root valem também para .tl-papel. */
 export default function TelaoCena({ st, festa = "", onPedir, onSkip }) {
-  const dispensar = (e) => { if (!e.target.closest("a, button")) onPedir("fechar"); }; // clicar fora de botão ou link dispensa
+  // clicar no fundo dispensa. V9.6.8: no cartão, não: quem achava que era para escolher um fechava o briefing sem querer
+  const dispensar = (e) => { if (!e.target.closest("a, button, .bf-card, .bf-head, .bf-bottom, .bf-ordem")) onPedir("fechar"); };
   return (
     <main className={`tl is-${st.tipo} is-${st.lado} is-${st.forma || "cheia"}${st.animado ? " is-animado" : ""}${st.critica ? " is-critica" : ""}`} onClick={dispensar}>
       <div className="tl-papel" aria-hidden="true">
@@ -23,7 +24,7 @@ export default function TelaoCena({ st, festa = "", onPedir, onSkip }) {
         </article>
       ) : (
         <>
-          {st.briefing ? <BriefingStage briefing={st.briefing} onSkip={onSkip} atalho={false} /> : <p className="tl-espera">Preparando o briefing…</p>}
+          {st.briefing ? <BriefingStage briefing={st.briefing} onSkip={onSkip} atalho={false} /> : <p className="tl-espera">Preparando o briefing… já começo a ler.</p>}
           <nav className="tl-acoes">
             <button type="button" className="bf-pill" onClick={() => onPedir("trazer")}>Trazer para a central</button>
             <button type="button" className="bf-pill" onClick={() => onPedir("fechar")}>Fechar</button>

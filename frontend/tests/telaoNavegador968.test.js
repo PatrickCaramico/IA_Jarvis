@@ -136,6 +136,58 @@ caso("janela: mostra o assunto da vez, os botões cabem e clicar no vazio fecha"
   assert.ok(pc.pedidos.includes("POST /api/telao/fechar"));
 });
 
+caso("janela: o briefing inteiro passa sozinho, na ordem, sem pedir escolha, e clicar num cartão não fecha nada", async () => {
+  const B = BRIEFING.briefing;
+  const st = (mais) => ({ ...BRIEFING, forma: "canto", tema: LISO, briefing: { ...B, ...mais } });
+  await janela(st({ index: -1, current: null, cards: [], speech: "Bom dia, senhor." }));
+  await p.tamanho(480, 500);
+  await p.ate(`document.querySelector(".bf-ordem")`);
+  assert.equal(await p.ver(`document.querySelector(".bf-ordem").textContent`), "Começo por Clima. Depois, Agenda.");
+  await foto("abertura");
+  // na abertura só há os três controles opcionais: nenhum assunto é botão nem tem cursor de clique
+  assert.deepEqual(await p.ver(`[...document.querySelectorAll(".tl button, .tl [role=button], .tl [tabindex]")].map((b) => b.textContent.trim())`), ["PRÓXIMO ▸", "Trazer para a central", "Fechar"]);
+  assert.equal(await p.ver(`[...document.querySelectorAll(".tl :not(button)")].some((e) => getComputedStyle(e).cursor === "pointer" && !e.closest("button, a"))`), false);
+  const lidos = [];
+  for (const [i, card] of [CLIMA, AGENDA].entries()) { // só o PC anda: nenhum clique
+    pc.extra["/api/telao"] = st({ index: i, current: card, activeTab: TABS[i].id, cards: [CLIMA, AGENDA].slice(0, i + 1) });
+    await p.ate(`document.querySelector(".bf-count").textContent === "${i + 1} / 2"`);
+    lidos.push(await p.ver(`document.querySelector(".bf-focus-slot .bf-title")?.textContent || document.querySelector(".bf-focus-slot").textContent`));
+  }
+  assert.match(lidos[0], /São Paulo/);
+  assert.match(lidos[1], /1 compromisso/);
+  await p.ver(`document.querySelector(".bf-focus-slot .bf-card").click(); document.querySelector(".bf-caption").click()`);
+  await espera(300);
+  assert.deepEqual(pc.pedidos.filter((x) => x.startsWith("POST")), []); // nem fechar, nem trazer, nem próximo
+});
+
+caso("janela: a troca de cartão é suave: nunca fica vazia, anda pouco e um movimento por cartão", async () => {
+  const st = (i) => ({ ...BRIEFING, forma: "canto", tema: LISO, briefing: { ...BRIEFING.briefing, index: i, current: [CLIMA, AGENDA][i], cards: [CLIMA, AGENDA].slice(0, i + 1) } });
+  await janela(st(0));
+  await p.tamanho(480, 500);
+  await p.ate(`document.querySelector(".bf-focus-slot")?.textContent.includes("São Paulo")`);
+  await espera(700);
+  const onde = () => p.ver(`(() => { const r = document.querySelector(".bf-focus-slot > .bf-card").getBoundingClientRect(); return [r.left, r.top]; })()`);
+  const estava = await onde();
+  // a cada quadro: quanto de cartão há na tela (o que chega mais o que sai) e onde está o novo
+  await p.ver(`(() => { window.__q = []; const olha = () => { const n = document.querySelector(".bf-focus-slot"), s = document.querySelector(".bf-focus-sai");
+    const o = (e) => e ? Number(getComputedStyle(e).opacity) : 0; const m = new DOMMatrix(getComputedStyle(n).transform);
+    window.__q.push([Math.max(o(n), o(s)), m.e, m.a, n.textContent.includes("Dentista"), getComputedStyle(n.firstElementChild).animationName]); if (window.__q.length < 600) requestAnimationFrame(olha); }; olha(); })()`);
+  pc.extra["/api/telao"] = st(1);
+  await p.ate(`document.querySelector(".bf-focus-slot")?.textContent.includes("Dentista")`);
+  const saiu = await p.ver(`(() => { const r = document.querySelector(".bf-focus-sai > .bf-card").getBoundingClientRect(); return [r.left, r.top]; })()`);
+  estava.forEach((v, i) => assert.ok(Math.abs(v - saiu[i]) <= 2, `o cartão que sai pulou de ${estava} para ${saiu}`));
+  await espera(150);
+  await foto("troca");
+  await espera(700);
+  const q = await p.ver(`window.__q`);
+  const novo = q.filter((x) => x[3]);
+  assert.ok(novo.length > 10, `poucos quadros (${novo.length})`);
+  assert.ok(Math.min(...q.map((x) => x[0])) > 0.35, `ficou quase vazia (${Math.min(...q.map((x) => x[0]))})`);
+  assert.ok(Math.max(...novo.map((x) => Math.abs(x[1]))) <= 28 && novo.every((x) => x[2] === 1)); // desliza pouco e não muda de tamanho
+  assert.ok(novo.every((x) => x[4] === "none")); // o cartão não anda por conta própria dentro do lugar dele
+  assert.equal(novo.at(-1)[1], 0);
+});
+
 /** Textos à vista que ficaram cortados ou fora da janela. */
 const cortados = () => p.ver(`[...document.querySelectorAll(".tl *")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).flatMap((e) => {
   const f = document.createRange(); f.selectNodeContents(e); const r = f.getBoundingClientRect(); if (!r.width || getComputedStyle(e).display === "none") return [];

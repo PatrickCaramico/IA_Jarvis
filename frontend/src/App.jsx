@@ -70,7 +70,7 @@ import { checkOutcome, markAutoUpdateAttempt, readAutoUpdateAttempt, shouldAutoU
 import { rememberAlwaysOn, rememberStartup } from "./utils/bootStatus.js";
 import { EMPTY_STREAM, applyStream, markStreamed } from "./utils/streamState.js";
 import BootReconnect from "./components/BootReconnect.jsx";
-import { canResumeSession, consumeUpdateReload, hasLoggedBefore, launcherWorks, markLauncherWorks, rememberLogin, reloadAfterUpdate } from "./utils/session.js";
+import { porQueAbriu, canResumeSession, consumeUpdateReload, hasLoggedBefore, launcherWorks, markLauncherWorks, rememberLogin, reloadAfterUpdate } from "./utils/session.js";
 import { enqueue, canDrain } from "./utils/turnQueue.js";
 import CommandPalette from "./components/CommandPalette.jsx";
 import { startMood } from "./utils/mood.js";
@@ -1332,11 +1332,16 @@ export default function App() {
       if (profile.access) setAccessInfo(profile.access);
       // V5.2: já entrou aqui há pouco e o JARVIS do PC continua liberado (F5, nova aba, site):
       // reabre direto na central, sem bloqueio nem verificação de novo. O backend é quem decide.
+      // V9.6.8: e decide mesmo: o prazo da sessão é contado lá (antes, só aqui). Sem o sim dele, passa pelo bloqueio.
       if (profile.has_photo && canResumeSession(profile.access)) {
-        wakeHandledRef.current = true;
-        loadPinStatus();
-        enterMainRef.current(undefined, { resume: true });
-        return;
+        const volta = await api("/api/access/retomar", { method: "POST", timeout: 8000 }).catch(() => null);
+        if (volta?.access) setAccessInfo(volta.access);
+        if (volta?.pode) {
+          wakeHandledRef.current = true;
+          loadPinStatus();
+          enterMainRef.current(undefined, { resume: true, semLeitura: true });
+          return;
+        }
       }
       if (profile.has_photo) {
         // A tela de bloqueio visível significa central bloqueada também no backend.
@@ -1738,10 +1743,12 @@ export default function App() {
   // ---- Entrar na tela principal ----
   // options.skipSummary: usado quando há um pedido pendente do Modo Sentinela (executa direto).
   // options.resume (V5.2): reabrindo uma sessão ainda liberada — sem "Em que posso ajudar?" nem resumo.
+  const semLeituraRef = useRef(false);
   const enterMain = useCallback(async (selectedMicrophoneId = microphoneId, options = {}) => {
     setMicrophoneId(selectedMicrophoneId);
     if (selectedMicrophoneId) localStorage.setItem("jarvis.microphone.id", selectedMicrophoneId);
-    rememberLogin();
+    if (!options.semLeitura) rememberLogin(); // V9.6.8: reabrir não conta como entrada nova
+    semLeituraRef.current = Boolean(options.semLeitura);
     Object.assign(entradaRef.current, { lendo: 0, entrou: true, travar: false });
     // V5.4: em silêncio: a fala da entrada vem do briefing/saudação abaixo (antes saíam duas falas juntas)
     if (!options.resume) api("/api/enter", { method: "POST", body: JSON.stringify({ silent: true }) }).catch(() => {});
@@ -3122,6 +3129,16 @@ export default function App() {
     return () => clearTimeout(t);
   }, [pendingToRun, screen, jarvisState, send]);
 
+  // V9.6.8: a central diz por que abriu, uma vez por entrada
+  const motivoDitoRef = useRef(false);
+  useEffect(() => {
+    if (screen !== "main") { motivoDitoRef.current = false; return; }
+    const texto = motivoDitoRef.current ? "" : porQueAbriu(accessInfo?.abertura, { semLeitura: semLeituraRef.current });
+    if (!texto) return;
+    motivoDitoRef.current = true;
+    setNotice(texto);
+  }, [screen, accessInfo]);
+
   // ================= Estado de acesso vindo do backend =================
   useEffect(() => {
     if (!accessInfo) return;
@@ -3218,7 +3235,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (!notice) return undefined;
-    const t = setTimeout(() => setNotice(""), 5000);
+    const t = setTimeout(() => setNotice(""), notice.startsWith("Aberta ") ? 8000 : 5000);
     return () => clearTimeout(t);
   }, [notice]);
 

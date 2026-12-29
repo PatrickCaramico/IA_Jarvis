@@ -780,3 +780,48 @@ def test_pauta_sem_dizer_o_assunto_e_pessoal(mesa, avisos):
         await telao.terminou(True)
 
     asyncio.run(roda())
+
+
+# ------------------------------------------------------------------ V9.6.8: o briefing lê sozinho
+def test_briefing_inteiro_sem_escolha_na_ordem_e_um_cartao_por_vez(monkeypatch):
+    """Do pedido ao fim sem ninguém tocar em nada: cada cartão entra na sua vez, antes da fala dele, e só ele."""
+    from core import briefing_flow, runtime, session, speech
+    from modules import prefs, tts
+
+    passos = []
+
+    async def fala(texto, **_k):
+        passos.append(("fala", texto))
+        return True
+
+    async def manda(ev, **_k):
+        if ev["type"].startswith("briefing"):
+            passos.append((ev["type"], ev.get("index")))
+
+    class SemMusica:
+        async def wait_pause(self): ...
+        async def wait_ready(self, say=None): ...
+        async def finish(self, canceled): ...
+
+    monkeypatch.setattr(speech, "speak", fala)
+    monkeypatch.setattr(speech, "canceled", lambda _t: False)
+    monkeypatch.setattr(runtime.manager, "broadcast", manda)
+    monkeypatch.setattr(tts, "prefetch", lambda *a, **k: None)
+    monkeypatch.setattr(prefs, "is_silent_mode", lambda: False)
+    segs = [{"tab": a, "progress": a, "speech": f"fala {a}", "card": {"kind": "metrics", "label": a, "title": a}} for a in ("clima", "agenda", "noticias")]
+    dados = {"mode": "evening", "title": "BOA NOITE", "tabs": [{"id": s["tab"], "label": s["tab"]} for s in segs], "greeting": "Boa noite.", "opening": "PANORAMA",
+             "opening_sub": "", "opening_speech": "", "segments": segs, "insight": None, "readiness": None, "closing": "Fim.", "speech": "tudo"}
+
+    async def tudo():
+        await asyncio.wait_for(briefing_flow.run_sequence("boa noite", 1, dados, 10, SemMusica()), 10)
+
+    asyncio.run(tudo())
+    assert passos == [("briefing_start", None), ("fala", "Boa noite."), ("briefing_step", 0), ("fala", "fala clima"), ("briefing_step", 1), ("fala", "fala agenda"),
+                      ("briefing_step", 2), ("fala", "fala noticias"), ("briefing_end", None), ("fala", "Fim.")]
+    assert session.pending_action is None  # nenhuma pergunta ficou no ar
+
+
+def test_a_musica_que_nao_vem_nao_segura_o_briefing():
+    from core import briefing_flow
+
+    assert briefing_flow.MUSIC_WAIT_S <= 10  # em 28/12 foram 30 s de tela parada
