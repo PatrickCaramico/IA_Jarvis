@@ -36,6 +36,9 @@ async def desk_patch(body: dict) -> dict:
 
     if voice_route.is_remote() and isinstance(body, dict) and isinstance(body.get("ilha"), dict):
         body = {**body, "ilha": ilha_telas.para_fora(body["ilha"])}  # V9.6.8: em que tela ela fica, só daqui
+    ilha = body.get("ilha") if isinstance(body, dict) else None
+    if isinstance(ilha, dict) and isinstance(ilha.get("tela"), str) and not await asyncio.to_thread(ilha_telas.conferir, ilha["tela"]):
+        raise HTTPException(status_code=409, detail="O Windows não deixa distinguir essa tela: não dá para guardar a escolha.")
     try:
         out = _config(desk.update_config(body if isinstance(body, dict) else {}))
         if isinstance(body, dict) and "desempenho" in body:  # V9.6.3: as outras telas mudam na hora

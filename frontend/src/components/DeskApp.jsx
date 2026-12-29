@@ -1,3 +1,4 @@
+import { islandScreenLabel, semIdentidade } from "../utils/ilhaTelas.js"; // V9.6.8
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import RoboAvatar, { DEFAULT_AVATAR, EXPRESSIONS, WARDROBE } from "./RoboAvatar.jsx";
 import NowPlaying, { useNowPlaying } from "./NowPlaying.jsx";
@@ -1012,18 +1013,15 @@ function Shortcuts({ api }) {
   );
 }
 
-const LADO = { esquerda: "à esquerda", direita: "à direita", meio: "no meio" };
-/** V9.6.8: "2 · à esquerda · 1920 × 1080" */
-export function islandScreenLabel(t) {
-  return [`${t.numero}`, t.principal ? "principal" : LADO[t.lado], `${t.largura} × ${t.altura}`].filter(Boolean).join(" · ");
-}
-
 function Island({ api, cfg, setCfg }) {
   const ilha = cfg?.ilha || {};
   const [telas, recarregar] = useLoad(api, "/api/desk/telas"); // V9.6.8
   useEffect(() => startPolling(recarregar, 5000, { immediate: false }), [recarregar]); // voltou para cá, ou ligou um monitor: relê
+  const [erro, setErro] = useState("");
   const save = async (patch) => {
-    setCfg(await api("/api/desk", { method: "PATCH", body: JSON.stringify({ ilha: patch }) }).catch(() => cfg));
+    setErro("");
+    const novo = await api("/api/desk", { method: "PATCH", body: JSON.stringify({ ilha: patch }) }).catch((e) => { setErro(e.message || "Não consegui guardar."); return null; });
+    if (novo) setCfg(novo);
     recarregar();
   };
   const aqui = telas?.atual || ""; // tamanho e posição são do monitor em que ela está
@@ -1039,8 +1037,11 @@ function Island({ api, cfg, setCfg }) {
       {telas?.telas?.length > 1 && (
         <div className="dk-field"><span>Tela</span><div className="dk-row" role="group" aria-label="Em que tela a ilha fica">
           {telas.telas.map((t) => (
-            <button type="button" key={t.id} className={`dk-chip${t.atual ? " is-on" : ""}`} aria-pressed={t.atual} onClick={() => save({ tela: t.id })}>{islandScreenLabel(t)}</button>
+            <button type="button" key={t.numero} className={`dk-chip${t.atual ? " is-on" : ""}`} aria-pressed={t.atual} disabled={!t.id_serve}
+              aria-describedby={t.id_serve ? undefined : "ilha-tela-sem-id"} onClick={() => save({ tela: t.id })}>{islandScreenLabel(t)}</button>
           ))}
+          {semIdentidade(telas.telas) && <small id="ilha-tela-sem-id" className="dk-muted">{semIdentidade(telas.telas)}</small>}
+          {erro && <small className="dk-muted" role="alert">{erro}</small>}
           {!telas.desligada && <small className="dk-muted">Ou arraste a ilha até a outra tela. Cada tela lembra o lugar e o tamanho dela.</small>}
         </div></div>
       )}

@@ -37,7 +37,8 @@ def _achar(mons: list, atual, monitor: Optional[int], lado: str):
     if monitor:
         return next((m for m in mons if m.index == monitor), None)
     if lado == "outra":  # a seguinte à da ilha, da esquerda para a direita
-        return ordem[(ordem.index(atual) + 1) % len(ordem)] if atual in ordem else None
+        aqui = next((i for i, m in enumerate(ordem) if atual and m.index == atual.index), None)
+        return None if aqui is None else ordem[(aqui + 1) % len(ordem)]
     if lado == "principal":
         return next((m for m in mons if m.primary), None)
     if lado == "meio":
@@ -71,15 +72,15 @@ def ilha_tela(ctx: SkillContext, monitor: Optional[int] = None, lado: str = "") 
     alvo = _achar(mons, ilha_telas.atual(ilha), monitor, lado)
     if alvo is None:
         return SkillResult(ok=False, speech=f"Não achei esse monitor, senhor. Há {len(mons)} ligados.")
-    onde, estava = tela.spoken_monitor(alvo, mons), alvo == ilha_telas.atual(ilha)
+    onde, estava = tela.spoken_monitor(alvo, mons), ilha_telas.mesma(alvo, ilha_telas.atual(ilha))
     if not ilha_telas.escolher(alvo, mons):
         return SkillResult(ok=False, speech=f"Não consegui guardar {onde}, senhor. A ilha continua onde estava.")
-    if estava:  # a escolha fica guardada do mesmo jeito: podia ser a de um monitor desligado
-        return SkillResult(speech=f"A ilha já está n{onde}, senhor.")
     if ilha["ligada"] is False:
         return SkillResult(speech=f"Guardei {onde}, senhor, mas a ilha está desligada nas configurações.")
     if not ilha_telas.aberta():
         return SkillResult(speech=f"Guardei {onde}, senhor. A ilha não está aberta agora; ela vai para lá quando abrir.")
+    if estava:  # só depois das duas de cima: fechada ou desligada, ela não está em lugar nenhum. A escolha fica guardada do mesmo jeito
+        return SkillResult(speech=f"A ilha já está n{onde}, senhor.")
     if modo_gamer.ligado():
         return SkillResult(speech=f"Levei a ilha para {onde}, senhor. Ela segue recolhida no Modo Gamer.")
     return SkillResult(speech=f"Levando a ilha para {onde}, senhor.")
