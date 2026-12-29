@@ -188,6 +188,7 @@ class PrefsRequest(BaseModel):
     festas: dict | None = None  # V9.6.4 (validado em modules/festas.validate)
     telao: str | None = None  # V9.6.8
     telao_animacao: bool | None = None
+    telao_lugar: str | None = None
 
 
 @router.get("/api/prefs")

@@ -8,7 +8,7 @@ html.is-telao, html.is-telao body { background: #071021; overflow: hidden; trans
   -webkit-mask-image: radial-gradient(circle closest-side, #000 45%, transparent 62%); mask-image: radial-gradient(circle closest-side, #000 45%, transparent 62%); } /* a imagem tem fundo: sem a máscara, aparecia o retângulo */
 [data-mode="fan"] .tl-escudo { display: block; }
 /* cartões em vidro: a grade e o brilho aparecem por trás, e o texto continua firme até na manhã, o fundo mais claro (há teste) */
-.tl .bf-stage.bf-stage :is(.bf-card, .bf-opening), .tl-novidade { background: linear-gradient(160deg, rgba(9, 28, 56, 0.7), rgba(4, 12, 28, 0.78)); }
+.tl .bf-stage.bf-stage :is(.bf-card, .bf-opening), .tl-novidade { background: linear-gradient(160deg, rgba(9, 28, 56, 0.76), rgba(4, 12, 28, 0.82)); }
 .tl :is(.bf-tab, .bf-pauta-item) { background-color: rgba(5, 16, 34, 0.78); }
 .tl .bf-tab.is-active { background: linear-gradient(rgba(34, 211, 238, 0.18), rgba(34, 211, 238, 0.18)), rgba(5, 16, 34, 0.78); }
 .tl .bf-stage { inset: 14px 16px 52px; }
