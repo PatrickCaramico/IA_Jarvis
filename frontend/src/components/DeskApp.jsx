@@ -1011,23 +1011,44 @@ function Shortcuts({ api }) {
   );
 }
 
+const LADO = { esquerda: "à esquerda", direita: "à direita", meio: "no meio" };
+/** V9.6.8: "2 · à esquerda · 1920 × 1080" */
+export function islandScreenLabel(t) {
+  return [`${t.numero}`, t.principal ? "principal" : LADO[t.lado], `${t.largura} × ${t.altura}`].filter(Boolean).join(" · ");
+}
+
 function Island({ api, cfg, setCfg }) {
   const ilha = cfg?.ilha || {};
-  const save = async (patch) => setCfg(await api("/api/desk", { method: "PATCH", body: JSON.stringify({ ilha: patch }) }).catch(() => cfg));
+  const [telas, recarregar] = useLoad(api, "/api/desk/telas"); // V9.6.8
+  const save = async (patch) => {
+    setCfg(await api("/api/desk", { method: "PATCH", body: JSON.stringify({ ilha: patch }) }).catch(() => cfg));
+    recarregar();
+  };
+  const aqui = telas?.atual || ""; // tamanho e posição são do monitor em que ela está
+  const saveAqui = (patch) => save(aqui ? { telas: { [aqui]: patch } } : patch);
+  const tamanho = telas?.tamanho || ilha.tamanho || "media";
   return (
     <Card title="Ilha" icon="▭">
       <p className="dk-muted">A ilha é a barrinha no topo da tela do Windows (no app do JARVIS para Windows): mostra o JARVIS, a hora, a música tocando e as respostas.</p>
-      <div className="dk-island-preview" data-size={ilha.tamanho || "media"}><RoboAvatar avatar={cfg?.avatar} size={22} /><i className="dk-dot" /><span>Highway to Hell · AC/DC</span></div>
+      <div className="dk-island-preview" data-size={tamanho}><RoboAvatar avatar={cfg?.avatar} size={22} /><i className="dk-dot" /><span>Highway to Hell · AC/DC</span></div>
       <label className="dk-toggle-row"><input type="checkbox" checked={ilha.ligada !== false} onChange={(e) => save({ ligada: e.target.checked })} /> Mostrar a ilha</label>
       <label className="dk-toggle-row"><input type="checkbox" checked={ilha.ocultar !== false} onChange={(e) => save({ ocultar: e.target.checked })} />
         <span>Esconder no topo: a ilha fica escondida e desce quando você leva o mouse até a borda de cima da tela (aparece sozinha quando o JARVIS responde)</span></label>
-      <div className="dk-field"><span>Tamanho</span><div className="dk-row">{[["pequena", "Pequena"], ["media", "Média"], ["grande", "Grande"]].map(([k, l]) => <button type="button" key={k} className={`dk-chip${(ilha.tamanho || "media") === k ? " is-on" : ""}`} onClick={() => save({ tamanho: k })}>{l}</button>)}</div></div>
+      {telas?.telas?.length > 1 && (
+        <div className="dk-field"><span>Tela</span><div className="dk-row" role="group" aria-label="Em que tela a ilha fica">
+          {telas.telas.map((t) => (
+            <button type="button" key={t.id} className={`dk-chip${t.atual ? " is-on" : ""}`} aria-pressed={t.atual} onClick={() => save({ tela: t.id })}>{islandScreenLabel(t)}</button>
+          ))}
+          <small className="dk-muted">{telas.desligada ? "A tela escolhida está desligada: a ilha está na principal e volta sozinha quando ela ligar." : "Ou arraste a ilha até a outra tela. Cada tela lembra o lugar e o tamanho dela."}</small>
+        </div></div>
+      )}
+      <div className="dk-field"><span>Tamanho</span><div className="dk-row">{[["pequena", "Pequena"], ["media", "Média"], ["grande", "Grande"]].map(([k, l]) => <button type="button" key={k} className={`dk-chip${tamanho === k ? " is-on" : ""}`} onClick={() => saveAqui({ tamanho: k })}>{l}</button>)}</div></div>
       <div className="dk-field"><span>Tamanho do painel aberto</span><div className="dk-row">{[["compacto", "Compacto"], ["medio", "Médio"], ["grande", "Grande"]].map(([k, l]) => <button type="button" key={k} className={`dk-chip${(ilha.painel || "medio") === k ? " is-on" : ""}`} onClick={() => save({ painel: k })}>{l}</button>)}</div></div>
       <label className="dk-slider"><span>Zoom do painel</span>
         <input type="range" min="0.7" max="1.4" step="0.05" value={Number(ilha.zoom) || 0.9} onChange={(e) => save({ zoom: Number(e.target.value) })} aria-label="Zoom do painel da ilha" />
         <b>{Math.round((Number(ilha.zoom) || 0.9) * 100)}%</b></label>
       <div className="dk-field"><span>Posição</span><div className="dk-row">
-        <button type="button" className="dk-btn" onClick={() => save({ posicao: 0.5 })}>⟲ CENTRALIZAR</button>
+        <button type="button" className="dk-btn" onClick={() => saveAqui({ posicao: 0.5 })}>⟲ CENTRALIZAR</button>
         <small className="dk-muted">Ou arraste a ilha pelo topo para onde quiser.</small></div></div>
       <div className="dk-field"><span>Tecla para falar</span><div className="dk-row">{["PageDown", "F9", "Ctrl+Space"].map((k) => <button type="button" key={k} className={`dk-chip${ilha.atalho === k ? " is-on" : ""}`} onClick={() => save({ atalho: k })}>{k}</button>)}</div></div>
       <DownloadExe />

@@ -92,6 +92,8 @@ de `data/` para uma pasta temporária: um módulo novo que grava em `data/` entr
   alarme não passam por ele. Na tela é `html.is-leve` (`utils/lite.js`), só no PC; consulta periódica usa `startPolling`, que já fica mais lenta.
 - `frontend/src/utils/slowSpin.js` (V9.6.3): na ilha, toda animação sem fim anda a 10 quadros/s, e escondida (`is-app-hidden`, posta por `Bridge._mark` no `desktop/jarvis_desktop.py`; `_conferir_janela` acerta quando a janela muda por fora do app)
   nada desenha. Antes ela custava 60% de um núcleo parada. Medir a ilha: só numa janela WebView2 (navegador sem janela para de desenhar sozinho e engana).
+- Ilha entre telas (V9.6.8): a escolha mora em `desk.json` (`ilha.tela`, `ilha.telas[id]`); `modules/ilha_telas.py` resolve o que vale agora e a janela anda no app (`Bridge.island_config`, por `IslandApp.jsx`). O id do monitor (`id_do_monitor`) é calculado
+  igual em `desktop/jarvis_desktop.py` e `skills/workspace/desktop.py` (há teste). Posição da ilha é sempre em pixels reais, dentro de `pixels_reais()`: não use `move`/`resize` do pywebview, que erram com escalas diferentes. O app se religa só quando `jarvis_desktop.py` muda: não o divida em arquivos.
 - `modules/modo_gamer.py` (V9.6.3): com o Modo Gamer ligado, `atencao.contexto()` é "gamer" e nada fala nem aparece no PC. Evento novo que
   apareça sozinho na tela entra em `SEGURA`; a notificação do Windows (`notificar`) leva só o nome da categoria.
 - Tela de bloqueio (V9.6.3): uma só, `components/LockScreen.jsx` + `PinPad.jsx` + `bloqueio.css`, com as regras puras em `utils/bloqueio.js` (estado do núcleo, o que fazer depois do rosto, quando parar de se mover).

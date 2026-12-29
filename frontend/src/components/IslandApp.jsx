@@ -163,10 +163,13 @@ export default function IslandApp() {
   useEffect(() => { if (typeof autohide === "boolean") pyApi().island_autohide?.(autohide); }, [autohide]);
   const gamer = Boolean(st?.gamer); // V9.6.3: Modo Gamer: recolhida, e o mouse no topo da tela não a chama
   useEffect(() => { pyApi().island_gamer?.(gamer); }, [gamer, st === null]);
+  // V9.6.8: monitor, lugar e tamanho em cada um. O app só anda se algo mudou de verdade para ele
+  const telas = st?.ilha?.padrao ? JSON.stringify({ tela: st.ilha.tela, telas: st.ilha.telas, padrao: st.ilha.padrao }) : "";
+  useEffect(() => { if (telas) pyApi().island_config?.(JSON.parse(telas)); }, [telas]);
   const posRef = useRef(null);
   const pos = st?.ilha?.posicao;
   useEffect(() => {
-    if (typeof pos !== "number") return;
+    if (typeof pos !== "number" || pyApi().island_config) return; // o app de antes do 9.6.8 só sabe a posição
     if (posRef.current !== null && posRef.current !== pos) pyApi().island_set_pos?.(pos);
     posRef.current = pos;
   }, [pos]);

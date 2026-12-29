@@ -4,6 +4,14 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
 ## 9.6.7 — 27 de dezembro de 2026
 
+**▭ Ilha em qualquer tela**
+- **Arraste para qualquer monitor**, escolha em Modo Desk › Configurações › Ilha ou diga "joga a ilha para a outra tela".
+- **Na mão ela não muda de tamanho:** ao cruzar para uma tela de outra escala, a ilha segue igual e, ao soltar, já pousa no tamanho certo dessa tela.
+- **Tela principal trocada no Windows:** a ilha acompanha em até 1 segundo, com o lugar que tinha em cada monitor. Se a barra de tarefas da principal for para o alto, ela fica abaixo.
+- **Cada monitor lembra** o lugar e o tamanho da ilha nele. Ela mantém o mesmo tamanho aparente quando a escala do Windows muda e nunca passa das bordas nem da barra de tarefas.
+- **Monitor desligado:** a ilha vai sozinha para a tela principal, aparece por alguns segundos e volta quando ele liga de novo.
+- **Corrigido:** centralizada, a ilha ficava um pouco à esquerda do meio em telas com escala diferente de 100%.
+
 **🔓 Desbloqueio animado**
 - **Bytes vão das bordas ao núcleo** enquanto ele reconhece; confirmado, os anéis giram, o núcleo acende e a luz termina no reator da central.
 - **A central abre na hora.** Saiu a espera de meio segundo em RECONHECIDO: a animação toca por cima da central já aberta, que recebe cliques.

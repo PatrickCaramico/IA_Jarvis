@@ -50,7 +50,8 @@ DEFAULT = {
     "cor": "#22d3ee",
     # V8.5.0: painel (tamanho da ilha aberta) e zoom (do conteúdo dela)
     "ilha": {"ligada": True, "tamanho": "media", "atalho": "PageDown", "posicao": 0.5, "painel": "medio", "zoom": 0.9,
-             "ocultar": True},  # V8.7.0: escondida no topo, desce quando o mouse chega lá
+             "ocultar": True,  # V8.7.0: escondida no topo, desce quando o mouse chega lá
+             "tela": "", "telas": {}},  # V9.6.8: o monitor dela ("" = o principal) e o lugar e o tamanho em cada um
     # V8.5.0: atualiza sozinho quando o JARVIS está parado; V8.11: e ao abrir a central (se houver versão nova)
     "atualizacao": {"automatica": True, "ao_abrir": True},
     # V8.4.0 (ideia 10): modo leve: "auto" (liga sozinho no notebook na bateria), "sim" ou "nao"
@@ -63,6 +64,8 @@ XP = {"conversa": (2, 40), "tarefa": (10, 100), "habito": (15, 150), "rotina": (
 LITE_MODES = ("auto", "sim", "nao")  # V8.4.0
 PANEL_SIZES = ("compacto", "medio", "grande")  # V8.5.0
 ZOOM_RANGE = (0.7, 1.4)
+MONITOR_ID = re.compile(r"[\w&.\\#{}-]{1,120}", re.ASCII)  # V9.6.8
+MAX_TELAS = 12
 LEVEL_BASE = 100  # nível n precisa de 100 × n XP a mais que o anterior
 MAX_HABITS = 20
 MAX_CLIPS = 50
@@ -236,6 +239,20 @@ def update_config(patch: dict) -> dict:
         pos = ilha.get("posicao")  # V8.4.1: onde a ilha fica no topo (0..1 da largura da tela; arrastada no app)
         if isinstance(pos, (int, float)) and not isinstance(pos, bool):
             d["ilha"]["posicao"] = round(min(1.0, max(0.0, float(pos))), 4)
+        if isinstance(ilha.get("tela"), str) and (not ilha["tela"] or MONITOR_ID.fullmatch(ilha["tela"])):  # V9.6.8
+            d["ilha"]["tela"] = ilha["tela"]
+        for ref, g in list((ilha.get("telas") if isinstance(ilha.get("telas"), dict) else {}).items())[:MAX_TELAS]:
+            if not isinstance(g, dict) or not MONITOR_ID.fullmatch(str(ref)):
+                continue
+            novo, p = d["ilha"]["telas"].pop(ref, {}), g.get("posicao")  # volta para o fim: o que sai é o mais antigo
+            if isinstance(p, (int, float)) and not isinstance(p, bool):
+                novo["posicao"] = round(min(1.0, max(0.0, float(p))), 4)
+            if g.get("tamanho") in ISLAND_SIZES:
+                novo["tamanho"] = g["tamanho"]
+            if novo:
+                d["ilha"]["telas"][ref] = novo
+        while len(d["ilha"]["telas"]) > MAX_TELAS:
+            d["ilha"]["telas"].pop(next(iter(d["ilha"]["telas"])))
         if isinstance(ilha.get("ocultar"), bool):
             d["ilha"]["ocultar"] = ilha["ocultar"]
         if ilha.get("painel") in PANEL_SIZES:
