@@ -341,6 +341,7 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
             "text": opening_text,
             "total": len(segments),
             "plan": [seg["card"] for seg in segments],
+            "abas": [seg["tab"] for seg in segments],  # V9.6.8: é por ela que a segunda tela sabe o que é pessoal
             "so_pc": so_pc,
         }, dono)
         recebeu = False

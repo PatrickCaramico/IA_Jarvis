@@ -150,7 +150,7 @@ for (const texto of [100, 130]) {
     await janela(st(AGENDA, 1));
     await p.tamanho(Math.round(480 * texto / 100), Math.round(500 * texto / 100));
     for (const [nome, card, tem] of [["agenda", { ...AGENDA, items: [...AGENDA.items, { time: "19:30", title: "Jantar com a família" }] }, "Jantar"], ["clima", { ...CLIMA, apparent: 28, rain_probability: 20, wind: 9, description: "Sol com nuvens", footer: "Open-Meteo", tip: "Leve um guarda-chuva: pode chover no fim da tarde." }, "São Paulo"],
-      ["noticia", { kind: "news", label: "NOTÍCIAS", title: "Games", headline: "Estúdio anuncia um jogo novo para o ano que vem", items: [], footer: "Fonte de teste" }, "Estúdio"]]) {
+      ["pessoal", { kind: "metrics", badge: "◈", label: "AVISO PESSOAL", title: "Aviso pessoal", items: [], footer: "O detalhe está na central" }, "Aviso pessoal"], ["noticia", { kind: "news", label: "NOTÍCIAS", title: "Games", headline: "Estúdio anuncia um jogo novo para o ano que vem", items: [], footer: "Fonte de teste" }, "Estúdio"]]) {
       pc.extra["/api/telao"] = st(card, nome === "clima" ? 0 : 1);
       await p.ate(`document.querySelector(".tl .bf-focus-slot")?.textContent.includes("${tem}")`);
       await p.ate(`document.documentElement.dataset.motion === "reduce"`);
@@ -300,7 +300,7 @@ caso("prévia nas Configurações: a mesma cena e o mesmo fundo da central, muda
   await p.clica("Voz, IA");
   await p.ate(`[...document.querySelectorAll("button")].some((b) => b.textContent.includes("Mídia & Foco"))`);
   await p.clica("Mídia & Foco");
-  await p.ate(`document.querySelector(".tl-previa .bf-focus-slot")?.textContent.includes("exemplo")`);
+  await p.ate(`document.querySelector(".tl-previa .bf-focus-slot")?.textContent.includes("Aviso pessoal")`);
   const fundos = () => p.ver(`[".tl-previa .tl-papel", ".hl-root"].map((s) => { const c = getComputedStyle(document.querySelector(s)); return c.backgroundImage + c.backgroundColor; })`);
   const iguais = async () => { // a central troca de cor em 3 s, conforme a hora
     let f = await fundos();

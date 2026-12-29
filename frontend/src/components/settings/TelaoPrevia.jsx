@@ -3,10 +3,10 @@ import TelaoCena from "../TelaoCena.jsx";
 
 // cartões de exemplo: nada aqui vem da agenda ou das notícias de verdade
 const CLIMA = { kind: "weather", label: "PANORAMA · CLIMA", title: "Exemplo", temperature: 24, minimum: 18, maximum: 27 };
-const AGENDA = { kind: "agenda", label: "AGENDA · HOJE", title: "1 compromisso", items: [{ time: "10:00", title: "Compromisso de exemplo" }], more: 0 };
-const ST = { tipo: "briefing", lado: "direita", animado: false, briefing: { phase: "running", mode: "morning", index: 1, total: 2, activeTab: "agenda",
-  tabs: [{ id: "clima", label: "Clima" }, { id: "agenda", label: "Agenda" }], opening: "BOM DIA", progress: "Agenda", speech: "O senhor tem um compromisso às dez.",
-  plan: [CLIMA, AGENDA], cards: [CLIMA, AGENDA], current: AGENDA } };
+const PESSOAL = { kind: "metrics", badge: "◈", label: "AVISO PESSOAL", title: "Aviso pessoal", items: [], footer: "O detalhe está na central" }; // igual a telao._PESSOAL
+const ST = { tipo: "briefing", lado: "direita", animado: false, briefing: { phase: "running", mode: "morning", index: 1, total: 2, activeTab: "pessoal1",
+  tabs: [{ id: "clima", label: "Clima" }, { id: "pessoal1", label: "Pessoal" }], opening: "BOM DIA", progress: "Assunto pessoal", speech: "Assunto pessoal: o detalhe está na central.",
+  plan: [CLIMA, PESSOAL], cards: [CLIMA, PESSOAL], current: PESSOAL } };
 const TELA = [1536, 826]; // um monitor de 1920 x 1080 com o app a 125%, sem a barra de tarefas
 const nada = () => {};
 

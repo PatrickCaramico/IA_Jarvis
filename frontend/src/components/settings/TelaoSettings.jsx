@@ -34,6 +34,7 @@ export default function TelaoSettings({ prefs, onPatch, api }) {
       <Note>
         {st && escolha !== "nunca" && (st.pode ? `Agora iriam para o monitor ${st.monitor}, à ${st.lado}. ` : `Agora ficariam na central: ${st.motivo}. `)}
         No automático, o papel de parede cobre a tela, menos a barra de tarefas; com um vídeo ou uma janela maximizada lá, os cartões ficam no canto. A novidade importante vai sempre no canto.
+        {" "}Agenda, tarefas, e-mails, contas, saúde e outros assuntos pessoais aparecem lá só como "aviso pessoal"; o detalhe fica na central.
         {" "}A janela não pega o teclado e some sozinha. O fundo é o mesmo da central (Configurações › Geral › Fundo). Com jogo, gravação ou visita, nada vai para lá. Reunião e tela compartilhada também seguram, quando o JARVIS percebe: o Windows não avisa que a tela está sendo vista, então ele olha quem está usando o microfone, a câmera ou a captura de tela.
       </Note>
     </Section>
