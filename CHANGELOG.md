@@ -4,6 +4,11 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
 ## 9.6.7 — 27 de dezembro de 2026
 
+**🛡 Guardião mais calmo**
+- **Lento não é caído:** com o PC sobrecarregado, o guardião religava o JARVIS que ainda estava aberto, e isso pesava mais ainda. Agora ele espera até 3 minutos; se caiu mesmo, religa em 45 segundos, como antes.
+- **A volta da suspensão** não conta mais como tempo sem resposta.
+- **Queda sem explicação deixa rastro:** se o próprio Python cair, `logs/backend-queda.log` diz em que função ele estava (nunca o conteúdo).
+
 **🗂 Briefing na segunda tela**
 - **Os cartões vão para o outro monitor** quando o briefing do dia começa e aparecem lá, um a um, enquanto a voz conta. A tela principal fica livre: a janela não pega o foco nem o teclado.
 - **Somem sozinhos** no fim, com um clique ou com "fecha os cartões da outra tela". **Trazer para a central** (lá, na faixa da central ou por voz) devolve tudo no ponto em que estava.
