@@ -116,14 +116,26 @@ if defined NEED_PIP (
 set "PY=%BACKEND%\venv\Scripts\python.exe"
 rem ---------- Ja estava aberto? (V4.4) ----------
 rem Se uma versao anterior ainda ocupa as portas, a nova falhava escondida e a antiga continuava.
-rem Agora o Iniciar sempre substitui: encerra o que estiver na porta 8000 (e, mais abaixo, na 5173) antes de subir.
-rem V9.4.1: o PowerShell so abre se algo ja ocupa a porta. Logo depois de ligar o PC, so abrir o PowerShell
-rem levava alguns segundos, e quase sempre nao havia nada para encerrar. Porta escutando = endereco remoto 0.0.0.0:0
-rem (o netstat traduz a palavra LISTENING no Windows em portugues, por isso nao dependemos dela).
+rem Agora o Iniciar substitui o JARVIS anterior: encerra o que ele tiver na porta 8000 (e, mais abaixo, na 5173) antes de subir.
+rem V9.4.1: so confere quem e se algo ja ocupa a porta (quase sempre nao ha nada). Porta escutando = endereco remoto
+rem 0.0.0.0:0 (o netstat traduz a palavra LISTENING no Windows em portugues, por isso nao dependemos dela).
+rem V9.6.8: [porta] so encerra o que for reconhecido como JARVIS (scripts\ligar_jarvis.py --liberar-porta). Antes encerrava qualquer
+rem programa que estivesse na 8000. Outro programa ali: nao mexe nele, registra e sai sem ligar.
 netstat -ano -p tcp | findstr /r /c:":8000  *0\.0\.0\.0:0 " /c:":8443  *0\.0\.0\.0:0 " >nul 2>nul
 if not errorlevel 1 (
-  powershell -NoProfile -Command "$p = Get-NetTCPConnection -LocalPort 8000,8443 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique; if ($p) { Write-Host '  JARVIS ja estava aberto: reiniciando com a versao atual...'; $p | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; $d=(Get-Date).AddSeconds(8); while((Get-Date) -lt $d -and (Get-NetTCPConnection -LocalPort 8000,8443 -State Listen -ErrorAction SilentlyContinue)){ Start-Sleep -Milliseconds 200 } }"
+  "%PY%" "%ROOT%scripts\ligar_jarvis.py" --liberar-porta
+  if errorlevel 3 if not errorlevel 4 (
+    >> "%ROOT%logs\subida.log" echo !date! !time! porta 8000 com outro programa: nao liguei nem encerrei nada, veja o ligar.log
+    echo  [ERRO] A porta 8000 esta com outro programa. Feche esse programa e ligue o JARVIS de novo.
+    del "%ROOT%logs\iniciando.flag" >nul 2>nul
+    rmdir "%LOCK%" 2>nul
+    rem o guardiao fica esperando a porta: avisa na tela e liga o JARVIS assim que ela ficar livre
+    if exist "%BACKEND%\venv\Scripts\pythonw.exe" start "" /d "%ROOT%scripts" "%BACKEND%\venv\Scripts\pythonw.exe" guardiao.py
+    if not defined FROM_SITE pause
+    exit /b 3
+  )
 )
+rem [/porta]
 
 rem ---------- 3. Backend (V9.4: liga ANTES de conferir a interface local) ----------
 rem A central abre pelo site do Netlify e so precisa do backend. Antes, o backend so subia depois de conferir,

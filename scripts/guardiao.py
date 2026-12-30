@@ -28,7 +28,8 @@ V9.6.8: lento não é caído. Em 27 e 28/12 ele religou 9 vezes, quase todas com
 mas levava mais de 2 s para responder, e subir de novo num PC cheio demorou até 107 s. Agora, com o JARVIS ainda aberto
 (ligar_jarvis.backend_aberto()), espera até 3 min; fechado de verdade, religa em 45 s como antes. E a volta da suspensão
 não conta como tempo sem resposta, uma vez por queda (num PC tão cheio que cada volta passa de 1 min, o perdão se repetia e
-ele nunca religava). A porta 8000 ocupada por outro programa conta como JARVIS fechado, e o registro diz quem está nela.
+ele nunca religava). Com a porta 8000 ocupada por outro programa ele não religa nem encerra ninguém: registra quem é, avisa na tela
+uma vez e espera; livre a porta, liga na hora.
 """
 from __future__ import annotations
 
@@ -36,9 +37,10 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 from pathlib import Path
-from typing import IO, Callable, Optional
+from typing import IO, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -85,17 +87,18 @@ class Guardian:
         return len(self.revives) >= MAX_PER_HOUR or len(recent) >= MAX_IN_WINDOW
 
     def pausou(self, now: float) -> None:
-        """V9.6.8: o PC dormiu: o JARVIS ganha o prazo inteiro para voltar a responder. Uma vez por queda."""
-        if self.perdoou:
+        """V9.6.8: o PC dormiu: o JARVIS ganha o prazo inteiro para voltar a responder. Uma vez por queda, e também uma vez só antes
+        da primeira resposta."""
+        if self.perdoou or (self.seen_up and self.down_since is None):
             return
-        self.perdoou = self.down_since is not None
+        self.perdoou = True
         if self.down_since is not None:
             self.down_since = now
         if not self.seen_up:
             self.started = now
 
     def should_revive(self, up: bool, now: float, starting_age: Optional[float], shutting_down: bool = False,
-                      aberto: bool = False) -> bool:
+                      aberto: bool = False, ocupada: bool = False) -> bool:
         if up:
             self.seen_up, self.down_since, self.gave_up, self.perdoou = True, None, False, False
             return False
@@ -119,6 +122,8 @@ class Guardian:
                 return False
         if starting_age is not None and starting_age < STARTING_GRACE_S:
             return False  # ligando/atualizando agora
+        if ocupada:
+            return False  # V9.6.8: outro programa está na porta: espera (o prazo já passou, então liga assim que ela ficar livre)
         self.revives = [t for t in self.revives if now - t < 3600]
         if self._limit_reached(now):
             self.gave_up = True
@@ -204,19 +209,26 @@ def _starting_age(now: float) -> Optional[float]:
         return None
 
 
-def _anotar_ocupante(dono_da_porta: Callable[[], tuple[bool, str]]) -> None:
-    """V9.6.8: outro programa na porta do JARVIS: sem esta linha, as religadas que não davam certo não tinham explicação."""
-    try:
-        meu, quem = dono_da_porta()
-    except Exception:  # noqa: BLE001 - é só o registro; a religada segue
-        log.info("Não consegui ver quem está na porta 8000", exc_info=True)
-        return
-    if quem and not meu:
-        log.warning("A porta 8000 está com outro programa: %s. O Iniciar vai encerrá-lo para o JARVIS subir.", quem)
+def _avisar_ocupada(quem: str) -> None:
+    """V9.6.8: o JARVIS está fora do ar, então quem avisa é uma janela simples do Windows, sem tomar o teclado."""
+    log.warning("A porta 8000 está com outro programa: %s. Não encerrei nada; espero ela ficar livre.", quem)
+
+    def mostra() -> None:
+        try:
+            import ctypes
+
+            # MB_ICONWARNING | MB_SETFOREGROUND ausente de propósito: não passa na frente do que o senhor está fazendo
+            ctypes.windll.user32.MessageBoxW(None, f"O JARVIS não consegue ligar: outro programa está usando a porta dele (8000).\n\n{quem}\n\n"
+                                             "Não fechei nada. Feche esse programa e o JARVIS liga sozinho.", "JARVIS", 0x30)
+        except Exception:  # noqa: BLE001 - o registro já diz
+            log.exception("Não consegui mostrar o aviso da porta ocupada")
+
+    if os.name == "nt":
+        threading.Thread(target=mostra, name="aviso-da-porta", daemon=True).start()
 
 
 def main() -> int:
-    from ligar_jarvis import backend_aberto, backend_up, dono_da_porta, pc_desligando, start_hidden
+    from ligar_jarvis import backend_aberto, backend_up, outro_na_porta, pc_desligando, start_hidden
 
     LOGS.mkdir(exist_ok=True)
     logging.basicConfig(filename=LOGS / "guardiao.log", level=logging.INFO, encoding="utf-8",
@@ -232,6 +244,7 @@ def main() -> int:
         pass
     guardian = Guardian(history=HISTORY_PATH)
     avisou_desligando = avisou_lento = False
+    avisei_de = ""
     ultima = time.time()
     log.info("Guardião ligado.")
     while True:
@@ -255,11 +268,17 @@ def main() -> int:
             avisou_lento = True
         elif up or desligando:
             avisou_lento = False
-        if guardian.should_revive(up, now, _starting_age(now), shutting_down=desligando, aberto=aberto):
+        caiu = not up and not desligando and not aberto
+        quem = outro_na_porta() if caiu else ""
+        if quem and quem != avisei_de and desde is not None and now - desde >= DOWN_FOR_S:
+            _avisar_ocupada(quem)
+            avisei_de = quem
+        elif not quem and avisei_de:
+            log.info("A porta 8000 ficou livre.")
+            avisei_de = ""
+        if guardian.should_revive(up, now, _starting_age(now), shutting_down=desligando, aberto=aberto, ocupada=bool(quem)):
             avisou_lento = False
             log.warning("O JARVIS parou de responder há %d s; ligando de novo.", now - (guardian.started if desde is None else desde))
-            if not aberto:
-                _anotar_ocupante(dono_da_porta)
             try:
                 start_hidden()
             except Exception:  # noqa: BLE001

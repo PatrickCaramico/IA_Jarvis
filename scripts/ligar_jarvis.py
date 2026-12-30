@@ -69,31 +69,97 @@ def backend_up(timeout: float = 2.0) -> bool:
         return False
 
 
-def dono_da_porta(porta: int = 8000) -> tuple[bool, str]:
-    """V9.6.8: (é o JARVIS?, "programa.exe (processo 123)" de quem escuta a porta, ou ""). Quem diz é o Windows, pela linha de
-    comando do processo: antes qualquer programa na porta 8000 passava por um JARVIS lento. Lança erro se não der para ver."""
+def pasta_do_jarvis(pasta: Path) -> bool:
+    """O backend de um JARVIS (esta pasta ou outra cópia dele), e não de outro projeto que também tem um run_server.py ou main:app."""
+    return (pasta / "run_server.py").is_file() and (pasta / "core" / "skills").is_dir() and (pasta.parent / "Iniciar-JARVIS.bat").is_file()
+
+
+def e_o_jarvis(p) -> bool:
+    """O processo é o backend do JARVIS? Pela linha de comando E pela pasta. Sem conseguir ver, a resposta é não: quem não foi
+    reconhecido nunca é encerrado. No modo dev (--reload) quem escuta pode ser o filho do uvicorn: vale o pai."""
+    import psutil
+
+    for proc in (p, p.parent()):
+        if proc is None:
+            continue
+        try:
+            linha = proc.cmdline()
+            if not any(Path(x).name == "run_server.py" or x == "main:app" for x in linha):
+                continue
+            arquivo = next((Path(x) for x in linha if Path(x).name == "run_server.py"), None)
+            pasta = arquivo.parent if arquivo is not None and arquivo.is_absolute() else Path(proc.cwd()) / (arquivo.parent if arquivo else ".")
+        except (psutil.Error, OSError):
+            continue
+        if pasta_do_jarvis(pasta):
+            return True
+    return False
+
+
+def _quem_escuta(porta: int) -> list[tuple[int, bool, str]]:
+    """[(processo, é o JARVIS?, "programa.exe (processo 123)")] de quem escuta a porta."""
     import psutil
 
     donos = {c.pid for c in psutil.net_connections(kind="tcp") if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == porta}
-    quem = ""
+    saida = []
     for pid in donos:
         if not pid:
-            quem = quem or "um processo que o Windows não identifica"
+            saida.append((0, False, "um processo que o Windows não identifica"))
             continue
         try:
             p = psutil.Process(pid)
-            nome = p.name()
-            try:
-                linha = p.cmdline()
-            except (psutil.AccessDenied, OSError):
-                linha = []
+            saida.append((pid, e_o_jarvis(p), f"{p.name()} (processo {pid})"))
         except psutil.NoSuchProcess:
             continue
-        # sem ver a linha de comando (outro usuário, administrador), um Python na porta ainda conta como o JARVIS
-        if any(Path(x).name == "run_server.py" or x == "main:app" for x in linha) or (not linha and nome.lower().startswith("python")):
-            return True, f"{nome} (processo {pid})"
-        quem = f"{nome} (processo {pid})"
-    return False, quem
+        except (psutil.Error, OSError):
+            saida.append((pid, False, f"um programa sem permissão de leitura (processo {pid})"))
+    return saida
+
+
+def dono_da_porta(porta: int = 8000) -> tuple[bool, str]:
+    """V9.6.8: (é o JARVIS?, quem escuta a porta, ou ""). Quem diz é o Windows: antes qualquer programa na porta 8000 passava por um
+    JARVIS lento. Lança erro se não der para ver."""
+    donos = _quem_escuta(porta)
+    meu = next((quem for _pid, jarvis, quem in donos if jarvis), None)
+    return (True, meu) if meu else (False, donos[0][2] if donos else "")
+
+
+def outro_na_porta(porta: int = 8000) -> str:
+    """Quem ocupa a porta sem ser o JARVIS ("" = ninguém, o próprio JARVIS, ou não deu para ver)."""
+    try:
+        meu, quem = dono_da_porta(porta)
+    except Exception:  # noqa: BLE001 - sem conseguir ver, segue como se estivesse livre: ligar de novo não encerra ninguém às cegas
+        log.debug("Não consegui ver quem está na porta %d", porta, exc_info=True)
+        return ""
+    return "" if meu else quem
+
+
+OCUPADA = 3  # o que o Iniciar-JARVIS.bat recebe quando a porta 8000 é de outro programa
+
+
+def liberar_portas(espera_s: float = 8) -> int:
+    """V9.6.8: o Iniciar chama antes de subir. Encerra só o JARVIS anterior (portas 8000 e 8443). Outro programa na 8000 fica como está,
+    e o JARVIS não sobe: antes o Iniciar encerrava qualquer um. 0 = pode subir."""
+    import psutil
+
+    donos = {porta: _quem_escuta(porta) for porta in (8000, 8443)}
+    meus = {pid for lista in donos.values() for pid, jarvis, _q in lista if jarvis}
+    outros = {porta: next((q for _p, jarvis, q in lista if not jarvis), "") for porta, lista in donos.items()}
+    if outros[8000]:
+        log.error("A porta 8000 está com outro programa: %s. Não encerrei nada. O JARVIS só sobe com ela livre.", outros[8000])
+        return OCUPADA
+    if outros[8443]:
+        log.warning("A porta 8443 está com outro programa: %s. O JARVIS sobe sem a conexão criptografada da rede de casa.", outros[8443])
+    procs = []
+    for pid in meus:
+        try:
+            procs.append(psutil.Process(pid))
+            procs[-1].kill()
+        except psutil.NoSuchProcess:
+            continue
+        except psutil.Error:
+            log.exception("Não consegui encerrar o JARVIS anterior (processo %d)", pid)
+    psutil.wait_procs(procs, timeout=espera_s)
+    return 0
 
 
 def backend_aberto(porta: int = 8000) -> bool:
@@ -419,6 +485,8 @@ def pc_desligando(now: Optional[float] = None, flag: Optional[Path] = None, boot
 
 def main(argv: list[str]) -> int:
     setup_logging()
+    if "--liberar-porta" in argv:  # V9.6.8: chamado pelo Iniciar e pelo Parar
+        return liberar_portas()
     via = argv[argv.index("--via") + 1] if "--via" in argv and argv.index("--via") + 1 < len(argv) else ""
     # V9.6.2: a tarefa agendada ("--via tarefa") segue a mesma regra da reserva ("--via run")
     via_run = via in ("run", "tarefa")

@@ -8,7 +8,7 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Lento não é caído:** com o PC sobrecarregado, o guardião religava o JARVIS que ainda estava aberto, e isso pesava mais ainda. Agora ele espera até 3 minutos; se caiu mesmo, religa em 45 segundos, como antes.
 - **A volta da suspensão** não conta mais como tempo sem resposta.
 - **Queda sem explicação deixa rastro:** se o próprio Python cair, `logs/backend-queda.log` diz em que função ele estava (nunca o conteúdo). Guarda as últimas 5 subidas, sem apagar a queda anterior. **Ele tem caminhos com o nome do usuário do Windows: olhe antes de mandar para alguém.**
-- **Outro programa na porta do JARVIS** não passa mais por um JARVIS lento: ele religa em 45 segundos, e o registro diz qual programa estava lá.
+- **Outro programa na porta do JARVIS** nunca mais é encerrado por ele. O Iniciar e o Parar fechavam qualquer um que estivesse lá. Agora uma janela do Windows diz qual é o programa, e o JARVIS liga sozinho quando a porta ficar livre.
 - **PC muito cheio ou que dorme várias vezes** não adia mais a religada para sempre.
 
 **🗂 Briefing na segunda tela**

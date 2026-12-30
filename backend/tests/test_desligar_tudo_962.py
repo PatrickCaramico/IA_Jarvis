@@ -65,7 +65,7 @@ def test_falha_ao_parar_nao_impede_fechar(monkeypatch, tmp_path):
 
 def test_parar_encerra_guardiao_antes_e_o_ouvido():
     bat = (ROOT / "Parar-JARVIS.bat").read_text(encoding="utf-8", errors="ignore")
-    assert bat.index("guardiao.pid") < bat.index("LocalPort 8000") and "ouvido.pid" in bat
+    assert bat.index("guardiao.pid") < bat.index("--liberar-porta") and "ouvido.pid" in bat
 
 
 def test_botoes_chamam_desligar_tudo():
