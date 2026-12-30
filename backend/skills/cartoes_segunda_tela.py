@@ -72,9 +72,14 @@ async def tudo_de_volta(ctx: SkillContext) -> SkillResult:
 
     cartoes = await telao.fechar("trazido")
     mons, ilha = await asyncio.to_thread(ilha_telas.monitores), desk.config()["ilha"]
-    onde, principal = ilha_telas.atual(ilha), next((m for m in mons if m.primary and m.id), None)
-    fora = principal is not None and onde != principal
-    presa = fora and not await asyncio.to_thread(ilha_telas.escolher, principal, mons)
+    onde, principal = ilha_telas.atual(ilha), next((m for m in mons if m.primary), None)
+    if principal is None:
+        presa = fora = bool(ilha.get("tela"))  # sem ver os monitores, não dá para dizer que ela já está aqui
+    elif ilha_telas.serve(principal, mons):
+        fora = not ilha_telas.mesma(onde, principal)
+        presa = fora and not await asyncio.to_thread(ilha_telas.escolher, principal, mons)
+    else:  # sem identidade própria: a escolha guardada pode ser de qualquer uma das duas
+        presa = fora = bool(ilha.get("tela"))
     fora = fora and not presa
     vieram = " e ".join([*(["os cartões"] if cartoes else []), *(["a ilha"] if fora else [])])
     if presa:

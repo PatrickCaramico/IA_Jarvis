@@ -36,11 +36,40 @@ def atual(ilha: dict) -> Optional[Any]:
     return next((m for m in mons if m.id and m.id == ilha.get("tela")), None) or next((m for m in mons if m.primary), None)
 
 
+def serve(m: Any, mons: list) -> bool:
+    """Dá para guardar a escolha deste monitor? Sem identidade, com uma que não cabe ou com a mesma de outro, ela apontaria para o
+    lugar errado."""
+    from modules import desk
+
+    return bool(m.id and desk.MONITOR_ID.fullmatch(m.id)) and sum(o.id == m.id for o in mons) == 1
+
+
+def conferir(tela: str) -> bool:
+    """A escolha que chegou pela tela das Configurações ou pelo app: vale? "" é "ficar na principal". Sem conseguir ler os
+    monitores, vale a forma (quem confere depois é o app)."""
+    from modules import desk
+
+    if not tela:
+        return True
+    mons = monitores()
+    if mons and all(m.id != tela for m in mons):  # acabou de ser ligado: a lista guardada ainda não o tem
+        _cache["ts"] = 0.0
+        mons = monitores()
+    if not mons:
+        return bool(desk.MONITOR_ID.fullmatch(tela))
+    return any(m.id == tela and serve(m, mons) for m in mons)
+
+
+def mesma(a: Any, b: Any) -> bool:
+    """O mesmo monitor? Pelo número: o resto (área livre, resolução) muda sem ele deixar de ser o mesmo."""
+    return a is not None and b is not None and a.index == b.index
+
+
 def escolher(alvo: Any, mons: list) -> bool:
     """Guarda a ilha neste monitor. False = não guardou: ele não tem identidade, ou é a mesma de outro."""
     from modules import desk
 
-    if not alvo.id or sum(m.id == alvo.id for m in mons) != 1:
+    if not serve(alvo, mons):
         log.warning("Ilha: o monitor %s não tem identidade própria (%r)", alvo.index, alvo.id)
         return False
     return desk.update_config({"ilha": {"tela": alvo.id}})["ilha"]["tela"] == alvo.id
@@ -67,7 +96,7 @@ def para_tela(ilha: dict) -> dict:
     return {"escolhida": ilha.get("tela") or "", "atual": r["tela_atual"], "tamanho": r["tamanho"], "posicao": r["posicao"],
             "desligada": bool(ilha.get("tela")) and bool(mons) and all(m.id != ilha["tela"] for m in mons),
             "telas": [{"id": m.id, "numero": m.index, "largura": m.real[0] or m.width, "altura": m.real[1] or m.height, "principal": m.primary,
-                       "lado": tela.position_word(m, mons), "atual": m is agora} for m in mons if m.id]}
+                       "lado": tela.position_word(m, mons), "atual": mesma(m, agora), "id_serve": serve(m, mons)} for m in mons]}
 
 
 def anotar_vista() -> None:
