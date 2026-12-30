@@ -25,23 +25,24 @@ test("entrada recente + JARVIS do PC liberado: reabre direto", () => {
   rememberLogin(now - 60_000);
   assert.equal(hasLoggedBefore(), true);
   assert.equal(isRecentLogin(now), true);
-  assert.equal(canResumeSession({ state: "unlocked" }, now), true);
+  assert.equal(canResumeSession({ state: "unlocked" }, { now }), true);
 });
 
 test("JARVIS do PC bloqueado ou visitante: nunca pula o bloqueio", () => {
   store.clear();
   const now = 1_700_000_000_000;
   rememberLogin(now - 60_000);
-  assert.equal(canResumeSession({ state: "locked", effective: "unlocked" }, now), false);
-  assert.equal(canResumeSession({ state: "guest" }, now), false);
-  assert.equal(canResumeSession(null, now), false);
+  assert.equal(canResumeSession({ state: "locked", effective: "unlocked" }, { now, nestePc: true }), false);
+  assert.equal(canResumeSession({ state: "guest" }, { now, nestePc: true }), false);
+  assert.equal(canResumeSession(null, { now, nestePc: true }), false);
 });
 
 test("entrada antiga (fora da janela): passa pela verificação, mas continua sendo usuário de volta", () => {
   store.clear();
   const now = 1_700_000_000_000;
   rememberLogin(now - RESUME_WINDOW_MS - 1);
-  assert.equal(canResumeSession({ state: "unlocked" }, now), false);
+  assert.equal(canResumeSession({ state: "unlocked" }, { now }), false);
+  assert.equal(canResumeSession({ state: "unlocked" }, { now, nestePc: true }), true); // no PC, o prazo é o dele
   assert.equal(hasLoggedBefore(), true);
 });
 
