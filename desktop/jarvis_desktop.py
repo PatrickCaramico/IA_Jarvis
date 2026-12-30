@@ -1401,13 +1401,23 @@ def create_chaser_window():
 
 
 class PonteDoTelao:
-    """O que a página dos cartões pode pedir ao app: só fechar a si mesma."""
+    """O que a página dos cartões pode pedir ao app: fechar a si mesma e saber se já está à vista."""
 
     def __init__(self, fim) -> None:
         self._fim = fim
 
     def telao_fim(self, n: int) -> None:
         self._fim(n)
+
+    def telao_visivel(self) -> bool:
+        return telao_a_vista()
+
+
+def telao_a_vista() -> bool:
+    """A janela dos cartões está dentro de algum monitor? Enquanto carrega ela fica fora de todos."""
+    hwnd = own_window(TELAO_TITLE)
+    u = _user32()
+    return bool(hwnd and u.IsWindowVisible(hwnd) and u.MonitorFromWindow(hwnd, 0))  # 0 = nenhum monitor, nenhum valor
 
 
 def mover_telao(lugar: tuple[int, int, int, int]) -> None:
@@ -1437,8 +1447,11 @@ def abrir_telao(n: int, lugar: tuple[int, int, int, int], fim, ainda=lambda: Tru
     mostrar_janela(hwnd, True)
     if antes and u.GetForegroundWindow() == hwnd:
         u.SetForegroundWindow(antes)
-    win.events.loaded.wait(6)
-    if not ainda():
+    # V9.6.8: a página que não carregou não vai para a tela: seria um retângulo vazio, e o briefing continua na central
+    carregou = win.events.loaded.wait(6) is not False
+    if not carregou:
+        log.warning("cartões na segunda tela: a página não carregou a tempo")
+    if not carregou or not ainda():
         win.destroy()
         return None
     mover_telao(lugar)

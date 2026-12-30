@@ -387,6 +387,18 @@ def track(coro) -> asyncio.Task:
     return task
 
 
+_mantidas: set[asyncio.Task] = set()
+
+
+def manter(coro) -> asyncio.Task:
+    """V9.6.8: tarefa curta que o Cancelar não corta: ela arruma o que ficou (música, janela dos cartões, pausa do briefing).
+    Antes o Cancelar matava também quem ia calar a música, e ela seguia tocando sozinha."""
+    task = asyncio.create_task(coro)
+    _mantidas.add(task)
+    task.add_done_callback(_mantidas.discard)
+    return task
+
+
 def track_service(coro) -> asyncio.Task:
     """Aceita a corrotina ou (V9.6.3) a função do laço: com a função, ele é religado se cair ou travar (modules/recuperacao.py)."""
     from modules import consumo, recuperacao

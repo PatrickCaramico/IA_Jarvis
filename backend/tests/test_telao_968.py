@@ -119,7 +119,8 @@ def test_um_monitor_so_ou_a_central_ja_la(mesa, monkeypatch):
     mesa.mons = mesa.mons[:1]
     assert telao.impede() == "um_monitor"
     monkeypatch.setattr(ilha_telas, "aberta", lambda: False)
-    assert telao.impede() == "app"
+    assert telao.impede(abrindo=True) == "app"
+    assert telao.impede() != "app"  # já aberta, quem dá sinal de vida é a própria janela
 
 
 def test_a_tela_principal_fica_livre_mesmo_se_for_a_tela_do_jarvis(mesa):
@@ -333,8 +334,10 @@ def test_o_fluxo_do_briefing_passa_pelo_telao(mesa, avisos, monkeypatch):
 
     class Musica:
         async def wait_pause(self): ...
-        async def wait_ready(self, say=None): ...
-        async def finish(self, cancelado): ...
+        def por_que_nao(self):
+            return ""
+
+        def encerrar(self, canceled): ...
 
     dados = {"mode": "afternoon", "title": "t", "tabs": [], "greeting": "", "opening": "o", "opening_sub": "", "opening_speech": "", "readiness": None,
              "closing": "", "speech": "fala", "segments": [{"tab": "clima", "progress": "", "speech": "Sol.", "card": CARTAO}]}
@@ -722,8 +725,10 @@ def _passa(monkeypatch, segmentos, modo="morning"):
 
     class Musica:
         async def wait_pause(self): ...
-        async def wait_ready(self, say=None): ...
-        async def finish(self, cancelado): ...
+        def por_que_nao(self):
+            return ""
+
+        def encerrar(self, canceled): ...
 
     abas = list(dict.fromkeys(s["tab"] for s in segmentos))
     dados = {"mode": modo, "title": "BRIEFING", "tabs": [{"id": a, "label": f"Aba {a}"} for a in abas], "greeting": "Bom dia, XPTO.", "opening": "XPTO",
@@ -800,8 +805,10 @@ def test_briefing_inteiro_sem_escolha_na_ordem_e_um_cartao_por_vez(monkeypatch):
 
     class SemMusica:
         async def wait_pause(self): ...
-        async def wait_ready(self, say=None): ...
-        async def finish(self, canceled): ...
+        def por_que_nao(self):
+            return ""
+
+        def encerrar(self, canceled): ...
 
     monkeypatch.setattr(speech, "speak", fala)
     monkeypatch.setattr(speech, "canceled", lambda _t: False)
@@ -824,4 +831,5 @@ def test_briefing_inteiro_sem_escolha_na_ordem_e_um_cartao_por_vez(monkeypatch):
 def test_a_musica_que_nao_vem_nao_segura_o_briefing():
     from core import briefing_flow
 
-    assert briefing_flow.MUSIC_WAIT_S <= 10  # em 28/12 foram 30 s de tela parada
+    assert not hasattr(briefing_flow.Music, "wait_ready")  # em 28/12 foram 30 s de tela parada; hoje ele nem espera
+    assert briefing_flow.PAUSE_WAIT_BEFORE_SPEECH_S <= 2

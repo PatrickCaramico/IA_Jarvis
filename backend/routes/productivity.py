@@ -481,6 +481,21 @@ async def skip_briefing_part() -> dict:
     return {"status": "ok", "skipped": briefing_flow.skip()}
 
 
+@router.post("/api/briefing/continuar")
+async def continuar_briefing() -> dict:
+    """V9.6.8: o botão Continuar do briefing pausado."""
+    from core import briefing_flow
+
+    return {"ok": briefing_flow.continuar() or briefing_flow.continuar_depois()}
+
+
+@router.post("/api/briefing/encerrar")
+async def encerrar_briefing() -> dict:
+    from core import briefing_flow
+
+    return {"ok": briefing_flow.encerrar()}
+
+
 @router.get("/api/memory")
 async def get_memory() -> dict:
     # V9.6.3: o widget fica à vista no HUD; memória privada só aparece na página Memória, a pedido

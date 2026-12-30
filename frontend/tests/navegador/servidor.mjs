@@ -77,6 +77,7 @@ export async function abrirServidor(pasta) {
     req.on("end", async () => {
       if (pathname.startsWith("/api")) {
         pc.pedidos.push(`${req.method} ${pathname}`);
+        if (pc.cala?.includes(pathname)) { req.socket.destroy(); return; } // sem resposta por um instante
         const extra = pc.extra[pathname];
         if (!rotas[pathname] && !extra) pc.desconhecidas.add(pathname);
         const r = extra ? [200, extra] : rotas[pathname] ? await rotas[pathname](corpo ? JSON.parse(corpo) : {}) : [404, { detail: "Rota que o PC de mentira não conhece." }];

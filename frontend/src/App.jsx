@@ -32,6 +32,7 @@ import { temaDe } from "./utils/festas.js";
 import useFesta from "./hooks/useFesta.js"; // V9.6.4: tema de Natal e Ano Novo
 import { desempenhoDoPc, esquecerPc, useLiteMode } from "./utils/lite.js";
 import { API_URL, BACKEND_ON_THIS_PC, TELA_REMOTA, api, clientId, getJarvisToken, hasMemoryToken, publicUrl, setJarvisToken, voiceHere } from "./utils/api.js";
+import { PERDIDO_MS, atrasado, perdido, reduzBriefing } from "./utils/briefingEstado.js";
 import { REFAZER_EVENTO, shouldShowWelcome } from "./utils/primeiroUso.js";
 import { enqueueHere, stopSpeech } from "./utils/speakHere.js";
 import { applyAccessibility, applyBackground, applyFanMode, applyModoFa, applyTheme, modoFaLigado } from "./utils/theme.js";
@@ -225,6 +226,14 @@ export default function App() {
   // V4.3: briefing "bom dia" em etapas (null | {phase: "running" | "done", tabs, current, cards...})
   const [briefing, setBriefing] = useState(null);
   const [telao, setTelao] = useState(null); // V9.6.8: o briefing está na segunda tela
+  const briefingRef = useRef(null); // os eventos chegam mais depressa que a tela: a conta é feita aqui
+  briefingRef.current = briefing;
+  const briefingPerdido = perdido(briefing, jarvisState);
+  useEffect(() => { // V9.6.8: o PC reiniciou no meio: sem isto, os cartões ficariam na tela para sempre
+    if (!briefingPerdido) return undefined;
+    const t = setTimeout(() => { setBriefing(null); setTelao(null); }, PERDIDO_MS);
+    return () => clearTimeout(t);
+  }, [briefingPerdido]);
   const [voo, setVoo] = useState(null); // V9.6.8: a novidade importante também voa para lá
   // V9.6.2: palco do mercado (skill panorama_mercado): item falado, gráfico atrás do orbe e coluna de cotações
   const [marketStage, setMarketStage] = useState(null);
@@ -843,12 +852,6 @@ export default function App() {
         if (msg.state !== "processing") setDoing(""); // V9.1.2
         // V8.10.0: falando a resposta não é "ocupado": um pedido novo corta a fala e é atendido (antes era ignorado)
         busyRef.current = msg.state !== "idle" && msg.state !== "speaking" && msg.state !== "listening";
-        // Cancelado no meio do briefing: os cards já falados ficam na fileira
-        if (msg.state === "idle") {
-          setBriefing((b) => (b && b.phase === "running"
-            ? (b.cards.length ? { ...b, phase: "done" } : null)
-            : b));
-        }
         break;
       case "alarm":
         alarmVezRef.current += 1;
@@ -866,44 +869,17 @@ export default function App() {
         setTelao(msg.na_tela ? msg : msg.motivo === "fechado" ? { ...msg, na_tela: false } : null);
         break;
       case "briefing_start":
-        setBriefing({
-          phase: "running",
-          mode: msg.mode || "morning", // "evening" = fechamento do "boa noite"
-          title: msg.title,
-          tabs: msg.tabs || [],
-          greeting: msg.greeting,
-          opening: msg.opening,
-          opening_sub: msg.opening_sub,
-          speech: msg.text || "",
-          index: -1,
-          total: msg.total || 0,
-          plan: msg.plan || [], // pauta inteira desde a saudação
-          current: null,
-          cards: [],
-        });
-        if (msg.text) setResponse(msg.text); // Canal Ativo ao vivo: cada parte entra como mensagem
-        break;
       case "briefing_step":
-        setBriefing((b) => (b ? {
-          ...b,
-          index: msg.index,
-          total: msg.total,
-          activeTab: msg.tab,
-          progress: msg.progress,
-          speech: msg.text || "",
-          current: msg.card,
-          cards: [...b.cards, msg.card],
-        } : b));
-        if (msg.text) setResponse(msg.text);
-        break;
+      case "briefing_pausado":
       case "briefing_end":
-        setBriefing((b) => ({
-          ...(b || {}),
-          phase: "done",
-          cards: msg.cards || [],
-          readiness: msg.readiness,
-          closing: msg.closing,
-        }));
+      case "briefing_fim": // V9.6.8: utils/briefingEstado.js
+        if (atrasado(briefingRef.current, msg)) break;
+        briefingRef.current = reduzBriefing(briefingRef.current, msg);
+        setBriefing(briefingRef.current);
+        // V9.6.8: um briefing novo começa na central; se for para a outra tela, o aviso `telao` chega. Antes o "fechado" do anterior
+        // valia para ele, e ele passava escondido atrás da faixa "Cartões fechados"
+        if (msg.type === "briefing_fim" || (msg.type === "briefing_start" && (msg.preparando || String(msg.mode).startsWith("topic:")))) setTelao(null);
+        else if (msg.text) setResponse(msg.text); // Canal Ativo ao vivo: cada parte entra como mensagem
         break;
       case "chat_cleared": // V6.5.16: apagaram a conversa em outro aparelho
         window.dispatchEvent(new CustomEvent("jarvis-chat-clear", { detail: { scope: msg.scope } }));
@@ -4197,6 +4173,8 @@ export default function App() {
         onCloseBriefing={() => { setBriefing(null); setTelao(null); }}
         telao={telao}
         onTrazerBriefing={() => { setTelao(null); api("/api/telao/trazer", { method: "POST" }).catch(() => {}); }}
+        onContinuarBriefing={() => api("/api/briefing/continuar", { method: "POST" }).catch(() => {})}
+        onEncerrarBriefing={() => { setBriefing(null); setTelao(null); api("/api/briefing/encerrar", { method: "POST" }).catch(() => {}); }}
         onSkipBriefing={() => api("/api/briefing/skip", { method: "POST" }).catch(() => {})}
         marketStage={marketStage}
         onClearMarket={clearMarket}

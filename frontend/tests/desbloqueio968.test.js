@@ -55,3 +55,8 @@ test("curta e leve: até 2 segundos, só transform e opacity, sem relógio de te
   const src = ["../src/components/Desbloqueio.jsx", "../src/utils/desbloqueio.js"].map((f) => readFileSync(new URL(f, import.meta.url), "utf8")).join("");
   assert.doesNotMatch(src, /requestAnimationFrame|setInterval|canvas\.|toDataURL|captureStream|liveScan|score|\bapi\(/); // não lê o rosto, não grava, não fala com o PC
 });
+
+test("janela escondida: a animação e o que as Configurações dizem dela concordam", () => {
+  assert.equal(intensidadeDe({ motion: "forte", escondida: true }), "desligado");
+  assert.match(explicaAnimacao({ motion: "forte", escondida: true }), /desligada, porque a janela está escondida/);
+});

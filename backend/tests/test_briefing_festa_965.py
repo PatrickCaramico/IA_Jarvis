@@ -121,7 +121,12 @@ def _sequencia(monkeypatch, tocar, silencio=False):
         async def _nada(self, *a, **k):
             return None
 
-        wait_pause = wait_ready = finish = _nada
+        wait_pause = _nada
+
+        def por_que_nao(self):
+            return ""
+
+        def encerrar(self, canceled): ...
 
     monkeypatch.setattr(speech, "generate_and_play_speech", voz)
     monkeypatch.setattr(briefing_flow, "VOICE_RETRY_S", 0)

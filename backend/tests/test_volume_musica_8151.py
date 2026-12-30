@@ -54,7 +54,8 @@ def test_morning_music_rises_to_your_volume(monkeypatch):
     vols = []
     monkeypatch.setattr(spotify, "set_volume", lambda v, device_id=None: vols.append(v))
     prefs.update(music_volume=90)
-    mm.finish(mm.Plan("Back in Black", "pc1", "uri", playing=True), sleep=lambda s: None)
+    monkeypatch.setattr(spotify, "now_playing", lambda: {"state": "playing", "title": "Back in Black"})
+    mm.finish(mm.Plan("Back in Black", "pc1", "uri", playing=True, title="Back in Black"), sleep=lambda s: None)
     assert vols[-1] == 90 and vols == sorted(vols)
     assert prefs.validate_patch({"music_volume": 101}) is not None
     assert prefs.validate_patch({"music_volume": True}) is not None

@@ -20,7 +20,7 @@ def test_end_volume_goes_higher_than_the_panel():
 def test_music_starts_while_the_briefing_is_being_built(monkeypatch):
     order = []
 
-    def fake_start():
+    def fake_start(today=None, desistiu=None):
         order.append("musica")
         return "plano"
 
@@ -37,7 +37,7 @@ def test_music_starts_while_the_briefing_is_being_built(monkeypatch):
     monkeypatch.setattr(briefing, "build_for", lambda mode: slow_build)
     seen = {}
 
-    async def fake_sequence(message, turn, data, max_history, music=None, dono=None):
+    async def fake_sequence(message, turn, data, max_history, music=None, dono=None, **_k):
         seen["music"] = music
         await music.finish(False)
 
@@ -46,7 +46,7 @@ def test_music_starts_while_the_briefing_is_being_built(monkeypatch):
     async def scenario():
         out = await briefing_flow.start("bom dia", session.turn_id, 10, "morning")
         for _ in range(50):
-            pending = [t for t in runtime.background_tasks if not t.done()]
+            pending = [t for t in (*runtime.background_tasks, *runtime._mantidas) if not t.done()]
             if not pending:
                 break
             await asyncio.wait(pending, timeout=1)

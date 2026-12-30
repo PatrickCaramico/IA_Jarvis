@@ -117,7 +117,7 @@ def test_segunda_chance_nao_interrompe_outra_musica(fake):
 
 def test_fim_do_briefing_chama_a_segunda_chance(monkeypatch):
     chamadas = []
-    monkeypatch.setattr(mm, "start_late", lambda today=None, volume=None: chamadas.append("late") or True)
+    monkeypatch.setattr(mm, "start_late", lambda today=None, volume=None, desistiu=None: chamadas.append("late") or True)
     from modules import briefing_music
 
     # a sua música "volta" sem falar com o Spotify de verdade
@@ -136,12 +136,12 @@ def test_fim_do_briefing_chama_a_segunda_chance(monkeypatch):
     assert chamadas == ["late", "late", "resume"]
 
 
-# ------------------------------------------------------------------ V9.5.4: a música entra antes da primeira fala
-def test_bom_dia_espera_a_musica_entrar_antes_de_falar(monkeypatch):
+# ------------------------------------------------------------------ V9.6.8: a música corre por fora
+def test_a_fala_nao_espera_a_musica(monkeypatch):
     ordem = []
 
-    async def fake_start():
-        await asyncio.sleep(0.05)  # o Spotify abrindo
+    async def fake_start(desistiu):
+        await asyncio.sleep(0.2)  # o Spotify abrindo
         ordem.append("musica")
         return mm.Plan("Back in Black", "pc1", "uri", playing=True)
 
@@ -153,40 +153,13 @@ def test_bom_dia_espera_a_musica_entrar_antes_de_falar(monkeypatch):
     monkeypatch.setattr(briefing_flow, "_pause_music", no_pause)
 
     async def cenario():
-        m = briefing_flow.Music("morning")
-        m.task = asyncio.ensure_future(m._run())
+        m = briefing_flow.start_music("morning")
         await m.wait_pause()
-        await m.wait_ready()
         ordem.append("fala")
         await m.task
 
     asyncio.run(cenario())
-    assert ordem == ["musica", "fala"]
-
-
-def test_musica_que_nao_entra_nao_prende_o_briefing(monkeypatch):
-    async def demora():
-        await asyncio.sleep(5)
-
-    monkeypatch.setattr(briefing_flow, "_morning_music_start", demora)
-
-    async def cenario():
-        m = briefing_flow.Music("morning")
-        m.task = asyncio.ensure_future(m._run())
-        await m.wait_ready(timeout=0.05)  # passou do limite: fala sem ela
-        m.task.cancel()
-        return True
-
-    assert asyncio.run(cenario()) is True
-
-
-def test_outros_briefings_nao_esperam_musica():
-    async def cenario():
-        m = briefing_flow.Music("evening")  # sem música da manhã
-        await m.wait_ready(timeout=0.01)
-        return m.ready.is_set()
-
-    assert asyncio.run(cenario()) is False  # nem esperou (voltou na hora)
+    assert ordem == ["fala", "musica"]
 
 
 def test_musica_da_manha_espera_mais_o_spotify_abrir():

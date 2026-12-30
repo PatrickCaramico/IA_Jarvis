@@ -25,9 +25,11 @@ VIDEO = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "v
          "applicationframehost.exe", "plex.exe", "spotify.exe", "disneyplus.exe", "netflix.exe"}
 MODOS = ("morning", "afternoon", "evening")  # tela por assunto ("agenda", "meus dados de saúde") não é o briefing do dia
 NOVIDADE_S = 12.0
+SAIDA_S = 0.6
 DESPEDIDA_S = 6.0  # quanto os cartões ficam depois da última fala
 ABRIR_S = 12.0  # a janela não apareceu nesse tempo: fica na central
-SUMIU_S = 4.0  # a página pergunta a cada meio segundo
+# a página pergunta a cada meio segundo. V9.6.8: eram 4 s: um engasgo do PC (o Spotify abrindo) já fechava os cartões no meio
+SUMIU_S = 12.0
 CONFERE_S = 3.0
 PASSO_S = 0.5
 MOTIVOS = {
@@ -56,6 +58,8 @@ VER_S = 8.0  # quanto o pedido por voz espera a janela aparecer antes de dizer q
 _s: Optional[dict[str, Any]] = None  # o que está na segunda tela (ou a caminho dela)
 _passando: Optional[dict[str, Any]] = None  # o briefing em andamento, esteja onde estiver
 _n = 0
+_abrindo: Optional[dict[str, Any]] = None  # quem está conferindo se pode abrir: um por vez
+JANELA = "Cartões do JARVIS"  # TELAO_TITLE no app (há teste)
 
 
 # ------------------------------------------------------------------ pode?
@@ -86,7 +90,9 @@ def _tela_toda(w: Any, mon: Any) -> bool:
 
 
 def _nele(mon: Any, janelas: list) -> list:
-    return [w for w in janelas if w.monitor == mon.index and not w.minimized and "J.A.R.V.I.S." not in w.title]
+    # V9.6.8: a dos próprios cartões não conta. Com a barra de tarefas se escondendo ela cobre o monitor inteiro, parecia um jogo e
+    # os cartões se fechavam sozinhos
+    return [w for w in janelas if w.monitor == mon.index and not w.minimized and "J.A.R.V.I.S." not in w.title and w.title != JANELA]
 
 
 def _forma(tipo: str, mon: Any, janelas: list) -> str:
@@ -173,7 +179,8 @@ def impede(tipo: str = "briefing", abrindo: bool = False) -> str:
         return "nunca"
     if tipo == "novidade" and quer != "tudo":
         return "so_briefing"
-    if not ilha_telas.aberta():  # barato: sai antes de olhar as janelas
+    # barato: sai antes de olhar as janelas. V9.6.8: só para abrir; aberta, quem dá sinal de vida é a própria janela
+    if abrindo and not ilha_telas.aberta():
         return "app"
     if access.is_restricted() or access.familia():
         return "acesso"
@@ -204,8 +211,8 @@ async def _pode(tipo: str, abrindo: bool = False) -> bool:
     except Exception:  # noqa: BLE001 - na dúvida, nada sai da central
         log.exception("Segunda tela: não consegui conferir se posso")
         return False
-    if motivo and abrindo:
-        log.info("Segunda tela: fica na central (%s)", MOTIVOS[motivo])
+    if motivo:  # V9.6.8: antes só dizia na abertura; quando sumiam no meio, o registro não contava por quê
+        log.info("Segunda tela: %s (%s)", "fica na central" if abrindo else "os cartões voltam para a central", MOTIVOS[motivo])
     return not motivo
 
 
@@ -218,18 +225,40 @@ async def _avisar(na_tela: bool, lado: str, motivo: str = "", tipo: str = "brief
 
 
 async def _abrir(tipo: str, conteudo: dict[str, Any], fecha_em: float = 0.0) -> bool:
-    global _s, _n
+    """V9.6.8: um por vez. Duas novidades juntas passavam as duas, e a segunda tomava o lugar da primeira sem fechá-la. O briefing passa
+    na frente da novidade, à vista ou a caminho; o mesmo briefing pedido de novo espera o que já está abrindo."""
+    global _s, _n, _abrindo
     from core import runtime
 
-    if not await _pode(tipo, abrindo=True):
+    dono = conteudo.get("dono")
+    while dono is not None and _abrindo is not None and _abrindo["dono"] is dono:
+        await asyncio.sleep(0.02)
+        if _abrindo is None or _abrindo["dono"] is not dono:
+            return bool(_s and _s.get("dono") is dono)
+    if tipo == "novidade" and (_s or _abrindo):
         return False
-    mon, lado, janelas, _falta = await asyncio.to_thread(_destino)
-    if mon is None or _passando is not conteudo.get("dono"):  # acabou, ou outro começou, enquanto eu conferia
+    eu = _abrindo = {"dono": dono}
+    try:
+        # o destino vem antes e a permissão por último: o jogo ou a visita que chega enquanto confiro não vê os cartões
+        mon, lado, janelas, _falta = await asyncio.wait_for(asyncio.to_thread(_destino), timeout=8)
+        if not await _pode(tipo, abrindo=True):
+            return False
+        if mon is None or _abrindo is not eu or _passando is not dono:  # acabou, ou outro começou, enquanto eu conferia
+            return False
+        if _s:
+            await fechar("impedido")
+            if _abrindo is not eu:
+                return False
+    except Exception:  # noqa: BLE001 - na dúvida, fica na central
+        log.exception("Segunda tela: não consegui abrir")
         return False
+    finally:
+        if _abrindo is eu:
+            _abrindo = None
     _n += 1
     _s = {"id": _n, "tipo": tipo, "monitor": mon.id, "lado": lado, "nasceu": time.monotonic(), "visto": 0.0, "fecha_em": fecha_em,
           "forma": _forma(tipo, mon, janelas), **conteudo}
-    runtime.track(_vigiar(_n))
+    runtime.manter(_vigiar(_n))  # V9.6.8: o Cancelar matava este vigia, e a janela ficava sem quem a fechasse
     return True
 
 
@@ -250,7 +279,7 @@ async def _acompanhar_a_tela() -> None:
 
 async def _vigiar(n: int) -> None:
     """Avisa a central quando a janela apareceu e fecha tudo se deixou de poder, se ela não veio ou se acabou."""
-    avisou, confere = False, time.monotonic() + CONFERE_S
+    avisou, confere = False, 0.0  # V9.6.8: a primeira conferida é já: esperar 3 s mostrava os cartões a um jogo que acabou de abrir
     while _s and _s["id"] == n:
         agora = time.monotonic()
         if _s["visto"] and not avisou:
@@ -276,7 +305,9 @@ async def _vigiar(n: int) -> None:
         if not _s or _s["id"] != n:
             return
         if _s["fecha_em"] and agora >= _s["fecha_em"]:
-            return await fechar("fim")
+            if _s.get("saindo"):
+                return await fechar("fim")
+            _s.update(saindo=True, fecha_em=agora + SAIDA_S)  # a página se apaga antes de a janela sumir
         if agora - (_s["visto"] or _s["nasceu"]) > (SUMIU_S if _s["visto"] else ABRIR_S):
             log.warning("Segunda tela: a janela %s; sigo na central", "sumiu" if _s["visto"] else "não apareceu")
             return await fechar("impedido")
@@ -289,6 +320,7 @@ async def fechar(motivo: str) -> bool:
     if _s is None:
         return False
     era, _s = _s, None
+    log.info("Segunda tela: cartões fechados (%s).", motivo)
     if era["tipo"] == "briefing" and era["visto"]:
         if motivo == "fim" and _passando is not None and _passando is not era["dono"]:
             motivo = "impedido"  # já começou outro briefing: "fim" tiraria da central o que está passando
@@ -306,7 +338,7 @@ def preparar(mode: str) -> dict[str, Any]:
     dono: dict[str, Any] = {"briefing": None}
     if mode in MODOS and not voice_route.is_remote():
         _passando = dono
-        runtime.track(_abrir("briefing", {"dono": dono}))
+        runtime.manter(_abrir("briefing", {"dono": dono}))
     return dono
 
 
@@ -345,12 +377,14 @@ def acompanhar(ev: dict[str, Any], dono: Optional[dict[str, Any]] = None) -> Non
     ev = _sem_pessoal(ev, _passando.get("abas") or {})
     if ev["type"] == "briefing_start":
         _passando["briefing"] = {"phase": "running", "index": -1, "cards": [], "current": None, "speech": ev["text"],
-                                 **{k: ev[k] for k in ("mode", "title", "tabs", "greeting", "opening", "opening_sub", "total", "plan")}}
-    elif b and ev["type"] == "briefing_step":
+                                 **{k: ev[k] for k in ("mode", "title", "tabs", "greeting", "opening", "opening_sub", "total", "plan")}, "preparando": bool(ev.get("preparando"))}
+    elif b and ev["type"] == "briefing_step":  # V9.6.8: continuando, o mesmo assunto vem de novo: não vira um cartão a mais
         _passando["briefing"] = {**b, "index": ev["index"], "activeTab": ev["tab"], "progress": ev["progress"], "speech": ev["text"],
-                                 "current": ev["card"], "cards": [*b["cards"], ev["card"]]}
+                                 "current": ev["card"], "cards": [*b["cards"][:ev["index"]], ev["card"]], "pausado": None}
+    elif b and ev["type"] == "briefing_pausado":
+        _passando["briefing"] = {**b, "pausado": {k: ev[k] for k in ("em", "total", "sozinho")}}
     elif b and ev["type"] == "briefing_end":
-        _passando["briefing"] = {**b, "speech": ev["closing"] or b["speech"]}
+        _passando["briefing"] = {**b, "speech": ev["closing"] or b["speech"], "acabou": True}
 
 
 async def terminou(cancelado: bool, dono: Optional[dict[str, Any]] = None) -> None:
@@ -408,6 +442,14 @@ def pedido() -> Optional[dict[str, Any]]:
             "texto": prefs.get_all().get("a11y_text_scale") or 100} if _s else None  # letra maior, janela maior
 
 
+async def esperar_mudar(tenho: int, limite: float = 5.0) -> Optional[dict[str, Any]]:
+    """O pedido atual, assim que for outro que não `tenho` (0 = nenhum). V9.6.8: a ilha só perguntava a cada 1,2 a 3,5 s."""
+    fim = time.monotonic() + limite
+    while (_s["id"] if _s else 0) == tenho and time.monotonic() < fim:
+        await asyncio.sleep(0.05)
+    return pedido()
+
+
 _APARENCIA = ("background_style", "theme_colors", "fan_mode_enabled", "fan_team", "modo_fa", "modo_gamer", "festas",
               "a11y_text_scale", "a11y_high_contrast", "a11y_reduce_motion")
 
@@ -423,16 +465,20 @@ def _tema() -> dict[str, Any]:
     return {**out, "modo": "foco" if focus.holding() else ""}  # no foco, o tema de festas espera, como na central
 
 
-def para_tela(olhando: int = 0) -> dict[str, Any]:
+def para_tela(olhando: int = 0, na_tela: bool = True) -> dict[str, Any]:
     """olhando = o número da janela que pergunta: é assim que se sabe que ela apareceu. Sem ele, ou com o de um pedido antigo, nada
-    sai. Com visita ou bloqueio também não, sem esperar a próxima conferida."""
+    sai. Com visita ou bloqueio também não, sem esperar a próxima conferida. na_tela = o app confirmou que ela já está no lugar: enquanto
+    carrega, ela pergunta de fora da área visível, e antes isso já valia como "o senhor está vendo"."""
     from modules import access
 
     if not _s or olhando != _s["id"] or access.is_restricted() or access.familia():
         return {"aberto": False}
-    _s["visto"] = time.monotonic()
-    out = {"aberto": True, "id": _s["id"], "tipo": _s["tipo"], "lado": _s["lado"], "forma": _s["forma"], "animado": animado(), "tema": _tema()}
+    if na_tela:
+        _s["visto"] = time.monotonic()
+    out = {"aberto": True, "id": _s["id"], "tipo": _s["tipo"], "lado": _s["lado"], "forma": _s["forma"], "animado": animado(), "tema": _tema(), "saindo": bool(_s.get("saindo"))}
     if _s["tipo"] == "briefing":
+        if _s["dono"]["briefing"] and na_tela:
+            _s["dono"].setdefault("apareceu", _s["visto"])  # para a medida: o primeiro cartão nesta tela
         return {**out, "briefing": _s["dono"]["briefing"]}
     return {**out, "titulo": _s["titulo"], "texto": _s["texto"], "critica": _s["critica"]}
 
@@ -446,5 +492,5 @@ def situacao() -> dict[str, Any]:
 
 
 def reset_for_tests() -> None:
-    global _s, _passando
-    _s = _passando = None
+    global _s, _passando, _abrindo
+    _s = _passando = _abrindo = None

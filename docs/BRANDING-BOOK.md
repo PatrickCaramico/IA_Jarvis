@@ -1171,6 +1171,11 @@ A sessão mostra a data em que vence.
 ### Briefing na segunda tela (V9.6.8, 28/12)
 
 - **Lê sozinho:** a abertura mostra uma frase com a ordem ("Começo por Clima. Depois, Agenda e Notícias."), nunca uma fileira de botões, e os cartões passam um a um com a voz. **Próximo**, **Trazer para a central** e **Fechar** são opcionais. Clicar num cartão não faz nada; clicar no fundo dispensa.
+- **Começa na hora:** a janela abre no pedido, com "Reunindo as informações do dia..." e três cartões vazios, enquanto ele cumprimenta. Nunca "Conectando ao Spotify": a música é assunto dela.
+- **Progresso:** traços curtos embaixo da legenda, um por assunto: os lidos em ciano suave, o da vez aceso. O cartão da vez tem um contorno claro, parado.
+- **Voltando depois de 5 minutos (V9.6.8):** "Voltando ao briefing, com os dados das 8 horas e 10 minutos." Numa emergência, a pausa não é anunciada.
+- **Pausado:** o cartão da vez esmaece, o contorno fica tracejado e a legenda diz "Briefing pausado em 2 de 3.", com **Continuar** e **Encerrar**. Fala: "Briefing pausado, senhor. Para seguir, diga: continua o briefing." Na volta: "Voltando ao briefing."
+- **Saída:** no fim, a cena se apaga em 0,28 s antes de a janela sumir.
 - **Animação:** quatro cartões saem do centro da central para o lado em que está a outra tela, em pouco mais de 1 segundo. Lá, cada cartão entra vindo do lado da central: desliza 28 px e aparece em 0,48 s, sem mudar de tamanho. No canto, o anterior se desfaz por baixo dele, para a janelinha nunca ficar vazia. Só movimento e transparência; desliga nas Configurações, no modo leve e com movimento reduzido.
 - **Duas formas:** *tela cheia*, com o papel de parede na área livre inteira, quando a segunda tela está desocupada; *canto*, com 480 x 500, no alto, à direita, abaixo dos botões da janela que estiver aberta e sem passar do meio, quando há vídeo ou janela maximizada. No canto ficam só o assunto da vez, a fala e os botões. Ela encolhe se algo for aberto no meio, mas não volta a crescer.
 - **Letra maior (115% e 130%):** a janela cresce na mesma medida e nada é cortado. Com movimento reduzido, nada se mexe.

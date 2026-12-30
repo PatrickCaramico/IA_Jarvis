@@ -19,7 +19,7 @@ test("speechMs: ritmo da voz com mínimo de 1,5 s", () => {
 test("ordemDosAssuntos: conta a ordem numa frase, sem oferecer escolha", () => {
   const abas = (...nomes) => nomes.map((label, i) => ({ id: String(i), label }));
   assert.equal(ordemDosAssuntos(abas("Clima", "Agenda", "Notícias")), "Começo por Clima. Depois, Agenda e Notícias.");
-  assert.equal(ordemDosAssuntos(abas("Clima", "Pessoal", "Notícias", "Pessoal")), "Começo por Clima. Depois, Pessoal e Notícias.");
+  assert.equal(ordemDosAssuntos(abas("Clima", "Pessoal", "Notícias", "Pessoal")), "Começo por Clima. Depois, Pessoal, Notícias e Pessoal.");
   assert.equal(ordemDosAssuntos(abas("Clima", "Agenda")), "Começo por Clima. Depois, Agenda.");
   assert.equal(ordemDosAssuntos(abas("Clima")), ""); // um assunto só não tem ordem
   assert.equal(ordemDosAssuntos(undefined), "");

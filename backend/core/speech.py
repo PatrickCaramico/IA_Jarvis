@@ -101,13 +101,17 @@ async def cortar_por_voz() -> dict:
     pergunta cortada no meio volta a ser feita se o "sim" vier depois (core/confirm.py)."""
     if _eco():
         return {"cortou": False, "eco": True}
-    if not _falando:
+    from core import briefing_flow
+
+    briefing = briefing_flow.active()  # V9.6.8: entre uma parte e outra não há fala, mas é ele quem está com a palavra
+    if not _falando and not briefing:
         return {"cortou": False, "eco": False}
+    briefing_flow.marcar_interrupcao("voz")  # pausa e volta depois, em vez de acabar calado
     falas = list(_falando)
     tts_module.cortar_fala()
     for f in falas:
         confirm.marcar_cortada(f["texto"])
-    if any(f["turno"] for f in falas):  # um aviso cortado não cancela o pedido que ele está resolvendo
+    if briefing or any(f["turno"] for f in falas):  # um aviso cortado não cancela o pedido que ele está resolvendo
         session.turn_id += 1
         tts_module.clear_prefetch()
         if session.current_stop is not None:

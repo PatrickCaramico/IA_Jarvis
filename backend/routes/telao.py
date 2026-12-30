@@ -11,8 +11,14 @@ router = APIRouter()
 
 
 @router.get("/api/telao")
-async def ver(olhando: int = 0) -> dict:
-    return telao.para_tela(olhando)
+async def ver(olhando: int = 0, na_tela: bool = False) -> dict:
+    return telao.para_tela(olhando, na_tela)
+
+
+@router.get("/api/telao/esperar")
+async def esperar(tenho: int = 0) -> dict:
+    """A página da ilha espera aqui: o pedido de janela chega na hora em que nasce (ou acaba), sem consulta repetida."""
+    return {"pedido": await telao.esperar_mudar(tenho)}
 
 
 @router.get("/api/telao/situacao")
