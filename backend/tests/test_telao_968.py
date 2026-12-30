@@ -31,7 +31,7 @@ class Mesa:
 
 
 def _janela(titulo, monitor=1, processo="x.exe", rect=(0, 0, 800, 600), maximized=False, minimized=False, exe=""):
-    return SimpleNamespace(title=titulo, process=processo, exe=exe, monitor=monitor, minimized=minimized, maximized=maximized, rect=rect)
+    return SimpleNamespace(title=titulo, process=processo, exe=exe, monitor=monitor, minimized=minimized, maximized=maximized, rect=rect, extra={})
 
 
 @pytest.fixture

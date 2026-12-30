@@ -34,7 +34,7 @@ DISTRACOES = {
     "kwai": r"\bkwai\b", "prime video": r"\bprime video\b", "disney": r"\bdisney\b", "jogos": r"\bsteam\b|\bepic games\b",
 }
 JOGOS_EXE = {"steam.exe", "epicgameslauncher.exe", "riotclientservices.exe", "leagueclient.exe", "valorant.exe",
-             "fortniteclient-win64-shipping.exe", "robloxplayerbeta.exe", "minecraft.exe", "minecraft.windows.exe", "gta5.exe", "cs2.exe",
+             "fortniteclient-win64-shipping.exe", "robloxplayerbeta.exe", "minecraft.exe", "minecraftlauncher.exe", "minecraft.windows.exe", "gta5.exe", "cs2.exe",
              "rocketleague.exe", "fc25.exe", "fc26.exe"}
 
 
@@ -163,14 +163,17 @@ def janela_frente() -> tuple[str, str]:
     return (foreground_exe() or "").lower(), buf.value
 
 
-def distracao(exe: str, titulo: str, tarefa: str, liberados: list[str]) -> Optional[str]:
+def distracao(exe: str, titulo: str, tarefa: str, liberados: list[str], caminho: str = "", pid: int = 0) -> Optional[str]:
     """Nome da distração na frente, ou None (o que está liberado ou na própria tarefa não conta)."""
+    from modules import partida
+
     t = _norm(titulo)
     tarefa_n = _norm(tarefa)
     for nome, rx in DISTRACOES.items():
         if nome in liberados or (nome != "jogos" and nome in tarefa_n):
             continue
-        if re.search(rx, t) or (nome == "jogos" and exe in JOGOS_EXE):
+        # V9.6.8: o Minecraft Java é um javaw.exe comum, e passava pelo foco sem aviso; o iniciador continua contando
+        if re.search(rx, t) or (nome == "jogos" and (exe in JOGOS_EXE or partida.minecraft_java(exe, caminho, titulo, pid))):
             return nome
     return None
 
@@ -217,14 +220,15 @@ def toque(nome: str) -> str:
 @service("guardiao_foco")
 async def guardiao_foco() -> None:
     from core import watchers
-    from modules import focus
+    from modules import focus, partida
 
     while True:
         try:
             if focus.holding():
                 exe, titulo = await asyncio.to_thread(janela_frente)
                 liberados = (await asyncio.to_thread(_load))["liberados"]
-                nome = distracao(exe, titulo, focus.session.tarefa, liberados)
+                java = await asyncio.to_thread(partida.java_da_frente, exe)  # o título pode ser o de um pacote de mods
+                nome = await asyncio.to_thread(distracao, exe, titulo, focus.session.tarefa, liberados, **java)
                 if _guarda.passo(time.monotonic(), nome):
                     await watchers.deliver_alert("foco", toque(nome))
             else:

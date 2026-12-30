@@ -48,6 +48,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Na novidade importante**, lembrete, timer, compromisso, foco, missão, e-mail, contas, finanças e remédio aparecem lá só como "aviso pessoal". Segurança, falhas, backup, microfone e alertas da região vão por extenso.
 - **Prévia nas Configurações**, com o fundo de agora e cartões de exemplo.
 - **Você escolhe** em Configurações › Cartões na segunda tela: briefing e novidade importante (padrão), só o briefing ou nunca. A animação desliga ali também.
+- **Minecraft reconhecido com mais certeza:** pela pasta do Java dele ou, em iniciadores de terceiros, pelo título com a versão ("Minecraft 1.21.4"). Uma pasta qualquer com "minecraft" no nome não conta mais. No Modo Foco, o Java também passa a contar como distração.
+- **Servidor não é partida:** um servidor ou outro programa rodando com o Java do Minecraft não conta como jogo. E o Modo Foco reconhece o jogo mesmo quando um pacote de mods troca o título.
 - **Iniciador do Minecraft não é jogo:** aberto na segunda tela, sem ninguém jogando, ele não segura mais os cartões. O jogo de verdade (Java ou Bedrock) continua segurando, mesmo em janela.
 - **Nunca vai para lá** com Modo Gamer, jogo ou programa em tela cheia (em qualquer uma das telas; vídeo na segunda pode), gravação, visita ou central bloqueada. Jogo conhecido em janela na segunda tela também segura. Se um deles começar no meio, os cartões voltam para a central.
 
