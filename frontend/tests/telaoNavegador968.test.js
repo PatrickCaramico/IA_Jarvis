@@ -251,6 +251,8 @@ caso("ilha: um engasgo do PC não fecha os cartões, e na volta ela pede a mesma
   p = await nav.pagina(`${pc.url}/?ilha=1`);
   await p.ate(`document.querySelector("#root")?.children.length`);
   await p.ver(`window.__p = []; window.pywebview = { api: { telao: (x) => window.__p.push(x && x.id) } }`);
+  await espera(1500); // a primeira resposta pode chegar só agora, e o pedido dela é normal
+  await p.ver(`window.__p = []`);
   delete pc.extra["/api/desk/island"];
   await espera(3500); // mais de uma consulta sem resposta
   assert.deepEqual(await p.ver(`window.__p`), []); // antes, a primeira falha já mandava fechar
