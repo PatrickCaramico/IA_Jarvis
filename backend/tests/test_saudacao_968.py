@@ -159,3 +159,24 @@ def test_uma_falha_de_rede_nao_impede_as_outras_e_vale_dia_e_noite(monkeypatch, 
     assert asyncio.run(tts_module.adiantar(FRASES, espera=0, volumes=volumes)) == total
     assert len(pedidas) == total + 1 and pedidas[-1] == pedidas[1]  # só a que falhou, de novo
     assert speech.SUSSURRO in volumes and total < tts_module.CACHE_MAX_FILES
+
+
+@pytest.mark.parametrize("saudacao,falas", [(True, []), (False, ["Não reconheci você. Quer tentar de novo?"])])
+def test_fora_de_hora_so_o_cumprimento_cala(monkeypatch, saudacao, falas):
+    """A resposta a quem clicou para entrar não é cortesia: com a central travada ela também precisa sair."""
+    import asyncio
+
+    from core import speech
+    from modules import entry_greeting
+    from routes import access as rota
+
+    ditas = []
+
+    async def fala(texto, **_k):
+        ditas.append(texto)
+        return True
+
+    monkeypatch.setattr(speech, "speak", fala)
+    monkeypatch.setattr(entry_greeting, "cabe_saudar", lambda: False)
+    asyncio.run(rota._falar_entrada("Não reconheci você. Quer tentar de novo?", saudacao=saudacao))
+    assert ditas == falas
