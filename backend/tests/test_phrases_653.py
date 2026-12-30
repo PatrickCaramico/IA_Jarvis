@@ -20,7 +20,7 @@ def test_small_pool_still_works():
 def test_pick_varies_and_fills_fields():
     seen = set()
     for _ in range(30):
-        text = phrases.pick("unlock_hello", tg="boa tarde", TG="Boa tarde", who=", Patrick")
+        text = phrases.pick("briefing_morning", who=", Patrick", day="quinta-feira, 12 de novembro")
         assert "{" not in text and "Patrick" in text
         seen.add(text)
     assert len(seen) >= 4  # várias versões de verdade

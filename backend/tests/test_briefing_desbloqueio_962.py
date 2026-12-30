@@ -102,6 +102,7 @@ def test_unlock_speech_first_entry_greets_with_hint(isolated_data):
     out = entry_greeting.unlock_speech("Boa noite, Patrick.", "Identidade confirmada.", now=NIGHT)
     assert out == "Boa noite, Patrick. Quando quiser o fechamento do dia, é só dizer boa noite."
     # logo depois: a regra V7.2 de "só de vez em quando" continua valendo
+    prefs.update(lock_unlock_greeting="sometimes")
     assert entry_greeting.unlock_speech("Boa noite.", "Ok.", now=NIGHT) == ""
 
 

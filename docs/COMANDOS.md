@@ -985,7 +985,7 @@ Este PC continua em `http://127.0.0.1`. Para voltar ao normal: Configurações �
 |---|---|
 | ⚡ OTIMIZAR (perfil, CONTROLES, tela de bloqueio) ou "Jarvis, otimiza o sistema" | Mede a resposta e a fluidez, limpa caches e sobras de áudio, mostra uma nota e liga o **Modo leve** se o aparelho estiver pesado. O Modo leve vale por aparelho e pode ser ligado/desligado ali. |
 | 📘 BRANDING (ao lado do Olho de Deus, CONTROLES, perfil, tela de bloqueio) ou "abre o branding book" | Abre o Branding Book ilustrado dentro do JARVIS. |
-| Configurações > Bloqueio > Saudação ao desbloquear | **Às vezes** (padrão: 1ª do dia ou depois de 3 h), **Sempre** ou **Nunca**. |
+| Configurações > Bloqueio > Saudação ao desbloquear | **Em toda entrada** (padrão desde a V9.6.8), **Às vezes** (1ª do dia ou depois de 3 h) ou **Desligada**. Frase curta, sem nome, junto com a central abrindo. |
 
 ### HOLOGRAMA: pesquisa vira tela viva (V7.1)
 

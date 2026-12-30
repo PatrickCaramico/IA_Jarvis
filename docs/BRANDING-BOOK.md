@@ -30,7 +30,7 @@ seu próprio PC, com seus dados protegidos atrás do seu rosto.
 | **Sites em janela média (V6.5.8)** | "Abra o YouTube" abre uma janela própria do navegador padrão com ~60% da tela no canto inferior direito, arrastável; a preferência `site_window_mode` = "tab" volta ao jeito antigo. |
 | **Janela de pesquisa (V6.5.6)** | Fecha sozinha 25 s depois da última interação, com o JARVIS calado (enquanto ele lê a resposta, mostra "LENDO…" e espera). Uma barra ciano fininha no topo mostra o tempo; o botão "FECHA EM Xs" vira "📌 FIXADA" (âmbar) e aí não fecha mais. Tocar, rolar ou digitar recomeça a contagem. |
 | **Painel CONTROLES (V6.5.5)** | Grade compacta de botões por seção: MODOS DE AMBIENTE (Cinema, Foco, Normal, Torcedor, Sentinela), ROTINAS (Resumo agora, Dormir, Saindo de casa, Timer 5 min), AÇÕES RÁPIDAS (Notícias, Compras, Bebi um copo, Índice de água), MÚSICA & SOM (Tocar, Pausar, Próxima, Mudo, Vol −, Vol +) e SISTEMA & HUD (Silencioso, Trocar fundo, Área limpa, Widgets, Ajustes). Ligados ficam acesos em ciano. No PC fica no topo; no celular, no rodapé (abre para cima). Na faixa DIGA do app, "📌 fixar na tela inicial": toca e escolhe o comando, que vira ícone (borda âmbar pulsando enquanto escolhe). |
-| **Frases variadas (V6.5.3)** | A entrada não repete as mesmas palavras: cumprimento do desbloqueio ("Boa tarde, Patrick. Bom ter o senhor de volta.", "…A central é toda sua."), confirmação antes do briefing ("Reconhecido, Patrick."), abertura do briefing, "nada fora do comum" e "em que posso ajudar?" têm de 4 a 8 versões cada, no tom de mordomo educado; nunca repete as 2 últimas de cada momento (`modules/phrases.py`). Humor leve e raro. |
+| **Frases variadas (V6.5.3)** | A entrada não repete as mesmas palavras: cumprimento do desbloqueio (V9.6.8: curto e sem nome, "Olá, senhor. Central desbloqueada."), abertura do briefing, "nada fora do comum" e "em que posso ajudar?" têm de 4 a 8 versões cada, no tom de mordomo educado; nunca repete as 2 últimas de cada momento (`modules/phrases.py`). Humor leve e raro. |
 | **Atualizar sem baixar (V6.5.2)** | ATUALIZAR APP resolve tudo dentro do app: com APK novo no PC, baixa e instala sozinho (barra 0–100%); sem APK novo, diz "App em dia (x). Carregando a central mais nova…" e recarrega a tela. Nunca manda baixar pelo navegador. |
 | **Ritmo do dia (V6.5)** | Três briefings no mesmo formato de cards: "bom dia" (manhã), "boa tarde" (RESUMO DA TARDE: o que falta do dia, tarefas, clima, água, e-mails e notícias; ícone ◐) e "boa noite" (fechamento). A entrada na central escolhe pela hora. Ritmo (V6.5.3): o card de cada assunto entra junto com a fala dele, sem pausa, no PC e no celular; o próximo card só entra quando a fala anterior termina. Notícias: botão NOTÍCIAS no rodapé abre a janela com os temas em pílulas e busca livre; manchetes novas viram aviso no celular (📰 tema), nunca fala no PC, e silêncio das 22h às 7h. |
 | **Consciência do ambiente (V6.4)** | No app, avisa ao abrir que está nos dados móveis e quando a rede muda ("Mudança de rede, senhor. Agora o senhor está no Wi-Fi."): aviso no topo, centralizado, e voz no celular. No Wi-Fi de sempre, silêncio. |
@@ -875,9 +875,9 @@ Nada pessoal: a tela continua bloqueada.
   (ou a dica de instalar, em cinza).
 
 **Voz e atualização (V6.1).**
-- **Uma saudação só ao entrar:** o desbloqueio cumprimenta ("Olá, boa noite, Patrick. Tudo bem?") e a entrada não
-  fala de novo; com briefing pendente, o rosto só confirma ("Identidade confirmada, Patrick.") e o briefing dá o
-  "Bom dia". A pergunta do briefing vem sem "Bem-vindo de volta".
+- **Uma saudação só ao entrar:** o desbloqueio cumprimenta e a entrada não fala de novo.
+- **Cumprimento do desbloqueio (V9.6.8):** em toda entrada, até 50 caracteres, sem nome e sem a hora: "Olá, senhor. Central
+  desbloqueada.", "Acesso confirmado. A central é sua, senhor." A central nunca espera a voz. Desliga em Configurações › Bloqueio.
 - **Voz menos robótica:** fala curta sai inteira (sem picotar a entonação), fala longa em blocos de frases
   inteiras; reticências viram pausa curta. Estilos em Configurações › Mídia & Foco › VOZ DO JARVIS (cartões com
   "● " no escolhido): Natural (padrão: Antonio um pouco mais grave e calmo, -4% e -3 Hz), Grave, Clássica,

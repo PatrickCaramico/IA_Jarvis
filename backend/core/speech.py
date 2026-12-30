@@ -410,6 +410,11 @@ def fim_da_noite() -> str:
     return (fim if agora < fim else fim + timedelta(days=1)).isoformat()
 
 
+def volumes_da_saudacao() -> tuple[str, ...]:
+    """V9.6.8: em que volumes a saudação do desbloqueio pode sair: a faixa muda à noite, e a gravação é outra."""
+    return ("+0%", SUSSURRO, "-35%")
+
+
 def volume_da_fala() -> str:
     if tts_module.alto():
         return "+0%"
@@ -478,7 +483,7 @@ focus.set_focus_announcer(announce_focus)
 
 focus.set_ws_broadcaster(runtime.manager.broadcast)
 # frases fixas tocam do cache de voz, sem esperar nova síntese (otimização 4.2)
-tts_module.register_phrases([*phrases.POOLS["espera"], LOCKED_ALERT, *sentinel.AWAKE_REPLIES])
+tts_module.register_phrases([*phrases.POOLS["espera"], *phrases.POOLS["unlock_hello"], LOCKED_ALERT, *sentinel.AWAKE_REPLIES])
 # V9.6.2: a resposta ao "Jarvis" sai na hora (cache), sem esperar a síntese
 from modules import palavra_jarvis as _palavra  # noqa: E402
 

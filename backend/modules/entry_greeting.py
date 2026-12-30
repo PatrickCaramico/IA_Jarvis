@@ -16,6 +16,7 @@ saudação do desbloqueio ganha só uma frase curta lembrando que o resumo está
 """
 from __future__ import annotations
 
+import logging
 import random
 import time
 from datetime import datetime
@@ -127,22 +128,38 @@ def decide(now: Optional[datetime] = None, rng: Optional[random.Random] = None) 
 # --------------------------------------------------------------------------- V7.2: saudação "só às vezes"
 # Antes, TODO desbloqueio (rosto, PIN, digital) falava "Boa tarde, Patrick. Tudo pronto por aqui".
 # Agora, no padrão ("sometimes"), ele cumprimenta na 1ª entrada do dia e depois só se passou um tempo
-# (GREET_GAP_HOURS); nas outras, entra em silêncio. O aviso de tentativas não reconhecidas continua sendo falado.
+# (GREET_GAP_HOURS); nas outras, entra em silêncio. V9.6.8: o senhor pediu o cumprimento em toda entrada: o padrão
+# passou a "always", com frases mais curtas e sem nome. O aviso de tentativas não reconhecidas continua sendo falado.
 GREET_GAP_HOURS = 3
+
+
+log = logging.getLogger("jarvis.entry_greeting")
+SEM_SAUDAR = {"gamer", "estudio", "silencio", "foco", "partida", "jogo"}
+
+
+def cabe_saudar() -> bool:
+    """V9.6.8: a saudação é cortesia: com visita, jogo, gravação, foco ou silêncio ela não sai. (Pode olhar as janelas: use numa thread.)"""
+    from modules import atencao, diario_saude
+
+    try:
+        return not diario_saude.com_visita() and atencao.contexto() not in SEM_SAUDAR
+    except Exception:  # noqa: BLE001 - na dúvida, calado: o que importa (a nota de segurança) é dito de qualquer jeito
+        log.exception("Não consegui ver se cabe a saudação")
+        return False
 
 
 def unlock_speech(hello: str, confirm: str, note: str = "", now: Optional[datetime] = None) -> str:
     """O que falar ao desbloquear ("" = silêncio). hello/confirm já vêm sorteados das frases."""
     now = now or datetime.now()
+    mode = prefs._load().get("lock_unlock_greeting") or "always"
+    if mode == "off":  # V9.6.8: "Nunca" é nunca: antes, a 1ª entrada do dia cumprimentava mesmo assim
+        return note.strip()
     hint = entry_hint(now)
     if hint:  # V9.6.2: 1ª entrada do dia: saudação + lembrança curta (antes: "confirmado" e o briefing inteiro)
         prefs.update(unlock_greeting={"at": now.isoformat(timespec="seconds")})
         return f"{hello} {hint}{note}"
-    mode = prefs._load().get("lock_unlock_greeting") or "sometimes"
     if mode == "always":
         return hello + note
-    if mode == "off":
-        return note.strip()
     st = prefs._load().get("unlock_greeting") or {}
     last = st.get("at")
     try:

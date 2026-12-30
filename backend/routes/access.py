@@ -163,19 +163,12 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
                 access.unlock(method, sozinho=trigger == "auto")
                 espera_rosto.reset()
                 failures_note = await asyncio.to_thread(_resumo_da_volta)
-                who = f", {name}" if name else ""
-                from modules import entry_greeting
+                from modules import entry_greeting, phrases
 
-                from modules import phrases
-
-                tg = speech.time_greeting()
-                # V7.2: a saudação vem só de vez em quando
-                message = entry_greeting.unlock_speech(
-                    phrases.pick("unlock_hello", tg=tg.lower(), TG=tg, who=who),
-                    phrases.pick("unlock_confirm", who=who), failures_note,
-                )
+                # V9.6.8: curta, sem nome (a tela ainda está saindo do bloqueio) e em paralelo com a abertura
+                message = entry_greeting.unlock_speech(phrases.pick("unlock_hello"), "", failures_note)
             else:
-                message = f"Identidade confirmada{', ' + name if name else ''}."
+                message = "Identidade confirmada."  # V9.6.8: sem nome aqui também: a reverificação pode ser perto do bloqueio
         else:
             photo = None
             if mode == "login":
@@ -216,13 +209,14 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
             session.busy = False
             await runtime.manager.broadcast({"type": "state", "state": "idle"})
         elif message:
-            runtime.track(_falar_entrada(message, bool(failures_note)))
+            # V9.6.8: só o cumprimento é cortesia; "não reconheci você" responde a um pedido e é dito sempre
+            runtime.track(_falar_entrada(message, failures_note, saudacao=bool(result["verified"]) and mode == "login"))
         else:  # V7.2: desbloqueio sem saudação (já cumprimentou há pouco): entra em silêncio
             session.busy = False
             # V9.1.2: e devolve a tela para "em espera". Antes ninguém mandava: a central ficava no PROCESSANDO
             # que a câmera ligou ("Está demorando 51 s") depois de toda entrada sem saudação.
             await runtime.manager.broadcast({"type": "state", "state": "idle"})
-            message = f"Acesso liberado{', ' + name if name else ''}."
+            message = "Acesso liberado."  # V9.6.8: sem nome, a tela de bloqueio ainda está à vista
         return {
             "verified": result["verified"],
             "name": name if result["verified"] else "",
@@ -318,16 +312,12 @@ async def device_unlock(req: DeviceUnlockRequest) -> dict:
     access.unlock("device")
     await speech.broadcast_access()
     name = face.get_name()
-    from modules import entry_greeting
+    from modules import entry_greeting, phrases
 
-    from modules import phrases
-
-    # V9.6.2: o briefing não vem mais depois da entrada; a saudação (com a lembrança curta do dia) vale sempre
-    tg = speech.time_greeting()
-    spoken = entry_greeting.unlock_speech(phrases.pick("unlock_hello", tg=tg.lower(), TG=tg, who=", " + name if name else ""), "")
-    if spoken:  # V7.2: só de vez em quando
-        runtime.track(speech.speak(spoken))
-    return {"verified": True, "name": name, "message": f"Acesso liberado pela digital{', ' + name if name else ''}."}
+    spoken = entry_greeting.unlock_speech(phrases.pick("unlock_hello"), "")
+    if spoken:
+        runtime.track(_falar_entrada(spoken))
+    return {"verified": True, "name": name, "message": "Acesso liberado pela digital."}
 
 
 @router.get("/api/auth/device")
@@ -372,17 +362,13 @@ async def pin_verify(req: PinRequest, request: Request) -> dict:
         await speech.broadcast_access()
         name = face.get_name()
         note = await asyncio.to_thread(_resumo_da_volta)
-        message = f"Acesso liberado por PIN{', ' + name if name else ''}.{note}"
+        message = f"Acesso liberado por PIN.{note}"
         # V6.5.3: a fala varia (a mensagem na tela continua dizendo que foi pelo PIN)
         from modules import entry_greeting, phrases
 
-        who = ", " + name if name else ""
-        tg = speech.time_greeting()
-        spoken = entry_greeting.unlock_speech(  # V7.2: a saudação vem só de vez em quando
-            phrases.pick("unlock_hello", tg=tg.lower(), TG=tg, who=who), phrases.pick("unlock_confirm", who=who), note,
-        )
+        spoken = entry_greeting.unlock_speech(phrases.pick("unlock_hello"), "", note)
         if spoken:
-            runtime.track(_falar_entrada(spoken, bool(note)))
+            runtime.track(_falar_entrada(spoken, note))
         return {**result, "name": name, "message": message}
     lock_log.add("pin", "locked_out" if result["reason"] == "locked_out" else "fail")
     if result["reason"] == "locked_out":
@@ -531,14 +517,23 @@ def _avisar_celular(titulo: str, texto: str, foto: Optional[str]) -> None:
         log.exception("Não consegui avisar o celular da tentativa de acesso")
 
 
-async def _falar_entrada(texto: str, com_resumo: bool) -> None:
-    """V9.6.3: a fala da entrada. O resumo de segurança dentro dela só conta como dito se a voz saiu (no silencioso, a
-    tela da entrada já mostrou o texto)."""
+async def _falar_entrada(texto: str, nota: str = "", saudacao: bool = True) -> None:
+    """V9.6.3: a fala da entrada. O resumo de segurança dentro dela (`nota`) só conta como dito se a voz saiu (no silencioso, a
+    tela da entrada já mostrou o texto). V9.6.8: fora de hora (visita, jogo, foco...), só a nota é dita."""
+    from core import voice_route
+    from modules import entry_greeting
+
+    if saudacao and not voice_route.current() and not await asyncio.to_thread(entry_greeting.cabe_saudar):
+        texto = nota.strip()
+        if not texto:
+            session.busy = False
+            await runtime.manager.broadcast({"type": "state", "state": "idle"})
+            return
     saiu = False
     try:
         saiu = await speech.speak(texto, release_busy=True) is not False
     finally:
-        if com_resumo:
+        if nota:
             from skills import seguranca
 
             seguranca.resumo_dito(saiu)
