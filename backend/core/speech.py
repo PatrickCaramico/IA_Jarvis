@@ -410,6 +410,11 @@ def fim_da_noite() -> str:
     return (fim if agora < fim else fim + timedelta(days=1)).isoformat()
 
 
+def volumes_da_saudacao() -> tuple[str, ...]:
+    """V9.6.8: em que volumes a saudação do desbloqueio pode sair: a faixa muda à noite, e a gravação é outra."""
+    return ("+0%", SUSSURRO, "-35%")
+
+
 def volume_da_fala() -> str:
     if tts_module.alto():
         return "+0%"

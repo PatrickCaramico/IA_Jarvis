@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 import main
 from core import session, speech
-from modules import access, entry_greeting, face, lock_pin, phrases, prefs
+from modules import access, atencao, device_keys, entry_greeting, face, lock_pin, phrases, prefs
 from modules import tts as tts_module
 
 FRASES = phrases.POOLS["unlock_hello"]
@@ -35,6 +35,7 @@ def porta(isolated_data, monkeypatch):
     monkeypatch.setattr(face, "verify_against_profile",
                         lambda timeout=None, on_frame=None, refs=None, on_stage=None: {"verified": True, "saw_face": True, "score": 0.6})
     monkeypatch.setattr(entry_greeting, "entry_hint", lambda now=None: "")
+    monkeypatch.setattr(atencao, "contexto", lambda: "livre")
     lock_pin.set_pin("4821")
     session.busy = False
     return ditas, eventos
@@ -45,12 +46,15 @@ def entrar(cliente, jeito):
     session.busy = False
     if jeito == "rosto":
         return cliente.post("/api/auth/verify", json={"mode": "login"}).json()
+    if jeito == "digital":
+        return cliente.post("/api/auth/device/unlock", json={"secret": "do-aparelho"}).json()
     return cliente.post("/api/auth/pin", json={"pin": "4821"}).json()
 
 
-@pytest.mark.parametrize("jeito", ["rosto", "pin"])
-def test_cumprimenta_em_toda_entrada_sem_nome_e_sem_repetir(porta, jeito):
+@pytest.mark.parametrize("jeito", ["rosto", "pin", "digital"])
+def test_cumprimenta_em_toda_entrada_sem_nome_e_sem_repetir(porta, monkeypatch, jeito):
     ditas, _ = porta
+    monkeypatch.setattr(device_keys, "verify", lambda s: {"id": "a"} if s == "do-aparelho" else None)
     cliente = TestClient(main.app)
     for _ in range(6):
         resposta = entrar(cliente, jeito)
@@ -111,3 +115,47 @@ def test_grava_as_frases_antes_da_primeira_entrada(monkeypatch, tmp_path):
     assert asyncio.run(tts_module.adiantar(FRASES, espera=0)) == len(FRASES)
     assert asyncio.run(tts_module.adiantar(FRASES, espera=0)) == 0  # já estão no disco
     assert len(pedidas) == len(FRASES)
+
+
+@pytest.mark.parametrize("onde", ["gamer", "estudio", "silencio", "foco", "partida", "jogo", "visita"])
+def test_fora_de_hora_so_o_aviso_de_seguranca_e_dito(porta, monkeypatch, onde):
+    from routes import access as rota
+
+    ditas, eventos = porta
+    monkeypatch.setattr(atencao, "contexto", lambda: onde if onde != "visita" else "livre")
+    if onde == "visita":
+        monkeypatch.setattr("modules.diario_saude.com_visita", lambda: True)
+    entrar(TestClient(main.app), "pin")
+    assert ditas == [] and not session.busy and eventos[-1] == {"type": "state", "state": "idle"}
+    monkeypatch.setattr(rota, "_resumo_da_volta", lambda: " Houve 1 tentativa.")
+    entrar(TestClient(main.app), "pin")
+    assert [t for _, t in ditas] == ["Houve 1 tentativa."]
+
+
+def test_reverificacao_tambem_nao_diz_o_nome(porta):
+    ditas, _ = porta
+    cliente = TestClient(main.app)
+    entrar(cliente, "pin")
+    ditas.clear()
+    r = cliente.post("/api/auth/verify", json={"mode": "recheck"}).json()
+    assert r["verified"] and r["message"] == "Identidade confirmada." and "Patrick" not in "".join(t for _, t in ditas)
+
+
+def test_uma_falha_de_rede_nao_impede_as_outras_e_vale_dia_e_noite(monkeypatch, tmp_path):
+    monkeypatch.setattr(tts_module, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(tts_module, "ADIANTAR_DE_NOVO_S", (0.0,))
+    pedidas = []
+
+    async def falsa(texto, caminho, volume):
+        pedidas.append((texto, volume))
+        if len(pedidas) == 2:
+            raise OSError("sem rede")
+        with open(caminho, "wb") as f:
+            f.write(b"mp3")
+
+    monkeypatch.setattr(tts_module, "_synthesize_remote", falsa)
+    volumes = speech.volumes_da_saudacao()
+    total = len(FRASES) * len(volumes)
+    assert asyncio.run(tts_module.adiantar(FRASES, espera=0, volumes=volumes)) == total
+    assert len(pedidas) == total + 1 and pedidas[-1] == pedidas[1]  # só a que falhou, de novo
+    assert speech.SUSSURRO in volumes and total < tts_module.CACHE_MAX_FILES
