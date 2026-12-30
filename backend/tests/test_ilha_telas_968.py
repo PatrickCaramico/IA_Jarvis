@@ -432,16 +432,81 @@ def test_painel_aberto_que_estava_escondido_volta_com_o_teclado(ilha, monkeypatc
 def test_painel_que_abre_enquanto_a_ilha_sobe_fica_a_vista(ilha, monkeypatch):
     ilha._autohide = True
 
-    class Abrindo(str):
-        """O modo muda para "painel" entre a pergunta e a decisão."""
+    import threading
 
-        def __ne__(self, outro):
-            ilha._mode = "painel"
-            return False
+    passos, de_verdade = [], ilha._por
 
-    ilha._mode = Abrindo("mini")
+    def por(*lugar):
+        de_verdade(*lugar)
+        passos.append(lugar)
+        if len(passos) == 3:  # no meio da subida, a página abre o painel por outra thread
+            t = threading.Thread(target=ilha.island_mode, args=("painel",))
+            t.start()
+            t.join(5)
+
+    monkeypatch.setattr(ilha, "_por", por)
     ilha.island_conceal()
-    assert not ilha._hidden
+    assert not ilha._hidden and ilha._mode == "painel"
+    assert tuple(ilha._island.lugar) == tuple(ilha._lugar())  # aberto e no lugar, e não no meio do caminho
+
+
+def test_arraste_longo_nao_e_desfeito_pela_config_que_a_pagina_traz(ilha, monkeypatch):
+    d = ilha._mod
+    ilha._autohide = False
+    guardado = {"ilha": {"tela": E, "telas": {E: {"posicao": 0.7}}, "padrao": {"posicao": 0.5, "tamanho": "media"}}}
+    ilha._duvida_ate, ilha._arrastando = 0, True  # faz tempo que nada foi gravado
+    ilha.island_config({"tela": P, "telas": {P: {"posicao": 0.1}}})
+    assert ilha._veio and not ilha._por_tela  # nada mudou aqui: fica para depois
+    monkeypatch.setattr(d, "get_json", lambda *a, **k: guardado)
+    ilha._soltou(d.ligadas[1], 0.7)
+    _espera(lambda: not ilha._gravando and not ilha._conferindo and ilha._veio is None)
+    assert ilha._tela().id == E and ilha._pos == 0.7
+
+
+def test_arraste_que_comeca_entre_conferir_e_aplicar(ilha):
+    ilha._autohide = False
+    ilha._veio = {"x": 1}
+    geracao = ilha._geracao
+    ilha._arrastando = True
+    assert not ilha._aplicar_config({"tela": E}, geracao) and ilha._tela_id == "" and ilha._veio
+    ilha._arrastando = False
+    ilha._geracao += 1  # ou gravou algo nesse instante
+    assert not ilha._aplicar_config({"tela": E}, geracao) and ilha._tela_id == ""
+    assert ilha._aplicar_config({"tela": E}, ilha._geracao) and ilha._tela_id == E and ilha._veio is None
+    antes = list(ilha._island.lugar)
+    ilha._arrastando = True
+    ilha._ajustar()  # e o ajuste que já vinha não puxa a janela da mão
+    assert ilha._island.lugar == antes and ilha._ajustar_ao_soltar
+
+
+@pytest.mark.parametrize("respostas,avisa", [(["", ], None), (["falhou", "falhou", ""], None), (["falhou"] * 3, "NAO_GUARDOU"), (["recusada"], "SEM_IDENTIDADE")])
+def test_lugar_que_nao_foi_guardado_e_avisado(ilha, monkeypatch, respostas, avisa):
+    d, ditos, fila = ilha._mod, [], list(respostas)
+    monkeypatch.setattr(d, "patch_json", lambda *a, **k: fila.pop(0))
+    monkeypatch.setattr(ilha, "_avisar", ditos.append)
+    ilha._set_pos(0.3)
+    _espera(lambda: not ilha._gravando)
+    assert not fila and ditos == ([getattr(d, avisa)] if avisa else [])
+
+
+def test_no_jogo_o_aviso_fica_so_no_registro(ilha, monkeypatch):
+    js = []
+    monkeypatch.setattr(ilha._island, "evaluate_js", js.append, raising=False)
+    ilha._gamer = True
+    ilha._avisar("x")
+    ilha._gamer = False
+    ilha._avisar("não guardei")
+    _espera(lambda: js)
+    assert len(js) == 1 and "__jarvisIslandAviso" in js[0]
+
+
+def test_tela_recusada_nao_leva_o_resto_do_pedido_junto(monitores):
+    c = _client()
+    antes = desk.config()["ilha"]["tela"]
+    r = c.patch("/api/desk", json={"ilha": {"tela": "OUTRO#desligado", "zoom": 1.2, "telas": {"OUTRO#desligado": {"posicao": 0.1}, E: {"posicao": 0.33}}}})
+    agora = desk.config()["ilha"]
+    assert r.status_code == 409 and agora["tela"] == antes and agora["zoom"] == 1.2
+    assert agora["telas"][E]["posicao"] == 0.33 and "OUTRO#desligado" not in agora["telas"]
 
 
 def test_sem_resposta_a_config_velha_nao_vale_e_a_pergunta_se_repete(ilha, monkeypatch):
