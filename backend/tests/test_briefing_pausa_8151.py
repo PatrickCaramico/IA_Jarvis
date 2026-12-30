@@ -24,13 +24,14 @@ def fake(monkeypatch):
 
     monkeypatch.setattr(spotify, "pause", pause)
     monkeypatch.setattr(spotify, "play", play)
+    monkeypatch.setattr(spotify, "playback_snapshot", lambda com_aparelho=False: None)  # V9.6.8: sem saber o ponto dela
     return log, state
 
 
 def test_pauses_and_resumes(fake):
     log, _ = fake
     paused = bm.pause_if_playing()
-    assert paused == {"title": "Thunderstruck"} and log == ["pause"]
+    assert paused == {"title": "Thunderstruck", "volta": None} and log == ["pause"]
     assert bm.resume(paused) is True and log == ["pause", "play"]
 
 
@@ -86,7 +87,7 @@ def _briefing(monkeypatch, mode):
         await briefing_flow.run_sequence("bom dia", session.turn_id, data, 10)
         # espera de verdade as tarefas de fundo (pausar/retomar/música rodam em threads), sem tempo fixo
         for _ in range(100):
-            pending = [t for t in runtime.background_tasks if not t.done()]
+            pending = [t for t in (*runtime.background_tasks, *runtime._mantidas) if not t.done()]
             if not pending:
                 break
             await asyncio.wait(pending, timeout=1)
@@ -94,13 +95,13 @@ def _briefing(monkeypatch, mode):
     asyncio.run(run())
 
 
-def test_briefing_pauses_your_music_and_skips_back_in_black(fake, monkeypatch):
+def test_sem_saber_o_ponto_da_sua_musica_a_de_abertura_nao_entra(fake, monkeypatch):
     log, _ = fake
     started = []
-    monkeypatch.setattr(morning_music, "start", lambda: started.append(1))
+    monkeypatch.setattr(morning_music, "start", lambda *a: started.append(1))
     _briefing(monkeypatch, "morning")
     assert log == ["pause", "play"]  # pausou para ler e voltou no fim
-    assert started == []  # a música da manhã não entra no lugar da sua
+    assert started == []  # V9.6.8: só entra no lugar da sua quando dá para devolvê-la (test_musica_real_968.py)
 
 
 def test_every_briefing_pauses(fake, monkeypatch):

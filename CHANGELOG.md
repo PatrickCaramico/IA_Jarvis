@@ -17,6 +17,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Quem pausa é quem está ouvindo.** Um pedido de outro aparelho ou de uma rotina espera o assunto acabar. Cancelar duas vezes encerra na hora.
 - **Chegou visita ou a central bloqueou,** o briefing se encerra antes do próximo assunto. Voltando depois de 5 minutos, ele diz de que horas são os dados; depois de 15 minutos de pausa, é preciso pedir outro.
 - **Numa emergência,** ele se cala sem anunciar a pausa e só volta se o senhor pedir.
+- **Já ouvia outra música?** Ela pausa, a de abertura toca baixinho durante o briefing e, no fim, a sua volta do mesmo ponto, no mesmo volume. Antes a sua pausava, a de abertura não entrava e nada era dito.
+- **O Spotify aceitou e não tocou?** Ele confere, tenta mais uma vez e, se não der, avisa uma vez, dentro do briefing. O registro diz até onde chegou, o erro e o tempo, sem nome de música nem de aparelho.
 - **A música dele** não liga sozinha depois do Cancelar, e a que o Spotify emenda em seguida também para. A que o senhor escolher fica como está.
 - **Clicar na central, trocar de janela ou digitar não fecha os cartões.** Eles saem no fim, no **Fechar**, no **Trazer para cá** ou por voz. Uma falha curta de resposta também não os derruba mais (até 8 segundos).
 - **Mais vivo:** traços de progresso, destaque suave no cartão da vez e saída suave no fim. Desliga junto com as outras animações.

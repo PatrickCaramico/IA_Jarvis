@@ -121,7 +121,7 @@ def test_a_musica_lenta_nao_segura_nada_e_entra_depois(palco, monkeypatch):
     fins = []
     monkeypatch.setattr(mm, "finish", lambda plan, canceled=False, **k: fins.append((plan.song, canceled)))
 
-    async def lenta(desistiu):
+    async def lenta(desistiu, minha=""):
         await asyncio.sleep(0.5)
         return mm.Plan("x", playing=True)
 

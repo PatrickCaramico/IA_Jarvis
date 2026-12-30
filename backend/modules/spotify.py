@@ -337,12 +337,14 @@ def ensure_device(launch: bool = True, wait_s: float = DEVICE_WAIT_S, sleep=time
         if pc:
             return pc["id"]
         if launch and _launch_app():
-            deadline = time.monotonic() + wait_s
+            abriu = time.monotonic()
+            deadline = abriu + wait_s
             while time.monotonic() < deadline:
                 sleep(1.0)
                 items = devices()
                 pc = _computer(items)
                 if pc:
+                    log.info("O Spotify do PC estava fechado; abri e ele apareceu em %.0f s.", time.monotonic() - abriu)
                     return pc["id"]
             log.warning("O Spotify do PC não apareceu em %.0f s; uso outro aparelho, se houver.", wait_s)
         found = pick_device(items)
@@ -382,7 +384,7 @@ def _play(body: dict | None = None, launch: bool = True, device_id: str | None =
             if status == 404 and not retry:
                 other = pick_device([d for d in devices() if d.get("id") != device_id])
                 if other:
-                    log.info("Spotify: o aparelho sumiu; tocando em %s", other.get("name"))
+                    log.info("Spotify: o aparelho sumiu; tocando em outro.")
                     device_id = other["id"]
                     continue
             if status == 404:
@@ -471,9 +473,9 @@ def now_playing() -> dict:
     return parse_now_playing(response.status_code, response.json() if response.status_code != 204 else None)
 
 
-def playback_snapshot() -> dict | None:
+def playback_snapshot(com_aparelho: bool = False) -> dict | None:
     """V9.6.1: o que está tocando, para retomar depois ("guarda meu trabalho"): faixa, playlist/álbum e posição.
-    None quando nada está tocando."""
+    None quando nada está tocando. V9.6.8: `com_aparelho` junta em que aparelho e volume ela estava (o briefing devolve ali mesmo)."""
     response = _request("GET", "/me/player")
     if response.status_code == 204:
         return None
@@ -481,9 +483,13 @@ def playback_snapshot() -> dict | None:
     item = data.get("item") or {}
     if not data.get("is_playing") or not item.get("uri"):
         return None
-    return {"track_uri": item["uri"], "context_uri": (data.get("context") or {}).get("uri") or "",
+    snap = {"track_uri": item["uri"], "context_uri": (data.get("context") or {}).get("uri") or "",
             "position_ms": int(data.get("progress_ms") or 0), "title": item.get("name") or "",
             "artist": ", ".join(a.get("name", "") for a in item.get("artists", []) if a.get("name"))}
+    if com_aparelho:
+        aparelho = data.get("device") or {}
+        snap.update(device_id=aparelho.get("id") or "", volume=aparelho.get("volume_percent"))
+    return snap
 
 
 def resume_snapshot(snap: dict) -> None:
@@ -493,7 +499,7 @@ def resume_snapshot(snap: dict) -> None:
         body.update(context_uri=snap["context_uri"], offset={"uri": snap["track_uri"]})
     else:
         body["uris"] = [snap["track_uri"]]
-    _play(body)
+    _play(body, device_id=snap.get("device_id") or None)
 
 
 def find_track(query: str) -> dict | None:

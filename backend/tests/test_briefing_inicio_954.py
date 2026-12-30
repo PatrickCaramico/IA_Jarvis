@@ -82,7 +82,8 @@ def fake(monkeypatch):
 
     monkeypatch.setattr(spotify, "ensure_device", ensure_device)
     monkeypatch.setattr(spotify, "set_volume", lambda v, device_id=None: log.append(("vol", v, device_id)))
-    monkeypatch.setattr(spotify, "_play", lambda body=None, launch=True, device_id=None: log.append(("play", body["uris"][0], device_id)))
+    monkeypatch.setattr(spotify, "_play", lambda body=None, launch=True, device_id=None: log.append(("play", body["uris"][0], device_id)) or state.update(now={"state": "playing", "title": "Back In Black"}))
+    monkeypatch.setattr(mm, "_espera", lambda s: None)
     return log, state
 
 
@@ -99,6 +100,8 @@ def test_segunda_chance_no_fim_toca_no_volume_de_depois(fake):
     assert log == [("vol", mm.target_volume(), "pc1"), ("play", "spotify:track:bib", "pc1")]
     assert prefs.get_all()["intro_song_morning_ok_day"] == "2026-11-25"
     log.clear()
+    log_estado = fake[1]
+    log_estado["now"] = {"state": "idle"}
     assert mm.start_late(TODAY) is True  # V9.5.7: sem o "uma vez por dia"
 
 
@@ -140,7 +143,7 @@ def test_fim_do_briefing_chama_a_segunda_chance(monkeypatch):
 def test_a_fala_nao_espera_a_musica(monkeypatch):
     ordem = []
 
-    async def fake_start(desistiu):
+    async def fake_start(desistiu, minha=""):
         await asyncio.sleep(0.2)  # o Spotify abrindo
         ordem.append("musica")
         return mm.Plan("Back in Black", "pc1", "uri", playing=True)

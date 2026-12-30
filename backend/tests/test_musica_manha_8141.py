@@ -25,7 +25,8 @@ def fake(monkeypatch):
         log.append(("vol", v, device_id))
 
     monkeypatch.setattr(spotify, "set_volume", set_volume)
-    monkeypatch.setattr(spotify, "_play", lambda body=None, launch=True, device_id=None: log.append(("play", body["uris"][0], device_id)))
+    monkeypatch.setattr(spotify, "_play", lambda body=None, launch=True, device_id=None: log.append(("play", body["uris"][0], device_id)) or state.update(playing=True))
+    monkeypatch.setattr(mm, "_espera", lambda s: None)
     return log, state
 
 
@@ -47,6 +48,7 @@ def test_toca_em_todo_briefing(fake):
     log, _ = fake
     assert mm.start(TODAY) is not None
     log.clear()
+    fake[1]["playing"] = False
     assert mm.start(TODAY) is not None and ("play", "spotify:track:bib", "pc1") in log
 
 
@@ -92,7 +94,7 @@ def test_briefing_flow_plays_in_the_day_briefings(monkeypatch):
     from core import briefing_flow, runtime, session
 
     calls = []
-    monkeypatch.setattr(mm, "start", lambda today=None, desistiu=None: calls.append("start") or "plano")
+    monkeypatch.setattr(mm, "start", lambda today=None, desistiu=None, minha="": calls.append("start") or "plano")
     monkeypatch.setattr(mm, "wanted", lambda today=None: "Back in Black")  # V9.5.5: Spotify conectado
     monkeypatch.setattr(mm, "finish", lambda plan, canceled=False, **kw: calls.append(("finish", plan, canceled)))
 

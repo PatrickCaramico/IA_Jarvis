@@ -5,7 +5,9 @@ caminho não chamava a música. Agora, no briefing da manhã:
   - começa a música BAIXINHO (trilha de fundo, BACKGROUND_VOLUME) para não abafar a voz do JARVIS;
   - no fim do briefing o volume sobe aos poucos até NORMAL_VOLUME;
   - se o aparelho não deixa mudar o volume, a música espera o briefing acabar (nunca por cima da fala);
-  - uma vez por dia, nunca no modo silencioso e nunca por cima de uma música que você já está ouvindo.
+  - nunca no modo silencioso;
+  - V9.6.8: se você já ouvia outra música, ela é pausada, esta toca durante o briefing e a sua volta do mesmo ponto
+    (briefing_music.devolver). Com "Pausar a música durante o briefing" desligado, a sua segue e esta não entra.
 Desliga no painel VOZ ("Tocar na inicialização do dia") — preferência intro_song_morning.
 """
 from __future__ import annotations
@@ -57,6 +59,72 @@ class Plan:
 
 
 AUTOPLAY_FOLGA_S = 6.0
+CONFERE_S = (0.7, 1.0, 1.3)  # depois do play: quanto espera entre uma olhada e outra
+_espera = time.sleep  # trocado nos testes
+# por que não tocou, sem ser falha do Spotify: não há o que avisar
+SEM_AVISO = {"tocou", "adiada", "outra_musica", "desistiu", "desligada"}
+
+
+class Registro:
+    """V9.6.8: até onde a música do briefing chegou. Em 30/12 ela não tocou e o log não dizia o motivo. Vão as etapas, o erro e o tempo;
+    nunca o nome de uma música ou de um aparelho."""
+
+    def __init__(self) -> None:
+        self.t0, self.etapas, self.motivo = time.monotonic(), [], ""
+
+    def passo(self, nome: str) -> None:
+        self.etapas.append(f"{nome} {time.monotonic() - self.t0:.1f}s")
+
+    def fim(self, motivo: str) -> None:
+        self.motivo = motivo
+        log.info("Música do briefing: %s em %.1f s (%s).", motivo, time.monotonic() - self.t0, ", ".join(self.etapas) or "nenhuma etapa")
+
+
+ultimo = Registro()  # o da última tentativa
+
+
+def _novo() -> Registro:
+    global ultimo
+    ultimo = Registro()
+    return ultimo
+
+
+def _erro(exc: Exception) -> str:
+    codigo = getattr(getattr(exc, "response", None), "status_code", None)
+    return f"erro {getattr(exc, 'code', None) or codigo or type(exc).__name__}"
+
+
+def _entrou(titulo: str, minha: str = "") -> Optional[bool]:
+    """O Spotify aceitou o play: está tocando mesmo? None = o senhor pôs outra. `minha`: a que estava antes (a resposta pode vir atrasada)."""
+    for s in CONFERE_S:
+        _espera(s)
+        now = spotify.now_playing()
+        nome = (now.get("title") or "").lower()
+        if now.get("state") != "playing":
+            continue
+        if not titulo or nome == titulo.lower():
+            return True
+        if nome != minha.lower():
+            return None
+    return False
+
+
+def _por_para_tocar(uri: str, titulo: str, device_id: str, reg: Registro, minha: str = "") -> str:
+    """Dá o play e confere; se o Spotify aceitou e ficou parado, tenta mais uma vez. "" = está tocando, senão o motivo."""
+    for vez in ("play", "play de novo"):
+        spotify._play({"uris": [uri]}, device_id=device_id)
+        reg.passo(vez)
+        try:
+            certo = _entrou(titulo, minha)
+        except Exception as exc:  # noqa: BLE001 - o play foi aceito: sem conseguir conferir, vale o aceite
+            log.info("Música do briefing: não consegui conferir (%s).", _erro(exc))
+            return ""
+        if certo:
+            reg.passo("tocando")
+            return ""
+        if certo is None:
+            return "outra_musica"
+    return "parada (o Spotify aceitou o play e não tocou)"
 
 
 def _e_dela(plan: Plan, now: dict) -> bool:
@@ -109,44 +177,60 @@ def wanted(today: Optional[date] = None) -> Optional[str]:
     return (data.get("intro_song") or DEFAULT_SONG).strip() or None
 
 
-def start(today: Optional[date] = None, desistiu: Callable[[], bool] = lambda: False) -> Optional[Plan]:
+def start(today: Optional[date] = None, desistiu: Callable[[], bool] = lambda: False, minha: str = "") -> Optional[Plan]:
     """Começo do briefing da manhã (roda numa thread). Devolve o plano, ou None se não for tocar.
 
-    V9.6.8: `desistiu` é conferido antes do play: abrir o Spotify leva até 25 s, e o briefing pode ter parado nesse meio tempo."""
+    V9.6.8: `desistiu` é conferido antes do play: abrir o Spotify leva até 25 s, e o briefing pode ter parado nesse meio tempo.
+    `minha`: o nome da música do senhor que o briefing acabou de pausar (o Spotify ainda pode dizer que ela toca)."""
+    reg = _novo()
     song = wanted(today)
     if not song:
+        reg.motivo = "desligada"
         return None
     try:
-        if spotify.now_playing().get("state") == "playing":
-            log.info("Música da manhã: já tem música tocando; não interrompo.")
+        now = spotify.now_playing()
+        if now.get("state") == "playing" and (not minha or (now.get("title") or "").lower() != minha.lower()):
+            reg.fim("outra_musica")
             return None
         track = spotify.find_track(song)
         if not track:
-            log.info("Música da manhã: não achei %s no Spotify.", song)
+            reg.fim("a música escolhida não foi achada")
             return None
+        reg.passo("faixa")
         device_id = spotify.ensure_device(wait_s=DEVICE_WAIT_S, prefer_computer=True)  # abre o Spotify se estiver fechado
+        reg.passo("aparelho")
         try:
             spotify.set_volume(BACKGROUND_VOLUME, device_id)
-        except Exception:  # noqa: BLE001 - aparelho sem controle de volume: toca depois do briefing
-            log.info("Música da manhã: o aparelho não deixa baixar o volume; toco no fim do briefing.")
+        except Exception as exc:  # noqa: BLE001 - aparelho sem controle de volume: toca depois do briefing
+            if minha:  # no fim quem volta é a dele: não há quando tocar esta
+                reg.fim(f"sem controle de volume, {_erro(exc)}")
+                return None
+            reg.fim("adiada")
             _mark_played(today)
             return Plan(song, device_id, track["uri"], deferred=True)
+        reg.passo("volume")
         if desistiu():
-            log.info("Música da manhã: o briefing parou antes; não toquei.")
+            reg.fim("desistiu")
             return None
-        spotify._play({"uris": [track["uri"]]}, device_id=device_id)
+        falha = _por_para_tocar(track["uri"], track.get("name") or "", device_id, reg, minha)
+        if falha:
+            reg.fim(falha)
+            return None
         plan = Plan(song, device_id, track["uri"], playing=True, title=track.get("name") or "")
         plan.fim = time.monotonic() + track["duration_ms"] / 1000 if track.get("duration_ms") else 0.0
         if desistiu():  # o Cancelar chegou com o play já a caminho: ninguém mais ia pará-la
             calar(plan)
+            reg.fim("desistiu")
             return None
+        reg.fim("tocou")
         # V9.5.4: o dia só fica marcado depois de tocar (antes marcava antes, e uma falha no meio cancelava o dia)
         _mark_played(today)
         return plan
     except spotify.SpotifyError as exc:
-        log.info("Música da manhã não tocou: %s", exc.code)
-    except Exception:  # noqa: BLE001 - a música nunca atrapalha o briefing
+        reg.fim(_erro(exc))
+    except Exception as exc:  # noqa: BLE001 - a música nunca atrapalha o briefing
         log.exception("Música da manhã falhou")
+        reg.fim(_erro(exc))
     return None
 
 
@@ -190,42 +274,52 @@ def voltar(plan: Plan, desistiu: Callable[[], bool] = lambda: False) -> Optional
 def start_late(today: Optional[date] = None, volume: Optional[int] = None, desistiu: Callable[[], bool] = lambda: False) -> bool:
     """V9.5.4: segunda chance no FIM do briefing, quando a música não começou junto com ele (logo depois de ligar o
     PC, o Spotify ainda está abrindo ou a rede chegando). Toca já no volume de depois do briefing. True se tocou."""
+    reg = _novo()
     song = wanted(today)
     if not song:
+        reg.motivo = "desligada"
         return False
     try:
         now = spotify.now_playing()
         track = spotify.find_track(song)
         if not track:
-            log.info("Música da manhã (fim do briefing): não achei %s no Spotify.", song)
+            reg.fim("a música escolhida não foi achada")
             return False
         if now.get("state") == "playing":
             # a primeira tentativa pode ter conseguido depois do prazo: só sobe o volume da mesma música
             if (now.get("title") or "").lower() == (track.get("name") or "").lower():
                 spotify.set_volume(volume or target_volume())
                 _mark_played(today)
+                reg.fim("tocou")
                 return True
-            log.info("Música da manhã: já tem outra música tocando; não interrompo.")
+            reg.fim("outra_musica")
             return False
         # V9.6.8: eram 25 s: a música começava sozinha muito depois do fim, sem ninguém entender por quê
         device_id = spotify.ensure_device(wait_s=LATE_WAIT_S, prefer_computer=True)
+        reg.passo("aparelho")
         try:
             spotify.set_volume(volume or target_volume(), device_id)
         except Exception:  # noqa: BLE001 - aparelho sem controle de volume: toca no volume dele
             log.info("Música da manhã: o aparelho não deixa mudar o volume.")
         if desistiu():
+            reg.fim("desistiu")
             return False
-        spotify._play({"uris": [track["uri"]]}, device_id=device_id)
+        falha = _por_para_tocar(track["uri"], track.get("name") or "", device_id, reg)
+        if falha:
+            reg.fim(falha)
+            return False
         if desistiu():
             calar(Plan(song, device_id, track["uri"], playing=True, title=track.get("name") or ""))
+            reg.fim("desistiu")
             return False
         _mark_played(today)
-        log.info("Música da manhã tocou no fim do briefing (não tinha começado junto).")
+        reg.fim("tocou")
         return True
     except spotify.SpotifyError as exc:
-        log.info("Música da manhã (fim do briefing) não tocou: %s", exc.code)
-    except Exception:  # noqa: BLE001 - a música nunca atrapalha
+        reg.fim(_erro(exc))
+    except Exception as exc:  # noqa: BLE001 - a música nunca atrapalha
         log.exception("Música da manhã (fim do briefing) falhou")
+        reg.fim(_erro(exc))
     return False
 
 

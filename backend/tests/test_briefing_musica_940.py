@@ -20,7 +20,7 @@ def test_end_volume_goes_higher_than_the_panel():
 def test_music_starts_while_the_briefing_is_being_built(monkeypatch):
     order = []
 
-    def fake_start(today=None, desistiu=None):
+    def fake_start(today=None, desistiu=None, minha=""):
         order.append("musica")
         return "plano"
 
