@@ -168,7 +168,7 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
                 # V9.6.8: curta, sem nome (a tela ainda está saindo do bloqueio) e em paralelo com a abertura
                 message = entry_greeting.unlock_speech(phrases.pick("unlock_hello"), "", failures_note)
             else:
-                message = f"Identidade confirmada{', ' + name if name else ''}."
+                message = "Identidade confirmada."  # V9.6.8: sem nome aqui também: a reverificação pode ser perto do bloqueio
         else:
             photo = None
             if mode == "login":
@@ -209,7 +209,7 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
             session.busy = False
             await runtime.manager.broadcast({"type": "state", "state": "idle"})
         elif message:
-            runtime.track(_falar_entrada(message, bool(failures_note)))
+            runtime.track(_falar_entrada(message, failures_note))
         else:  # V7.2: desbloqueio sem saudação (já cumprimentou há pouco): entra em silêncio
             session.busy = False
             # V9.1.2: e devolve a tela para "em espera". Antes ninguém mandava: a central ficava no PROCESSANDO
@@ -315,7 +315,7 @@ async def device_unlock(req: DeviceUnlockRequest) -> dict:
 
     spoken = entry_greeting.unlock_speech(phrases.pick("unlock_hello"), "")
     if spoken:
-        runtime.track(speech.speak(spoken))
+        runtime.track(_falar_entrada(spoken))
     return {"verified": True, "name": name, "message": "Acesso liberado pela digital."}
 
 
@@ -367,7 +367,7 @@ async def pin_verify(req: PinRequest, request: Request) -> dict:
 
         spoken = entry_greeting.unlock_speech(phrases.pick("unlock_hello"), "", note)
         if spoken:
-            runtime.track(_falar_entrada(spoken, bool(note)))
+            runtime.track(_falar_entrada(spoken, note))
         return {**result, "name": name, "message": message}
     lock_log.add("pin", "locked_out" if result["reason"] == "locked_out" else "fail")
     if result["reason"] == "locked_out":
@@ -516,14 +516,23 @@ def _avisar_celular(titulo: str, texto: str, foto: Optional[str]) -> None:
         log.exception("Não consegui avisar o celular da tentativa de acesso")
 
 
-async def _falar_entrada(texto: str, com_resumo: bool) -> None:
-    """V9.6.3: a fala da entrada. O resumo de segurança dentro dela só conta como dito se a voz saiu (no silencioso, a
-    tela da entrada já mostrou o texto)."""
+async def _falar_entrada(texto: str, nota: str = "") -> None:
+    """V9.6.3: a fala da entrada. O resumo de segurança dentro dela (`nota`) só conta como dito se a voz saiu (no silencioso, a
+    tela da entrada já mostrou o texto). V9.6.8: fora de hora (visita, jogo, foco...), só a nota é dita."""
+    from core import voice_route
+    from modules import entry_greeting
+
+    if not voice_route.current() and not await asyncio.to_thread(entry_greeting.cabe_saudar):
+        texto = nota.strip()
+        if not texto:
+            session.busy = False
+            await runtime.manager.broadcast({"type": "state", "state": "idle"})
+            return
     saiu = False
     try:
         saiu = await speech.speak(texto, release_busy=True) is not False
     finally:
-        if com_resumo:
+        if nota:
             from skills import seguranca
 
             seguranca.resumo_dito(saiu)

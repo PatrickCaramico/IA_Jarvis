@@ -152,6 +152,7 @@ export default function LockSettings({ api, prefs, onPatch }) {
           onChange={(v) => onPatch({ lock_unlock_greeting: v })}
           options={[["always", "Em toda entrada"], ["sometimes", "Às vezes (1ª do dia ou após 3 h)"], ["off", "Desligada"]]}
         />
+        <Note>Mesmo desligada, o aviso de tentativa de acesso na sua ausência continua falado. Com visita, jogo, gravação, foco ou silêncio, a saudação não sai.</Note>
         <SelectRow
           label="Som de abertura"
           value={prefs.lock_intro_sound || "default"}

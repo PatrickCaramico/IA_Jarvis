@@ -16,6 +16,7 @@ saudação do desbloqueio ganha só uma frase curta lembrando que o resumo está
 """
 from __future__ import annotations
 
+import logging
 import random
 import time
 from datetime import datetime
@@ -130,6 +131,21 @@ def decide(now: Optional[datetime] = None, rng: Optional[random.Random] = None) 
 # (GREET_GAP_HOURS); nas outras, entra em silêncio. V9.6.8: o senhor pediu o cumprimento em toda entrada: o padrão
 # passou a "always", com frases mais curtas e sem nome. O aviso de tentativas não reconhecidas continua sendo falado.
 GREET_GAP_HOURS = 3
+
+
+log = logging.getLogger("jarvis.entry_greeting")
+SEM_SAUDAR = {"gamer", "estudio", "silencio", "foco", "partida", "jogo"}
+
+
+def cabe_saudar() -> bool:
+    """V9.6.8: a saudação é cortesia: com visita, jogo, gravação, foco ou silêncio ela não sai. (Pode olhar as janelas: use numa thread.)"""
+    from modules import atencao, diario_saude
+
+    try:
+        return not diario_saude.com_visita() and atencao.contexto() not in SEM_SAUDAR
+    except Exception:  # noqa: BLE001 - na dúvida, calado: o que importa (a nota de segurança) é dito de qualquer jeito
+        log.exception("Não consegui ver se cabe a saudação")
+        return False
 
 
 def unlock_speech(hello: str, confirm: str, note: str = "", now: Optional[datetime] = None) -> str:

@@ -1792,7 +1792,8 @@ export default function App() {
       } catch {
         /* sem armazenamento */
       }
-      const due = prefsNow.lock_unlock_greeting !== "off" && (isFirstAccessOfDay || Date.now() - lastGreet > 3 * 3600_000);
+      // a música tem o próprio ajuste (painel VOZ e Som de abertura): desligar a saudação não a desliga
+      const due = isFirstAccessOfDay || Date.now() - lastGreet > 3 * 3600_000;
       if (due) {
         try {
           localStorage.setItem("jarvis_last_quick_greet", String(Date.now()));

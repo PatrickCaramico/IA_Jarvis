@@ -127,7 +127,7 @@ def _split_chunks(text: str, max_chunks: int = 4) -> list[str]:
 # em memória quando se repetem na mesma sessão, e nunca vão para o disco (podem ser pessoais).
 CACHE_DIR = Path(tempfile.gettempdir()) / "jarvis_tts_cache"
 CACHE_MAX_CHARS = 160
-CACHE_MAX_FILES = 60  # V9.6.8: cabem também as frases do desbloqueio
+CACHE_MAX_FILES = 80  # V9.6.8: cabem também as frases do desbloqueio, nos volumes do dia e da noite
 MEMORY_CACHE_MAX = 20
 _preset_phrases: set[str] = set()
 _seen_counts: dict[str, int] = {}
@@ -406,25 +406,39 @@ def _current_volume() -> str:
         return "+0%"
 
 
-async def adiantar(frases, espera: float = 20.0) -> int:
+ADIANTAR_DE_NOVO_S = (60.0, 600.0)  # logo depois de ligar o PC a rede ainda pode estar chegando
+
+
+async def adiantar(frases, espera: float = 20.0, volumes=("+0%",)) -> int:
     """V9.6.8: grava já, uma por vez, as frases fixas que ainda não estão no disco. A primeira vez de cada saudação levava
-    1 a 2 segundos: a central já estava aberta e a voz chegava atrasada. Devolve quantas gravou."""
+    1 a 2 segundos: a central já estava aberta e a voz chegava atrasada. Devolve quantas gravou.
+
+    `volumes`: todos em que elas podem ser ditas (o volume faz parte da gravação). A que falha não impede as outras e é tentada de novo."""
     await asyncio.sleep(espera)  # a subida do JARVIS vem primeiro
     feitas = 0
-    for frase in frases:
-        fala = _clean_for_speech(frase)
-        if not speakable(fala) or (CACHE_DIR / f"{_cache_key(fala, _current_volume())}.mp3").exists():
-            continue
-        fd, tmp = tempfile.mkstemp(suffix=".mp3", prefix="jarvis_")
-        os.close(fd)
-        try:
-            await asyncio.wait_for(_synthesize(fala, tmp), timeout=30)
-            feitas += 1
-        except Exception:  # noqa: BLE001 - sem internet: fica para a hora de falar, como antes
-            log.warning("Não adiantei as saudações do desbloqueio.", exc_info=True)
+    faltam = [(f, v) for v in dict.fromkeys(volumes) for f in map(_clean_for_speech, frases) if speakable(f)]
+    for depois in (*ADIANTAR_DE_NOVO_S, None):
+        falhou = []
+        for fala, volume in faltam:
+            if (CACHE_DIR / f"{_cache_key(fala, volume)}.mp3").exists():
+                continue
+            fd, tmp = tempfile.mkstemp(suffix=".mp3", prefix="jarvis_")
+            os.close(fd)
+            try:  # direto na voz de sempre: a reserva do Windows não vai para o cache
+                await asyncio.wait_for(_synthesize_remote(fala, tmp, volume), timeout=30)
+                _to_cache(fala, volume, tmp)
+                feitas += 1
+            except Exception as exc:  # noqa: BLE001 - sem internet: fica para depois, ou para a hora de falar
+                log.info("Uma saudação do desbloqueio não foi adiantada (%s).", str(exc)[:80] or type(exc).__name__)
+                falhou.append((fala, volume))
+            finally:
+                Path(tmp).unlink(missing_ok=True)
+        faltam = falhou
+        if not faltam or depois is None:
             break
-        finally:
-            Path(tmp).unlink(missing_ok=True)
+        await asyncio.sleep(depois)
+    if faltam:
+        log.warning("%d saudações do desbloqueio ficaram sem gravar; saem na hora de falar.", len(faltam))
     return feitas
 
 

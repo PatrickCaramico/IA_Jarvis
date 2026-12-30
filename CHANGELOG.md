@@ -7,7 +7,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 **👋 Saudação ao desbloquear**
 - **Toda entrada tem um cumprimento curto**, pelo rosto, pelo PIN ou pela digital: "Olá, senhor. Central desbloqueada." e variações, sem repetir as duas últimas. Antes ele só cumprimentava uma vez a cada 3 horas.
 - **Sem nome e sem espera:** a central abre primeiro e a voz vem junto. As frases já ficam gravadas, então saem na hora.
-- **Desliga em** Configurações › Bloqueio › Saudação ao desbloquear. Desligada, nem a primeira entrada do dia fala; só o aviso de tentativa de acesso continua.
+- **Desliga em** Configurações › Bloqueio › Saudação ao desbloquear. Desligada, nem a primeira entrada do dia fala; só o aviso de tentativa de acesso continua. A música de abertura tem o próprio ajuste e não muda.
+- **Com visita, jogo, gravação, foco ou silêncio,** a saudação não sai.
 
 **☰ Briefing na hora, e que não se perde**
 - **Responde no ato:** pediu, a segunda tela abre e ele cumprimenta enquanto reúne o resto. Com o Spotify lento, a primeira fala útil caiu de 12,9 s para 0,9 s e o primeiro assunto, de 14,8 s para 4,3 s (medidas em `docs/TESTE-BRIEFING-SESSAO.md`).
