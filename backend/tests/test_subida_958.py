@@ -61,7 +61,7 @@ def test_backend_sobe_com_o_pythonw_sem_powershell():
 
 
 def test_backend_sobe_depois_de_liberar_a_porta_e_antes_da_interface():
-    kill = BAT.index("Get-NetTCPConnection -LocalPort 8000,8443")
+    kill = BAT.index("--liberar-porta")
     start = BAT.index('start "" /d "%BACKEND%"')
     front = BAT.index("serve_frontend.py --host")
     assert kill < start < front

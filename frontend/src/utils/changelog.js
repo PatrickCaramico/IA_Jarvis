@@ -10,6 +10,7 @@ export function parseChangelog(md) {
     const head = line.match(/^##\s+([^\s—–-]+)\s*(?:[—–-]\s*(.+))?$/);
     if (head) {
       cur = { version: head[1].trim(), date: (head[2] || "").trim(), items: [] };
+      if (/^em preparo/i.test(cur.date)) cur.preparo = true; // V9.6.8: o que já está neste PC, antes de virar versão
       versions.push(cur);
       lastItem = null;
       continue;

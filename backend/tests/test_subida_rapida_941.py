@@ -58,8 +58,8 @@ def test_health_reports_startup(isolated_data):
 def test_bat_starts_backend_without_powershell_when_nothing_is_running():
     bat = (ROOT / "Iniciar-JARVIS.bat").read_text(encoding="latin-1")
     netstat = bat.index("netstat -ano -p tcp")
-    kill = bat.index("Get-NetTCPConnection -LocalPort 8000,8443")
+    kill = bat.index("--liberar-porta\n")
     start = bat.index("run_server.py --host")
-    assert netstat < kill < start  # o PowerShell de encerrar só roda se a porta estiver ocupada
+    assert netstat < kill < start  # quem encerra o anterior só roda se a porta estiver ocupada
     assert "if not errorlevel 1 (" in bat[netstat:kill]
     assert bat.index("m.version('edge-tts')") > start  # a conferência da voz ficou para depois de ligar
