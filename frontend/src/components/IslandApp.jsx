@@ -123,6 +123,15 @@ export default function IslandApp() {
   }, []);
 
   const [pacHint, setPacHint] = useState("");
+  useEffect(() => { // V9.6.8: o app avisa por aqui (ex.: não deu para guardar o lugar da ilha)
+    let t;
+    window.__jarvisIslandAviso = (texto) => {
+      setPacHint(String(texto || ""));
+      clearTimeout(t);
+      t = setTimeout(() => setPacHint(""), 9000);
+    };
+    return () => { clearTimeout(t); delete window.__jarvisIslandAviso; };
+  }, []);
   const { mood, poke } = usePoke(() => { // V8.6.0: irritou -> corre atrás do mouse
     setOpen(false);
     if (!startPacman()) { // V8.6.2: o app do Windows aberto é de antes do Pac-Man

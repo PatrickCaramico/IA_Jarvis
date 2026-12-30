@@ -52,6 +52,7 @@ ISLAND_PANEL = (980, 600)  # V8.4.1: o app inteiro (Modo Desk) dentro da ilha, c
 # V8.5.0: tamanhos do painel aberto (Configurações › Ilha)
 PANEL_SIZES = {"compacto": (860, 540), "medio": ISLAND_PANEL, "grande": (1200, 740)}
 DUVIDA_S = 3.0  # V9.6.8: a página pergunta a cada 1,2 s: logo depois de gravar, o que ela traz pode ser de antes
+CONFERE_VEZES = 20  # perguntas sem resposta antes de desistir (cerca de 6 min, com espera crescente)
 DRAG_PX = 6  # arrastar: depois de mover o mouse isso com o botão apertado (senão é um clique)
 BAR_H = 40  # altura (px da página) da barra de cima do painel aberto, por onde se arrasta
 # teclas para o RegisterHotKey (códigos virtuais do Windows)
@@ -62,16 +63,16 @@ USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHT
               "Safari/537.36 Edg/130.0.0.0 JarvisDesktop/" + str(VERSION))
 
 
-def patch_json(url: str, body: dict, timeout: float = 4) -> bool:
-    """PATCH no JARVIS deste PC (só 127.0.0.1)."""
+def patch_json(url: str, body: dict, timeout: float = 4) -> str:
+    """PATCH no JARVIS deste PC (só 127.0.0.1). "" = guardou; "recusada" = ele disse não (409); "falhou" = não chegou ou deu erro."""
     try:
         req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="PATCH",
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - só 127.0.0.1
-            return 200 <= r.status < 300
+            return "" if 200 <= r.status < 300 else "falhou"
     except Exception as exc:  # noqa: BLE001
         log.info("não consegui salvar a posição da ilha: %s", exc)
-        return False
+        return "recusada" if getattr(exc, "code", 0) == 409 else "falhou"
 
 
 def get_json(url: str, timeout: float = 2.5) -> dict | None:
@@ -642,6 +643,10 @@ def hotkey_spec(name: str) -> tuple[int, int]:
     return mods, vk
 
 
+SEM_IDENTIDADE = "O Windows não deixa distinguir essa tela. A ilha volta para onde estava."
+NAO_GUARDOU = "Não consegui guardar o lugar da ilha. Ela pode voltar para onde estava."
+
+
 class Bridge:
     """Funções que as páginas chamam pelo window.pywebview.api.
 
@@ -678,13 +683,16 @@ class Bridge:
         self._hwnd = 0
         self._sumida = False  # escondida sem subir: há outro monitor em cima
         self._arrastando = False
+        self._ajustar_ao_soltar = False
+        self._modo_trava = threading.RLock()  # V9.6.8: abrir o painel e recolher a ilha chegam por threads diferentes
         self._acertos = 0  # um monitor mudou: o Windows ainda pode mexer na janela por alguns segundos
         self._sinal, self._reler_em = (), 0.0
         self._mostrar_ate = 0.0
         self._fila: list[dict] = []  # V9.6.8: o que falta gravar da ilha, em ordem
         self._fila_trava = threading.Lock()
         self._gravando, self._duvida_ate = False, 0.0
-        self._reler: dict | None = None
+        self._veio: dict | None = None  # config que a página trouxe e ainda falta conferir (só a última interessa)
+        self._conferindo, self._geracao = False, 0  # uma conferência por vez; mudou a geração no meio, ela pergunta de novo
         self._telao = None  # V9.6.8: a janela dos cartões na segunda tela; só existe enquanto há o que mostrar
         self._telao_id = 0
         self._telao_quer: dict = {}  # o último pedido que chegou; as threads leem daqui, não do que receberam
@@ -852,14 +860,20 @@ class Bridge:
 
     def island_mode(self, mode: str) -> None:
         """mini | resposta | cartao: muda o tamanho mantendo a ilha centralizada e recorta o formato."""
+        self._por_modo(mode, foco=True)
+
+    def _por_modo(self, mode: str, foco: bool = False) -> None:
         if not self._island or mode not in ISLAND_MODES:
             return
-        abriu, self._mode = mode == "painel" and self._mode != "painel", mode
+        # V9.6.8: o painel que estava escondido também conta como aberto agora: voltava à vista sem o teclado
+        with self._modo_trava:
+            abriu, self._mode = mode == "painel" and (self._mode != "painel" or (foco and self._hidden)), mode
+            aparece = self._hidden and (mode != "mini" or not self._autohide)
+            if aparece:
+                self._hidden = False  # respondendo ou com o painel aberto: aparece
         log.info("ilha: modo %s", mode)
-        if mode != "mini" or not self._autohide:
-            if self._hidden:
-                self._mark(self._island, False)
-            self._hidden = False  # respondendo ou com o painel aberto: aparece
+        if aparece:
+            self._mark(self._island, False)
         h = self._assentar()
         shape_window(self._island, island_radius(mode, h))
         # V8.5.0: o Windows muda o tamanho um instante DEPOIS; o recorte feito antes ficava com o tamanho antigo
@@ -925,10 +939,13 @@ class Bridge:
 
     def _ajustar(self, mostrar: bool = False) -> None:
         """Mudou de monitor, de lugar ou de tamanho: carrega o que ficou guardado para este monitor e vai para lá."""
+        if self._arrastando:  # está na mão do senhor: ao soltar, ela se ajusta
+            self._ajustar_ao_soltar = True
+            return
         self._pos, self._size = self._guardado(self._tela())
         if not self._island:
             return
-        self.island_mode(self._mode)
+        self._por_modo(self._mode)
         if mostrar and not self._gamer:  # mostra onde ficou; no jogo, continua recolhida
             self._mostrar_ate = time.time() + MOSTRA_AO_TROCAR_S
             self.island_reveal()
@@ -959,28 +976,57 @@ class Bridge:
         if not isinstance(ilha, dict):
             return
         with self._fila_trava:
-            duvida = bool(self._gravando) or time.monotonic() < self._duvida_ate
-            if self._gravando:
-                self._reler = ilha  # confere quando a fila acabar
-        if not duvida:
+            # arrastando também: num arraste longo a página traz a config de antes dele
+            duvida = self._arrastando or self._gravando or self._conferindo or time.monotonic() < self._duvida_ate
+            if duvida:
+                self._veio, self._geracao = ilha, self._geracao + 1
+        if duvida:
+            self._conferir_logo()
+        else:
             self._aplicar_config(ilha)
-        elif not self._gravando:
-            threading.Thread(target=self._conferir_config, args=(ilha,), daemon=True).start()
 
-    def _conferir_config(self, veio: dict) -> None:
-        """O que a página trouxe pode ser de antes do último arraste, e desfaria ele: vale o que o JARVIS tem guardado agora."""
-        d = get_json(f"{API}/api/desk/island")
+    def _conferir_logo(self) -> None:
+        """Confere o que a página trouxe, se há o que conferir. Gravando ou arrastando, quem chama de novo é o fim deles."""
         with self._fila_trava:
-            if self._gravando:  # arrastou de novo: confere depois desta gravação
-                self._reler = veio
+            if self._veio is None or self._conferindo or self._gravando or self._arrastando:
                 return
-        guardado = (d or {}).get("ilha")
-        self._aplicar_config(guardado if isinstance(guardado, dict) and "telas" in guardado else veio)
+            self._conferindo = True
+        threading.Thread(target=self._conferir_config, daemon=True).start()
+
+    def _conferir_config(self) -> None:
+        """O que a página trouxe pode ser de antes do último arraste, e desfaria ele: vale o que o JARVIS tem guardado agora.
+        Sem resposta, pergunta de novo: a ilha fica onde está, em vez de ir para onde a página velha dizia."""
+        falhas = 0
+        try:
+            while falhas < CONFERE_VEZES:
+                with self._fila_trava:
+                    if self._veio is None or self._gravando or self._arrastando:
+                        return
+                    geracao = self._geracao
+                guardado = (get_json(f"{API}/api/desk/island") or {}).get("ilha")
+                if not isinstance(guardado, dict) or "telas" not in guardado:
+                    falhas += 1
+                    time.sleep(min(30, falhas))
+                    continue
+                with self._fila_trava:
+                    if self._gravando or self._arrastando:  # começou um arraste no meio: confere depois dele
+                        return
+                    if geracao != self._geracao:  # mudou algo enquanto a resposta vinha: ela pode ser velha
+                        continue
+                self._aplicar_config(guardado, geracao)  # confere tudo de novo: o arraste pode começar agora mesmo
+            log.info("ilha: o JARVIS não disse o lugar dela; fica onde está")
+            with self._fila_trava:
+                self._veio = None
+        finally:
+            with self._fila_trava:
+                self._conferindo = False
+            self._conferir_logo()  # chegou outra na saída
 
     def _gravar(self, ilha: dict) -> None:
         """Uma gravação por vez, na ordem dos arrastes: em paralelo, a primeira podia chegar por último e valer."""
         with self._fila_trava:
             self._fila.append(ilha)
+            self._geracao += 1
             if self._gravando:
                 return
             self._gravando = True
@@ -991,22 +1037,52 @@ class Bridge:
             with self._fila_trava:
                 if not self._fila:
                     self._gravando, self._duvida_ate = False, time.monotonic() + DUVIDA_S
-                    veio, self._reler = self._reler, None
                     break
                 ilha = self._fila.pop(0)
-            patch_json(f"{API}/api/desk", {"ilha": ilha})
-        if veio is not None:
-            self._conferir_config(veio)
+            motivo = "falhou"
+            try:
+                for espera in (1, 3, 0):  # o JARVIS pode estar religando
+                    motivo = patch_json(f"{API}/api/desk", {"ilha": ilha})
+                    if motivo != "falhou" or not espera or self._fila:  # já há um lugar mais novo para gravar: vale ele
+                        break
+                    time.sleep(espera)
+            except Exception:  # noqa: BLE001 - uma gravação que falha não pode travar as próximas para sempre
+                log.exception("ilha: não consegui gravar o lugar dela")
+            if motivo and not self._fila:  # antes ela só voltava para o lugar guardado, sem ninguém saber por quê
+                self._avisar(SEM_IDENTIDADE if motivo == "recusada" else NAO_GUARDOU)
+        self._conferir_logo()
 
-    def _aplicar_config(self, ilha: dict) -> None:
-        antes, tinha = self._tela(), (self._pos, self._size)
-        self._tela_id = str(ilha.get("tela") or "")
-        self._por_tela = {str(k): dict(v) for k, v in (ilha.get("telas") or {}).items() if isinstance(v, dict)}
-        self._padrao.update({k: v for k, v in (ilha.get("padrao") or {}).items() if k in self._padrao})
-        t = self._tela()
-        trocou = t is not None and antes is not None and t.id != antes.id
-        if not self._arrastando and (trocou or self._guardado(t) != tinha):
+    def _avisar(self, texto: str) -> None:
+        """Uma frase na própria ilha, por alguns segundos. No jogo, só o registro."""
+        log.warning("ilha: %s", texto)
+        if self._gamer or not self._island:
+            return
+
+        def faz() -> None:
+            try:
+                self._island.evaluate_js(f"window.__jarvisIslandAviso && window.__jarvisIslandAviso({json.dumps(texto)})")
+            except Exception as exc:  # noqa: BLE001
+                log.info("ilha: o aviso não saiu: %s", exc)
+        threading.Thread(target=faz, daemon=True).start()
+
+    def _aplicar_config(self, ilha: dict, geracao: int | None = None) -> bool:
+        """False = começou um arraste ou uma gravação: fica para conferir depois deles, sem mudar nada aqui."""
+        with self._fila_trava:
+            if self._arrastando or self._gravando or (geracao is not None and geracao != self._geracao):
+                self._veio = self._veio or ilha
+                return False
+            if geracao is not None:
+                self._veio = None
+            antes, tinha = self._tela(), (self._pos, self._size)
+            self._tela_id = str(ilha.get("tela") or "")
+            self._por_tela = {str(k): dict(v) for k, v in (ilha.get("telas") or {}).items() if isinstance(v, dict)}
+            self._padrao.update({k: v for k, v in (ilha.get("padrao") or {}).items() if k in self._padrao})
+            t = self._tela()
+            trocou = t is not None and antes is not None and t.id != antes.id
+            muda = trocou or self._guardado(t) != tinha
+        if muda:
             self._ajustar(mostrar=trocou)
+        return True
 
     def _zoom(self, k: float) -> None:
         """O desenho acompanha a janela, que não muda de tamanho enquanto é arrastada. Em thread: o arraste não espera a página."""
@@ -1023,15 +1099,18 @@ class Bridge:
         mudou = antes is None or (antes.id, antes.x, antes.y) != (tela.id, tela.x, tela.y)
         if mudou and not id_serve(self._telas, tela):  # não há como lembrar esta tela: volta, em vez de guardar uma escolha errada
             log.warning("ilha: o monitor %dx%d não tem identidade própria; não dá para guardar a escolha", tela.w, tela.h)
-            self._arrastando = False
-            return self._ajustar(mostrar=True)
+            self._arrastando = self._ajustar_ao_soltar = False
+            self._ajustar(mostrar=True)
+            self._avisar(SEM_IDENTIDADE)
+            return self._conferir_logo()  # este arraste não grava nada: o que esperava por ele confere já
         if mudou:
             self._tela_id = tela.id
         self._arrastando = False
+        ajustar, self._ajustar_ao_soltar = mudou or self._ajustar_ao_soltar, False
         if not self._gamer:
             self._mostrar_ate = time.time() + MOSTRA_AO_TROCAR_S  # antes ela subia no mesmo instante, sem mostrar onde ficou
         self._set_pos(pos, mudou)
-        if mudou:
+        if ajustar:
             self._ajustar()
 
     def _reshape_later(self, mode: str, h: int) -> None:
@@ -1093,24 +1172,30 @@ class Bridge:
 
     def island_reveal(self) -> None:
         """Desce a ilha (o mouse chegou no topo da tela)."""
-        if not self._island or not self._hidden:
-            return
-        self._hidden = False
+        with self._modo_trava:
+            if not self._island or not self._hidden:
+                return
+            self._hidden = False
         self._mark(self._island, False)
         self._slide(True)
 
     def island_conceal(self) -> None:
         """Sobe a ilha para fora da tela (só a pílula fechada; aberta ou respondendo ela fica)."""
-        if not self._island or self._hidden or not self._autohide or self._mode != "mini":
-            return
-        self._hidden = True
+        with self._modo_trava:  # V9.6.8: o painel abre por outra thread: a pergunta e a decisão são uma coisa só
+            if not self._island or self._hidden or not self._autohide or self._mode != "mini":
+                return
+            self._hidden = True
         x, _y, w, h = self._lugar()
         if self._teto_ocupado(x, w, h):  # V9.6.8: subindo, ela apareceria no monitor de cima
             self._sumir(True)
         else:
             self._slide(False)
-        if self._hidden:  # o mouse pode ter voltado enquanto ela subia
-            self._mark(self._island, True)
+        with self._modo_trava:
+            subiu = self._hidden
+            if subiu:
+                self._mark(self._island, True)
+        if not subiu:  # o painel abriu, ou o mouse voltou, enquanto ela subia: o último passo da subida não vale
+            self._assentar()
 
     def _slide(self, down: bool) -> None:
         x, y, w, h = self._lugar()
@@ -1121,6 +1206,8 @@ class Bridge:
         fora = y_escondida(t, h) if t else hidden_y(h)
         start, end = (fora, y) if down else (y, fora)
         for i in range(1, 7):
+            if self._hidden is down:  # mudaram de ideia no meio do caminho
+                return
             try:
                 self._por(x, round(start + (end - start) * i / 6), w, h)
             except Exception as exc:  # noqa: BLE001
@@ -1320,6 +1407,7 @@ def _vigiar_ilha(bridge: Bridge) -> None:
         except Exception as exc:  # noqa: BLE001
             log.info("clique na ilha falhou: %s", exc)
             press, bridge._arrastando = None, False
+            bridge._conferir_logo()  # o arraste que quebrou não grava nada: o que esperava por ele confere já
         was_down = down
 
 
