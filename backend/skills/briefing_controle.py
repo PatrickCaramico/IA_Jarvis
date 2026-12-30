@@ -43,7 +43,8 @@ async def briefing_controle(ctx: SkillContext, acao: str) -> SkillResult:
     if not briefing_flow.pausado():
         return SkillResult(ok=False, speech="Não há briefing em andamento, senhor.")
     if acao == "continuar":
-        briefing_flow.continuar_depois()
+        if not briefing_flow.continuar_depois():
+            return SkillResult(ok=False, speech=briefing_flow.VELHO_SPEECH)
         return SkillResult(speech="Pois não, senhor.")
     if acao == "pausar":
         briefing_flow.segurar()

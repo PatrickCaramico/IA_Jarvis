@@ -8,11 +8,16 @@ export const PERDIDO_MS = 10000;
 
 const CAMPOS = ["title", "greeting", "opening", "opening_sub"];
 
+/** O evento é de um briefing anterior ao que está na tela? O fim atrasado de um não fecha os cartões do seguinte. */
+export const atrasado = (b, msg) => Boolean(b?.id && msg?.id && msg.id !== b.id && (msg.type !== "briefing_start" || (msg.id < b.id && !msg.volta)));
+
 export function reduzBriefing(b, msg) {
+  if (atrasado(b, msg)) return b;
   switch (msg?.type) {
     case "briefing_start": // vem duas vezes: já no pedido (`preparando`, sem a pauta) e quando tudo foi lido
       return {
         phase: "running",
+        id: msg.id || 0,
         mode: msg.mode || "morning", // "evening" = fechamento do "boa noite"
         ...Object.fromEntries(CAMPOS.map((k) => [k, msg[k]])),
         tabs: msg.tabs || [],
@@ -30,8 +35,8 @@ export function reduzBriefing(b, msg) {
         current: msg.card, cards: [...b.cards.slice(0, msg.index), msg.card], preparando: false, pausado: null } : b;
     case "briefing_pausado":
       return b?.phase === "running" ? { ...b, pausado: { em: msg.em, total: msg.total, sozinho: Boolean(msg.sozinho) } } : b;
-    case "briefing_end":
-      return { ...(b || {}), phase: "done", pausado: null, cards: msg.cards || [], readiness: msg.readiness, closing: msg.closing };
+    case "briefing_end": // sem briefing na tela, um fim que chega depois não cria um
+      return b && { ...b, phase: "done", pausado: null, cards: msg.cards || [], readiness: msg.readiness, closing: msg.closing };
     case "briefing_fim":
       return null;
     default:

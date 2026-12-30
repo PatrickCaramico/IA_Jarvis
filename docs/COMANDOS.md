@@ -1141,9 +1141,9 @@ sempre no canto. A novidade importante vai sempre no canto.
 
 | Diga | O que acontece |
 |---|---|
-| (qualquer pedido, no meio) | O briefing pausa, ele responde e depois retoma do mesmo assunto: "Voltando ao briefing." |
+| (qualquer pedido, no meio) | De outro aparelho ou de uma rotina, espera o assunto acabar. O briefing pausa, ele responde e depois retoma do mesmo assunto: "Voltando ao briefing." |
 | "Pausa o briefing" | Pausa e espera. A música dele para junto. |
-| "Continua o briefing" / "continua" (com um pausado) | Retoma do assunto em que parou. Vale por 15 minutos. |
+| "Continua o briefing" / "continua" (com um pausado) | Retoma do assunto em que parou. Vale por 15 minutos; com mais de 5, ele diz de que horas são os dados. |
 | "Encerra o briefing" / "chega de briefing" | Termina e tira os cartões. |
 
 Os botões **Continuar** e **Encerrar** aparecem na central e na segunda tela enquanto está pausado. O botão **Cancelar** também pausa, e ele avisa. Clicar na central, trocar de janela ou digitar não interrompe nada.

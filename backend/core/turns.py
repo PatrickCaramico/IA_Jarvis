@@ -169,9 +169,9 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     # V9.6.3 (Baymax): dor no peito, falta de ar... A orientação sai na hora, sem fila, sem IA e sem guardar a frase
     socorro = diario_saude.emergencia(message)
     if socorro:
-        if briefing_flow.active():
-            await briefing_flow.interromper("parar")
-        elif session.busy and speech.only_speaking():
+        em_briefing = briefing_flow.active()
+        await briefing_flow.socorro()
+        if not em_briefing and session.busy and speech.only_speaking():
             await speech.interrupt()
         await runtime.manager.broadcast({"type": "response", "text": socorro, "cards": [], "local": True})
         runtime.track(speech.falar_socorro(socorro))
@@ -183,7 +183,7 @@ async def _handle_turn(message: str, routine: bool, force_deep: bool = False) ->
     # V8.10.0: ainda falando a resposta anterior: corta e atende. V9.0: só se ninguém está na fila (quem chegou
     # antes ouve a resposta e é atendido primeiro).
     if session.busy and briefing_flow.active():
-        await briefing_flow.interromper("pedido")  # V9.6.8: atende na hora; o briefing volta sozinho depois da resposta
+        await briefing_flow.chegou_pedido(routine)  # V9.6.8: atende na hora; o briefing volta sozinho depois da resposta
     elif session.busy and not turn_queue.waiting() and speech.only_speaking():
         await speech.interrupt()
     if session.busy or turn_queue.waiting():

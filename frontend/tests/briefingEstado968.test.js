@@ -1,7 +1,7 @@
 // V9.6.8: o briefing na central: começa vazio, enche, pausa, continua e só sai quando acabou.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { perdido, reduzBriefing as r, textoDaPausa } from "../src/utils/briefingEstado.js";
+import { atrasado, perdido, reduzBriefing as r, textoDaPausa } from "../src/utils/briefingEstado.js";
 
 const ola = { type: "briefing_start", mode: "morning", title: "BRIEFING", opening: "BRIEFING", text: "Bom dia, senhor.", plan: [], total: 0, tabs: [], preparando: true };
 const cheio = { ...ola, preparando: false, opening: "PANORAMA", total: 2, plan: [{ kind: "a" }, { kind: "b" }], tabs: [{ id: "a", label: "A" }] };
@@ -42,4 +42,16 @@ test("só está perdido quem ficou parado sem pausa anunciada", () => {
 test("a pausa diz onde parou e se volta sozinha", () => {
   assert.equal(textoDaPausa({ em: 2, total: 5, sozinho: false }), "Briefing pausado em 2 de 5.");
   assert.match(textoDaPausa({ em: 2, total: 5, sozinho: true }), /Volto a ele/);
+});
+
+test("evento atrasado do briefing anterior não mexe no novo, e o fim tardio não ressuscita nada", () => {
+  const novo = r(r(null, { ...ola, id: 1 }), { ...ola, id: 2 });
+  assert.equal(novo.id, 2);
+  for (const type of ["briefing_fim", "briefing_end", "briefing_pausado", "briefing_step", "briefing_start"]) {
+    assert.equal(r(novo, { ...passo(0), type, id: 1 }), novo, type);
+    assert.equal(atrasado(novo, { type, id: 1 }), true, type);
+  }
+  assert.equal(r(novo, { type: "briefing_fim", id: 2 }), null);
+  assert.equal(r(null, { type: "briefing_end", id: 1, cards: [{}] }), null);
+  assert.equal(r(novo, { ...cheio, id: 1, volta: true }).id, 1); // o pausado de antes volta quando o novo não ficou pronto
 });

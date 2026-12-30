@@ -18,6 +18,7 @@ V9.6.8 (28/12), nada segura o começo e nada some sem explicação:
 """
 
 import asyncio
+import itertools
 import logging
 import time
 from typing import Any, Optional
@@ -41,13 +42,24 @@ PAUSED_SPEECH = "Briefing pausado, senhor. Para seguir, diga: continua o briefin
 
 VOLTA = "Voltando ao briefing."
 
+VELHO_SPEECH = "Esse briefing já ficou velho, senhor. Peça um novo quando quiser."
+
 PAUSA_VALE_S = 15 * 60  # depois disso, continuar seria ler um briefing velho
+DADOS_VALEM_S = 30 * 60  # contado de quando clima, agenda e e-mails foram lidos, some a pausa que somar
+DADOS_NOVOS_S = 5 * 60  # passou disso, ao voltar ele diz de que horas são os dados
+FALHA_VALE_S = 15.0  # dizer que o Spotify falhou só faz sentido logo depois do fim
 VOLTA_SOZINHO_S = 3 * 60  # um pedido no meio: até aqui ele retoma sem pedir; depois, só se o senhor mandar
 QUIETO_S = {"pedido": 1.2, "voz": 2.5}  # silêncio antes de retomar (na voz, a frase ainda pode estar sendo transcrita)
 PASSO_S = 0.25
 
 _skip: asyncio.Event | None = None  # existe só enquanto um briefing está passando
-_motivo = ""  # quem interrompeu o que está passando: "parar" | "voz" | "pedido" | "encerrar"
+_motivo = ""  # quem interrompeu o que está passando: "parar" | "voz" | "pedido" | "encerrar" | "socorro"
+_ao_fim_da_parte = False  # um pedido de outro aparelho ou de uma rotina espera este assunto acabar
+_montando = False  # ainda lendo clima, agenda...: não há nada passando além do cumprimento
+_deve_a_vez = False  # quem interrompeu não esperou a sequência parar: é ela quem devolve a vez
+_aparelho: Optional[str] = None  # onde este briefing é ouvido (None = no PC)
+_ultima_musica: Optional["Music"] = None
+_ids = itertools.count(int(time.time() * 1000))  # cada briefing tem o seu número, maior que os de antes de religar
 _pausa: Optional[dict[str, Any]] = None  # o briefing interrompido, com o ponto em que parou
 
 
@@ -83,8 +95,45 @@ def marcar_interrupcao(motivo: str) -> None:
     _skip.set()
 
 
+def _com_gente() -> bool:
+    """Alguém além do dono pode estar ouvindo (visita, Modo Família), ou a central está bloqueada."""
+    from modules import access
+
+    return bool(access.is_restricted() or access.familia())
+
+
+async def chegou_pedido(rotina: bool = False) -> None:
+    """Um pedido comum no meio. De quem está ouvindo o briefing: pausa na hora. De outro aparelho ou de uma rotina: espera o assunto
+    acabar (a fila de pedidos segura a vez), porque quem está na sala não pediu para ele se calar."""
+    global _ao_fim_da_parte
+    from core import voice_route
+
+    if rotina or voice_route.current() != _aparelho:
+        _ao_fim_da_parte = True
+    else:
+        await interromper("pedido")
+
+
+async def socorro() -> None:
+    """V9.6.8: emergência. O briefing se cala sem anunciar nada por cima da orientação, e não volta sozinho."""
+    global _motivo
+    if _pausa is not None:
+        _pausa["motivo"] = "socorro"
+    if _skip is not None and _motivo:
+        _motivo = "socorro"
+    await interromper("socorro")
+
+
+def _devolver_a_vez() -> None:
+    global _deve_a_vez
+    if _deve_a_vez:
+        _deve_a_vez = False
+        session.busy = False
+
+
 async def interromper(motivo: str) -> None:
     """Um pedido novo no meio: pausa o briefing e libera a vez. V9.6.8: antes ele esperava na fila até 1 minuto e podia se perder."""
+    global _deve_a_vez
     if _skip is None or _motivo:  # já está parando por outro motivo
         return
     marcar_interrupcao(motivo)
@@ -95,15 +144,23 @@ async def interromper(motivo: str) -> None:
         if _skip is None:
             break
         await asyncio.sleep(0.05)
+    if _skip is not None and not _montando:  # ainda emitindo: a vez só é dada quando ele parar de verdade
+        log.warning("Briefing: demorou para parar; o pedido espera ele terminar.")
+        _deve_a_vez = True
+        return
     session.busy = False
 
 
 def cancelar() -> None:
     """O Cancelar (botão, Esc ou "Jarvis, para"), antes de cortar tudo. Passando: pausa. Já pausado e sem nada em andamento: encerra."""
+    global _deve_a_vez
+    _deve_a_vez = False  # quem cancela já libera a vez
+    if _ultima_musica is not None:
+        _ultima_musica.parou = True  # a que ainda estava abrindo o Spotify não toca mais
     if _skip is not None:
-        marcar_interrupcao("parar")
+        marcar_interrupcao("encerrar" if _motivo in {"parar", "encerrar"} else "parar")
     elif _pausa is not None:
-        if _pausa["motivo"] == "parar" and not session.busy and not session.speaking:
+        if _pausa["motivo"] in {"parar", "segurado", "socorro"} and (_pausa.get("avisando") or not session.busy and not session.speaking):
             encerrar()
         else:
             _pausa["motivo"] = "parar"  # cancelou a resposta do meio: não retoma sozinho
@@ -249,6 +306,9 @@ class Music:
         self.anterior = anterior  # o briefing continuou: a música de antes volta de onde estava
         self.em = 0.0  # quando entrou (relógio monotônico), para a medida
 
+    def _desistiu(self) -> bool:
+        return self.parou or self.ready.is_set()  # "pronto" sem ela = o prazo passou: a thread atrasada não liga a música sozinha
+
     async def _run(self) -> None:
         if self.anterior is not None and self.anterior.fim is not None:
             await asyncio.wait({self.anterior.fim}, timeout=8)  # ela ainda pode estar pausando
@@ -265,9 +325,9 @@ class Music:
                 if self.trying and velho is not None and velho.playing:
                     from modules import morning_music
 
-                    self.plan = await asyncio.wait_for(asyncio.to_thread(morning_music.voltar, velho), timeout=20)
+                    self.plan = await asyncio.wait_for(asyncio.to_thread(morning_music.voltar, velho, self._desistiu), timeout=20)
                 elif self.trying:
-                    self.plan = await _morning_music_start(lambda: self.parou)
+                    self.plan = await _morning_music_start(self._desistiu)
                 self.em = time.monotonic() if self.plan is not None else 0.0
         finally:
             self.ready.set()
@@ -275,6 +335,8 @@ class Music:
     fim: Optional[asyncio.Task] = None
 
     def start(self) -> "Music":
+        global _ultima_musica
+        _ultima_musica = self
         self.task = runtime.manter(self._run())
         return self
 
@@ -305,25 +367,37 @@ class Music:
         if self.plan is not None:
             try:
                 await asyncio.wait_for(asyncio.to_thread(morning_music.finish, self.plan, canceled,
-                                                         target=morning_music.evening_volume() if self.mode == "evening" else None),
+                                                         target=morning_music.evening_volume() if self.mode == "evening" else None,
+                                                         desistiu=lambda: self.parou),
                                        timeout=20)
             except Exception:  # noqa: BLE001
                 log.exception("Música da manhã não terminou")
         elif self.mode in MUSIC_MODES and not self.paused and not canceled:
             # V9.5.4: a música da manhã não começou junto (Spotify ainda abrindo ou rede chegando, logo depois de
             # ligar o PC). Antes ficava sem música; agora tenta de novo no fim, já no volume de depois do briefing.
-            turno, tocou = session.turn_id, False
+            turno, tocou, acabou = session.turn_id, False, time.monotonic()
             try:
                 tocou = await asyncio.wait_for(asyncio.to_thread(morning_music.start_late, None,
-                                                                 morning_music.evening_volume() if self.mode == "evening" else None),
+                                                                 morning_music.evening_volume() if self.mode == "evening" else None,
+                                                                 lambda: self.parou),
                                                timeout=40)
             except Exception:  # noqa: BLE001
                 log.exception("Música da manhã não tocou nem no fim do briefing")
             # V9.6.8: nem no fim: diz uma vez, se ninguém pediu nada nesse meio tempo
             if self.trying and tocou is False and turno == session.turn_id and not session.busy and not prefs.is_silent_mode():
-                runtime.track(speech.speak(FAILED_SPEECH))
+                await _dizer_falha(time.monotonic() - acabou)
         if self.paused:  # V8.15.1: a sua música continua de onde parou
             await _resume_music(self.paused)
+
+
+async def _dizer_falha(ha: float) -> None:
+    """Só logo depois do fim, com o dono sozinho e fora de jogo, foco, gravação ou silêncio. Fora disso, fica no registro."""
+    from modules import entry_greeting
+
+    if ha <= FALHA_VALE_S and not _com_gente() and await asyncio.to_thread(entry_greeting.cabe_saudar):
+        runtime.track(speech.speak(FAILED_SPEECH))
+    else:
+        log.info("Briefing: o Spotify falhou, e não era hora de dizer.")
 
 
 def start_music(mode: str, anterior: Optional[Music] = None) -> Music:
@@ -341,7 +415,17 @@ async def _attach_previews(cards: list[dict]) -> None:
         log.exception("Prévia das notícias do briefing falhou")
 
 
+def _numerar(evento: dict, dono: Optional[dict]) -> dict:
+    """V9.6.8: de qual briefing é o evento: o fim atrasado de um não fecha os cartões do seguinte."""
+    return {**evento, "id": dono["id"]} if dono and dono.get("id") else evento
+
+
+async def _emitir_fim(dono: Optional[dict], so_pc: bool = False) -> None:
+    await runtime.manager.broadcast(_numerar({"type": "briefing_fim", "so_pc": so_pc}, dono))
+
+
 async def _emitir(evento: dict, dono: Optional[dict] = None) -> None:
+    evento = _numerar(evento, dono)
     try:
         telao.acompanhar(evento, dono)  # V9.6.8: os cartões também podem estar na segunda tela
     except Exception:  # noqa: BLE001 - o espelho não derruba a central
@@ -375,15 +459,39 @@ def _evento_inicio(mode: str, title: str, texto: str, so_pc: bool = False, **res
             "text": texto, "total": 0, "plan": [], "abas": [], "so_pc": so_pc, **resto}
 
 
+def _evento_pauta(data: dict, so_pc: bool) -> dict:
+    segments = _partes(data)
+    return _evento_inicio(
+        data["mode"], data["title"], " ".join(p for p in (data["greeting"], data["opening_speech"]) if p), so_pc,
+        tabs=data["tabs"], greeting=data["greeting"], opening=data["opening"], opening_sub=data["opening_sub"],
+        total=len(segments), plan=[seg["card"] for seg in segments],
+        abas=[seg["tab"] for seg in segments])  # V9.6.8: é por ela que a segunda tela sabe o que é pessoal
+
+
+def _partes(data: dict) -> list[dict]:
+    """V9.6.2: a Leitura JARVIS (observações do dia) é a última parte falada, antes do conselho final."""
+    return [*data["segments"], *([data["insight"]] if data.get("insight") else [])]
+
+
+def _parar_por_visita() -> None:
+    log.info("Briefing encerrado: chegou visita ou a central bloqueou.")
+    encerrar()
+
+
 async def run_sequence(message: str, turn: int, data: dict, max_history: int, music: Optional[Music] = None,
                        dono: Optional[dict] = None, *, desde: int = -1, saudou: Optional[asyncio.Task] = None,
                        medida: Optional[Medida] = None) -> None:
     """Fala o briefing parte a parte. Libera o JARVIS (busy) ao terminar ou parar.
 
     desde: -1 = da abertura; 0 em diante = o assunto em que ele tinha parado. saudou: a tarefa que já está dizendo o cumprimento."""
-    global _skip, _motivo
+    global _skip, _motivo, _ao_fim_da_parte
     if _skip is None:
         _skip, _motivo = asyncio.Event(), ""
+    dono = dono if dono is not None else {}
+    dono.setdefault("id", next(_ids))
+    data.setdefault("lido_em", time.time())
+    # quem já pediu com gente por perto (o rosto no Modo Família) recebeu o que pediu; o que muda tudo é a visita chegar no meio
+    sozinho = not _com_gente()
     music = music or start_music(data.get("mode", ""))
     if data.get("mode") in ("morning", "afternoon", "evening"):
         try:  # V5.4: "bom dia" pedido por voz também conta: a próxima entrada não repete o briefing
@@ -393,10 +501,9 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
         except Exception as exc:  # noqa: BLE001
             log.warning("Não consegui registrar o briefing do dia: %s", exc)
     so_pc = data["mode"] == "topic:saude" and not _remoto()  # V9.6.3 (mobile): pedido no PC, fica no PC
-    ponto, contado, falhou = desde, False, False
+    ponto, contado, falhou, solta = desde, False, False, False
     try:
-        # V9.6.2: a Leitura JARVIS (observações do dia) é a última parte falada, antes do conselho final
-        segments = [*data["segments"], *([data["insight"]] if data.get("insight") else [])]
+        segments = _partes(data)
         # V9.6.2: a imagem da página de cada notícia é buscada enquanto ele já fala clima, agenda e e-mails; o
         # cartão é o mesmo dicionário que o briefing_step envia depois (sem prévia, fica o cartão de antes)
         from modules import news_preview
@@ -415,17 +522,14 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
             falas = [] if desde >= 0 else [opening_text]
             restam = [s["speech"] for s in segments[max(0, desde):]]
             if desde >= 0 and restam:
-                restam[0] = f"{VOLTA} {restam[0]}"
+                restam[0] = f"{_volta(data)} {restam[0]}"
             tts_module.prefetch([*falas, *restam, data.get("closing") or ""],
                                 whole=voice_route.current() is not None)
         recebeu = False
+        if desde < 0 and speech.canceled(turn):  # interrompido na montagem: nada de abrir cartões por cima da resposta
+            return
         if desde < 0:
-            await _emitir(_evento_inicio(
-                data["mode"], data["title"], " ".join(p for p in (data["greeting"], data["opening_speech"]) if p), so_pc,
-                tabs=data["tabs"], greeting=data["greeting"], opening=data["opening"], opening_sub=data["opening_sub"],
-                total=len(segments), plan=[seg["card"] for seg in segments],
-                abas=[seg["tab"] for seg in segments],  # V9.6.8: é por ela que a segunda tela sabe o que é pessoal
-            ), dono)
+            await _emitir(_evento_pauta(data, so_pc), dono)
             if medida is not None and not medida.cartao:
                 medida.cartao = time.monotonic()
             await music.wait_pause()  # V8.15.1: a sua música pausa antes de ele ler (V9.6.8: com os cartões já na tela)
@@ -439,6 +543,15 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
             if speech.canceled(turn):
                 return
             ponto = index
+            if sozinho and _com_gente():  # a máscara da montagem não vale mais: o que falta é do dono
+                _parar_por_visita()
+                return
+            if _ao_fim_da_parte:
+                _ao_fim_da_parte = False
+                marcar_interrupcao("pedido")
+                session.turn_id += 1
+                solta = True
+                return
             await _emitir({
                 "type": "briefing_step",
                 "index": index,
@@ -449,8 +562,11 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
                 "text": seg["speech"],
                 "so_pc": so_pc,
             }, dono)
-            recebeu = await _say_or_skip(f"{VOLTA} {seg['speech']}" if index == desde else seg["speech"]) or recebeu
+            recebeu = await _say_or_skip(f"{_volta(data)} {seg['speech']}" if index == desde else seg["speech"]) or recebeu
         if speech.canceled(turn):
+            return
+        if sozinho and _com_gente():
+            _parar_por_visita()
             return
         contado = True  # todos os assuntos foram ditos: daqui em diante, interromper é só acabar antes
         # V9.6.5: a versão de festa só se gasta se alguma parte chegou ao senhor. Cancelada (saiu acima), com a voz fora do ar em
@@ -495,20 +611,23 @@ async def run_sequence(message: str, turn: int, data: dict, max_history: int, mu
         await runtime.manager.broadcast({"type": "error", "message": "O briefing foi interrompido por uma falha."})
     finally:
         parou = speech.canceled(turn)
-        motivo, _skip, _motivo = _motivo, None, ""
+        motivo, _skip, _motivo, _ao_fim_da_parte = _motivo, None, "", False
         tts_module.clear_prefetch()  # V6.5.1: sobras de um briefing cancelado não ficam gerando voz
         if medida is not None:
             medida.registrar(music, dono or {})
         # V8.14.1: sobe o volume da música da manhã (ou toca agora a que esperou); V8.15.1: a sua volta. Parou no meio: ela para junto
         # (interrompido já na despedida por um pedido novo, o briefing tinha acabado: a música fica)
-        music.encerrar(falhou or parou and (not contado or motivo in {"parar", "encerrar"}))
+        music.encerrar(falhou or parou and (not contado or motivo in {"parar", "encerrar", "socorro"}))
         if parou and not contado and not falhou and motivo != "encerrar":
             _pausar({"message": message, "data": data, "max_history": max_history, "dono": dono, "ponto": ponto, "musica": music,
                      "motivo": motivo or "parar", "so_pc": so_pc, "em": time.monotonic()})
         else:
             runtime.manter(telao.terminou(parou or falhou, dono))
             if falhou or motivo == "encerrar":
-                runtime.manter(runtime.manager.broadcast({"type": "briefing_fim", "so_pc": so_pc}))
+                runtime.manter(_emitir_fim(dono, so_pc))
+        _devolver_a_vez()
+        if solta:
+            session.busy = False
         if not parou:
             session.busy = False
             await runtime.manager.broadcast({"type": "state", "state": "idle"})
@@ -521,8 +640,22 @@ def _remoto() -> bool:
 
 
 # ------------------------------------------------------------------ V9.6.8: pausa e continuação
+def _volta(data: dict) -> str:
+    """Voltando depois de um tempo, ele diz de que horas são os dados: o clima e a agenda não são de agora."""
+    lido = data.get("lido_em") or time.time()
+    if time.time() - lido < DADOS_NOVOS_S:
+        return VOLTA
+    h = time.localtime(lido)
+    return f"Voltando ao briefing, com os dados das {h.tm_hour} horas{f' e {h.tm_min} minutos' if h.tm_min else ''}."
+
+
+def _passou_da_hora(p: dict[str, Any]) -> bool:
+    return time.monotonic() - p.get("desde", p["em"]) > PAUSA_VALE_S or time.time() - (p["data"].get("lido_em") or time.time()) > DADOS_VALEM_S
+
+
 def _pausar(p: dict[str, Any]) -> None:
     global _pausa
+    p.setdefault("desde", p["em"])  # "em" recomeça a cada "continua"; este não
     _pausa = p
     log.info("Briefing pausado no assunto %d de %d (%s).", max(0, p["ponto"]) + 1, len(p["data"]["segments"]), p["motivo"])
     runtime.manter(_cuidar_da_pausa(p))
@@ -545,8 +678,6 @@ def _quieto() -> bool:
 
 async def _cuidar_da_pausa(p: dict[str, Any]) -> None:
     """Mostra que pausou, retoma sozinho depois de um pedido e desiste quando já não faz sentido (bloqueou, passou da hora)."""
-    from modules import access
-
     try:
         await _avisar_pausa(p)
         falou, quieto_desde = p["motivo"] != "parar", 0.0
@@ -555,7 +686,7 @@ async def _cuidar_da_pausa(p: dict[str, Any]) -> None:
             if _pausa is not p:
                 return
             agora = time.monotonic()
-            if access.is_restricted() or access.familia() or agora - p["em"] > PAUSA_VALE_S:
+            if _com_gente() or _passou_da_hora(p):
                 return encerrar()
             if not _quieto():
                 quieto_desde = 0.0
@@ -564,7 +695,8 @@ async def _cuidar_da_pausa(p: dict[str, Any]) -> None:
             if not falou and agora - quieto_desde >= 0.5:  # o Cancelar: diz que pausou, em vez de sumir calado
                 falou = True
                 if not prefs.is_silent_mode():
-                    runtime.track(speech.speak(PAUSED_SPEECH))
+                    p["avisando"] = True
+                    runtime.track(speech.speak(PAUSED_SPEECH)).add_done_callback(lambda _t: p.update(avisando=False))
             elif p["motivo"] in QUIETO_S:
                 if agora - p["em"] > VOLTA_SOZINHO_S:
                     p["motivo"] = "parar"
@@ -577,13 +709,16 @@ async def _cuidar_da_pausa(p: dict[str, Any]) -> None:
 
 def continuar() -> bool:
     """Volta ao assunto em que parou, do começo dele. False = não há o que continuar."""
-    global _pausa, _skip, _motivo
+    global _pausa, _skip, _motivo, _ao_fim_da_parte
     p = _pausa
     if p is None or _skip is not None or session.busy:
         return False
+    if _com_gente() or _passou_da_hora(p):  # o botão pode chegar antes de o vigia da pausa olhar
+        encerrar()
+        return False
     _pausa = None
     session.busy = True
-    _skip, _motivo = asyncio.Event(), ""
+    _skip, _motivo, _ao_fim_da_parte = asyncio.Event(), "", False
     log.info("Briefing continuando do assunto %d.", max(0, p["ponto"]) + 1)
     musica = start_music(p["musica"].mode, p["musica"])
     runtime.track(_retomar(p, session.turn_id, musica))
@@ -593,13 +728,16 @@ def continuar() -> bool:
 async def _retomar(p: dict[str, Any], turn: int, musica: Music) -> None:
     data = p["data"]
     if p["ponto"] < 0:  # parou no cumprimento: falta o que vem depois dele
-        data = {**data, "greeting": "", "opening_speech": f"{VOLTA} {data['opening_speech']}"}
+        data = {**data, "greeting": "", "opening_speech": f"{_volta(data)} {data['opening_speech']}"}
     await run_sequence(p["message"], turn, data, p["max_history"], musica, p["dono"], desde=p["ponto"])
 
 
 def continuar_depois() -> bool:
     """O pedido "continua" ainda está sendo respondido: retoma assim que a vez ficar livre."""
     if _pausa is None:
+        return False
+    if _com_gente() or _passou_da_hora(_pausa):
+        encerrar()
         return False
     _pausa.update(motivo="pedido", em=time.monotonic())
     return True
@@ -629,7 +767,7 @@ def encerrar() -> bool:
         return False
     log.info("Briefing pausado encerrado.")
     runtime.manter(telao.terminou(True, p["dono"]))
-    runtime.manter(runtime.manager.broadcast({"type": "briefing_fim", "so_pc": p["so_pc"]}))
+    runtime.manter(_emitir_fim(p["dono"], p["so_pc"]))
     return True
 
 
@@ -638,11 +776,15 @@ async def start(message: str, turn: int, max_history: int, mode: str = "morning"
 
     A resposta HTTP volta na hora; o conteúdo chega pelo WebSocket.
     """
-    global _skip, _motivo, _pausa
-    _pausa = None  # um briefing novo no lugar do pausado
+    global _skip, _motivo, _pausa, _montando, _aparelho, _ao_fim_da_parte
+    from core import voice_route
+
+    anterior, _pausa = _pausa, None  # um briefing novo no lugar do pausado, que só se perde quando o novo existir
+    _aparelho, _ao_fim_da_parte, _montando = voice_route.current(), False, True
     medida = Medida()
     music = start_music("topic" if mode.startswith("topic:") else mode)  # V9.4: a música não espera a montagem
     dono = telao.preparar(mode)
+    dono["id"] = next(_ids)
     saudou: Optional[asyncio.Task] = None
     ola = ""
     _skip, _motivo = asyncio.Event(), ""
@@ -662,27 +804,41 @@ async def start(message: str, turn: int, max_history: int, mode: str = "morning"
                 saudou = runtime.track(_cumprimentar(ola, music, turn))
             data = await montar()
             data["ola"] = ola
+        data["lido_em"] = time.time()
         medida.pronto = time.monotonic()
-    except BaseException:
+    except BaseException as exc:
         if saudou is not None:
             saudou.cancel()
         _skip = None
+        _devolver_a_vez()
         music.encerrar(True)
         runtime.manter(telao.terminou(True, dono))
-        runtime.manter(runtime.manager.broadcast({"type": "briefing_fim"}))
+        runtime.manter(_fim_e_volta(dono, anterior if isinstance(exc, Exception) else None))
         raise
     finally:
+        _montando = False
         briefing.esquecer_ola()
     if speech.canceled(turn) and not data["segments"]:  # nada para continuar
         _skip = None
+        _devolver_a_vez()
         music.encerrar(True)
         runtime.manter(telao.terminou(True, dono))
-        runtime.manter(runtime.manager.broadcast({"type": "briefing_fim"}))
+        runtime.manter(_emitir_fim(dono))
         return {"status": "canceled"}
     runtime.track(run_sequence(message, turn, data, max_history, music, dono, saudou=saudou, medida=medida))
     if speech.canceled(turn):
         return {"status": "canceled"}
     return {"status": "ok", "response": "", "cards": [], "source": "briefing", "briefing": data}
+
+
+async def _fim_e_volta(dono: dict, anterior: Optional[dict[str, Any]]) -> None:
+    """O novo não ficou pronto: sai da tela, e o que estava pausado volta a esperar (antes ele sumia calado)."""
+    await _emitir_fim(dono)
+    if anterior is None or _pausa is not None or _skip is not None or _passou_da_hora(anterior) or _com_gente():
+        return
+    anterior["motivo"] = "socorro" if anterior["motivo"] == "socorro" else "segurado"  # espera o senhor, sem repetir o anúncio
+    await _emitir({**_evento_pauta(anterior["data"], anterior["so_pc"]), "volta": True}, anterior["dono"])
+    _pausar(anterior)
 
 
 async def _cumprimentar(ola: str, music: Music, turn: int) -> bool:

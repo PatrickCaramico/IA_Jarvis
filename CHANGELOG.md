@@ -14,6 +14,10 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Responde no ato:** pediu, a segunda tela abre e ele cumprimenta enquanto reúne o resto. Com o Spotify lento, a primeira fala útil caiu de 12,9 s para 0,9 s e o primeiro assunto, de 14,8 s para 4,3 s (medidas em `docs/TESTE-BRIEFING-SESSAO.md`).
 - **A música nunca segura a leitura:** ela abre à parte e entra baixinho quando estiver pronta. Se não vier, o aviso é um só, no fim. Substitui a espera de 10 segundos.
 - **Interrompeu, pausou:** falar com ele no meio pausa e, depois da resposta, ele retoma do mesmo assunto. No botão Cancelar, ele diz que pausou e espera: **Continuar** ou "continua o briefing". A música dele para junto: nunca fica tocando sozinha.
+- **Quem pausa é quem está ouvindo.** Um pedido de outro aparelho ou de uma rotina espera o assunto acabar. Cancelar duas vezes encerra na hora.
+- **Chegou visita ou a central bloqueou,** o briefing se encerra antes do próximo assunto. Voltando depois de 5 minutos, ele diz de que horas são os dados; depois de 15 minutos de pausa, é preciso pedir outro.
+- **Numa emergência,** ele se cala sem anunciar a pausa e só volta se o senhor pedir.
+- **A música dele** não liga sozinha depois do Cancelar, e a que o Spotify emenda em seguida também para. A que o senhor escolher fica como está.
 - **Clicar na central, trocar de janela ou digitar não fecha os cartões.** Eles saem no fim, no **Fechar**, no **Trazer para cá** ou por voz. Uma falha curta de resposta também não os derruba mais (até 8 segundos).
 - **Mais vivo:** traços de progresso, destaque suave no cartão da vez e saída suave no fim. Desliga junto com as outras animações.
 - **Jogo, gravação ou tela compartilhada que começa enquanto a janela abre** já impede os cartões; antes eles podiam ficar à vista por até 3 segundos.

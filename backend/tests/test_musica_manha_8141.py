@@ -13,9 +13,9 @@ TODAY = date(2026, 11, 24)
 @pytest.fixture
 def fake(monkeypatch):
     log = []
-    state = {"playing": False, "volume_ok": True, "track": {"uri": "spotify:track:bib"}}
+    state = {"playing": False, "volume_ok": True, "track": {"uri": "spotify:track:bib", "name": "Back in Black"}}
     monkeypatch.setattr(spotify, "connected", lambda: True)
-    monkeypatch.setattr(spotify, "now_playing", lambda: {"state": "playing" if state["playing"] else "idle"})
+    monkeypatch.setattr(spotify, "now_playing", lambda: {"state": "playing", "title": "Back in Black"} if state["playing"] else {"state": "idle"})
     monkeypatch.setattr(spotify, "find_track", lambda q: log.append(("find", q)) or state["track"])
     monkeypatch.setattr(spotify, "ensure_device", lambda launch=True, **kw: "pc1")
 
@@ -35,6 +35,7 @@ def test_starts_quiet_and_raises_at_the_end(fake):
     assert log == [("find", "Back in Black AC/DC"), ("vol", mm.BACKGROUND_VOLUME, "pc1"), ("play", "spotify:track:bib", "pc1")]
     assert prefs.get_all()["intro_song_morning_ok_day"] == "2026-11-24"
     log.clear()
+    fake[1]["playing"] = True
     mm.finish(plan, sleep=lambda s: None)
     vols = [v for kind, v, *_ in log if kind == "vol"]
     # V9.4: no fim do briefing do dia a música sobe ainda mais (END_VOLUME, 80), não só até os 60 do painel

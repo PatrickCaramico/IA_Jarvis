@@ -32,7 +32,7 @@ import { temaDe } from "./utils/festas.js";
 import useFesta from "./hooks/useFesta.js"; // V9.6.4: tema de Natal e Ano Novo
 import { desempenhoDoPc, esquecerPc, useLiteMode } from "./utils/lite.js";
 import { API_URL, BACKEND_ON_THIS_PC, TELA_REMOTA, api, clientId, getJarvisToken, hasMemoryToken, publicUrl, setJarvisToken, voiceHere } from "./utils/api.js";
-import { PERDIDO_MS, perdido, reduzBriefing } from "./utils/briefingEstado.js";
+import { PERDIDO_MS, atrasado, perdido, reduzBriefing } from "./utils/briefingEstado.js";
 import { REFAZER_EVENTO, shouldShowWelcome } from "./utils/primeiroUso.js";
 import { enqueueHere, stopSpeech } from "./utils/speakHere.js";
 import { applyAccessibility, applyBackground, applyFanMode, applyModoFa, applyTheme, modoFaLigado } from "./utils/theme.js";
@@ -226,6 +226,8 @@ export default function App() {
   // V4.3: briefing "bom dia" em etapas (null | {phase: "running" | "done", tabs, current, cards...})
   const [briefing, setBriefing] = useState(null);
   const [telao, setTelao] = useState(null); // V9.6.8: o briefing está na segunda tela
+  const briefingRef = useRef(null); // os eventos chegam mais depressa que a tela: a conta é feita aqui
+  briefingRef.current = briefing;
   const briefingPerdido = perdido(briefing, jarvisState);
   useEffect(() => { // V9.6.8: o PC reiniciou no meio: sem isto, os cartões ficariam na tela para sempre
     if (!briefingPerdido) return undefined;
@@ -871,7 +873,9 @@ export default function App() {
       case "briefing_pausado":
       case "briefing_end":
       case "briefing_fim": // V9.6.8: utils/briefingEstado.js
-        setBriefing((b) => reduzBriefing(b, msg));
+        if (atrasado(briefingRef.current, msg)) break;
+        briefingRef.current = reduzBriefing(briefingRef.current, msg);
+        setBriefing(briefingRef.current);
         // V9.6.8: um briefing novo começa na central; se for para a outra tela, o aviso `telao` chega. Antes o "fechado" do anterior
         // valia para ele, e ele passava escondido atrás da faixa "Cartões fechados"
         if (msg.type === "briefing_fim" || (msg.type === "briefing_start" && (msg.preparando || String(msg.mode).startsWith("topic:")))) setTelao(null);

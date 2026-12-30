@@ -400,3 +400,329 @@ def test_a_ilha_sabe_do_pedido_na_hora(monkeypatch):
         assert await telao.esperar_mudar(7, limite=0.1)  # nada mudou: volta no prazo com o mesmo
 
     _roda(cena)
+
+
+# ------------------------------------------------------------------ segunda revisão (itens 32 a 39)
+async def _parado_em(palco, texto):
+    palco.espera_na = texto
+    await _comeca()
+    await palco.ate(lambda: texto in palco.falas())
+
+
+async def _cancela():
+    bf.cancelar()
+    session.turn_id += 1
+    session.busy = False
+
+
+def _dos_tipos(palco, tipo):
+    return [p[1] for p in palco.passos if p[0] == tipo]
+
+
+def test_todo_evento_diz_de_qual_briefing_e(palco):
+    async def cena():
+        await _parado_em(palco, "fala clima")
+        await _cancela()
+        await palco.ate(bf.pausado)
+        bf.encerrar()
+        palco.espera_na = ""
+        await _comeca()
+        await palco.ate(lambda: "briefing_end" in palco.tipos() and not session.busy)
+
+    _roda(cena)
+    ids = [p[1]["id"] for p in palco.passos if p[0] != "fala"]
+    primeiro, segundo = ids[0], ids[-1]
+    assert set(ids) == {primeiro, segundo} and primeiro < segundo
+    assert _dos_tipos(palco, "briefing_fim")[0]["id"] == primeiro
+
+
+def test_emergencia_nao_anuncia_a_pausa_e_nao_volta_sozinho(palco):
+    async def cena():
+        await _parado_em(palco, "fala clima")
+        await bf.socorro()
+        palco.espera_na = ""
+        await palco.ate(bf.pausado)
+        await asyncio.sleep(0.9)
+        assert bf.pausado() and not bf.active()
+        assert _dos_tipos(palco, "briefing_pausado")[-1]["sozinho"] is False
+        bf.encerrar()
+
+    _roda(cena)
+    assert bf.PAUSED_SPEECH not in palco.falas()
+
+
+def test_emergencia_com_o_briefing_ja_pausado_por_um_pedido_tambem_segura(palco):
+    async def cena():
+        await _parado_em(palco, "fala clima")
+        await bf.interromper("pedido")
+        session.busy = True
+        await palco.ate(bf.pausado)
+        await bf.socorro()
+        palco.espera_na, session.busy = "", False
+        await asyncio.sleep(0.5)
+        assert bf.pausado() and not bf.active()
+        bf.encerrar()
+
+    _roda(cena)
+
+
+def test_visita_que_chega_no_meio_encerra_antes_do_proximo_assunto(palco, monkeypatch):
+    async def cena():
+        await _parado_em(palco, "fala clima")
+        monkeypatch.setattr(access, "familia", lambda: "ligada")
+        palco.espera_na = ""
+        await palco.ate(lambda: "briefing_fim" in palco.tipos() and not bf.active())
+
+    _roda(cena)
+    assert "fala agenda" not in palco.falas() and not session.busy and not bf.pausado()
+
+
+def test_pedido_ja_com_gente_por_perto_segue_ate_o_fim(palco, monkeypatch):
+    monkeypatch.setattr(access, "familia", lambda: "pausada")
+
+    async def cena():
+        await _comeca()
+        await palco.ate(lambda: "briefing_end" in palco.tipos())
+
+    _roda(cena)
+
+
+@pytest.mark.parametrize("o_que", ["visita", "velho", "dados"])
+def test_continuar_reconfere_visita_e_idade(palco, monkeypatch, o_que):
+    async def cena():
+        await _parado_em(palco, "fala clima")
+        await _cancela()
+        await palco.ate(bf.pausado)
+        monkeypatch.setattr(bf, "PASSO_S", 5)  # o vigia da pausa ainda não olhou
+        await asyncio.sleep(0.05)
+        if o_que == "visita":
+            monkeypatch.setattr(access, "familia", lambda: "ligada")
+        elif o_que == "velho":
+            bf._pausa["desde"] -= bf.PAUSA_VALE_S + 1
+            bf._pausa["em"] = time.monotonic()  # "continua" repetido não renova
+        else:
+            bf._pausa["data"]["lido_em"] -= bf.DADOS_VALEM_S + 1
+        assert not bf.continuar() and not bf.continuar_depois() and not bf.pausado()
+        await palco.ate(lambda: "briefing_fim" in palco.tipos())
+
+    _roda(cena)
+
+
+def test_voltando_depois_de_um_tempo_ele_diz_de_que_horas_sao_os_dados(palco):
+    async def cena():
+        await _parado_em(palco, "fala agenda")
+        await _cancela()
+        await palco.ate(bf.pausado)
+        bf._pausa["data"]["lido_em"] -= bf.DADOS_NOVOS_S + 60
+        palco.espera_na = ""
+        assert bf.continuar()
+        await palco.ate(lambda: "briefing_end" in palco.tipos())
+
+    _roda(cena)
+    assert any(f.startswith("Voltando ao briefing, com os dados das ") and f.endswith("fala agenda") for f in palco.falas())
+
+
+def test_a_vez_so_e_devolvida_quando_ele_para_de_emitir(palco, monkeypatch):
+    solta = asyncio.Event()
+
+    async def teimosa(texto):
+        palco.passos.append(("fala", texto, time.monotonic()))
+        if "clima" in texto:
+            await solta.wait()
+        return True
+
+    monkeypatch.setattr(bf, "_say_or_skip", teimosa)
+
+    async def cena():
+        await _comeca()
+        await palco.ate(lambda: "fala clima" in palco.falas())
+        await bf.interromper("pedido")
+        assert session.busy and bf.active()  # passaram os 2 s e ele não parou
+        solta.set()
+        await palco.ate(lambda: not session.busy)
+        assert bf.pausado()
+        bf.encerrar()
+
+    _roda(cena)
+
+
+@pytest.mark.parametrize("de", ["outro aparelho", "rotina"])
+def test_pedido_de_outro_aparelho_ou_rotina_espera_o_assunto_acabar(palco, monkeypatch, de):
+    from core import voice_route
+
+    async def cena():
+        await _parado_em(palco, "fala clima")
+        ficha = voice_route.set_target("celular123" if de == "outro aparelho" else None)
+        await bf.chegou_pedido(de == "rotina")
+        voice_route.reset(ficha)
+        await asyncio.sleep(0.2)
+        assert session.busy and bf.active()  # quem está na sala continua ouvindo
+        palco.espera_na = ""
+        await palco.ate(lambda: not session.busy)
+        session.busy = True  # atendendo o outro
+        assert "fala agenda" not in palco.falas()
+        await asyncio.sleep(0.2)
+        session.busy = False
+        await palco.ate(lambda: "briefing_end" in palco.tipos())
+
+    _roda(cena)
+    assert f"{bf.VOLTA} fala agenda" in palco.falas()
+
+
+def test_quem_ouve_o_briefing_e_atendido_na_hora(palco):
+    async def cena():
+        await _parado_em(palco, "fala clima")
+        await bf.chegou_pedido()
+        assert not session.busy and not bf.active()
+        bf.encerrar()
+
+    _roda(cena)
+
+
+def test_cancelar_duas_vezes_encerra_mesmo_com_a_frase_de_pausa_saindo(palco, monkeypatch):
+    async def cena():
+        await _parado_em(palco, "fala clima")
+        await _cancela()
+        palco.espera_na = bf.PAUSED_SPEECH
+        await palco.ate(lambda: bf.PAUSED_SPEECH in palco.falas())
+        session.speaking = 1
+        bf.cancelar()
+        session.speaking = 0
+        assert not bf.pausado()
+        await palco.ate(lambda: "briefing_fim" in palco.tipos())
+
+    _roda(cena)
+
+
+def test_cancelar_duas_vezes_antes_de_ele_parar_tambem_encerra(palco):
+    async def cena():
+        await _parado_em(palco, "fala clima")
+        bf.cancelar()
+        await _cancela()
+        await palco.ate(lambda: "briefing_fim" in palco.tipos())
+
+    _roda(cena)
+    assert not bf.pausado()
+
+
+def test_novo_que_nao_ficou_pronto_devolve_o_pausado(palco, monkeypatch):
+    def quebra(_modo):
+        async def _():
+            raise RuntimeError("sem rede")
+        return _
+
+    async def cena():
+        await _parado_em(palco, "fala agenda")
+        await _cancela()
+        await palco.ate(bf.pausado)
+        velho = bf._pausa["dono"]["id"]
+        palco.passos.clear()
+        monkeypatch.setattr(briefing, "build_for", quebra)
+        with pytest.raises(RuntimeError):
+            await _comeca()
+        session.busy = False
+        await palco.ate(lambda: "briefing_pausado" in palco.tipos())
+        volta = _dos_tipos(palco, "briefing_start")[-1]
+        assert volta["id"] == velho and volta["volta"] and len(volta["plan"]) == 3
+        palco.espera_na = ""
+        assert bf.continuar()
+        await palco.ate(lambda: "briefing_end" in palco.tipos())
+
+    _roda(cena)
+    assert f"{bf.VOLTA} fala agenda" in palco.falas()
+
+
+@pytest.mark.parametrize("ha, familia, cabe, diz", [(1, "", True, True), (30, "", True, False), (1, "ligada", True, False), (1, "", False, False)])
+def test_falha_do_spotify_so_e_dita_na_hora_e_com_o_dono(palco, monkeypatch, ha, familia, cabe, diz):
+    from modules import entry_greeting
+
+    monkeypatch.setattr(access, "familia", lambda: familia)
+    monkeypatch.setattr(entry_greeting, "cabe_saudar", lambda: cabe)
+
+    async def cena():
+        await bf._dizer_falha(ha)
+        await asyncio.sleep(0.05)
+
+    _roda(cena)
+    assert (bf.FAILED_SPEECH in palco.falas()) is diz
+
+
+# ------------------------------------------------------------------ a música, sem corrida
+@pytest.fixture
+def spot(monkeypatch):
+    feito, agora = [], {"state": "paused", "title": "Back in Black", "progress_ms": 60000, "duration_ms": 255000}
+    monkeypatch.setattr(mm.spotify, "now_playing", lambda: dict(agora))
+    monkeypatch.setattr(mm.spotify, "pause", lambda: feito.append("pause"))
+    monkeypatch.setattr(mm.spotify, "play", lambda: feito.append("play"))
+    monkeypatch.setattr(mm.spotify, "set_volume", lambda v, d=None: feito.append(v))
+    monkeypatch.setattr(mm.spotify, "find_track", lambda q: {"uri": "u", "name": "Back in Black", "duration_ms": 255000})
+    monkeypatch.setattr(mm.spotify, "ensure_device", lambda **k: "pc1")
+    monkeypatch.setattr(mm.spotify, "_play", lambda *a, **k: feito.append("play"))
+    monkeypatch.setattr(mm, "wanted", lambda today=None: "Back in Black")
+    return feito, agora
+
+
+def _plano(titulo="Back in Black"):
+    return mm.Plan("x", "pc1", "u", playing=True, title=titulo)
+
+
+def test_voltar_so_mexe_na_musica_dele(spot):
+    feito, agora = spot
+    assert mm.voltar(_plano()) and feito == [mm.BACKGROUND_VOLUME, "play"]
+    feito.clear()
+    agora["state"] = "playing"
+    assert mm.voltar(_plano()) and "play" not in feito  # já tocando
+    feito.clear()
+    for estado in ("playing", "paused"):
+        agora.update(state=estado, title="Outra")
+        assert mm.voltar(_plano()) is None
+    assert feito == []
+
+
+@pytest.mark.parametrize("qual", ["start", "voltar", "start_late"])
+def test_cancelar_com_o_play_a_caminho_nao_deixa_a_musica_sozinha(spot, monkeypatch, qual):
+    feito, agora = spot
+    if qual != "voltar":
+        agora["state"] = "idle"
+
+    def toca(*a, **k):
+        feito.append("play")
+        agora["state"] = "playing"
+
+    monkeypatch.setattr(mm.spotify, "play", toca)
+    monkeypatch.setattr(mm.spotify, "_play", toca)
+    desistiu = lambda: "play" in feito  # noqa: E731 - cancelou logo depois de o play sair
+    r = {"start": lambda: mm.start(desistiu=desistiu), "voltar": lambda: mm.voltar(_plano(), desistiu),
+         "start_late": lambda: mm.start_late(desistiu=desistiu)}[qual]()
+    assert not r and feito[-1] == "pause"
+
+
+def test_calar_sem_nome_nao_pausa_nada_e_a_emendada_para(spot):
+    feito, agora = spot
+    agora.update(state="playing", title="Qualquer")
+    assert not mm.calar(_plano("")) and feito == []
+    plano = _plano()
+    plano.fim = time.monotonic() - 40  # a dele acabou há 40 s, e esta começou logo em seguida
+    agora["progress_ms"] = 39000
+    assert mm.calar(plano) and feito == ["pause"]
+    feito.clear()
+    agora["progress_ms"] = 5000  # começou bem depois: foi o senhor que escolheu
+    assert not mm.calar(plano) and feito == []
+
+
+def test_no_fim_o_volume_so_sobe_se_a_musica_for_a_dele(spot):
+    feito, agora = spot
+    for estado, titulo in (("paused", "Back in Black"), ("playing", "Outra")):
+        agora.update(state=estado, title=titulo)
+        mm.finish(_plano(), sleep=lambda s: None)
+    assert feito == []
+
+
+def test_prazo_vencido_a_thread_atrasada_nao_liga_a_musica(monkeypatch):
+    async def cena():
+        m = bf.Music("morning")
+        assert not m._desistiu()
+        m.ready.set()
+        assert m._desistiu()
+
+    _roda(cena)

@@ -117,7 +117,7 @@ def test_segunda_chance_nao_interrompe_outra_musica(fake):
 
 def test_fim_do_briefing_chama_a_segunda_chance(monkeypatch):
     chamadas = []
-    monkeypatch.setattr(mm, "start_late", lambda today=None, volume=None: chamadas.append("late") or True)
+    monkeypatch.setattr(mm, "start_late", lambda today=None, volume=None, desistiu=None: chamadas.append("late") or True)
     from modules import briefing_music
 
     # a sua música "volta" sem falar com o Spotify de verdade

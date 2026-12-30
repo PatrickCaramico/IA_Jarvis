@@ -82,5 +82,6 @@ def test_boa_noite_termina_no_volume_do_painel(monkeypatch):
     assert mm.evening_volume() == 45
     vols = []
     monkeypatch.setattr(spotify, "set_volume", lambda v, device_id=None: vols.append(v))
-    mm.finish(mm.Plan("x", "pc1", "uri", playing=True), sleep=lambda s: None, target=mm.evening_volume())
+    monkeypatch.setattr(spotify, "now_playing", lambda: {"state": "playing", "title": "Back in Black"})
+    mm.finish(mm.Plan("x", "pc1", "uri", playing=True, title="Back in Black"), sleep=lambda s: None, target=mm.evening_volume())
     assert vols[-1] == 45 and max(vols) <= 45
