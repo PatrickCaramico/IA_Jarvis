@@ -26,7 +26,7 @@ const depois = (ms, r) => new Promise((ok) => setTimeout(() => ok(r), ms));
 export async function abrirServidor(pasta) {
   const pc = { ...NOVO(), zerar(mais = {}) { Object.assign(pc, NOVO(), mais); } };
   const telas = new Set();
-  const acesso = () => ({ state: pc.aberta ? "unlocked" : "locked", effective: pc.aberta ? "unlocked" : "locked", enforced: true, abertura: pc.aberta ? pc.abertura : null });
+  const acesso = () => ({ state: pc.aberta ? "unlocked" : "locked", effective: pc.aberta ? "unlocked" : "locked", enforced: true });
   const abrir = (como = "face", sozinho = false) => { pc.aberta = true; pc.abertura = { como, sozinho, em: Date.now() / 1000, ate: Date.now() / 1000 + 43200, atualizou: false }; pc.avisar({ type: "access_state", ...acesso() }); };
   pc.bloquear = () => { pc.aberta = false; pc.avisar({ type: "access_state", ...acesso() }); };
   const rotas = {
@@ -53,7 +53,12 @@ export async function abrirServidor(pasta) {
     },
     "/api/profile": () => [200, { has_photo: true, name: pc.aberta ? "Teste" : "", access: acesso() }],
     "/api/access": () => [200, acesso()],
-    "/api/access/retomar": () => pc.aberta ? [200, { pode: !pc.venceu, access: acesso() }] : [403, { code: "locked" }],
+    "/api/access/abertura": () => pc.aberta ? [200, { abertura: pc.abertura }] : [403, { code: "locked" }],
+    "/api/access/retomar": () => {
+      if (!pc.aberta) return [403, { code: "locked" }];
+      if (pc.venceu) pc.aberta = false; // V9.6.8: o PC bloqueia ao negar
+      return [200, { pode: !pc.venceu, access: acesso() }];
+    },
     "/api/access/lock": () => {
       if (pc.naoBloqueia > 0) { pc.naoBloqueia -= 1; return null; }
       pc.aberta = false;
@@ -77,6 +82,7 @@ export async function abrirServidor(pasta) {
     req.on("end", async () => {
       if (pathname.startsWith("/api")) {
         pc.pedidos.push(`${req.method} ${pathname}`);
+        if (pc.cala?.includes(pathname)) { req.socket.destroy(); return; } // sem resposta por um instante
         const extra = pc.extra[pathname];
         if (!rotas[pathname] && !extra) pc.desconhecidas.add(pathname);
         const r = extra ? [200, extra] : rotas[pathname] ? await rotas[pathname](corpo ? JSON.parse(corpo) : {}) : [404, { detail: "Rota que o PC de mentira não conhece." }];

@@ -104,6 +104,7 @@ async def lifespan(app: FastAPI):
     runtime.track_service(auto_update.auto_update_loop)  # V8.5.0: atualiza sozinho com o JARVIS parado
     from modules import always_on
 
+    runtime.track_service(access.vigiar_prazo)  # V9.6.8: a sessão vence também com a central aberta e parada
     runtime.track_service(always_on.always_on_loop)  # V8.12.3: liga com o Windows, PC acordado e guardião
     from modules import ligar_desligar
 
@@ -121,8 +122,10 @@ async def lifespan(app: FastAPI):
 
     runtime.track(back_to_normal_priority())
     runtime.track(tts.preload())  # V4.4: voz carrega depois que o servidor já está no ar
-    from modules import tools
+    from core import speech
+    from modules import phrases, tools
 
+    runtime.track(tts.adiantar(phrases.POOLS["unlock_hello"], volumes=speech.volumes_da_saudacao()))  # V9.6.8: a saudação do desbloqueio sai na hora
     runtime.track(tools.restore_timers())  # V6.7.1: timers que estavam correndo antes do reinício
     from core.skills import registry as skills_registry
 
@@ -243,6 +246,8 @@ async def security_middleware(request: Request, call_next):
         motivo = so_no_pc.recusa_rota(request.method, request.scope.get("path") or request.url.path)
         if motivo:
             return JSONResponse(status_code=403, content={"detail": motivo, "code": so_no_pc.CODIGO})
+
+    request.state.aparelho = dev  # V9.6.8: em que aparelho o PIN ou a digital entrou (None = este PC)
 
     # Bloqueio real (tela de bloqueio, Sentinela e modo visitante): rotas pessoais exigem acesso liberado.
     if not access.is_allowed(request.method, request.url.path):

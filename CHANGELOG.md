@@ -2,17 +2,38 @@
 
 Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 
-## 9.6.7 — 27 de dezembro de 2026
+## 9.6.8 — em preparo, ainda sem lançamento
+
+**👋 Saudação ao desbloquear**
+- **Toda entrada tem um cumprimento curto**, pelo rosto, pelo PIN ou pela digital: "Olá, senhor. Central desbloqueada." e variações, sem repetir as duas últimas. Antes ele só cumprimentava uma vez a cada 3 horas.
+- **Sem nome e sem espera:** a central abre primeiro e a voz vem junto. As frases já ficam gravadas, então saem na hora.
+- **Desliga em** Configurações › Bloqueio › Saudação ao desbloquear. Desligada, nem a primeira entrada do dia fala; só o aviso de tentativa de acesso continua. A música de abertura tem o próprio ajuste e não muda.
+- **Com visita, jogo, gravação, foco ou silêncio,** a saudação não sai.
+
+**☰ Briefing na hora, e que não se perde**
+- **Responde no ato:** pediu, a segunda tela abre e ele cumprimenta enquanto reúne o resto. Com o Spotify lento, a primeira fala útil caiu de 12,9 s para 0,9 s e o primeiro assunto, de 14,8 s para 4,3 s (medidas em `docs/TESTE-BRIEFING-SESSAO.md`).
+- **A música nunca segura a leitura:** ela abre à parte e entra baixinho quando estiver pronta. Se não vier, o aviso é um só, no fim. Substitui a espera de 10 segundos.
+- **Interrompeu, pausou:** falar com ele no meio pausa e, depois da resposta, ele retoma do mesmo assunto. No botão Cancelar, ele diz que pausou e espera: **Continuar** ou "continua o briefing". A música dele para junto: nunca fica tocando sozinha.
+- **Quem pausa é quem está ouvindo.** Um pedido de outro aparelho ou de uma rotina espera o assunto acabar. Cancelar duas vezes encerra na hora.
+- **Chegou visita ou a central bloqueou,** o briefing se encerra antes do próximo assunto. Voltando depois de 5 minutos, ele diz de que horas são os dados; depois de 15 minutos de pausa, é preciso pedir outro.
+- **Numa emergência,** ele se cala sem anunciar a pausa e só volta se o senhor pedir.
+- **A música dele** não liga sozinha depois do Cancelar, e a que o Spotify emenda em seguida também para. A que o senhor escolher fica como está.
+- **Clicar na central, trocar de janela ou digitar não fecha os cartões.** Eles saem no fim, no **Fechar**, no **Trazer para cá** ou por voz. Uma falha curta de resposta também não os derruba mais (até 8 segundos).
+- **Mais vivo:** traços de progresso, destaque suave no cartão da vez e saída suave no fim. Desliga junto com as outras animações.
+- **Jogo, gravação ou tela compartilhada que começa enquanto a janela abre** já impede os cartões; antes eles podiam ficar à vista por até 3 segundos.
+- **Uma coisa por vez na segunda tela**, e "apareceu" só é dito quando a janela está mesmo à vista.
+- **Consertado:** com a barra de tarefas escondida, os cartões se tomavam por um jogo e se fechavam; e o briefing seguinte a um **Fechar** podia ficar escondido na central.
 
 **🛡 Guardião mais calmo**
 - **Lento não é caído:** com o PC sobrecarregado, o guardião religava o JARVIS que ainda estava aberto, e isso pesava mais ainda. Agora ele espera até 3 minutos; se caiu mesmo, religa em 45 segundos, como antes.
 - **A volta da suspensão** não conta mais como tempo sem resposta.
-- **Queda sem explicação deixa rastro:** se o próprio Python cair, `logs/backend-queda.log` diz em que função ele estava (nunca o conteúdo).
+- **Queda sem explicação deixa rastro:** se o próprio Python cair, `logs/backend-queda.log` diz em que função ele estava (nunca o conteúdo). Guarda as últimas 5 subidas, sem apagar a queda anterior. **Ele tem caminhos com o nome do usuário do Windows: olhe antes de mandar para alguém.**
+- **Outro programa na porta do JARVIS** nunca mais é encerrado por ele. O Iniciar e o Parar fechavam qualquer um que estivesse lá. Agora uma janela do Windows diz qual é o programa, e o JARVIS liga sozinho quando a porta ficar livre.
+- **PC muito cheio ou que dorme várias vezes** não adia mais a religada para sempre.
 
 **🗂 Briefing na segunda tela**
 - **Começa e lê sozinho:** na abertura, os assuntos apareciam como botões e parecia preciso escolher um. Agora é só uma frase com a ordem ("Começo por Clima. Depois, Agenda e Notícias.") e ele lê um cartão por vez até o fim. **Próximo** e **Trazer para cá** continuam opcionais.
 - **Clicar num cartão não fecha mais nada.** Para dispensar, clique no fundo ou em **Fechar**.
-- **Música que não vem não segura a leitura:** se o Spotify não abrir em 10 segundos (eram 30), ele começa sem ela.
 - **Troca suave de cartões:** um se desfaz enquanto o outro chega, com um deslize curto, junto com a voz. Antes a janelinha ficava vazia por um instante e o cartão pulava.
 - **Os cartões vão para o outro monitor** quando o briefing do dia começa e aparecem lá, um a um, enquanto a voz conta. A tela principal fica livre: a janela não pega o foco nem o teclado.
 - **Somem sozinhos** no fim, com um clique ou com "fecha os cartões da outra tela". **Trazer para a central** (lá, na faixa da central ou por voz) devolve tudo no ponto em que estava.
@@ -27,6 +48,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Na novidade importante**, lembrete, timer, compromisso, foco, missão, e-mail, contas, finanças e remédio aparecem lá só como "aviso pessoal". Segurança, falhas, backup, microfone e alertas da região vão por extenso.
 - **Prévia nas Configurações**, com o fundo de agora e cartões de exemplo.
 - **Você escolhe** em Configurações › Cartões na segunda tela: briefing e novidade importante (padrão), só o briefing ou nunca. A animação desliga ali também.
+- **Minecraft reconhecido com mais certeza:** pela pasta do Java dele ou, em iniciadores de terceiros, pelo título com a versão ("Minecraft 1.21.4"). Uma pasta qualquer com "minecraft" no nome não conta mais. No Modo Foco, o Java também passa a contar como distração.
+- **Servidor não é partida:** um servidor ou outro programa rodando com o Java do Minecraft não conta como jogo. E o Modo Foco reconhece o jogo mesmo quando um pacote de mods troca o título.
 - **Iniciador do Minecraft não é jogo:** aberto na segunda tela, sem ninguém jogando, ele não segura mais os cartões. O jogo de verdade (Java ou Bedrock) continua segurando, mesmo em janela.
 - **Nunca vai para lá** com Modo Gamer, jogo ou programa em tela cheia (em qualquer uma das telas; vídeo na segunda pode), gravação, visita ou central bloqueada. Jogo conhecido em janela na segunda tela também segura. Se um deles começar no meio, os cartões voltam para a central.
 
@@ -51,7 +74,10 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Ela diz o motivo ao abrir:** "Aberta pelo rosto às 22:25.", "pelo PIN", "pela digital" ou "Aberta sem nova leitura: a entrada pelo rosto, às 22:25, vale até 10:25." Antes, recarregar a página entrava em silêncio e parecia que a segurança tinha sido pulada.
 - **Fica no histórico** (Configurações › Bloqueio), só com a hora e o jeito. A digital, o perfil novo e os bloqueios da câmera apareciam como "rosto"; agora cada um tem o próprio nome.
 - **A sessão vence de verdade:** 12 horas depois do rosto, do PIN ou da digital, o PC bloqueia. Antes só o navegador contava, e cada recarga ou atualização começava a contagem de novo.
-- **Fechar a janela não pula mais o bloqueio automático:** se a central ficou fechada mais tempo do que ele permite, reabrir pede o rosto ou o PIN.
+- **Fechar a janela não pula mais o bloqueio automático:** se a central ficou fechada mais tempo do que ele permite, reabrir pede o rosto ou o PIN. O PC bloqueia na hora, então fechar e reabrir depressa não contorna.
+- **Vence também com a central aberta e parada**, e atrasar o relógio do Windows não estica o prazo.
+- **Recarregar várias vezes** vira uma linha só no histórico a cada 10 minutos.
+- **No próprio PC, quem decide se reabre é só ele:** a hora guardada no navegador não conta mais. No celular, continua valendo só se alguém entrou nele há menos de 12 horas.
 - **Atualização:** o JARVIS volta para quem estava usando. Antes, a sessão de outro perfil voltava como a do dono.
 - **Animação:** Configurações › Bloqueio diz qual vale agora e por que está desligada (modo leve, Modo Gamer ou movimento reduzido).
 
@@ -61,6 +87,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Não reconhecido, cancelado ou visita:** os bytes recuam e o núcleo volta ao bloqueado, sem vermelho. O recuo é sempre igual e não diz o que estava errado.
 - **Intensidade** em Configurações › Bloqueio › Aparência › Animação: **Completo**, **Discreto** ou **Desligado** (eram Forte, Normal e Leve; a sua escolha continua). No modo leve, no Modo Gamer e com movimento reduzido, ela se desliga sozinha.
 - **Sem o nome:** ao reconhecer, a tela diz "Abrindo a central.", e não mais "Olá" com o seu nome.
+
+## 9.6.7 — 27 de dezembro de 2026
 
 **📱 O celular só afirma o que mediu**
 - **"PC desligado" com o PC ligado, corrigido.** Desde que a conexão segura (https) da rede de casa foi ligada, em 14/11, o PC respondia "use https" ao celular pareado antes disso, e o aplicativo contava a recusa como PC fora do ar. Agora, recusar também prova que ele está ligado.

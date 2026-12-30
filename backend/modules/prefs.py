@@ -41,7 +41,7 @@ _DEFAULTS: dict[str, Any] = {
     "clap_relock_on_fail": False,  # bloqueia a tela se a reverificação por palma falhar
     # --- Tela de bloqueio (seção 17) ---
     "lock_daily_summary": "first_login",  # "off" | "first_login" | "always"
-    "lock_unlock_greeting": "sometimes",  # V7.2: "sometimes" (1ª do dia ou após 3 h) | "always" | "off"
+    "lock_unlock_greeting": "always",  # V9.6.8: "always" (padrão) | "sometimes" (1ª do dia ou após 3 h) | "off"
     "briefing_entry": {},
     "unlock_greeting": {},  # V7.2: quando foi a última saudação do desbloqueio
     "voz_baixa": "auto",                  # V9.6.3: sussurro: "auto" (à noite) | "sempre" | "nunca"
@@ -386,7 +386,7 @@ THEMES = {
 
 def _load() -> dict[str, Any]:
     if not _SETTINGS_PATH.exists():
-        novo = {**_DEFAULTS, "_v965_manha": True, "_v965_hora_escolhida": True}  # instalação nova já nasce com a pergunta de manhã: um 20h aqui é escolha dele
+        novo = {**_DEFAULTS, "_v965_manha": True, "_v965_hora_escolhida": True, "_v968_saudacao": True}  # instalação nova já nasce com a pergunta de manhã: um 20h aqui é escolha dele
         _save(novo)
         return novo
     try:
@@ -439,6 +439,13 @@ def _load() -> dict[str, Any]:
             if merged.get("checkin_saude_hora") != "10:00":
                 merged["checkin_saude_bom_dia"] = False
             merged["_v965_hora_escolhida"] = True
+            _save(merged)
+        # V9.6.8: a saudação passa a vir em toda entrada. "Às vezes" era o de fábrica e ficou gravado no arquivo: muda uma vez.
+        # Quem desligou continua sem ela; quem voltar para "Às vezes" depois fica com "Às vezes".
+        if not merged.get("_v968_saudacao"):
+            if merged.get("lock_unlock_greeting") == "sometimes":
+                merged["lock_unlock_greeting"] = "always"
+            merged["_v968_saudacao"] = True
             _save(merged)
         return merged
     except (OSError, ValueError) as exc:

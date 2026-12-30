@@ -44,6 +44,8 @@ test("o CHANGELOG real tem a versão atual do JARVIS no topo", () => {
   const md = readFileSync(fileURLToPath(new URL("../../CHANGELOG.md", import.meta.url)), "utf8");
   const ver = readFileSync(fileURLToPath(new URL("../src/utils/version.js", import.meta.url)), "utf8").match(/APP_VERSION = "([^"]+)"/)[1];
   const list = parseChangelog(md);
-  assert.equal(list[0].version, ver);
+  const lancadas = list.filter((v) => !v.preparo); // a próxima pode estar em preparo acima dela (só uma, e só no topo)
+  assert.equal(lancadas[0].version, ver);
+  assert.ok(list.length - lancadas.length <= 1 && (list[0].preparo || list[0] === lancadas[0]));
   assert.ok(list.length > 50 && list.every((x) => x.items.length > 0));
 });

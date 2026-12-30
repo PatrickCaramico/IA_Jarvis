@@ -182,7 +182,7 @@ def test_attach_respects_total_budget(monkeypatch):
 
 def test_briefing_flow_attaches_previews_in_background(monkeypatch):
     """A prévia não atrasa o começo: o briefing fala enquanto ela chega, e a imagem vai junto no passo da notícia."""
-    from core import briefing_flow, runtime, speech
+    from core import briefing_flow, runtime, session, speech
 
     sent: list[dict] = []
     monkeypatch.setattr(news_preview, "ENABLED", True)
@@ -204,11 +204,10 @@ def test_briefing_flow_attaches_previews_in_background(monkeypatch):
         async def wait_pause(self):
             return None
 
-        async def wait_ready(self, say=None):
-            return None
+        def por_que_nao(self):
+            return ""
 
-        async def finish(self, canceled):
-            return None
+        def encerrar(self, canceled): ...
 
     news = {"kind": "news", "title": "Tecnologia", "headline": HEADLINE, "link": GOOGLE_LINK, "domain": "a.com"}
     insight = leitura.segment([{"icon": "✉", "title": "5 e-mails para agir", "text": "5 e-mails pedem uma ação sua."}])
@@ -217,7 +216,7 @@ def test_briefing_flow_attaches_previews_in_background(monkeypatch):
             "segments": [{"tab": "clima", "progress": "", "card": {"kind": "weather"}, "speech": "Sol."},
                          {"tab": "noticias", "progress": "", "card": news, "speech": "Chips."}],
             "insight": insight}
-    asyncio.run(briefing_flow.run_sequence("bom dia", 0, data, 10, music=_Musica()))
+    asyncio.run(briefing_flow.run_sequence("bom dia", session.turn_id, data, 10, music=_Musica()))
     steps = [m for m in sent if m["type"] == "briefing_step"]
     start = next(m for m in sent if m["type"] == "briefing_start")
     assert start["total"] == 3 and start["plan"][-1]["kind"] == "insight"

@@ -101,13 +101,17 @@ async def cortar_por_voz() -> dict:
     pergunta cortada no meio volta a ser feita se o "sim" vier depois (core/confirm.py)."""
     if _eco():
         return {"cortou": False, "eco": True}
-    if not _falando:
+    from core import briefing_flow
+
+    briefing = briefing_flow.active()  # V9.6.8: entre uma parte e outra não há fala, mas é ele quem está com a palavra
+    if not _falando and not briefing:
         return {"cortou": False, "eco": False}
+    briefing_flow.marcar_interrupcao("voz")  # pausa e volta depois, em vez de acabar calado
     falas = list(_falando)
     tts_module.cortar_fala()
     for f in falas:
         confirm.marcar_cortada(f["texto"])
-    if any(f["turno"] for f in falas):  # um aviso cortado não cancela o pedido que ele está resolvendo
+    if briefing or any(f["turno"] for f in falas):  # um aviso cortado não cancela o pedido que ele está resolvendo
         session.turn_id += 1
         tts_module.clear_prefetch()
         if session.current_stop is not None:
@@ -410,6 +414,11 @@ def fim_da_noite() -> str:
     return (fim if agora < fim else fim + timedelta(days=1)).isoformat()
 
 
+def volumes_da_saudacao() -> tuple[str, ...]:
+    """V9.6.8: em que volumes a saudação do desbloqueio pode sair: a faixa muda à noite, e a gravação é outra."""
+    return ("+0%", SUSSURRO, "-35%")
+
+
 def volume_da_fala() -> str:
     if tts_module.alto():
         return "+0%"
@@ -478,7 +487,7 @@ focus.set_focus_announcer(announce_focus)
 
 focus.set_ws_broadcaster(runtime.manager.broadcast)
 # frases fixas tocam do cache de voz, sem esperar nova síntese (otimização 4.2)
-tts_module.register_phrases([*phrases.POOLS["espera"], LOCKED_ALERT, *sentinel.AWAKE_REPLIES])
+tts_module.register_phrases([*phrases.POOLS["espera"], *phrases.POOLS["unlock_hello"], LOCKED_ALERT, *sentinel.AWAKE_REPLIES])
 # V9.6.2: a resposta ao "Jarvis" sai na hora (cache), sem esperar a síntese
 from modules import palavra_jarvis as _palavra  # noqa: E402
 

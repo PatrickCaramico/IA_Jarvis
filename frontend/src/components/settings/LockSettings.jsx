@@ -11,7 +11,7 @@ const METHOD_TEXT = { face: "rosto", pin: "PIN", clap: "palmas", wake: "pedido p
 // Aba "Bloqueio" (seção 17 e Modo Sentinela).
 export default function LockSettings({ api, prefs, onPatch }) {
   const [abertura, setAbertura] = useState(null); // V9.6.8: por que a central está aberta
-  useEffect(() => { api("/api/access").then((a) => setAbertura(a.abertura || null)).catch(() => {}); }, [api]);
+  useEffect(() => { api("/api/access/abertura").then((a) => setAbertura(a.abertura || null)).catch(() => {}); }, [api]);
   const [pinStatus, setPinStatus] = useState(null);
   const [currentPin, setCurrentPin] = useState("");
   const [newPin, setNewPin] = useState("");
@@ -148,10 +148,11 @@ export default function LockSettings({ api, prefs, onPatch }) {
         <Note>Entrar não começa o briefing: ele vem quando o senhor diz “bom dia” ou “boa noite”, ou numa rotina marcada. Aqui o JARVIS só lembra, numa frase, que o resumo está à disposição.</Note>
         <SelectRow
           label="Saudação ao desbloquear"
-          value={prefs.lock_unlock_greeting || "sometimes"}
+          value={prefs.lock_unlock_greeting || "always"}
           onChange={(v) => onPatch({ lock_unlock_greeting: v })}
-          options={[["sometimes", "Às vezes (1ª do dia ou após 3 h)"], ["always", "Sempre"], ["off", "Nunca"]]}
+          options={[["always", "Em toda entrada"], ["sometimes", "Às vezes (1ª do dia ou após 3 h)"], ["off", "Desligada"]]}
         />
+        <Note>Mesmo desligada, o aviso de tentativa de acesso na sua ausência continua falado. Com visita, jogo, gravação, foco ou silêncio, a saudação não sai.</Note>
         <SelectRow
           label="Som de abertura"
           value={prefs.lock_intro_sound || "default"}

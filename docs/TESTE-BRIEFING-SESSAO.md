@@ -21,6 +21,22 @@ Janela de verdade no segundo monitor, com a voz muda (cada fala durou o tempo de
 - **Tela livre:** a janela apareceu em 1,2 s, e a abertura, os três cartões e o encerramento passaram sozinhos, na ordem. Sumiu no fim e não tirou o foco do que estava aberto.
 - **Com o Minecraft aberto lá:** os cartões não foram para a segunda tela, como combinado para jogo, e a leitura seguiu até o fim.
 
+## Briefing rápido e que não se perde (antes e depois)
+Nos dois monitores, com a janela de verdade. Voz muda e Spotify simulado, com os tempos medidos no PC (0,9 s para responder e 2,4 s para reunir o conteúdo), num dia em que o Spotify demora 12 s para abrir. Segundos desde o pedido:
+
+| O que | Antes | Depois |
+|---|---|---|
+| Cartões na segunda tela | 13,0 | 0,3 |
+| Primeira fala | 3,9 ("Conectando ao Spotify, senhor.") | 0,9 (o cumprimento) |
+| Primeira fala com conteúdo | 12,9 | 0,9 |
+| Primeiro assunto | 14,7 | 4,3 |
+| Fim da leitura | 20,9 | 10,5 |
+
+- **Clique na central no meio:** a janela ficou e o foco continuou onde estava.
+- **Digitar durante todo o briefing:** 426 de 426 teclas chegaram; a janela nunca pegou o foco.
+- **Cancelar no segundo assunto:** disse que pausou, os cartões ficaram e, no Continuar, voltou ao mesmo assunto e foi até o fim. A música que ainda abria desistiu.
+- O log anota os tempos de cada briefing: procure "Tempo do briefing" em `logs/jarvis.log`.
+
 ## Falta conferir com o senhor
 - [ ] O rosto de verdade na câmera.
 - [ ] O briefing com a voz e o Spotify.

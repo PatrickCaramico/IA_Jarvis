@@ -31,8 +31,9 @@ def test_modes_and_briefing(isolated_data, monkeypatch):
     setup(monkeypatch, mode="always")
     assert entry_greeting.unlock_speech("Oi.", "Ok.", now=NOW) == "Oi."
     assert entry_greeting.unlock_speech("Oi.", "Ok.", now=NOW) == "Oi."
-    setup(monkeypatch, mode="off")
+    setup(monkeypatch, mode="off", pending=True)  # V9.6.8: desligada é desligada, também na 1ª entrada do dia
     assert entry_greeting.unlock_speech("Oi.", "Ok.", now=NOW) == ""
+    assert entry_greeting.unlock_speech("Oi.", "Ok.", " Houve 1 tentativa.", now=NOW) == "Houve 1 tentativa."
     setup(monkeypatch, pending=True)
     # V9.6.2: com a lembrança do dia, a saudação vem inteira (antes só "confirmado" e o briefing começava)
     assert entry_greeting.unlock_speech("Oi.", "Identidade confirmada.", now=NOW) == "Oi. Dica."

@@ -30,7 +30,7 @@ seu próprio PC, com seus dados protegidos atrás do seu rosto.
 | **Sites em janela média (V6.5.8)** | "Abra o YouTube" abre uma janela própria do navegador padrão com ~60% da tela no canto inferior direito, arrastável; a preferência `site_window_mode` = "tab" volta ao jeito antigo. |
 | **Janela de pesquisa (V6.5.6)** | Fecha sozinha 25 s depois da última interação, com o JARVIS calado (enquanto ele lê a resposta, mostra "LENDO…" e espera). Uma barra ciano fininha no topo mostra o tempo; o botão "FECHA EM Xs" vira "📌 FIXADA" (âmbar) e aí não fecha mais. Tocar, rolar ou digitar recomeça a contagem. |
 | **Painel CONTROLES (V6.5.5)** | Grade compacta de botões por seção: MODOS DE AMBIENTE (Cinema, Foco, Normal, Torcedor, Sentinela), ROTINAS (Resumo agora, Dormir, Saindo de casa, Timer 5 min), AÇÕES RÁPIDAS (Notícias, Compras, Bebi um copo, Índice de água), MÚSICA & SOM (Tocar, Pausar, Próxima, Mudo, Vol −, Vol +) e SISTEMA & HUD (Silencioso, Trocar fundo, Área limpa, Widgets, Ajustes). Ligados ficam acesos em ciano. No PC fica no topo; no celular, no rodapé (abre para cima). Na faixa DIGA do app, "📌 fixar na tela inicial": toca e escolhe o comando, que vira ícone (borda âmbar pulsando enquanto escolhe). |
-| **Frases variadas (V6.5.3)** | A entrada não repete as mesmas palavras: cumprimento do desbloqueio ("Boa tarde, Patrick. Bom ter o senhor de volta.", "…A central é toda sua."), confirmação antes do briefing ("Reconhecido, Patrick."), abertura do briefing, "nada fora do comum" e "em que posso ajudar?" têm de 4 a 8 versões cada, no tom de mordomo educado; nunca repete as 2 últimas de cada momento (`modules/phrases.py`). Humor leve e raro. |
+| **Frases variadas (V6.5.3)** | A entrada não repete as mesmas palavras: cumprimento do desbloqueio (V9.6.8: curto e sem nome, "Olá, senhor. Central desbloqueada."), abertura do briefing, "nada fora do comum" e "em que posso ajudar?" têm de 4 a 8 versões cada, no tom de mordomo educado; nunca repete as 2 últimas de cada momento (`modules/phrases.py`). Humor leve e raro. |
 | **Atualizar sem baixar (V6.5.2)** | ATUALIZAR APP resolve tudo dentro do app: com APK novo no PC, baixa e instala sozinho (barra 0–100%); sem APK novo, diz "App em dia (x). Carregando a central mais nova…" e recarrega a tela. Nunca manda baixar pelo navegador. |
 | **Ritmo do dia (V6.5)** | Três briefings no mesmo formato de cards: "bom dia" (manhã), "boa tarde" (RESUMO DA TARDE: o que falta do dia, tarefas, clima, água, e-mails e notícias; ícone ◐) e "boa noite" (fechamento). A entrada na central escolhe pela hora. Ritmo (V6.5.3): o card de cada assunto entra junto com a fala dele, sem pausa, no PC e no celular; o próximo card só entra quando a fala anterior termina. Notícias: botão NOTÍCIAS no rodapé abre a janela com os temas em pílulas e busca livre; manchetes novas viram aviso no celular (📰 tema), nunca fala no PC, e silêncio das 22h às 7h. |
 | **Consciência do ambiente (V6.4)** | No app, avisa ao abrir que está nos dados móveis e quando a rede muda ("Mudança de rede, senhor. Agora o senhor está no Wi-Fi."): aviso no topo, centralizado, e voz no celular. No Wi-Fi de sempre, silêncio. |
@@ -875,9 +875,9 @@ Nada pessoal: a tela continua bloqueada.
   (ou a dica de instalar, em cinza).
 
 **Voz e atualização (V6.1).**
-- **Uma saudação só ao entrar:** o desbloqueio cumprimenta ("Olá, boa noite, Patrick. Tudo bem?") e a entrada não
-  fala de novo; com briefing pendente, o rosto só confirma ("Identidade confirmada, Patrick.") e o briefing dá o
-  "Bom dia". A pergunta do briefing vem sem "Bem-vindo de volta".
+- **Uma saudação só ao entrar:** o desbloqueio cumprimenta e a entrada não fala de novo.
+- **Cumprimento do desbloqueio (V9.6.8):** em toda entrada, até 50 caracteres, sem nome e sem a hora: "Olá, senhor. Central
+  desbloqueada.", "Acesso confirmado. A central é sua, senhor." A central nunca espera a voz. Desliga em Configurações › Bloqueio.
 - **Voz menos robótica:** fala curta sai inteira (sem picotar a entonação), fala longa em blocos de frases
   inteiras; reticências viram pausa curta. Estilos em Configurações › Mídia & Foco › VOZ DO JARVIS (cartões com
   "● " no escolhido): Natural (padrão: Antonio um pouco mais grave e calmo, -4% e -3 Hz), Grave, Clássica,
@@ -1171,6 +1171,11 @@ A sessão mostra a data em que vence.
 ### Briefing na segunda tela (V9.6.8, 28/12)
 
 - **Lê sozinho:** a abertura mostra uma frase com a ordem ("Começo por Clima. Depois, Agenda e Notícias."), nunca uma fileira de botões, e os cartões passam um a um com a voz. **Próximo**, **Trazer para a central** e **Fechar** são opcionais. Clicar num cartão não faz nada; clicar no fundo dispensa.
+- **Começa na hora:** a janela abre no pedido, com "Reunindo as informações do dia..." e três cartões vazios, enquanto ele cumprimenta. Nunca "Conectando ao Spotify": a música é assunto dela.
+- **Progresso:** traços curtos embaixo da legenda, um por assunto: os lidos em ciano suave, o da vez aceso. O cartão da vez tem um contorno claro, parado.
+- **Voltando depois de 5 minutos (V9.6.8):** "Voltando ao briefing, com os dados das 8 horas e 10 minutos." Numa emergência, a pausa não é anunciada.
+- **Pausado:** o cartão da vez esmaece, o contorno fica tracejado e a legenda diz "Briefing pausado em 2 de 3.", com **Continuar** e **Encerrar**. Fala: "Briefing pausado, senhor. Para seguir, diga: continua o briefing." Na volta: "Voltando ao briefing."
+- **Saída:** no fim, a cena se apaga em 0,28 s antes de a janela sumir.
 - **Animação:** quatro cartões saem do centro da central para o lado em que está a outra tela, em pouco mais de 1 segundo. Lá, cada cartão entra vindo do lado da central: desliza 28 px e aparece em 0,48 s, sem mudar de tamanho. No canto, o anterior se desfaz por baixo dele, para a janelinha nunca ficar vazia. Só movimento e transparência; desliga nas Configurações, no modo leve e com movimento reduzido.
 - **Duas formas:** *tela cheia*, com o papel de parede na área livre inteira, quando a segunda tela está desocupada; *canto*, com 480 x 500, no alto, à direita, abaixo dos botões da janela que estiver aberta e sem passar do meio, quando há vídeo ou janela maximizada. No canto ficam só o assunto da vez, a fala e os botões. Ela encolhe se algo for aberto no meio, mas não volta a crescer.
 - **Letra maior (115% e 130%):** a janela cresce na mesma medida e nada é cortado. Com movimento reduzido, nada se mexe.
@@ -1225,7 +1230,7 @@ Substitui as quatro telas anteriores (Clássica, Orbe, Sentinela e Robô); o que
 - **Movimento:** o núcleo gira devagar e para depois de 10 s (30 s na Completa; Desligada ou no modo leve, nunca se move, nem reconhecendo, nem o tremor da tecla de acesso errada).
   Medido em janela WebView2 de 1280 x 720: parada, de cerca de 200% para 0% de um núcleo do processador; recém-aberta, 56%.
 - **Entrada:** confirmado, a central abre na hora (V9.6.8; antes, meio segundo parado em RECONHECIDO).
-- **Motivo da abertura (V9.6.8):** na central já aberta, um aviso de 8 segundos: "Aberta pelo rosto às 22:25." ou, sem leitura, "Aberta sem nova leitura: a entrada pelo rosto, às 22:25, vale até 10:25." Só o jeito e as horas, nunca nome, nota do rosto ou perfil. Nada disso aparece bloqueado nem para visita.
+- **Motivo da abertura (V9.6.8):** na central já aberta, um aviso de 8 segundos: "Aberta pelo rosto às 22:25." ou, sem leitura, "Aberta sem nova leitura: a entrada pelo rosto, às 22:25, vale até 10:25." Só o jeito e as horas, nunca nome, nota do rosto ou perfil. Vindo do modo visitante ou família, vale a frase "sem nova leitura". Nada disso aparece bloqueado nem para visita.
 
 ### Desbloqueio animado (V9.6.8, 27/12)
 

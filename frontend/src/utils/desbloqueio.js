@@ -11,31 +11,34 @@ export const GRUPOS = 3; // cada grupo é uma camada só na placa de vídeo
 export const VEM_NO_MAXIMO_MS = 20_000; // leitura que nunca acaba não anima para sempre
 
 /** completo, discreto ou desligado. Quem manda é a escolha em Configurações › Bloqueio › Animação; modo leve e jogo desligam. */
-export function intensidadeDe({ motion = "normal", leve = false, gamer = false, reduzir = false, eco = false } = {}) {
-  if (motion === "leve" || leve || gamer || reduzir) return "desligado";
+export function intensidadeDe({ motion = "normal", leve = false, gamer = false, reduzir = false, eco = false, escondida = false } = {}) {
+  if (motion === "leve" || leve || gamer || reduzir || escondida) return "desligado";
   return motion === "forte" && !eco ? "completo" : "discreto"; // eco: o PC não está acompanhando as animações
 }
 
 /** V9.6.8: o que vale agora e por quê, para as Configurações. Antes a escolha dizia "Completo" e nada se mexia, sem explicação. */
-export function explicaAnimacao({ motion = "normal", leve = false, gamer = false, reduzir = false, eco = false } = {}) {
-  const vale = intensidadeDe({ motion, leve, gamer, reduzir, eco });
+export function explicaAnimacao({ motion = "normal", leve = false, gamer = false, reduzir = false, eco = false, escondida = false } = {}) {
+  const vale = intensidadeDe({ motion, leve, gamer, reduzir, eco, escondida });
   if (vale !== "desligado") return vale === "completo" ? "Agora: Completo." : motion === "forte" ? "Agora: Discreto, porque o PC não está acompanhando as animações." : "Agora: Discreto.";
   if (motion === "leve") return "Agora: desligada, pela sua escolha.";
-  return `Agora: desligada, porque ${gamer ? "o Modo Gamer está ligado" : leve ? "o JARVIS está no modo leve (jogo, gravação, bateria ou PC ocupado)" : "o movimento reduzido está ligado"}.`;
+  return `Agora: desligada, porque ${gamer ? "o Modo Gamer está ligado" : leve ? "o JARVIS está no modo leve (jogo, gravação, bateria ou PC ocupado)" : escondida ? "a janela está escondida" : "o movimento reduzido está ligado"}.`;
+}
+
+/** O estado desta tela, igual para a animação e para o que as Configurações dizem dela. */
+function daTela() {
+  const raiz = document.documentElement;
+  const tem = (c) => raiz.classList.contains(c);
+  return { eco: tem("is-eco"), leve: tem("is-leve"), escondida: tem("is-app-hidden") || Boolean(document.hidden),
+    reduzir: raiz.dataset.motion === "reduce" || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) };
 }
 
 export function animacaoAgora(motion, gamer) {
-  const raiz = document.documentElement;
-  return explicaAnimacao({ motion, gamer, eco: raiz.classList.contains("is-eco"), leve: raiz.classList.contains("is-leve"),
-    reduzir: raiz.dataset.motion === "reduce" || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) });
+  return explicaAnimacao({ motion, gamer, ...daTela() });
 }
 
 /** O que está ligado agora nesta tela. */
 export function intensidadeAgora(motion, gamer) {
-  const raiz = document.documentElement;
-  const tem = (c) => raiz.classList.contains(c);
-  return intensidadeDe({ motion, gamer, eco: tem("is-eco"), leve: tem("is-leve") || tem("is-app-hidden") || document.hidden,
-    reduzir: raiz.dataset.motion === "reduce" || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) });
+  return intensidadeDe({ motion, gamer, ...daTela() });
 }
 
 /**

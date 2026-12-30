@@ -32,6 +32,7 @@ import { temaDe } from "./utils/festas.js";
 import useFesta from "./hooks/useFesta.js"; // V9.6.4: tema de Natal e Ano Novo
 import { desempenhoDoPc, esquecerPc, useLiteMode } from "./utils/lite.js";
 import { API_URL, BACKEND_ON_THIS_PC, TELA_REMOTA, api, clientId, getJarvisToken, hasMemoryToken, publicUrl, setJarvisToken, voiceHere } from "./utils/api.js";
+import { PERDIDO_MS, atrasado, perdido, reduzBriefing } from "./utils/briefingEstado.js";
 import { REFAZER_EVENTO, shouldShowWelcome } from "./utils/primeiroUso.js";
 import { enqueueHere, stopSpeech } from "./utils/speakHere.js";
 import { applyAccessibility, applyBackground, applyFanMode, applyModoFa, applyTheme, modoFaLigado } from "./utils/theme.js";
@@ -225,6 +226,14 @@ export default function App() {
   // V4.3: briefing "bom dia" em etapas (null | {phase: "running" | "done", tabs, current, cards...})
   const [briefing, setBriefing] = useState(null);
   const [telao, setTelao] = useState(null); // V9.6.8: o briefing está na segunda tela
+  const briefingRef = useRef(null); // os eventos chegam mais depressa que a tela: a conta é feita aqui
+  briefingRef.current = briefing;
+  const briefingPerdido = perdido(briefing, jarvisState);
+  useEffect(() => { // V9.6.8: o PC reiniciou no meio: sem isto, os cartões ficariam na tela para sempre
+    if (!briefingPerdido) return undefined;
+    const t = setTimeout(() => { setBriefing(null); setTelao(null); }, PERDIDO_MS);
+    return () => clearTimeout(t);
+  }, [briefingPerdido]);
   const [voo, setVoo] = useState(null); // V9.6.8: a novidade importante também voa para lá
   // V9.6.2: palco do mercado (skill panorama_mercado): item falado, gráfico atrás do orbe e coluna de cotações
   const [marketStage, setMarketStage] = useState(null);
@@ -843,12 +852,6 @@ export default function App() {
         if (msg.state !== "processing") setDoing(""); // V9.1.2
         // V8.10.0: falando a resposta não é "ocupado": um pedido novo corta a fala e é atendido (antes era ignorado)
         busyRef.current = msg.state !== "idle" && msg.state !== "speaking" && msg.state !== "listening";
-        // Cancelado no meio do briefing: os cards já falados ficam na fileira
-        if (msg.state === "idle") {
-          setBriefing((b) => (b && b.phase === "running"
-            ? (b.cards.length ? { ...b, phase: "done" } : null)
-            : b));
-        }
         break;
       case "alarm":
         alarmVezRef.current += 1;
@@ -866,44 +869,17 @@ export default function App() {
         setTelao(msg.na_tela ? msg : msg.motivo === "fechado" ? { ...msg, na_tela: false } : null);
         break;
       case "briefing_start":
-        setBriefing({
-          phase: "running",
-          mode: msg.mode || "morning", // "evening" = fechamento do "boa noite"
-          title: msg.title,
-          tabs: msg.tabs || [],
-          greeting: msg.greeting,
-          opening: msg.opening,
-          opening_sub: msg.opening_sub,
-          speech: msg.text || "",
-          index: -1,
-          total: msg.total || 0,
-          plan: msg.plan || [], // pauta inteira desde a saudação
-          current: null,
-          cards: [],
-        });
-        if (msg.text) setResponse(msg.text); // Canal Ativo ao vivo: cada parte entra como mensagem
-        break;
       case "briefing_step":
-        setBriefing((b) => (b ? {
-          ...b,
-          index: msg.index,
-          total: msg.total,
-          activeTab: msg.tab,
-          progress: msg.progress,
-          speech: msg.text || "",
-          current: msg.card,
-          cards: [...b.cards, msg.card],
-        } : b));
-        if (msg.text) setResponse(msg.text);
-        break;
+      case "briefing_pausado":
       case "briefing_end":
-        setBriefing((b) => ({
-          ...(b || {}),
-          phase: "done",
-          cards: msg.cards || [],
-          readiness: msg.readiness,
-          closing: msg.closing,
-        }));
+      case "briefing_fim": // V9.6.8: utils/briefingEstado.js
+        if (atrasado(briefingRef.current, msg)) break;
+        briefingRef.current = reduzBriefing(briefingRef.current, msg);
+        setBriefing(briefingRef.current);
+        // V9.6.8: um briefing novo começa na central; se for para a outra tela, o aviso `telao` chega. Antes o "fechado" do anterior
+        // valia para ele, e ele passava escondido atrás da faixa "Cartões fechados"
+        if (msg.type === "briefing_fim" || (msg.type === "briefing_start" && (msg.preparando || String(msg.mode).startsWith("topic:")))) setTelao(null);
+        else if (msg.text) setResponse(msg.text); // Canal Ativo ao vivo: cada parte entra como mensagem
         break;
       case "chat_cleared": // V6.5.16: apagaram a conversa em outro aparelho
         window.dispatchEvent(new CustomEvent("jarvis-chat-clear", { detail: { scope: msg.scope } }));
@@ -1332,9 +1308,10 @@ export default function App() {
       if (profile.access) setAccessInfo(profile.access);
       // V5.2: já entrou aqui há pouco e o JARVIS do PC continua liberado (F5, nova aba, site):
       // reabre direto na central, sem bloqueio nem verificação de novo. O backend é quem decide.
-      // V9.6.8: e decide mesmo: o prazo da sessão é contado lá (antes, só aqui). Sem o sim dele, passa pelo bloqueio.
-      if (profile.has_photo && canResumeSession(profile.access)) {
-        const volta = await api("/api/access/retomar", { method: "POST", timeout: 8000 }).catch(() => null);
+      // V9.6.8: e decide mesmo: o prazo da sessão é contado lá (antes, só aqui). Sem o sim dele, passa pelo bloqueio. Sem resposta
+      // nenhuma, não é um "não": tenta de novo pela tela de reconexão, em vez de trancar um PC que está liberado.
+      if (profile.has_photo && canResumeSession(profile.access, { nestePc: BACKEND_ON_THIS_PC && !TELA_REMOTA })) {
+        const volta = await api("/api/access/retomar", { method: "POST", timeout: 8000 }).catch((e) => { if (!e.status) throw e; return null; });
         if (volta?.access) setAccessInfo(volta.access);
         if (volta?.pode) {
           wakeHandledRef.current = true;
@@ -1346,7 +1323,8 @@ export default function App() {
       if (profile.has_photo) {
         // A tela de bloqueio visível significa central bloqueada também no backend.
         // Só no próprio PC: abrir o painel pelo celular (modo rede) não derruba a sessão do computador.
-        if (BACKEND_ON_THIS_PC) {
+        // V9.6.8: liberado, quem bloqueia é o próprio PC, ao negar a volta ali em cima
+        if (BACKEND_ON_THIS_PC && !TELA_REMOTA && profile.access?.state !== "unlocked") {
           api("/api/access/lock", { method: "POST" }).then(setAccessInfo).catch(() => {});
         }
         loadPinStatus();
@@ -1813,29 +1791,21 @@ export default function App() {
 
     // Resumo do dia (seção 17.3): "off" | "first_login" (padrão, como antes) | "always"
     if (!shouldSpeakSummary(prefsNow.lock_daily_summary || "first_login", isFirstAccessOfDay)) {
-      const quickWelcomes = [
-        "Sistemas restabelecidos, senhor. Ao seu dispor.",
-        "Bem-vindo de volta, senhor. Todos os subsistemas operacionais e prontos.",
-        "Reconectado com sucesso, senhor. Aguardando seus comandos.",
-        "Painel tático ativo, senhor. Como posso ajudar agora?",
-      ];
-      const quickReply = quickWelcomes[Math.floor(Math.random() * quickWelcomes.length)];
-      // V7.2: a saudação vem só de vez em quando (1ª do dia ou depois de 3 h), não a cada entrada
-      const greetMode = prefsNow.lock_unlock_greeting || "sometimes";
+      // V9.6.8: quem cumprimenta é o desbloqueio, no PC. Aqui vinha uma segunda saudação por cima dela; ficou só a música de entrada.
       let lastGreet = 0;
       try {
         lastGreet = Number(localStorage.getItem("jarvis_last_quick_greet")) || 0;
       } catch {
         /* sem armazenamento */
       }
-      const due = greetMode === "always" || (greetMode === "sometimes" && (isFirstAccessOfDay || Date.now() - lastGreet > 3 * 3600_000));
+      // a música tem o próprio ajuste (painel VOZ e Som de abertura): desligar a saudação não a desliga
+      const due = isFirstAccessOfDay || Date.now() - lastGreet > 3 * 3600_000;
       if (due) {
         try {
           localStorage.setItem("jarvis_last_quick_greet", String(Date.now()));
         } catch {
           /* sem armazenamento */
         }
-        speak(quickReply).catch(() => {});
         startIntroMusic();
       }
       return;
@@ -3133,11 +3103,13 @@ export default function App() {
   const motivoDitoRef = useRef(false);
   useEffect(() => {
     if (screen !== "main") { motivoDitoRef.current = false; return; }
-    const texto = motivoDitoRef.current ? "" : porQueAbriu(accessInfo?.abertura, { semLeitura: semLeituraRef.current });
-    if (!texto) return;
+    if (motivoDitoRef.current) return;
     motivoDitoRef.current = true;
-    setNotice(texto);
-  }, [screen, accessInfo]);
+    api("/api/access/abertura").then((r) => {
+      const texto = screenRef.current === "main" ? porQueAbriu(r?.abertura, { semLeitura: semLeituraRef.current }) : "";
+      if (texto) setNotice(texto);
+    }).catch(() => {}); // sem a resposta, só não diz o motivo
+  }, [screen]);
 
   // ================= Estado de acesso vindo do backend =================
   useEffect(() => {
@@ -3153,7 +3125,7 @@ export default function App() {
         setScreen("guest");
       });
     } else if (naVisita && accessInfo.effective === "unlocked" && !accessInfo.familia) {
-      enterMainRef.current(undefined, { resume: true });
+      enterMainRef.current(undefined, { resume: true, semLeitura: true }); // V9.6.8: aqui ninguém olhou para a câmera desta tela
     } else if (naVisita && accessInfo.effective === "locked") {
       setScreen("lock");
     }
@@ -4205,6 +4177,8 @@ export default function App() {
         onCloseBriefing={() => { setBriefing(null); setTelao(null); }}
         telao={telao}
         onTrazerBriefing={() => { setTelao(null); api("/api/telao/trazer", { method: "POST" }).catch(() => {}); }}
+        onContinuarBriefing={() => api("/api/briefing/continuar", { method: "POST" }).catch(() => {})}
+        onEncerrarBriefing={() => { setBriefing(null); setTelao(null); api("/api/briefing/encerrar", { method: "POST" }).catch(() => {}); }}
         onSkipBriefing={() => api("/api/briefing/skip", { method: "POST" }).catch(() => {})}
         marketStage={marketStage}
         onClearMarket={clearMarket}

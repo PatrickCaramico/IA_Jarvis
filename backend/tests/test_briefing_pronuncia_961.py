@@ -82,11 +82,10 @@ def test_briefing_mostra_ia_e_fala_i_a(monkeypatch):
         async def wait_pause(self):
             return None
 
-        async def wait_ready(self, say=None):
-            return None
+        def por_que_nao(self):
+            return ""
 
-        async def finish(self, canceled):
-            return None
+        def encerrar(self, canceled): ...
 
     data = {
         "mode": "news",

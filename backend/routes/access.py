@@ -163,19 +163,12 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
                 access.unlock(method, sozinho=trigger == "auto")
                 espera_rosto.reset()
                 failures_note = await asyncio.to_thread(_resumo_da_volta)
-                who = f", {name}" if name else ""
-                from modules import entry_greeting
+                from modules import entry_greeting, phrases
 
-                from modules import phrases
-
-                tg = speech.time_greeting()
-                # V7.2: a saudação vem só de vez em quando
-                message = entry_greeting.unlock_speech(
-                    phrases.pick("unlock_hello", tg=tg.lower(), TG=tg, who=who),
-                    phrases.pick("unlock_confirm", who=who), failures_note,
-                )
+                # V9.6.8: curta, sem nome (a tela ainda está saindo do bloqueio) e em paralelo com a abertura
+                message = entry_greeting.unlock_speech(phrases.pick("unlock_hello"), "", failures_note)
             else:
-                message = f"Identidade confirmada{', ' + name if name else ''}."
+                message = "Identidade confirmada."  # V9.6.8: sem nome aqui também: a reverificação pode ser perto do bloqueio
         else:
             photo = None
             if mode == "login":
@@ -216,13 +209,14 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
             session.busy = False
             await runtime.manager.broadcast({"type": "state", "state": "idle"})
         elif message:
-            runtime.track(_falar_entrada(message, bool(failures_note)))
+            # V9.6.8: só o cumprimento é cortesia; "não reconheci você" responde a um pedido e é dito sempre
+            runtime.track(_falar_entrada(message, failures_note, saudacao=bool(result["verified"]) and mode == "login"))
         else:  # V7.2: desbloqueio sem saudação (já cumprimentou há pouco): entra em silêncio
             session.busy = False
             # V9.1.2: e devolve a tela para "em espera". Antes ninguém mandava: a central ficava no PROCESSANDO
             # que a câmera ligou ("Está demorando 51 s") depois de toda entrada sem saudação.
             await runtime.manager.broadcast({"type": "state", "state": "idle"})
-            message = f"Acesso liberado{', ' + name if name else ''}."
+            message = "Acesso liberado."  # V9.6.8: sem nome, a tela de bloqueio ainda está à vista
         return {
             "verified": result["verified"],
             "name": name if result["verified"] else "",
@@ -237,6 +231,12 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
 
 
 # ---------------------------------------------------------------- acesso: PIN, bloqueio e visitante
+async def _entrou_aqui(request: Request) -> None:
+    from modules import device_access
+
+    await asyncio.to_thread(device_access.entrou, _aparelho(request))
+
+
 class PinRequest(BaseModel):
     pin: str
 
@@ -262,13 +262,45 @@ async def get_access() -> dict:
     return access.snapshot()
 
 
+def _aparelho(request: Request) -> Optional[dict]:
+    return getattr(request.state, "aparelho", None)
+
+
+def _neste_pc(request: Request) -> bool:
+    """Veio deste PC e de uma tela dele. Um celular ligado por cabo ou por uma porta repassada também chega como "localhost"."""
+    return runtime.is_local_conn(request) and not re.search(r"Android|iPhone|iPad|iPod|Mobile", request.headers.get("user-agent", ""))
+
+
 @router.post("/api/access/retomar")
 async def retomar_acesso(request: Request) -> dict:
-    """V9.6.8: F5 ou janela nova com o PC ainda liberado. Quem decide é o PC, e a volta fica no histórico."""
-    volta = access.retomar(float(prefs.get_all().get("lock_auto_relock_minutes") or 0), local=runtime.is_local_conn(request))
-    if volta["pode"]:
-        lock_log.add("session", "resume")
+    """V9.6.8: F5 ou janela nova com o PC ainda liberado. Quem decide é o PC, e a volta fica no histórico. Em outro aparelho, só se
+    alguém entrou NELE dentro do prazo: antes só a tela do celular conferia isso."""
+    from modules import device_access
+
+    aqui = _neste_pc(request)
+    volta = access.retomar(float(prefs.get_all().get("lock_auto_relock_minutes") or 0), local=aqui,
+                           entrou=aqui or device_access.entrou_ha_pouco(_aparelho(request), access.SESSAO_MAX_S))
+    if not volta["pode"]:
+        if volta["access"]["state"] == access.LOCKED:  # bloqueou agora: as outras telas ficam sabendo
+            await speech.broadcast_access()
+        return volta
+    global _volta_anotada
+    prova, em = _volta_anotada
+    entrada = (volta["access"].get("abertura") or {}).get("em")
+    if prova != entrada or time.monotonic() - em > VOLTA_DE_NOVO_S:
+        _volta_anotada = (entrada or 0.0, time.monotonic())
+        await asyncio.to_thread(lock_log.add, "session", "resume")
     return volta
+
+
+VOLTA_DE_NOVO_S = 600  # V9.6.8: um F5 atrás do outro é uma volta só no histórico, que guarda um número limitado de linhas
+_volta_anotada = (0.0, 0.0)
+
+
+@router.get("/api/access/abertura")
+async def por_que_abriu() -> dict:
+    """V9.6.8: o jeito e a hora da entrada. Só com a central liberada (antes ia no /api/access, que responde bloqueado ou não)."""
+    return {"abertura": access.abertura()}
 
 
 @router.post("/api/access/lock")
@@ -303,7 +335,7 @@ async def device_enroll(req: DeviceEnrollRequest) -> dict:
 
 
 @router.post("/api/auth/device/unlock")
-async def device_unlock(req: DeviceUnlockRequest) -> dict:
+async def device_unlock(req: DeviceUnlockRequest, request: Request) -> dict:
     """V6.0: o app manda a chave do aparelho depois que a digital confirma. Libera como o PIN."""
     from modules import device_keys
 
@@ -316,18 +348,15 @@ async def device_unlock(req: DeviceUnlockRequest) -> dict:
         profiles.activate_owner()
     lock_log.add("device", "ok")
     access.unlock("device")
+    await _entrou_aqui(request)
     await speech.broadcast_access()
     name = face.get_name()
-    from modules import entry_greeting
+    from modules import entry_greeting, phrases
 
-    from modules import phrases
-
-    # V9.6.2: o briefing não vem mais depois da entrada; a saudação (com a lembrança curta do dia) vale sempre
-    tg = speech.time_greeting()
-    spoken = entry_greeting.unlock_speech(phrases.pick("unlock_hello", tg=tg.lower(), TG=tg, who=", " + name if name else ""), "")
-    if spoken:  # V7.2: só de vez em quando
-        runtime.track(speech.speak(spoken))
-    return {"verified": True, "name": name, "message": f"Acesso liberado pela digital{', ' + name if name else ''}."}
+    spoken = entry_greeting.unlock_speech(phrases.pick("unlock_hello"), "")
+    if spoken:
+        runtime.track(_falar_entrada(spoken))
+    return {"verified": True, "name": name, "message": "Acesso liberado pela digital."}
 
 
 @router.get("/api/auth/device")
@@ -368,21 +397,18 @@ async def pin_verify(req: PinRequest, request: Request) -> dict:
     if result["verified"]:
         lock_log.add("pin", "ok")
         access.unlock("pin")
+        await _entrou_aqui(request)
         espera_rosto.reset()
         await speech.broadcast_access()
         name = face.get_name()
         note = await asyncio.to_thread(_resumo_da_volta)
-        message = f"Acesso liberado por PIN{', ' + name if name else ''}.{note}"
+        message = f"Acesso liberado por PIN.{note}"
         # V6.5.3: a fala varia (a mensagem na tela continua dizendo que foi pelo PIN)
         from modules import entry_greeting, phrases
 
-        who = ", " + name if name else ""
-        tg = speech.time_greeting()
-        spoken = entry_greeting.unlock_speech(  # V7.2: a saudação vem só de vez em quando
-            phrases.pick("unlock_hello", tg=tg.lower(), TG=tg, who=who), phrases.pick("unlock_confirm", who=who), note,
-        )
+        spoken = entry_greeting.unlock_speech(phrases.pick("unlock_hello"), "", note)
         if spoken:
-            runtime.track(_falar_entrada(spoken, bool(note)))
+            runtime.track(_falar_entrada(spoken, note))
         return {**result, "name": name, "message": message}
     lock_log.add("pin", "locked_out" if result["reason"] == "locked_out" else "fail")
     if result["reason"] == "locked_out":
@@ -531,14 +557,23 @@ def _avisar_celular(titulo: str, texto: str, foto: Optional[str]) -> None:
         log.exception("Não consegui avisar o celular da tentativa de acesso")
 
 
-async def _falar_entrada(texto: str, com_resumo: bool) -> None:
-    """V9.6.3: a fala da entrada. O resumo de segurança dentro dela só conta como dito se a voz saiu (no silencioso, a
-    tela da entrada já mostrou o texto)."""
+async def _falar_entrada(texto: str, nota: str = "", saudacao: bool = True) -> None:
+    """V9.6.3: a fala da entrada. O resumo de segurança dentro dela (`nota`) só conta como dito se a voz saiu (no silencioso, a
+    tela da entrada já mostrou o texto). V9.6.8: fora de hora (visita, jogo, foco...), só a nota é dita."""
+    from core import voice_route
+    from modules import entry_greeting
+
+    if saudacao and not voice_route.current() and not await asyncio.to_thread(entry_greeting.cabe_saudar):
+        texto = nota.strip()
+        if not texto:
+            session.busy = False
+            await runtime.manager.broadcast({"type": "state", "state": "idle"})
+            return
     saiu = False
     try:
         saiu = await speech.speak(texto, release_busy=True) is not False
     finally:
-        if com_resumo:
+        if nota:
             from skills import seguranca
 
             seguranca.resumo_dito(saiu)

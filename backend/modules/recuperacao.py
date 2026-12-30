@@ -54,12 +54,12 @@ AVISA_DE_NOVO_S = 24 * 3600
 SEM_OUVIDO_S = 45
 PAUSA_CALA_S = 15 * 60  # ouvido parado numa pausa: até aqui espero a pausa acabar; depois, o aviso sai
 OUVIDO_POR_HORA = 3
-ESSENCIAIS = {"reminder_worker_loop", "worker_loop", "lembretes_remedios", "vigia_camera", "vigia_usb", "servico", "recuperacao"}
+ESSENCIAIS = {"reminder_worker_loop", "worker_loop", "lembretes_remedios", "vigia_camera", "vigia_usb", "servico", "recuperacao", "vigiar_prazo"}
 ESPERAS = {"sleep": "delay", "wait_for": "timeout", "wait": "timeout", "get": "", "acquire": ""}  # função -> onde ela guarda o prazo
 NOMES = {"reminder_worker_loop": "os lembretes", "worker_loop": "os alarmes", "fan_watcher_loop": "o placar do time", "water_watcher_loop": "o aviso de água",
          "triggers_watcher_loop": "os gatilhos", "notifications_watcher_loop": "as notificações do Windows", "news_watcher_loop": "as notícias",
          "sync_loop": "o modo nuvem", "alerts_loop": "os alertas de contas e da região", "habits_loop": "os hábitos", "clipboard_loop": "os copiados", "servico": "o estado do microfone",
-         "auto_update_loop": "a atualização automática", "always_on_loop": "o início com o Windows", "vigia_camera": "o vigia da câmera",
+         "vigiar_prazo": "o prazo da sessão", "auto_update_loop": "a atualização automática", "always_on_loop": "o início com o Windows", "vigia_camera": "o vigia da câmera",
          "lembretes_remedios": "os lembretes de remédio", "caixa_de_entrada": "o e-mail", "guardiao_dados": "o backup automático", "vigia_sistema": "o vigia do sistema"}
 
 _servicos: dict[str, dict[str, Any]] = {}

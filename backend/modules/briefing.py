@@ -9,6 +9,7 @@ import functools
 import json
 import logging
 import re
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
@@ -890,11 +891,7 @@ async def build_morning_briefing() -> dict:
     note = _day_note(now)
     from modules import phrases
 
-    if greeting_word(now) == "Bom dia":  # V6.5.3: abertura variada
-        greeting = phrases.pick("briefing_morning", who=nome_str, day=_date_line(now))
-    else:
-        greeting = f"{greeting_word(now)}{nome_str}. Hoje é {_date_line(now)}."
-    greeting = _festiva(now, nome_str) or greeting
+    greeting = _saudacao("morning", now, nome_str)
     greeting += f" {note}" if note else ""
     if deviations:
         opening = f"Atenção a {len(deviations)} {'ponto' if len(deviations) == 1 else 'pontos'}"
@@ -1168,9 +1165,7 @@ async def build_evening_briefing() -> dict:
         if seg:
             segments.append(seg)
 
-    from modules import phrases
-
-    greeting = phrases.pick("briefing_evening", who=nome_str, day=_date_line(now))  # V6.5.3: varia
+    greeting = _saudacao("evening", now, nome_str)
     tomorrow_items = agenda_seg["card"]["items"]
     if not pending and not tomorrow_items:
         opening, opening_sub = "Dia encerrado sem pendências", "nada ficou para amanhã"
@@ -1351,9 +1346,7 @@ async def build_afternoon_briefing() -> dict:
         if seg:
             segments.append(seg)
 
-    from modules import phrases
-
-    greeting = _festiva(now, nome_str) or phrases.pick("briefing_afternoon", who=nome_str, day=_date_line(now))  # V6.5.3: varia
+    greeting = _saudacao("afternoon", now, nome_str)
     ahead = [i for i in agenda_seg["card"]["items"]
              if ":" in i["time"] and (_minutes_until(now, i["time"]) or 0) >= 0]
     pending = len(pending_list)
@@ -1398,6 +1391,46 @@ def routine_mode(hour: int | None = None) -> str:
     """V6.5: o briefing da entrada/rotina acompanha a hora: de 12h às 18h, o resumo da tarde."""
     hour = datetime.now().hour if hour is None else hour
     return "afternoon" if 12 <= hour < 18 else "morning"
+
+
+# V9.6.8: o cumprimento que já está sendo falado enquanto o resto é montado: quem monta usa o mesmo
+_ja_dito: ContextVar[str] = ContextVar("jarvis_briefing_ola", default="")
+TITULOS = {"morning": "BRIEFING", "afternoon": "RESUMO DA TARDE", "evening": "FECHAMENTO DO DIA"}
+
+
+def _saudacao(mode: str, now: datetime, nome_str: str) -> str:
+    """V6.5.3: a abertura varia."""
+    from modules import phrases
+
+    if _ja_dito.get():
+        return _ja_dito.get()
+    if mode == "evening":
+        return phrases.pick("briefing_evening", who=nome_str, day=_date_line(now))
+    festiva = _festiva(now, nome_str)
+    if festiva:
+        return festiva
+    if mode == "afternoon":
+        return phrases.pick("briefing_afternoon", who=nome_str, day=_date_line(now))
+    if greeting_word(now) == "Bom dia":
+        return phrases.pick("briefing_morning", who=nome_str, day=_date_line(now))
+    return f"{greeting_word(now)}{nome_str}. Hoje é {_date_line(now)}."
+
+
+def ola_ja(mode: str) -> str:
+    """V9.6.8: o cumprimento, sem esperar clima, agenda e notícias (nada de rede aqui). "" = este espera ficar pronto: com visita
+    ou em dia de festa, a saudação é outra e só se gasta quando o briefing inteiro existe."""
+    now = datetime.now()
+    nome = face.get_name()
+    _ja_dito.set("")
+    if _com_visita() or _festiva(now, ""):
+        return ""
+    ola = _saudacao(mode, now, f", {nome}" if nome else "")
+    _ja_dito.set(ola)
+    return ola
+
+
+def esquecer_ola() -> None:
+    _ja_dito.set("")
 
 
 def _com_visita() -> bool:

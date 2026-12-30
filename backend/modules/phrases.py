@@ -8,7 +8,7 @@ V9.6.5: o mesmo banco vale para as conversas (confirmação, espera, erro, despe
 fixo de uma resposta pronta ("Feito, senhor."), no ponto por onde ela sai: a voz e o texto são sempre a mesma frase.
 Humor é raro (HUMOR_S) e some com visita, jogo, foco, silêncio e de madrugada.
 
-Uso: phrases.pick("unlock_hello", tg="boa tarde", TG="Boa tarde", who=", Patrick")
+Uso: phrases.pick("briefing_morning", who=", Patrick", day="quinta-feira")
 """
 from __future__ import annotations
 
@@ -31,22 +31,14 @@ AVOID_LAST = 2  # não repete nenhuma das 2 últimas de cada momento
 POOLS: dict[str, list[str]] = {
     # desbloqueio sem briefing pendente (rosto, digital)
     "unlock_hello": [
-        "Olá, {tg}{who}. Tudo bem?",
-        "{TG}{who}. Bom ter o senhor de volta.",
-        "{TG}{who}. A central é toda sua.",
-        "Olá{who}. {TG}! Tudo pronto por aqui.",
-        "{TG}{who}. Sistemas no ar, aguardando suas ordens.",
-        "{TG}{who}. Senti sua falta. Bom, na medida em que um programa sente.",
-        "Bem-vindo{who}. {TG}, e tudo em ordem.",
-        "{TG}{who}. O que vamos resolver agora?",
-    ],
-    # desbloqueio com o briefing logo em seguida (só confirma; quem cumprimenta é o briefing)
-    "unlock_confirm": [
-        "Identidade confirmada{who}.",
-        "Reconhecido{who}.",
-        "É o senhor mesmo{who}. Pode entrar.",
-        "Acesso liberado{who}.",
-        "Confirmado{who}. Preparando o seu resumo.",
+        # V9.6.8: curtas, sem nome e sem a hora: frase fixa toca do cache, no instante em que a central abre
+        "Olá, senhor. Central desbloqueada.",
+        "Central desbloqueada. Às ordens, senhor.",
+        "Bem-vindo de volta, senhor. Central aberta.",
+        "Acesso confirmado. A central é sua, senhor.",
+        "Reconhecido, senhor. Tudo pronto por aqui.",
+        "Central aberta, senhor. Sistemas no ar.",
+        "Olá, senhor. É bom tê-lo de volta.",
     ],
     # entrada sem briefing e sem saudação extra (botão ENTRAR, /api/enter)
     "ready": [

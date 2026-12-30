@@ -67,7 +67,7 @@ Se `curl` não responder, o JARVIS provavelmente está desligado: use o `Iniciar
 | **Animação do desbloqueio** (V9.6.8) | Configurações › Bloqueio › Aparência › **Animação**: Completo, Discreto ou Desligado. Não atrasa a entrada e se desliga sozinha no modo leve e no Modo Gamer. |
 | **Esc** | Cancela a fala e a resposta em andamento. Se as configurações estiverem abertas, fecha as configurações. |
 | **Setas esquerda e direita** | Trocam de tela quando o painel de telas está aberto. |
-| **Ctrl + F5** | Recarrega o painel sem cache (bom depois de uma atualização). V9.6.8: se a sessão ainda vale, abre sem nova leitura e diz isso; ela vence 12 horas depois do rosto, do PIN ou da digital, ou se a central ficou fechada mais tempo que o bloqueio automático. |
+| **Ctrl + F5** | Recarrega o painel sem cache (bom depois de uma atualização). V9.6.8: se a sessão ainda vale, abre sem nova leitura e diz isso; ela vence 12 horas depois do rosto, do PIN ou da digital, mesmo com a central aberta, ou se ela ficou fechada mais tempo que o bloqueio automático. |
 
 O Espaço e o P não agem enquanto você está digitando em um campo de texto.
 
@@ -985,7 +985,7 @@ Este PC continua em `http://127.0.0.1`. Para voltar ao normal: Configurações �
 |---|---|
 | ⚡ OTIMIZAR (perfil, CONTROLES, tela de bloqueio) ou "Jarvis, otimiza o sistema" | Mede a resposta e a fluidez, limpa caches e sobras de áudio, mostra uma nota e liga o **Modo leve** se o aparelho estiver pesado. O Modo leve vale por aparelho e pode ser ligado/desligado ali. |
 | 📘 BRANDING (ao lado do Olho de Deus, CONTROLES, perfil, tela de bloqueio) ou "abre o branding book" | Abre o Branding Book ilustrado dentro do JARVIS. |
-| Configurações > Bloqueio > Saudação ao desbloquear | **Às vezes** (padrão: 1ª do dia ou depois de 3 h), **Sempre** ou **Nunca**. |
+| Configurações > Bloqueio > Saudação ao desbloquear | **Em toda entrada** (padrão desde a V9.6.8), **Às vezes** (1ª do dia ou depois de 3 h) ou **Desligada**. Frase curta, sem nome, junto com a central abrindo. |
 
 ### HOLOGRAMA: pesquisa vira tela viva (V7.1)
 
@@ -1137,7 +1137,16 @@ JARVIS diz isso.
 O tamanho fica em Configurações › Mídia & Foco › **Tamanho do briefing**: automático (tela cheia, ou canto se houver um vídeo ou janela maximizada lá), tela cheia ou
 sempre no canto. A novidade importante vai sempre no canto.
 
-Falar com o JARVIS no meio do briefing interrompe a leitura, como sempre. Para mudar os cartões de tela sem parar a voz, use os botões.
+**Pausar e continuar o briefing (V9.6.8, skill `briefing_controle`)**
+
+| Diga | O que acontece |
+|---|---|
+| (qualquer pedido, no meio) | De outro aparelho ou de uma rotina, espera o assunto acabar. O briefing pausa, ele responde e depois retoma do mesmo assunto: "Voltando ao briefing." |
+| "Pausa o briefing" | Pausa e espera. A música dele para junto. |
+| "Continua o briefing" / "continua" (com um pausado) | Retoma do assunto em que parou. Vale por 15 minutos; com mais de 5, ele diz de que horas são os dados. |
+| "Encerra o briefing" / "chega de briefing" | Termina e tira os cartões. |
+
+Os botões **Continuar** e **Encerrar** aparecem na central e na segunda tela enquanto está pausado. O botão **Cancelar** também pausa, e ele avisa. Clicar na central, trocar de janela ou digitar não interrompe nada.
 
 **Workspace (janelas e monitores, só no Windows)**
 

@@ -11,14 +11,28 @@ import asyncio
 import faulthandler
 import logging
 import os
+import socket
 import sys
+import threading
 import time
 import traceback
 from pathlib import Path
+from typing import IO
 
 import uvicorn
 
 log = logging.getLogger("jarvis.run_server")
+
+
+def _livre(porta: int) -> bool:
+    """V9.6.8: com outro programa na porta do https, o uvicorn derrubava o JARVIS inteiro ao ligar."""
+    with socket.socket() as s:
+        try:
+            s.bind(("0.0.0.0", porta))  # noqa: S104 - só confere e solta
+            return True
+        except OSError:
+            log.warning("A porta %d está ocupada: seguindo só com http.", porta)
+            return False
 
 
 def build_servers(host: str, port: int) -> list[uvicorn.Server]:
@@ -26,7 +40,7 @@ def build_servers(host: str, port: int) -> list[uvicorn.Server]:
     from modules import tls
 
     servers = [uvicorn.Server(uvicorn.Config(main.app, host=host, port=port, lifespan="on"))]
-    if tls.enabled() and host not in ("127.0.0.1", "localhost"):
+    if tls.enabled() and host not in ("127.0.0.1", "localhost") and _livre(tls.API_HTTPS_PORT):
         try:
             paths = tls.ensure()
             servers.append(uvicorn.Server(uvicorn.Config(
@@ -78,19 +92,106 @@ def record_crash(text: str, path: Path = CRASH_LOG) -> None:
 # perdia. O faulthandler anota em que função cada tarefa estava: só nomes de arquivo e linha, nunca o conteúdo. O Windows também
 # usa esses avisos em erros que o programa trata sozinho; por isso cada subida tem a sua linha de hora.
 QUEDA_LOG = CRASH_LOG.with_name("backend-queda.log")
+# Tem caminhos com o nome do usuário do Windows: não é para mandar a ninguém sem olhar antes (o próprio arquivo avisa).
 QUEDA_MAX = 300_000
+QUEDA_SUBIDAS, QUEDA_POR_SUBIDA = 5, 40_000  # o que fica depois da poda: o fim de cada uma das últimas subidas
+QUEDA_OLHA_S = 60
+_SUBIDA = "\n===== "
+_AVISO = "Este arquivo tem caminhos com o nome do usuário do Windows: olhe antes de mandar para alguém.\n"
 
 
-def anotar_queda(path: Path = QUEDA_LOG) -> None:
+def podar_queda(path: Path, desviado: bool = False) -> bool:
+    """Guarda as últimas subidas, cada uma com o começo (a hora) e o fim (onde a queda aparece). Antes o arquivo era apagado inteiro,
+    e a queda da véspera ia junto. True se podou."""
+    if not path.exists() or path.stat().st_size <= QUEDA_MAX:
+        return False
+    solto, *partes = path.read_text(encoding="utf-8", errors="replace").split(_SUBIDA)
+    solto = solto.replace(_AVISO, "")
+    fica = ["\n[...]\n" + solto[-QUEDA_POR_SUBIDA:]] if solto.strip() and len(partes) < QUEDA_SUBIDAS else []  # sem a linha de hora
+    for p in partes[-QUEDA_SUBIDAS:]:
+        hora, _, resto = p.partition("\n")
+        fica.append(_SUBIDA + hora[:200] + "\n" + ("[...]\n" + resto[-QUEDA_POR_SUBIDA:] if len(resto) > QUEDA_POR_SUBIDA else resto))
+    _reescrever(path, _AVISO + "".join(fica), desviado)
+    return True
+
+
+def _reescrever(path: Path, texto: str, desviado: bool = False) -> None:
+    """No mesmo arquivo (o registro aberto continua valendo), com uma cópia ao lado: cair no meio não leva o que já estava lá."""
+    copia, quase = path.with_suffix(".poda"), path.with_suffix(".poda-quase")
+    quase.write_text(texto, encoding="utf-8")
+    os.replace(quase, copia)  # a cópia só existe com este nome depois de inteira
+    if not desviado:  # com o JARVIS ligado, quem junta é _podar_ligado, depois de fechar o desvio
+        _recolher(path)
+
+
+def _recolher(path: Path) -> None:
+    """O que uma poda interrompida deixou ao lado volta para o registro. O que caiu durante ela está no desvio."""
+    copia, desvio = path.with_suffix(".poda"), path.with_suffix(".desvio")
+    if copia.exists():
+        texto = copia.read_text(encoding="utf-8", errors="replace")
+        with open(path, "r+" if path.exists() else "w", encoding="utf-8") as fh:
+            fh.truncate(0)
+            fh.write(texto)
+        copia.unlink()
+    if desvio.exists():
+        texto = desvio.read_text(encoding="utf-8", errors="replace")
+        if texto:
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write(texto)
+        desvio.unlink()
+
+
+def _podar_ligado(path: Path, saida: IO[str]) -> bool:
+    """A poda com o JARVIS ligado. Enquanto ela dura, uma queda é anotada no desvio, e não no arquivo que está sendo reescrito.
+    Dê no que der, o registro volta a valer no fim."""
+    if path.stat().st_size <= QUEDA_MAX:
+        return False
+    desvio = open(path.with_suffix(".desvio"), "a", encoding="utf-8")  # noqa: SIM115 - fechado abaixo, depois da troca
+    try:
+        faulthandler.enable(file=desvio, all_threads=True)
+        return podar_queda(path, desviado=True)
+    finally:
+        faulthandler.enable(file=saida, all_threads=True)
+        desvio.close()
+        _recolher(path)
+
+
+def _preparar_queda(path: Path) -> None:
+    """Antes de abrir: recolhe o que sobrou, poda e põe o aviso no começo de um arquivo que ainda não o tem."""
+    _recolher(path)
+    if podar_queda(path) or not path.exists():
+        return
+    texto = path.read_text(encoding="utf-8", errors="replace")
+    if texto and not texto.startswith(_AVISO):
+        _reescrever(path, _AVISO + texto)
+
+
+def anotar_queda(path: Path = QUEDA_LOG, vigiar: bool = True) -> None:
     try:
         path.parent.mkdir(exist_ok=True)
-        grande = path.exists() and path.stat().st_size > QUEDA_MAX
-        saida = open(path, "w" if grande else "a", encoding="utf-8")  # noqa: SIM115 - vive o processo inteiro
-        saida.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} o JARVIS ligou (processo {os.getpid()}) =====\n")
+        try:
+            _preparar_queda(path)
+        except Exception:  # noqa: BLE001 - arrumar o arquivo pode falhar; anotar a próxima queda, não
+            log.warning("Não consegui podar o registro de quedas", exc_info=True)
+        novo = not path.exists() or not path.stat().st_size
+        saida = open(path, "a", encoding="utf-8")  # noqa: SIM115 - vive o processo inteiro
+        saida.write((_AVISO if novo else "") + f"{_SUBIDA}{time.strftime('%Y-%m-%d %H:%M:%S')} o JARVIS ligou (processo {os.getpid()}) =====\n")
         saida.flush()
         faulthandler.enable(file=saida, all_threads=True)
+        if vigiar:
+            threading.Thread(target=_vigiar_queda, args=(path, saida), name="registro-de-quedas", daemon=True).start()
     except OSError:
         log.warning("Não consegui preparar o registro de quedas", exc_info=True)
+
+
+def _vigiar_queda(path: Path, saida: IO[str]) -> None:
+    """Avisos que o Windows repete não podem encher o disco numa subida que dura dias."""
+    while True:
+        time.sleep(QUEDA_OLHA_S)
+        try:
+            _podar_ligado(path, saida)
+        except Exception:  # noqa: BLE001 - tenta de novo na próxima volta
+            log.warning("Não consegui podar o registro de quedas", exc_info=True)
 
 
 def ensure_streams() -> None:

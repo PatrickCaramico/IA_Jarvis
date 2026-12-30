@@ -1053,7 +1053,7 @@ export default function HudLayout({
   telao = null, // V9.6.8: { na_tela, lado, animado } com os cartões do briefing na segunda tela
   onTrazerBriefing,
   onCloseBriefing,
-  onSkipBriefing,
+  onSkipBriefing, onContinuarBriefing, onEncerrarBriefing,
   marketStage = null, // V9.6.2: palco do mercado (utils/marketStage.js)
   onClearMarket,
   photoUrl = "",
@@ -1104,10 +1104,11 @@ export default function HudLayout({
   // V4.3: durante o briefing e as telas por assunto a central fica limpa (classe hl-briefing):
   // as colunas laterais somem e o centro ocupa a largura toda, como no vídeo de referência.
   const briefingRunning = briefing?.phase === "running";
+  const briefingLendo = briefingRunning && !briefing.pausado;
 
   // Seta para a direita pula para o próximo assunto (fora de campos de texto)
   useEffect(() => {
-    if (!briefingRunning || !onSkipBriefing) return undefined;
+    if (!briefingLendo || !onSkipBriefing) return undefined;
     const onKey = (e) => {
       if (e.key !== "ArrowRight" || e.target.closest?.("input, textarea, [contenteditable]")) return;
       e.preventDefault();
@@ -1115,7 +1116,7 @@ export default function HudLayout({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [briefingRunning, onSkipBriefing]);
+  }, [briefingLendo, onSkipBriefing]);
 
   useEffect(() => {
     // Exibe as duas colunas durante a inicialização (10s) e depois recolhe as duas:
@@ -1491,8 +1492,8 @@ export default function HudLayout({
         {!briefing && !zenMode && !hoje && api && <RemindersStrip api={api} /* V9.4.2: lembretes visíveis na central */ />}
         {!briefing && !hoje && <div className="hl-quote"><MotivationWidget /></div>}
         {!briefing && !busy && !hoje && <VoiceHints onSay={onCommand} />}
-        {fora && <BriefingFora telao={telao} briefing={fora} jarvisState={jarvisState} onTrazer={onTrazerBriefing} onSkip={onSkipBriefing} onClose={onCloseBriefing} />}
-        <BriefingStage briefing={briefing} onClose={onCloseBriefing} onSkip={onSkipBriefing} onSay={onCommand} jarvisState={jarvisState} />
+        {fora && <BriefingFora telao={telao} briefing={fora} jarvisState={jarvisState} onTrazer={onTrazerBriefing} onSkip={onSkipBriefing} onContinuar={onContinuarBriefing} onEncerrar={onEncerrarBriefing} onClose={onCloseBriefing} />}
+        <BriefingStage briefing={briefing} onClose={onCloseBriefing} onSkip={onSkipBriefing} onContinuar={onContinuarBriefing} onEncerrar={onEncerrarBriefing} onSay={onCommand} jarvisState={jarvisState} />
       </main>
 
       {/* ===== Coluna direita ===== */}

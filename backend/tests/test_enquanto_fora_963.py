@@ -582,11 +582,10 @@ class _SemMusica:
     async def wait_pause(self):
         return None
 
-    async def wait_ready(self, say=None):
-        return None
+    def por_que_nao(self):
+        return ""
 
-    async def finish(self, _c):
-        return None
+    def encerrar(self, canceled): ...
 
 
 async def _toca(fluxo, d):
