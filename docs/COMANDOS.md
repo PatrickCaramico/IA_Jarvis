@@ -49,7 +49,8 @@ Abra o CMD na pasta do projeto: no Explorador de Arquivos, entre na pasta `JARVI
 | Cancelar fala e resposta em andamento | `curl -X POST http://127.0.0.1:8000/api/cancel` |
 | Mandar uma pergunta ao JARVIS | `curl -X POST http://127.0.0.1:8000/api/chat -H "Content-Type: application/json" -d "{\"message\":\"que horas são\"}"` |
 | Abrir a documentação da API | Navegador em `http://127.0.0.1:8000/docs` |
-| Atualizar dependências do backend | `backend\venv\Scripts\python.exe -m pip install -r backend\requirements.txt` |
+| Instalar as dependências do backend (versões travadas) | `backend\venv\Scripts\python.exe -m pip install -r backend\requirements.txt` |
+| Gerar as versões travadas (depois de mudar o `requirements.in`) | `pip install uv`, `cd backend` + `uv pip compile --universal --python-version=3.11 requirements.in -o requirements.txt` (com `--upgrade`, sobe todas) |
 | Atualizar dependências do frontend | `cd frontend` e depois `npm install` |
 | Abrir o projeto no VS Code | `code .` |
 | Rodar os testes | `backend\venv\Scripts\python.exe -m pytest -q backend\tests scripts\tests` e `cd frontend` + `npm test` |
