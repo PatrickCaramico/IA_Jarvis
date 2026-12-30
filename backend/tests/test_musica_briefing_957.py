@@ -11,7 +11,7 @@ def _run(monkeypatch, mode="morning", *, trying, skip=None, plan=None, no_fim=Fa
     """O que ele diz da música: (junto do conselho final, depois da última tentativa)."""
     falas = []
 
-    async def fake_start(desistiu):
+    async def fake_start(desistiu, minha=""):
         return plan
 
     async def no_pause():
@@ -22,6 +22,7 @@ def _run(monkeypatch, mode="morning", *, trying, skip=None, plan=None, no_fim=Fa
 
     monkeypatch.setattr(briefing_flow, "_morning_music_start", fake_start)
     monkeypatch.setattr(briefing_flow, "_pause_music", no_pause)
+    monkeypatch.setattr(mm, "ultimo", mm.Registro())
     monkeypatch.setattr(briefing_flow, "_morning_music_wanted", lambda: trying)
     monkeypatch.setattr(briefing_flow, "_morning_music_skip", lambda: skip)
     monkeypatch.setattr(mm, "start_late", lambda *a: no_fim)

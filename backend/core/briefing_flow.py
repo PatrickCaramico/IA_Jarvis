@@ -234,12 +234,16 @@ def _morning_music_skip() -> Optional[str]:
         return None
 
 
-async def _morning_music_start(desistiu=lambda: False):
+async def _morning_music_start(desistiu=lambda: False, minha: str = ""):
     """V8.14.1: Back in Black baixinho na inicialização do dia (em paralelo: o briefing não espera)."""
     from modules import morning_music
 
     try:
-        return await asyncio.wait_for(asyncio.to_thread(morning_music.start, None, desistiu), timeout=MUSIC_START_TIMEOUT_S)
+        return await asyncio.wait_for(asyncio.to_thread(morning_music.start, None, desistiu, minha), timeout=MUSIC_START_TIMEOUT_S)
+    except asyncio.TimeoutError:
+        log.warning("Música do briefing: passou de %s s; parou depois de: %s.", MUSIC_START_TIMEOUT_S,
+                    ", ".join(morning_music.ultimo.etapas) or "nenhuma etapa")
+        return None
     except Exception:  # noqa: BLE001 - a música nunca atrapalha o briefing
         log.exception("Música da manhã não começou")
         return None
@@ -288,8 +292,10 @@ class Music:
     Antes, pausar a sua música e tocar a da manhã (Back in Black) só começava depois de montar o briefing inteiro
     (notícias, clima, e-mails, agenda...), e a música chegava muitos segundos atrasada. Agora:
       1. pausa a música que estiver tocando (V8.15.1) e avisa (pause_done), para o JARVIS não falar por cima dela;
-      2. no "bom dia", sem música sua tocando, já começa a da manhã baixinho, em paralelo com a montagem.
-    No fim, a música da manhã sobe de volume e a sua volta de onde parou.
+      2. no "bom dia", já começa a da manhã baixinho, em paralelo com a montagem.
+    No fim, a música da manhã sobe de volume ou, se havia uma sua, sai e a sua volta de onde parou.
+
+    V9.6.8 (uso real, 30/12): com uma música sua tocando, ela pausava e a de abertura não entrava: o briefing ficava mudo.
 
     V9.6.8: nada aqui segura o briefing, e o Cancelar não mata esta tarefa: parou o briefing, a música para junto."""
 
@@ -304,6 +310,7 @@ class Music:
         self.task: Optional[asyncio.Task] = None
         self.parou = False  # o briefing acabou ou parou: quem ainda está abrindo o Spotify não toca mais
         self.anterior = anterior  # o briefing continuou: a música de antes volta de onde estava
+        self.avisou = False  # já disse que o Spotify falhou
         self.em = 0.0  # quando entrou (relógio monotônico), para a medida
 
     def _desistiu(self) -> bool:
@@ -316,18 +323,18 @@ class Music:
             self.paused = await _pause_music()
         finally:
             self.pause_done.set()
-        # a música da manhã (Back in Black) não entra no lugar da sua: só quando não havia nada tocando
         try:
-            if self.mode in MUSIC_MODES and not self.paused:
+            # no lugar da sua só quando dá para devolver a sua no fim
+            if self.mode in MUSIC_MODES and (not self.paused or self.paused.get("volta")):
                 self.trying = _morning_music_wanted()
                 self.skip = None if self.trying else _morning_music_skip()
                 velho = self.anterior.plan if self.anterior is not None else None
-                if self.trying and velho is not None and velho.playing:
+                if self.trying and velho is not None and velho.playing and not self.paused:
                     from modules import morning_music
 
                     self.plan = await asyncio.wait_for(asyncio.to_thread(morning_music.voltar, velho, self._desistiu), timeout=20)
                 elif self.trying:
-                    self.plan = await _morning_music_start(self._desistiu)
+                    self.plan = await _morning_music_start(self._desistiu, (self.paused or {}).get("title") or "")
                 self.em = time.monotonic() if self.plan is not None else 0.0
         finally:
             self.ready.set()
@@ -346,7 +353,15 @@ class Music:
 
     def por_que_nao(self) -> str:
         """V9.5.7: a música não entrou: diz por quê (calado, parecia que ele nem tentou). V9.6.8: uma vez, no fim."""
-        if self.mode not in MUSIC_MODES or self.plan is not None or self.paused or self.trying:
+        if self.mode not in MUSIC_MODES or self.plan is not None:
+            return ""
+        if self.trying:
+            # com a sua para voltar não há segunda tentativa no fim: o aviso cabe aqui, dentro do briefing
+            if self.paused and self.ready.is_set() and _spotify_falhou():
+                self.avisou = True
+                return FAILED_SPEECH
+            return ""
+        if self.paused:
             return ""
         return NOT_CONNECTED_SPEECH if self.skip == "not_connected" else ""
 
@@ -357,13 +372,19 @@ class Music:
             log.warning("Briefing: pausar a música demorou; sigo sem esperar.")
 
     async def finish(self, canceled: bool) -> None:
-        from modules import morning_music
+        from modules import briefing_music, morning_music
 
         try:
             if self.task is not None:
                 await asyncio.wait_for(asyncio.shield(self.task), timeout=40)
         except Exception:  # noqa: BLE001 - a música nunca atrapalha o briefing
             log.exception("Música do briefing não terminou de começar")
+        if self.plan is not None and self.paused:
+            try:
+                await asyncio.wait_for(asyncio.to_thread(briefing_music.devolver, self.paused, self.plan), timeout=20)
+            except Exception:  # noqa: BLE001
+                log.exception("Não consegui devolver a música do senhor")
+            return
         if self.plan is not None:
             try:
                 await asyncio.wait_for(asyncio.to_thread(morning_music.finish, self.plan, canceled,
@@ -384,10 +405,19 @@ class Music:
             except Exception:  # noqa: BLE001
                 log.exception("Música da manhã não tocou nem no fim do briefing")
             # V9.6.8: nem no fim: diz uma vez, se ninguém pediu nada nesse meio tempo
-            if self.trying and tocou is False and turno == session.turn_id and not session.busy and not prefs.is_silent_mode():
+            if self.trying and tocou is False and turno == session.turn_id and not session.busy and not prefs.is_silent_mode() and _spotify_falhou():
                 await _dizer_falha(time.monotonic() - acabou)
+        elif self.paused and self.trying and not self.avisou and not canceled and not session.busy and _spotify_falhou():
+            await _dizer_falha(0.0)  # a tentativa só acabou depois do conselho final
         if self.paused:  # V8.15.1: a sua música continua de onde parou
             await _resume_music(self.paused)
+
+
+def _spotify_falhou() -> bool:
+    """A última tentativa parou por falha do Spotify? (outra música escolhida no meio, por exemplo, não é falha)"""
+    from modules import morning_music
+
+    return morning_music.ultimo.motivo not in morning_music.SEM_AVISO
 
 
 async def _dizer_falha(ha: float) -> None:

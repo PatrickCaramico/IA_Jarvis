@@ -39,5 +39,9 @@ Nos dois monitores, com a janela de verdade. Voz muda e Spotify simulado, com os
 
 ## Falta conferir com o senhor
 - [ ] O rosto de verdade na câmera.
-- [ ] O briefing com a voz e o Spotify.
+- [ ] O briefing com a voz e o Spotify, nos três casos. Em todos, cartões e fala começam na hora:
+  - [ ] Spotify fechado: ele abre, a música de abertura entra baixinho e sobe no fim.
+  - [ ] Spotify aberto e pausado: a de abertura entra baixinho e sobe no fim.
+  - [ ] Ouvindo outra música: a sua pausa, a de abertura toca baixinho e, no fim, a sua volta do mesmo ponto e no mesmo volume.
+  - Se não tocar, `logs/jarvis.log` tem a linha "Música do briefing:" com a etapa, o erro e o tempo.
 - [ ] A janelinha do canto por cima de um vídeo (testada só no navegador de teste).
