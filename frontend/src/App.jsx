@@ -1334,7 +1334,7 @@ export default function App() {
       // reabre direto na central, sem bloqueio nem verificação de novo. O backend é quem decide.
       // V9.6.8: e decide mesmo: o prazo da sessão é contado lá (antes, só aqui). Sem o sim dele, passa pelo bloqueio. Sem resposta
       // nenhuma, não é um "não": tenta de novo pela tela de reconexão, em vez de trancar um PC que está liberado.
-      if (profile.has_photo && canResumeSession(profile.access, { nestePc: BACKEND_ON_THIS_PC })) {
+      if (profile.has_photo && canResumeSession(profile.access, { nestePc: BACKEND_ON_THIS_PC && !TELA_REMOTA })) {
         const volta = await api("/api/access/retomar", { method: "POST", timeout: 8000 }).catch((e) => { if (!e.status) throw e; return null; });
         if (volta?.access) setAccessInfo(volta.access);
         if (volta?.pode) {
@@ -1348,7 +1348,7 @@ export default function App() {
         // A tela de bloqueio visível significa central bloqueada também no backend.
         // Só no próprio PC: abrir o painel pelo celular (modo rede) não derruba a sessão do computador.
         // V9.6.8: liberado, quem bloqueia é o próprio PC, ao negar a volta ali em cima
-        if (BACKEND_ON_THIS_PC && profile.access?.state !== "unlocked") {
+        if (BACKEND_ON_THIS_PC && !TELA_REMOTA && profile.access?.state !== "unlocked") {
           api("/api/access/lock", { method: "POST" }).then(setAccessInfo).catch(() => {});
         }
         loadPinStatus();

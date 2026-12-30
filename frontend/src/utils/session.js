@@ -49,7 +49,7 @@ export function isRecentLogin(now = Date.now(), windowMs = RESUME_WINDOW_MS) {
 
 // Vale perguntar ao PC se dá para reabrir direto? No próprio PC, basta ele estar liberado: o prazo é contado lá (V9.6.8; antes a hora
 // guardada neste navegador também valia, e discordava da dele). Em outro aparelho, só se alguém já entrou nele há pouco: o PC
-// liberado em casa não abre a central num celular em que ninguém pôs o PIN.
+// liberado em casa não abre a central num celular em que ninguém pôs o PIN (e quem confere de verdade é ele, em /api/access/retomar).
 export function canResumeSession(access, { nestePc = false, now = Date.now() } = {}) {
   return Boolean(access && access.state === "unlocked" && (nestePc || isRecentLogin(now)));
 }

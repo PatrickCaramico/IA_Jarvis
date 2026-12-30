@@ -237,6 +237,12 @@ async def auth_verify(req: Optional[VerifyRequest] = None) -> dict:
 
 
 # ---------------------------------------------------------------- acesso: PIN, bloqueio e visitante
+async def _entrou_aqui(request: Request) -> None:
+    from modules import device_access
+
+    await asyncio.to_thread(device_access.entrou, _aparelho(request))
+
+
 class PinRequest(BaseModel):
     pin: str
 
@@ -262,18 +268,33 @@ async def get_access() -> dict:
     return access.snapshot()
 
 
+def _aparelho(request: Request) -> Optional[dict]:
+    return getattr(request.state, "aparelho", None)
+
+
+def _neste_pc(request: Request) -> bool:
+    """Veio deste PC e de uma tela dele. Um celular ligado por cabo ou por uma porta repassada também chega como "localhost"."""
+    return runtime.is_local_conn(request) and not re.search(r"Android|iPhone|iPad|iPod|Mobile", request.headers.get("user-agent", ""))
+
+
 @router.post("/api/access/retomar")
 async def retomar_acesso(request: Request) -> dict:
-    """V9.6.8: F5 ou janela nova com o PC ainda liberado. Quem decide é o PC, e a volta fica no histórico."""
-    volta = access.retomar(float(prefs.get_all().get("lock_auto_relock_minutes") or 0), local=runtime.is_local_conn(request))
+    """V9.6.8: F5 ou janela nova com o PC ainda liberado. Quem decide é o PC, e a volta fica no histórico. Em outro aparelho, só se
+    alguém entrou NELE dentro do prazo: antes só a tela do celular conferia isso."""
+    from modules import device_access
+
+    aqui = _neste_pc(request)
+    volta = access.retomar(float(prefs.get_all().get("lock_auto_relock_minutes") or 0), local=aqui,
+                           entrou=aqui or device_access.entrou_ha_pouco(_aparelho(request), access.SESSAO_MAX_S))
     if not volta["pode"]:
         if volta["access"]["state"] == access.LOCKED:  # bloqueou agora: as outras telas ficam sabendo
             await speech.broadcast_access()
         return volta
     global _volta_anotada
     prova, em = _volta_anotada
-    if prova != volta["access"]["abertura"]["em"] or time.monotonic() - em > VOLTA_DE_NOVO_S:
-        _volta_anotada = (volta["access"]["abertura"]["em"], time.monotonic())
+    entrada = (volta["access"].get("abertura") or {}).get("em")
+    if prova != entrada or time.monotonic() - em > VOLTA_DE_NOVO_S:
+        _volta_anotada = (entrada or 0.0, time.monotonic())
         await asyncio.to_thread(lock_log.add, "session", "resume")
     return volta
 
@@ -320,7 +341,7 @@ async def device_enroll(req: DeviceEnrollRequest) -> dict:
 
 
 @router.post("/api/auth/device/unlock")
-async def device_unlock(req: DeviceUnlockRequest) -> dict:
+async def device_unlock(req: DeviceUnlockRequest, request: Request) -> dict:
     """V6.0: o app manda a chave do aparelho depois que a digital confirma. Libera como o PIN."""
     from modules import device_keys
 
@@ -333,6 +354,7 @@ async def device_unlock(req: DeviceUnlockRequest) -> dict:
         profiles.activate_owner()
     lock_log.add("device", "ok")
     access.unlock("device")
+    await _entrou_aqui(request)
     await speech.broadcast_access()
     name = face.get_name()
     from modules import entry_greeting
@@ -385,6 +407,7 @@ async def pin_verify(req: PinRequest, request: Request) -> dict:
     if result["verified"]:
         lock_log.add("pin", "ok")
         access.unlock("pin")
+        await _entrou_aqui(request)
         espera_rosto.reset()
         await speech.broadcast_access()
         name = face.get_name()

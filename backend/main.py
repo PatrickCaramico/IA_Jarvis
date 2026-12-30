@@ -245,6 +245,8 @@ async def security_middleware(request: Request, call_next):
         if motivo:
             return JSONResponse(status_code=403, content={"detail": motivo, "code": so_no_pc.CODIGO})
 
+    request.state.aparelho = dev  # V9.6.8: em que aparelho o PIN ou a digital entrou (None = este PC)
+
     # Bloqueio real (tela de bloqueio, Sentinela e modo visitante): rotas pessoais exigem acesso liberado.
     if not access.is_allowed(request.method, request.url.path):
         return JSONResponse(status_code=403, content=access.denial_detail())

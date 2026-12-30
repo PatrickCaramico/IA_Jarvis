@@ -110,8 +110,8 @@ async def vigiar_prazo() -> None:
         try:
             await asyncio.to_thread(_conferir_prazo)
             if _avisar_telas:
-                _avisar_telas = False
                 await speech.broadcast_access()
+                _avisar_telas = False  # só depois de sair: falhou, avisa na próxima volta
         except Exception:  # noqa: BLE001 - confere de novo na próxima volta
             log.exception("Não consegui conferir o prazo da sessão")
 
@@ -154,7 +154,14 @@ def abertura() -> Optional[dict]:
     _conferir_prazo()
     if _state != UNLOCKED or _familia_pausada:
         return None
-    return {"como": _method, "sozinho": _sozinho, "em": _prova, "ate": _prova + SESSAO_MAX_S, "atualizou": _atualizou}
+    return _abertura()
+
+
+def _abertura() -> dict:
+    ate = time.time() + SESSAO_MAX_S - _passou(_prova, _prova_mono)
+    if abs(ate - _prova - SESSAO_MAX_S) < 60:  # o relógio não foi mexido: a hora redonda, sem o vaivém de milésimos entre os dois
+        ate = _prova + SESSAO_MAX_S
+    return {"como": _method, "sozinho": _sozinho, "em": _prova, "ate": ate, "atualizou": _atualizou}
 
 
 def _volta_ao_dono() -> None:
@@ -209,19 +216,34 @@ def central_fechou() -> None:
     _sem_central_desde, _sem_central_mono = time.time(), time.monotonic()
 
 
-def retomar(minutos: float, local: bool = True) -> dict:
+def retomar(minutos: float, local: bool = True, entrou: bool = True) -> dict:
     """Dá para abrir a central sem nova leitura? Só com a sessão no prazo e, neste PC, sem ela ter ficado fechada mais tempo do que o
     bloqueio automático permitiria. Antes, fechar a janela pulava o bloqueio automático: reabrir horas depois entrava direto.
-    Passou do tempo, bloqueia aqui mesmo: enquanto isso dependia do pedido da tela, fechar e reabrir depressa entrava sem rosto."""
-    if effective_state() != UNLOCKED or _state != UNLOCKED or _familia_pausada:
-        return {"pode": False, "access": snapshot()}
-    fechada = _fechada_por if _sem_central_desde is None else _passou(_sem_central_desde, _sem_central_mono)
-    if local and minutos and fechada > minutos * 60:
+    Passou do tempo, bloqueia aqui mesmo: enquanto isso dependia do pedido da tela, fechar e reabrir depressa entrava sem rosto.
+    `entrou` = alguém provou quem é neste aparelho há pouco (em outro aparelho; quem sabe é a rota)."""
+    global _state, _method, _since, _familia_pausada
+    _conferir_prazo()
+    motivo, bloqueou = None, False
+    with _lock:  # a conta e o bloqueio juntos: quem mostrou o rosto no meio não é derrubado pela conta de antes
+        if _state == UNLOCKED and not _familia_pausada and not _venceu() and entrou:
+            fechada = _fechada_por if _sem_central_desde is None else _passou(_sem_central_desde, _sem_central_mono)
+            if local and minutos and fechada > minutos * 60:
+                _state, _method, _since, _familia_pausada = LOCKED, "fechada", time.time(), False
+                bloqueou = True
+            else:
+                motivo = _abertura()
+    if bloqueou:
         from modules import lock_log
 
         lock_log.add("auto", "lock")
-        return {"pode": False, "access": lock("fechada")}
-    return {"pode": True, "access": {**snapshot(), "abertura": abertura()}}
+        log.info("Estado de acesso: %s (fechada)", LOCKED)
+        if _state == LOCKED:
+            forget_restart()
+            _volta_ao_dono()
+    agora = snapshot()
+    if motivo is None or agora["state"] != UNLOCKED:  # bloquearam enquanto a resposta era montada: não é um sim
+        return {"pode": False, "access": agora}
+    return {"pode": True, "access": {**agora, "abertura": motivo}}
 
 
 def lock(reason: str = "manual") -> dict:

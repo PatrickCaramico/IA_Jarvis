@@ -279,3 +279,108 @@ def test_rosto_para_um_pedido_da_visita_nao_vale_depois_da_atualizacao(tela):
         assert access.get_state() == access.UNLOCKED  # dentro do pedido, sim
         assert not access.remember_for_restart()
     assert not access._RESUME_PATH.exists()
+
+
+# ------------------------------------------------------------------ segunda revisão (itens 45 a 49)
+class _NoMeio:
+    """Faz algo entre a primeira conta e a trava."""
+
+    def __init__(self, monkeypatch, faz):
+        self.mp, self.trava, self.faz = monkeypatch, access._lock, faz
+        monkeypatch.setattr(access, "_lock", self)
+
+    def __enter__(self):
+        self.mp.setattr(access, "_lock", self.trava)
+        self.faz()
+        return self.trava.__enter__()
+
+    def __exit__(self, *a):
+        return self.trava.__exit__(*a)
+
+
+def test_reabrir_nao_derruba_quem_acabou_de_mostrar_o_rosto(tela, monkeypatch):
+    access.unlock("face")
+    monkeypatch.setattr(access, "_sem_central_desde", time.time() - 90)
+    _NoMeio(monkeypatch, lambda: access.unlock("pin"))
+    r = access.retomar(1)
+    assert r["pode"] and r["access"]["abertura"]["como"] == "pin" and access.get_state() == access.UNLOCKED
+
+
+def test_bloqueou_enquanto_a_resposta_era_montada_nao_e_um_sim(tela, monkeypatch):
+    access.unlock("face")
+    _NoMeio(monkeypatch, lambda: access.lock())
+    assert not access.retomar(0)["pode"]
+    access.unlock("face")
+    foto = access.snapshot
+
+    def bloqueia_antes():
+        monkeypatch.setattr(access, "snapshot", foto)
+        access.lock()
+        return foto()
+
+    monkeypatch.setattr(access, "snapshot", bloqueia_antes)
+    r = tela.post("/api/access/retomar")
+    assert r.status_code == 200 and not r.json()["pode"] and "abertura" not in r.json()["access"]
+
+
+def test_aviso_de_vencimento_que_falha_e_repetido(tela, monkeypatch):
+    import asyncio
+
+    from core import speech
+
+    vezes = []
+
+    async def avisa():
+        vezes.append(1)
+        if len(vezes) == 1:
+            raise RuntimeError("sem rede")
+
+    monkeypatch.setattr(speech, "broadcast_access", avisa)
+    monkeypatch.setattr(access, "PRAZO_OLHA_S", 0.01)
+    access.unlock("face")
+    _entrou_ha(monkeypatch, 13 * HORA)
+
+    async def roda():
+        t = asyncio.create_task(access.vigiar_prazo())
+        await asyncio.sleep(0.3)
+        t.cancel()
+
+    asyncio.run(roda())
+    assert len(vezes) == 2 and not access._avisar_telas
+
+
+def test_vale_ate_e_a_hora_em_que_vence_de_verdade(tela, monkeypatch):
+    access.unlock("face")
+    assert access.abertura()["ate"] == access._prova + 12 * HORA
+    monkeypatch.setattr(access, "_prova", time.time() + 5 * HORA)  # atrasaram o relógio; já se passaram 2 h da entrada
+    monkeypatch.setattr(access, "_prova_mono", time.monotonic() - 2 * HORA)
+    assert abs(access.abertura()["ate"] - (time.time() + 10 * HORA)) < 5
+
+
+def test_celular_so_retoma_se_alguem_entrou_nele(tela, monkeypatch):
+    from config import settings
+    from modules import device_access
+
+    device_access.reset_for_tests()
+    monkeypatch.setattr(settings, "NETWORK_MODE", True)
+    monkeypatch.setattr(runtime, "is_local_conn", lambda _c: False)
+    chaves = [device_access._new_device(n, "celular", "192.168.0.9")[1] for n in ("A", "B")]
+    a, b = ({"X-Jarvis-Token": k} for k in chaves)
+    access.unlock("face")  # no PC
+    assert not tela.post("/api/access/retomar", headers=a).json()["pode"]
+    assert access.get_state() == access.UNLOCKED  # e o não dele não tranca o PC
+    assert tela.post("/api/auth/pin", json={"pin": "4821"}, headers=a).json()["verified"]
+    assert tela.post("/api/access/retomar", headers=a).json()["pode"]
+    assert not tela.post("/api/access/retomar", headers=b).json()["pode"]
+    monkeypatch.setattr(device_access, "_state", None)  # o JARVIS religou
+    assert tela.post("/api/access/retomar", headers=a).json()["pode"]
+    device_access._load()["devices"][device_access.classify(chaves[0])[1]["id"]]["entrou_ts"] -= 13 * HORA
+    assert not tela.post("/api/access/retomar", headers=a).json()["pode"]
+    device_access.reset_for_tests()
+
+
+def test_celular_que_chega_como_localhost_nao_e_este_pc(tela):
+    access.unlock("face")
+    ua = "Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36"
+    assert not tela.post("/api/access/retomar", headers={"user-agent": ua}).json()["pode"]
+    assert tela.post("/api/access/retomar").json()["pode"]

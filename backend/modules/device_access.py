@@ -172,6 +172,18 @@ def anotar_pedido(dev: dict) -> None:
     dev["pedido_ts"] = _now()
 
 
+def entrou(dev: Optional[dict]) -> None:
+    """V9.6.8: alguém pôs o PIN ou a digital NESTE aparelho. Vai para o disco: a atualização do JARVIS não faz pedir de novo."""
+    if dev:
+        with _lock:
+            dev["entrou_ts"] = _now()
+            _save()
+
+
+def entrou_ha_pouco(dev: Optional[dict], prazo_s: float) -> bool:
+    return bool(dev) and 0 <= _now() - float(dev.get("entrou_ts") or 0) < prazo_s
+
+
 def touch(dev: dict, ip: str, app: str = "") -> None:
     """app = versão do aplicativo neste aparelho ("" = navegador, ou não disse: fica a última)."""
     now = _now()
