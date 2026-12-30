@@ -38,6 +38,7 @@ _MINECRAFT_JAVA = re.compile(r"\\(?:\.minecraft|curseforge\\minecraft\\install|m
 # Iniciador de terceiros (Prism, MultiMC, TLauncher), Java escolhido à mão, ou caminho que o Windows não deixa ver: vale o título que o
 # próprio jogo põe, "Minecraft 1.21.4" ("Minecraft* ..." com mods). Cliente que troca o título e usa Java próprio só conta em tela cheia.
 _MINECRAFT_TITULO = re.compile(r"^minecraft\*?\s+\d", re.I)
+_SERVIDOR = re.compile(r"^minecraft server\b", re.I)  # a janela do servidor oficial
 
 _lock = threading.RLock()
 _agora: dict[str, Any] = {}  # {jogo, inicio, visto, segundos, manual}
@@ -45,33 +46,61 @@ _gravou = 0.0
 
 
 # ------------------------------------------------------------------ o que está na frente
-def _caminho_frente() -> str:
+def _pid_frente() -> int:
     if os.name != "nt":
-        return ""
+        return 0
     import ctypes
     from ctypes import wintypes
 
-    import psutil
-
     pid = wintypes.DWORD()
     ctypes.windll.user32.GetWindowThreadProcessId(ctypes.windll.user32.GetForegroundWindow(), ctypes.byref(pid))
+    return pid.value
+
+
+def _caminho_frente() -> str:
+    import psutil
+
+    pid = _pid_frente()
     try:
-        return psutil.Process(pid.value).exe() if pid.value else ""
+        return psutil.Process(pid).exe() if pid else ""
     except (psutil.Error, ValueError, OSError):
         return ""  # jogo com proteção não deixa ver a pasta
 
 
-def minecraft_java(processo: str, caminho: str = "", titulo: str = "") -> bool:
-    """V9.6.8: este Java é o Minecraft?"""
-    return (processo or "").lower() in _JAVAS and bool(_MINECRAFT_JAVA.search(caminho or "") or _MINECRAFT_TITULO.match(titulo or ""))
+def _abriu_o_jogo(pid: int) -> Optional[bool]:
+    """Este Java abriu o jogo (e não um servidor ou outro .jar)? None = não deu para saber.
+    A linha de comando do jogo leva a senha da sessão da conta: só se procura "--gameDir" nela, e nada dela é guardado nem registrado."""
+    import psutil
+
+    try:
+        p = psutil.Process(pid) if pid else None
+        linha = p.cmdline() if p and p.name().lower() in _JAVAS else []
+    except (psutil.Error, ValueError, OSError):
+        return None
+    return any(a.lower().startswith("--gamedir") for a in linha) if linha else None
 
 
-def e_jogo(processo: str, caminho: str, titulo: str = "") -> bool:
+def minecraft_java(processo: str, caminho: str = "", titulo: str = "", pid: int = 0) -> bool:
+    """V9.6.8: este Java é o Minecraft? Pelo título com a versão, ou pela pasta do Java do iniciador MAIS o jeito como foi aberto:
+    um servidor ou outro .jar rodando com esse mesmo Java não é jogo. Sem conseguir ver como foi aberto, vale a pasta."""
+    if (processo or "").lower() not in _JAVAS:
+        return False
+    if _MINECRAFT_TITULO.match(titulo or ""):
+        return True
+    return bool(_MINECRAFT_JAVA.search(caminho or "")) and not _SERVIDOR.search(titulo or "") and _abriu_o_jogo(pid) is not False
+
+
+def java_da_frente(processo: str) -> dict[str, Any]:
+    """O caminho e o número do Java na frente (para o foco, que só tinha o título). Outro programa: nada."""
+    return {"caminho": _caminho_frente(), "pid": _pid_frente()} if (processo or "").lower() in _JAVAS else {}
+
+
+def e_jogo(processo: str, caminho: str, titulo: str = "", pid: int = 0) -> bool:
     """V9.6.8: programa conhecido como jogo, pelo nome ou pela pasta, esteja em tela cheia ou em janela."""
     from skills import foco
 
     exe = (processo or "").lower()
-    return exe not in _LANCADORES and (exe in foco.JOGOS_EXE or bool(_PASTAS.search(caminho or "")) or minecraft_java(exe, caminho, titulo))
+    return exe not in _LANCADORES and (exe in foco.JOGOS_EXE or bool(_PASTAS.search(caminho or "")) or minecraft_java(exe, caminho, titulo, pid))
 
 
 def jogo_da_frente() -> str:
@@ -84,7 +113,7 @@ def jogo_da_frente() -> str:
         exe, titulo = foco.janela_frente()
         if not exe or exe in palavra_jarvis.NOT_GAMES or exe in _LANCADORES:
             return ""
-        de_jogo = e_jogo(exe, _caminho_frente(), titulo)
+        de_jogo = e_jogo(exe, _caminho_frente(), titulo, _pid_frente())
         if not de_jogo and not palavra_jarvis._in_game():  # noqa: SLF001
             return ""
         nome = " ".join(re.sub(r"[^\w\s:'’&.+-]", " ", titulo).split())[:50] if de_jogo else ""

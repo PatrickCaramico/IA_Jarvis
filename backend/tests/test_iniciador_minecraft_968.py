@@ -1,4 +1,7 @@
 # V9.6.8: o iniciador do Minecraft contava como jogo e segurava os cartões do briefing na segunda tela.
+import asyncio
+
+import psutil
 import pytest
 
 from modules import partida
@@ -92,3 +95,65 @@ def test_iniciador_na_frente_nao_encerra_a_partida(monkeypatch):
     passa(60)
     assert partida.atual()["inicio"] == 1_800_000_010.0 and partida.sessoes() == []
     partida.esquecer()
+
+
+class _Processo:
+    def __init__(self, linha, nome="javaw.exe"):
+        self.linha, self.nome = linha, nome
+
+    def name(self):
+        return self.nome
+
+    def cmdline(self):
+        if self.linha is None:
+            raise psutil.AccessDenied(1)
+        return self.linha
+
+
+JOGO = ["javaw.exe", "-Xmx2G", "net.minecraft.client.main.Main", "--gameDir", r"C:\x\.minecraft", "--accessToken", "segredo-da-conta"]
+SERVIDOR = ["java.exe", "-Xmx2G", "-jar", "server.jar", "nogui"]
+
+
+@pytest.mark.parametrize("linha,titulo,jogo", [
+    (JOGO, "All the Mods 9", True), (JOGO, "", True),
+    (SERVIDOR, "C:\\servidor", False), (["javaw.exe", "-jar", "editor.jar"], "Editor de mapas", False),
+    (None, "All the Mods 9", True),  # o Windows não deixou ver: vale a pasta
+    (None, "Minecraft server", False), (SERVIDOR, "Minecraft 1.21.4", True)])
+def test_java_do_minecraft_rodando_outra_coisa_nao_e_jogo(linha, titulo, jogo, monkeypatch, caplog):
+    monkeypatch.setattr(psutil, "Process", lambda _pid: _Processo(linha))
+    exe, caminho = RODANDO[1]
+    assert partida.e_jogo(exe, caminho, titulo, 77) is jogo
+    assert "segredo-da-conta" not in caplog.text
+
+
+def test_numero_que_ja_e_de_outro_programa_nao_decide(monkeypatch):
+    monkeypatch.setattr(psutil, "Process", lambda _pid: _Processo(["chrome.exe"], "chrome.exe"))
+    assert partida.e_jogo(*RODANDO[1], "Pacote de mods", 77)
+
+
+def test_no_foco_o_java_e_reconhecido_pela_pasta(monkeypatch):
+    monkeypatch.setattr(psutil, "Process", lambda _pid: _Processo(JOGO))
+    monkeypatch.setattr(partida, "_caminho_frente", lambda: RODANDO[0][1])
+    monkeypatch.setattr(partida, "_pid_frente", lambda: 77)
+    assert foco.distracao("javaw.exe", "All the Mods 9", "relatório", []) is None  # só o título não bastava
+    assert foco.distracao("javaw.exe", "All the Mods 9", "relatório", [], **partida.java_da_frente("javaw.exe")) == "jogos"
+    assert partida.java_da_frente("chrome.exe") == {}
+
+
+def test_o_guardiao_do_foco_passa_a_pasta(monkeypatch):
+    from modules import focus
+
+    vistos = []
+    monkeypatch.setattr(focus, "holding", lambda: True)
+    monkeypatch.setattr(foco, "janela_frente", lambda: ("javaw.exe", "All the Mods 9"))
+    monkeypatch.setattr(partida, "java_da_frente", lambda exe: {"caminho": RODANDO[0][1], "pid": 77})
+    monkeypatch.setattr(partida, "_abriu_o_jogo", lambda pid: pid == 77)
+    monkeypatch.setattr(foco._guarda, "passo", lambda _agora, nome: vistos.append(nome))
+
+    async def sleep(_s):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(foco.asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(foco.guardiao_foco())
+    assert vistos == ["jogos"]

@@ -191,7 +191,7 @@ def impede(tipo: str = "briefing", abrindo: bool = False) -> str:
     mon, _lado, janelas, falta = _destino()
     if mon is None:
         return falta
-    if any((_tela_toda(w, mon) and w.process.lower() not in VIDEO) or partida.e_jogo(w.process, w.exe, w.title) for w in _nele(mon, janelas)):
+    if any((_tela_toda(w, mon) and w.process.lower() not in VIDEO) or partida.e_jogo(w.process, w.exe, w.title, w.extra.get("pid", 0)) for w in _nele(mon, janelas)):
         return "jogo"  # nesse monitor, sem estar na frente (o contexto só olha a da frente). Jogo conhecido segura até em janela
     if abrindo and any(w.monitor == mon.index and not w.minimized and "J.A.R.V.I.S." in w.title for w in janelas):
         return "central"
