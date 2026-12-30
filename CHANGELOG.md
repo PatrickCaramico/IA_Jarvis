@@ -43,6 +43,8 @@ Mudanças do JARVIS por versão, da mais nova para a mais antiga.
 - **Corrigido:** centralizada, a ilha ficava um pouco à esquerda do meio em telas com escala diferente de 100%.
 - **Tela que o Windows não distingue** (sem identidade, ou duas iguais) aparece apagada nas Configurações, com o motivo por escrito. Antes o clique virava "ficar na principal" sem aviso.
 - **Arrastar durante uma falha de resposta** não devolve mais a ilha ao lugar antigo, e uma gravação que falha não trava as seguintes.
+- **Arraste demorado** não é mais desfeito no meio, e o painel aberto enquanto a ilha sobe fica inteiro à vista.
+- **Não deu para guardar o lugar?** A própria ilha diz, em vez de voltar em silêncio. Numa tela que o Windows não distingue, só a troca de tela é recusada.
 - **"Já está lá"** só é dito com a ilha ligada e aberta, e "traz tudo de volta" avisa quando não consegue trazer a ilha.
 
 **🔎 Por que a central abriu**
